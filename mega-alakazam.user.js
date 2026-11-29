@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.11
+// @version      3.0.0-beta.12
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.11';
+const VERSION = '3.0.0-beta.12';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10017,8 +10017,15 @@ const Plan = (() => {
       let uids = (S0.team || []).slice(0, 6), win = null, how = '';
       // a zone (legend / Elite / the World Boss's catch): the zone's own team, and its saved sim with where it came from
       // (3.0 alpha: the saved sims keep .ko, not .final - the odds never showed; the World Boss catch showed the road team)
-      const zoneInfo = (foe) => { const zt = E.read('Game.zoneTeam', [], foe) || []; if (zt.length) uids = zt; const sim = Legends.sims()[foe], ko = sim ? (sim.ko ?? sim.final?.ko) : null; if (ko != null && sim.uids?.join() === zt.join()) { win = ko; how = `${sim.engine ? "the game's engine" : "Mega's own estimate"}, simulated ${DexInfo.clock(+sim.at || Date.now())}${sim.steps ? ` · wins in about ${Math.round(sim.steps * (+E.get('CONFIG')?.STEP_MS || 650) / 1000)} s` : ''}`; } else how = zt.length ? 'the zone team (no simulation for it yet)' : how; };
+      const zoneInfo = (foe) => { const zt = E.read('Game.zoneTeam', [], foe) || []; if (zt.length) uids = zt; const sim = Legends.sims()[foe], ko = sim ? (sim.ko ?? sim.final?.ko) : null; if (ko != null && sim.uids?.join() === zt.join()) { win = ko; how = `${sim.engine ? "the game's engine" : "Mega's own estimate"}, simulated ${DexInfo.clock(+sim.at || Date.now())}${sim.steps ? ` · wins in about ${Math.round(sim.steps * (+E.get('CONFIG')?.STEP_MS || 650) / 1000)} s` : ''}`; } else how = zt.length ? 'the zone team · not simulated yet - Mega simulates it before the first fight' : how; };
       if (g.type === 'legend' || g.type === 'elite') zoneInfo(g.foe);
+      // an Elite tier keeps its own simulation (EliteSim, per tier) - not the legendary's catch sim (3.0 beta: Genesect
+      // tier 2 said "no simulation for it yet" while its 78% engine sim was right there)
+      if (g.type === 'elite') {
+        const tier = +(S0.adv?.zone?.tier ?? g.tierAt?.tier ?? 0), r = tier ? EliteSim.get(`L${g.foe}:${tier}`) : null, zt = E.read('Game.zoneTeam', [], g.foe) || [];
+        if (r && typeof r.ko === 'number') { win = r.ko; const same = (r.uids || []).join() === zt.join(); how = `tier ${tier} · ${r.engine ? "the game's engine" : "Mega's own estimate"}, simulated ${DexInfo.clock(+r.at || Date.now())}${same ? '' : ' (for a slightly different team)'}`; }
+        else if (tier) how = `tier ${tier} · not simulated yet - Mega simulates it before the first fight`;
+      }
       else if (g.type === 'raid' && g.pick) { uids = g.pick.mine || uids; win = g.pick.ko ?? null; how = 'simulated with ally trainers'; }
       else if (g.type === 'story') { win = g.planWin ?? g.nowWin ?? null; const P = (() => { try { return GymPlan.get(+S0.adv?.chapter); } catch { return null; } })(); how = P ? ((g.planWin != null ? P.plan?.engine : P.now?.engine) ? "the game's engine, Pokémon Center to the leader" : "Mega's own gym estimate") : "Mega's own gym estimate"; } // (3.0 beta: it said "the game's win estimate", but GymPlan is Mega's model)
       else if (g.type === 'special' && g.boss) { win = g.boss.win; how = 'simulated for this encounter'; }
@@ -10064,14 +10071,14 @@ const Plan = (() => {
   }
   async function idleStop(why) {
     const g = st.idle; if (!g) return;
-    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:262', __e); }
+    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:269', __e); }
     st.idle = null; delete live.idle; save();
     Log.add(`idle leveling stopped: ${why}`);
   }
   // nothing to level: keep the current chapter looping so the game can't move on to new story chapters
   function idlePark() {
     const ch = +(E.get('Game.S')?.adv?.chapter);
-    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:269', __e); } }
+    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:276', __e); } }
     live.idle = { state: 'running', line: idleLine };
   }
 
@@ -10094,7 +10101,7 @@ const Plan = (() => {
         Log.add(`added "Beat the ${nm} League" right after your dailies - they take the screen when they're due, Unova gets it the rest of the time`);
       }
       localStorage.setItem(key, '1');
-    } catch (__e) { __h('70-plan-20-engine:292', __e); }
+    } catch (__e) { __h('70-plan-20-engine:299', __e); }
     storyPlace();
   }
   // the story goal sits right after the daily screen jobs (Shiny Raid, Candy Factory, Battle Tower, World
@@ -10109,7 +10116,7 @@ const Plan = (() => {
       const want = last;
       const id = open[si].id;
       for (let n = 0; n < 60; n++) { const cur = Plan.goals.filter((g) => !g.done).findIndex((g) => g.id === id); if (cur === want) break; Plan.move(id, cur < want ? 1 : -1); }
-    } catch (__e) { __h('70-plan-20-engine:307', __e); }
+    } catch (__e) { __h('70-plan-20-engine:314', __e); }
   }
   function formGoals() {
     try {
@@ -10119,7 +10126,7 @@ const Plan = (() => {
         if (!Plan.goals.some((g) => g.type === 'legend' && g.foe === z.id && !g.done)) { Plan.add('legend', { foe: z.id, forms: true }); Log.add(`added "Catch every ${z.name} form" - a new form appears each week until you have all ${z.forms.length}`); }
         localStorage.setItem(key, '1');
       }
-    } catch (__e) { __h('70-plan-20-engine:317', __e); }
+    } catch (__e) { __h('70-plan-20-engine:324', __e); }
   }
   function boot() {
     setTimeout(formGoals, 20_000); setInterval(storyGoal, 60_000); setTimeout(storyGoal, 25_000);
