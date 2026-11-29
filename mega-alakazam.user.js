@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.15
+// @version      3.0.0-beta.16
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.15';
+const VERSION = '3.0.0-beta.16';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -900,14 +900,37 @@ const Sim = (() => {
     // 2.20.33: the World Boss's catch too (tested: the game plays its zone in the sandbox like any other)
     if ((tier > 0 || ((z?.static || z?.wb) && !z?.wild && !z?.roam && !zoneIn)) && !asMax && typeof GameSim !== 'undefined') {
       try {
-        const g = await GameSim.refine(foeId, tier, [...(cur.length === 6 && dupFree(cur) && legOk(cur) ? [cur] : []), ...tops], byV.map((x) => x.m), { legOk, species, onProgress });
+        // the Discord's "Arceus World Boss" guide (@destryyy, game v0.5.19 - Jimmy 2026-11-29): its winning catch teams
+        // are tried as starting teams too (Ghosts take no damage from Arceus's Normal moves, Fighting hits it hard; ranks
+        // don't help - Arceus grows with them - so the lowest-ranked Lv 100 copy is used). The engine still decides.
+        const seeds = [];
+        let pool2 = byV.map((x) => x.m);
+        if (z?.wb) {
+          const WB_TEAMS = [
+            ['Gallade', 'Golurk', 'Jellicent', 'Terrakion', 'Ho-Oh', 'Chandelure'],
+            ['Giratina (Origin Forme)', 'Ho-Oh', 'Kyogre', 'Dialga', 'Regigigas', 'Gallade'],
+            ['Dusknoir', 'Golurk', 'Jellicent', 'Chandelure', 'Gallade', 'Spiritomb'],
+            ['Giratina', 'Dialga', 'Kyogre', 'Dusknoir', 'Gallade', 'Breloom'],
+          ];
+          const nrm = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+          const own = (() => { try { return GoalKit.here(); } catch { return []; } })().filter((m) => m && +m.level >= 100);
+          const best = new Map();
+          for (const m of own) { const k = nrm(dex(m.id)?.name); const o = best.get(k); if (!o || (+m.rank || 0) < (+o.rank || 0)) best.set(k, m); }
+          for (const names of WB_TEAMS) {
+            const t = []; for (const n of names) { const m = best.get(nrm(n)); if (m && !t.some((x) => species(x) === species(m))) t.push(m); }
+            for (const x of byV) { if (t.length >= 6) break; if (!t.includes(x.m) && !t.some((y) => species(y) === species(x.m))) t.push(x.m); }
+            if (t.length === 6 && dupFree(t) && legOk(t)) seeds.push(t);
+          }
+          const seen = new Set(pool2.map((m) => m.uid)); for (const t of seeds) for (const m of t) if (!seen.has(m.uid)) { seen.add(m.uid); pool2.push(m); }
+        }
+        const g = await GameSim.refine(foeId, tier, [...(cur.length === 6 && dupFree(cur) && legOk(cur) ? [cur] : []), ...seeds, ...tops], pool2, { legOk, species, onProgress });
         if (g) {
           const final = { ko: g.final.ko, left: g.final.left, rounds: g.final.n, steps: g.final.steps || null, engine: true };
           const curE = cur.length === 6 && legOk(cur) ? await GameSim.play(foeId, tier, cur.map((m) => m.uid), 60) : null;
           onProgress?.(1);
           return { foeId, tier, team: g.team, final, today: final, toLevel: [], asMax, current: curE ? { ko: curE.ko, engine: true } : null, at: Date.now(), engine: true };
         }
-      } catch (e) { try { Log.add(`${tier ? 'Elite' : 'Zone'} sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('35-sim:422', __e); } }
+      } catch (e) { try { Log.add(`${tier ? 'Elite' : 'Zone'} sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('35-sim:445', __e); } }
     }
     const final = evaluate(best.team, foeId, 1000, 99, null, z);
     const current = cur.length === 6 ? evaluate(legCap < 99 && !legOk(cur) ? cur.filter((m, i, a) => !isLeg(m) || a.filter(isLeg).indexOf(m) < legCap) : cur, foeId, 1000, 99, null, z) : null;
@@ -1161,7 +1184,7 @@ const Sim = (() => {
   function sidePool(ch) {
     const L = Gm().S?.link, all = Gm().allMons?.() || [];
     if (!L) return all;
-    let side = null; try { side = G().STORY.regionOf(ch)?.key === L.to ? 'to' : 'from'; } catch (__e) { __h('35-sim:676', __e); }
+    let side = null; try { side = G().STORY.regionOf(ch)?.key === L.to ? 'to' : 'from'; } catch (__e) { __h('35-sim:699', __e); }
     return all.filter((m) => { try { return (Gm().groupOf(m.reg) === 'to' ? 'to' : 'from') === side; } catch { return true; } });
   }
   function carriers(ch, { exclude = [], n = 4, minLevel = 90 } = {}) {
@@ -1170,7 +1193,7 @@ const Sim = (() => {
     const away = new Set((Gm().underMons?.() || []).map((m) => m.uid));
     // a new region (Unova) is its own side until its League: only Pokémon of the chapter's side can play it
     const L = Gm().S?.link; let chSide = null;
-    if (L) { try { chSide = G().STORY.regionOf(ch)?.key === L.to ? 'to' : 'from'; } catch (__e) { __h('35-sim:685', __e); } }
+    if (L) { try { chSide = G().STORY.regionOf(ch)?.key === L.to ? 'to' : 'from'; } catch (__e) { __h('35-sim:708', __e); } }
     const fits = (m) => !L || !chSide || ((() => { try { return Gm().groupOf(m.reg) === 'to'; } catch { return false; } })() ? 'to' : 'from') === chSide;
     const seen = new Set(), cands = [];
     for (const m of [...(Gm().ownedMons?.() || [])].sort((a, b) => b.level - a.level)) {
