@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.16
+// @version      3.0.0-beta.17
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.16';
+const VERSION = '3.0.0-beta.17';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6071,7 +6071,11 @@ Views.eliteLeague = (esc) => {
         <div class="dim" style="font-size:var(--t-s);margin-top:4px">${r.members.map((m) => `${esc(m.leader)}${m.champion ? ' (Champion)' : ''} · ${esc(LeagueInfo.cap(m.type || ''))}`).join(' · ')}</div>
         ${LeagueInfo.nightNote(r.key, esc)}
         ${r.next ? (() => { const inPlan = Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === r.key);
-          return `<button class="btn${inPlan ? '' : ' gold'}" data-act="league-add" data-reg="${r.key}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Plan' : 'Add: Win Its Tiers'}</button>`; })() : ''}</div>`;
+          // 3.0 beta (Jimmy 2026-11-29: "how do I rerun sims on elite leagues?"): simulate this tier again now, in the
+          // game's engine - the League task picks the new team up before its next run (never mid-run)
+          const k2 = `G${r.key}:${r.next}`, run2 = Views.__eliteRun?.[k2], busy = run2 != null || runs.has(`${r.key}:${r.next}`);
+          return `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn${inPlan ? '' : ' gold'}" data-act="league-add" data-reg="${r.key}" ${inPlan ? 'disabled' : ''} style="flex:1 1 140px">${inPlan ? 'In Your Plan' : 'Add: Win Its Tiers'}</button>
+            <button class="btn" data-act="league-sim" data-reg="${r.key}" data-tier="${r.next}" ${busy ? 'disabled' : ''} style="flex:1 1 140px">${busy ? `Simulating${run2 != null ? ` ${run2}%` : ''}…` : `Simulate Tier ${r.next} Again`}</button></div>`; })() : ''}</div>`;
     }
   }
   return h;
