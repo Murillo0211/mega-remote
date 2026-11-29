@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1795855444">
+<meta name="kbuild" content="1795911270">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -91,7 +91,7 @@ a{color:var(--acc)}
 /* ---- rows: label on the left, value on the right; a long value drops below, full width ---- */
 .row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--s3);row-gap:2px;padding:7px 0;border-top:1px solid var(--line)}
 .row:first-of-type,h3 + .row{border-top:0}
-.row .k{flex:0 1 auto;color:var(--mute);white-space:nowrap}
+.row .k{flex:0 1 auto;color:var(--mute);min-width:0;overflow-wrap:anywhere} /* (3.0 beta: was nowrap - long task names and status lines ran out of the card on the phone) */
 .row .v{flex:1 1 150px;text-align:right;min-width:0;overflow-wrap:anywhere}
 
 /* ---- buttons: gold = the main action, plain = secondary (screen-coloured), danger = can't be undone ---- */
@@ -248,6 +248,10 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
 /* problems card (3.0 alpha) */
 .card.probc{border-color:color-mix(in srgb,var(--bad,#e05a5a) 60%,var(--line))}
 .probc .prow{margin-top:8px;padding-top:6px;border-top:1px solid var(--line)} .probc .prow:first-of-type{border-top:0;padding-top:0}
+
+/* 3.0 beta: nothing runs outside a card - long words and lines wrap */
+.card{overflow-wrap:anywhere;min-width:0}
+.card span,.card div,.card b{max-width:100%}
 
 /* FIELD:END */
   /* ---- Kinesis's own frame: the phone shell, tabs, toast, sheets; everything else is the shared design ---- */
