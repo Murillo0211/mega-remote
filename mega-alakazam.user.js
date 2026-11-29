@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.14
+// @version      3.0.0-beta.15
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.14';
+const VERSION = '3.0.0-beta.15';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -135,7 +135,7 @@ const Health = (() => {
         const d = document.createElement('div'); d.innerHTML = h; const tx = d.textContent || '';
         if (/class="rkn"[^>]*>[^<]*<\/span>\s*(<span class="rkn")/.test(h)) bad.push(`${t}: a rank badge twice`);
         if (/some of those Pokémon|some Pokémon are away/i.test(tx)) bad.push(`${t}: a vague "some Pokémon" wait`);
-        if (/\bBaie\b|Grotte|Forêt|Colonnes/.test(tx)) bad.push(`${t}: French left in (${(tx.match(/\bBaie\b[^·,\n]{0,20}|Grotte[^·,\n]{0,20}|Forêt[^·,\n]{0,20}|Colonnes[^·,\n]{0,20}/) || [''])[0].trim()})`);
+        if (/\bBaie\b|Grotte|Forêt|Colonnes|Inondés|Volcaniques|Cristaux|Obscurs|Galeries/.test(tx)) bad.push(`${t}: French left in (${(tx.match(/\bBaie\b[^·,\n]{0,20}|Grotte[^·,\n]{0,20}|Forêt[^·,\n]{0,20}|Colonnes[^·,\n]{0,20}/) || [''])[0].trim()})`);
         if (/\b(undefined|NaN)\b|\[object Object\]/.test(tx)) bad.push(`${t}: a broken value`);
       }
       return bad.length ? bad.slice(0, 6).join('; ') : true;
