@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.9
+// @version      3.0.0-beta.10
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.9';
+const VERSION = '3.0.0-beta.10';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3797,7 +3797,7 @@ a{color:var(--acc)}
 /* ---- rows: label on the left, value on the right; a long value drops below, full width ---- */
 .row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--s3);row-gap:2px;padding:7px 0;border-top:1px solid var(--line)}
 .row:first-of-type,h3 + .row{border-top:0}
-.row .k{flex:0 1 auto;color:var(--mute);white-space:nowrap}
+.row .k{flex:0 1 auto;color:var(--mute);min-width:0;overflow-wrap:anywhere} /* (3.0 beta: was nowrap - long task names and status lines ran out of the card on the phone) */
 .row .v{flex:1 1 150px;text-align:right;min-width:0;overflow-wrap:anywhere}
 
 /* ---- buttons: gold = the main action, plain = secondary (screen-coloured), danger = can't be undone ---- */
@@ -3954,6 +3954,10 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
 /* problems card (3.0 alpha) */
 .card.probc{border-color:color-mix(in srgb,var(--bad,#e05a5a) 60%,var(--line))}
 .probc .prow{margin-top:8px;padding-top:6px;border-top:1px solid var(--line)} .probc .prow:first-of-type{border-top:0;padding-top:0}
+
+/* 3.0 beta: nothing runs outside a card - long words and lines wrap */
+.card{overflow-wrap:anywhere;min-width:0}
+.card span,.card div,.card b{max-width:100%}
 
     .wrap{position:fixed;left:0;top:0;bottom:0;z-index:99998;font:var(--t-m)/1.5 var(--font);color:var(--ink);display:flex}
     .rail{width:64px;height:100%;display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:14px;box-sizing:border-box;cursor:pointer;
@@ -5090,7 +5094,7 @@ Views.now = (w, esc, fmtIn) => {
   const d = w.dailies, ug = d.underground, wb = d.worldBoss;
   // compact tiles: the label and the first part of the value; hover (or long-press) for the whole line
   const tile = (k, v) => { const t = document.createElement('div'); t.innerHTML = v; const full = (t.textContent || '').replace(/\s+/g, ' ').trim(); const first = (t.firstChild && t.firstChild.nodeType === 1 && t.firstChild.tagName === 'DIV') ? t.firstChild.innerHTML : v.replace(/<div[\s\S]*$/, '');
-    return `<div title="${esc(k + ': ' + full)}" style="background:var(--well);border:1px solid var(--line);border-radius:10px;padding:5px 8px;min-width:0"><div class="lbl" style="font-size:var(--t-s)">${k}</div><div style="font-size:var(--t-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${first}</div></div>`; };
+    return `<div title="${esc(k + ': ' + full)}" style="background:var(--well);border:1px solid var(--line);border-radius:10px;padding:5px 8px;min-width:0"><div class="lbl" style="font-size:var(--t-s)">${k}</div><div style="font-size:var(--t-s);overflow-wrap:anywhere">${first}</div></div>`; };
   h += `<div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px">`;
   if (ug) h += tile('Underground', `${ug.left} of ${ug.perDay} left · ${ug.running}/${ug.slotsMax} bays busy${ug.finished ? ` · <span class="warn">${ug.finished} ready to collect</span>` : ug.nextBack ? ` · back in ${fmtIn(ug.nextBack)}` : ''}`);
   if (d.candy) {
@@ -5209,7 +5213,7 @@ Views.now = (w, esc, fmtIn) => {
   // ---- 3. alongside (background goals) ----
   const bg = open.filter((g) => GoalTypes[g.type]?.uses === 'background' && !g.paused);
   // running alongside: one short line each, at the foot of Up Next
-  const along = bg.map((g) => { const L = live(g), p = prog(g, L); return `<div style="margin:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()} of ${(+p.need).toLocaleString()}${p.unit ? ' ' + esc(p.unit) : ''}</span>` : ''} <span class="dim">· ${esc(L.line || L.why || L.state || '')}</span></div>`; }).join('');
+  const along = bg.map((g) => { const L = live(g), p = prog(g, L); return `<div style="margin:3px 0;overflow-wrap:anywhere"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()} of ${(+p.need).toLocaleString()}${p.unit ? ' ' + esc(p.unit) : ''}</span>` : ''} <span class="dim">· ${esc(L.line || L.why || L.state || '')}</span></div>`; }).join('');
 
   // ---- 3b. Day Care: eggs in the incubator and how long each has left ----
   try {
@@ -5238,7 +5242,7 @@ Views.now = (w, esc, fmtIn) => {
     for (const g of next.slice(0, 3)) {
       const L = live(g), p = prog(g, L);
       const st = g.paused ? '❚❚ paused' : L.state === 'wait' ? `◐ ${esc(L.why || 'waiting')}` : L.state === 'queued' ? '○ after the one above' : esc(L.why || L.state || '');
-      h += `<div style="display:flex;gap:8px;align-items:center;margin:5px 0" title="${esc(Plan.label(g))}"><span style="flex:none">${pic(g, 28)}</span><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()}/${(+p.need).toLocaleString()}</span>` : ''} <span class="dim" style="font-size:var(--t-s)">${st}</span></div></div>`;
+      h += `<div style="display:flex;gap:8px;align-items:center;margin:5px 0" title="${esc(Plan.label(g))}"><span style="flex:none">${pic(g, 28)}</span><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()}/${(+p.need).toLocaleString()}</span>` : ''} <span class="dim" style="font-size:var(--t-s)">${st}</span></div></div>`;
     }
     if (next.length > 3) h += `<div class="dim" data-act="tab" data-tab="plan" style="cursor:pointer">+ ${next.length - 3} more in the Plan tab ›</div>`;
     if (along) h += `<div class="lbl" style="margin-top:8px">Running alongside</div>${along}`;
