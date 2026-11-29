@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.8
+// @version      3.0.0-beta.9
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.8';
+const VERSION = '3.0.0-beta.9';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6863,7 +6863,7 @@ const Guard = (() => {
       if (allowBots && String(u).startsWith('bot')) continue;
       if (away.has(u)) { bad.push(`${name(downs.find((m) => m.uid === u)?.id)} is in the Underground`); continue; }
       const m = E.read('Game.getMon', null, u);
-      if (!m) { bad.push('a Pokémon that isn\'t in your PC'); continue; }
+      if (!m) { const c = ((E.get('Game.S')?.pension?.mons) || []).find((x) => x.mon?.uid === u)?.mon; bad.push(c ? `${name(c.id)} is in the Day Care` : `a Pokémon no longer in your PC (uid ${u} - traded or released?)`); continue; }
       if ((+m.level || 0) < minLevel) bad.push(`${name(m.id)} is only Lv ${m.level}`);
     }
     if (bad.length) return bad.slice(0, 3).join(', ');
@@ -7140,7 +7140,7 @@ const Risk = (() => {
     const g = E.get('Game'), seen = new Set();
     const useful = (m) => { try { const s = g.statsOf(m); return s.hp + s.def + s.spd + s.spe + Math.max(s.atk, s.spa); } catch { return 0; } };
     const away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
-    return (E.read('Game.ownedMons', []) || []).filter((m) => !away.has(m.uid)).sort((a, b) => useful(b) - useful(a))
+    return GoalKit.owned().filter((m) => !away.has(m.uid)).sort((a, b) => useful(b) - useful(a))
       .filter((m) => { const sp = Sim.species(m); if (seen.has(sp)) return false; seen.add(sp); return true; }).slice(0, 6);
   }
   // { win, who } for a chapter's leader, or null when the chapter has no leader to lose to
@@ -7467,7 +7467,11 @@ const GoalKit = (() => {
   // them and awayNow() is empty, so a daily's own team search scores the full box (GameSim puts them back too)
   let ALL = false;
   const awayNow = () => (ALL ? new Set() : new Set((E.read('Game.underMons', []) || []).map((m) => m.uid)));
-  const here = () => { if (ALL) { const u = E.read('Game.underMons', []) || [], o = E.read('Game.ownedMons', []) || [], seen = new Set(o.map((m) => m.uid)); return [...o, ...u.filter((m) => !seen.has(m.uid))]; } const a = awayNow(); return (E.read('Game.ownedMons', []) || []).filter((m) => !a.has(m.uid)); };
+  // the game's ownedMons includes the Day Care's Pokémon, which can't join a team (getMon doesn't find them): never pick them
+  // (3.0 beta, Jimmy 2026-11-28: the Pokéblock Boss picked one and stopped with "a Pokémon that isn't in your PC")
+  const careSet = () => new Set(((E.get('Game.S')?.pension?.mons) || []).map((x) => x.mon?.uid).filter(Boolean));
+  const owned = () => { const c = careSet(); return (E.read('Game.ownedMons', []) || []).filter((m) => m && !c.has(m.uid)); };
+  const here = () => { if (ALL) { const u = E.read('Game.underMons', []) || [], o = owned(), seen = new Set(o.map((m) => m.uid)); return [...o, ...u.filter((m) => !seen.has(m.uid))]; } const a = awayNow(); return owned().filter((m) => !a.has(m.uid)); };
   async function withAll(fn) { ALL = true; try { return await fn(); } finally { ALL = false; } }
   const allOn = () => ALL;
 
@@ -7478,8 +7482,8 @@ const GoalKit = (() => {
   const SAFE = 3 * 3600_000;
   // score(): { v (higher = better), uids (the team), text } · close(home, full): good enough to go now
   async function gate(g, key, score, close) {
-    const R = E.get('Raids'); let day = null, reset = 0; try { day = R.dateKey(); reset = +R.nextDay(); } catch (__e) { __h('70-plan-00-core:190', __e); }
-    if (key === 'tower') { try { day = 'w' + E.get('Tower').weekKey(); reset = +E.get('Tower').weekEnds(); } catch (__e) { __h('70-plan-00-core:191', __e); } }
+    const R = E.get('Raids'); let day = null, reset = 0; try { day = R.dateKey(); reset = +R.nextDay(); } catch (__e) { __h('70-plan-00-core:194', __e); }
+    if (key === 'tower') { try { day = 'w' + E.get('Tower').weekKey(); reset = +E.get('Tower').weekEnds(); } catch (__e) { __h('70-plan-00-core:195', __e); } }
     const G = (g.gate && g.gate.day === day) ? g.gate : null;
     if (G?.go) return null;
     const late = reset && Date.now() > reset - SAFE;
@@ -7512,8 +7516,8 @@ const GoalKit = (() => {
   function hatchMissing() {
     for (const e of [...(S().pension?.eggs || [])]) {
       if (E.read('Game.inDex', false, +e.id) || !E.read('Game.eggReady', false, e)) continue;
-      let r = null; try { r = E.call('Game.hatchEgg', e.uid); } catch (__e) { __h('70-plan-00-core:224', __e); }
-      if (r) { try { E.call('Game.save'); } catch (__e) { __h('70-plan-00-core:225', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-00-core:225', __e); } Log.add(`hatched a ${name(e.id)} egg from the Day Care`); }
+      let r = null; try { r = E.call('Game.hatchEgg', e.uid); } catch (__e) { __h('70-plan-00-core:228', __e); }
+      if (r) { try { E.call('Game.save'); } catch (__e) { __h('70-plan-00-core:229', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-00-core:229', __e); } Log.add(`hatched a ${name(e.id)} egg from the Day Care`); }
     }
   }
   const LZ = () => E.get('LegendZones');
@@ -7526,7 +7530,7 @@ const GoalKit = (() => {
   // you had comes back when the goal is done. Pokémon in the Underground or on a raid stay put.
   function passTeam(g, ch) {
     if (g.teamSet === ch) return;
-    let picks = []; try { picks = Sim.carriers(+ch, { n: 6, minLevel: 1 }).picks; } catch (__e) { __h('70-plan-00-core:238', __e); }
+    let picks = []; try { picks = Sim.carriers(+ch, { n: 6, minLevel: 1 }).picks; } catch (__e) { __h('70-plan-00-core:242', __e); }
     const uids = picks.map((p) => p.m.uid);
     if (!g.restore.team) g.restore.team = (S().team || []).slice();
     if (uids.length >= Math.min(6, (S().team || []).length || 1) && uids.join() !== (S().team || []).slice(0, 6).join()) { if (setChapterTeam(uids)) Log.add(`team for ${E.get('STORY')?.CHAPTERS?.[ch]?.name || 'chapter ' + ch}: ${picks.map((p) => `${name(p.m.id)} Lv ${p.m.level}`).join(', ')}`); }
@@ -7554,11 +7558,11 @@ const GoalKit = (() => {
   function goChapter(g, ch, label) {
     const a = S().adv || {};
     if (!g.restore) { g.restore = { chapter: a.chapter, loopAdded: null }; Plan.save(); Log.add(`${label}: going to ${E.get('STORY')?.CHAPTERS?.[ch]?.name || 'chapter ' + ch}. Your chapter comes back when it's done.`); }
-    if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-00-core:266', __e); } return 'leaving the legendary zone…'; }
-    if (a.capture && (!a.capture.on || !/new|missing/.test(a.capture.target || ''))) { a.capture.on = true; a.capture.target = 'new'; try { E.call('Game.save'); } catch (__e) { __h('70-plan-00-core:267', __e); } Log.add('turned auto-catch on ("new")'); }
+    if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-00-core:270', __e); } return 'leaving the legendary zone…'; }
+    if (a.capture && (!a.capture.on || !/new|missing/.test(a.capture.target || ''))) { a.capture.on = true; a.capture.target = 'new'; try { E.call('Game.save'); } catch (__e) { __h('70-plan-00-core:271', __e); } Log.add('turned auto-catch on ("new")'); }
     if (+a.chapter !== +ch && fighting()) return 'waiting for this fight to end before moving…';
     if (+a.chapter !== +ch) { if (E.call('Adventure.setChapter', +ch) === false) return 'waiting: the game would not open that chapter'; return 'moving to the chapter…'; }
-    if (!E.read('Adventure.isLooping', false, +ch)) { try { E.call('Adventure.toggleLoop', +ch); g.restore.loopAdded = +ch; Plan.save(); } catch (__e) { __h('70-plan-00-core:270', __e); } }
+    if (!E.read('Adventure.isLooping', false, +ch)) { try { E.call('Adventure.toggleLoop', +ch); g.restore.loopAdded = +ch; Plan.save(); } catch (__e) { __h('70-plan-00-core:274', __e); } }
     passTeam(g, ch);
     return null;
   }
@@ -7571,7 +7575,7 @@ const GoalKit = (() => {
   function rebuild(ch) {
     const a = S().adv || {}, scr = E.get('Screens')?.adventure;
     if (fighting()) return false;
-    if (+a.chapter === +ch && typeof scr?.restartChapter === 'function') { try { scr.restartChapter(+ch); return true; } catch (__e) { __h('70-plan-00-core:283', __e); } }
+    if (+a.chapter === +ch && typeof scr?.restartChapter === 'function') { try { scr.restartChapter(+ch); return true; } catch (__e) { __h('70-plan-00-core:287', __e); } }
     const unlocked = +(a.unlocked ?? 0), other = +ch > 0 ? +ch - 1 : Math.min(unlocked, +ch + 1);
     if (other === +ch || E.call('Adventure.setChapter', other) === false) return false;
     E.call('Adventure.setChapter', +ch);
@@ -7580,7 +7584,7 @@ const GoalKit = (() => {
   const putBack = (g) => GoalTypes.wild.finish(g);
 
 
-  return { wbZone, E, S, name, pending, holder, setTeam, simStale, resimIfStale, awayInfo, takeAway, withAll, allOn, gate, fullTeam, dexHold, LEVEL_WORTH, autoTeam, levelFirst, safe, sideHas, sideOf, lvl, capOf, setChapterTeam, U, awayNow, here, power, poolAt, RD, bst, ownsShiny, want, hatchMissing, LZ, passTeam, bossBusy, bossTeam, goChapter, rebuild, putBack };
+  return { wbZone, E, S, name, pending, holder, setTeam, simStale, resimIfStale, awayInfo, takeAway, owned, careSet, withAll, allOn, gate, fullTeam, dexHold, LEVEL_WORTH, autoTeam, levelFirst, safe, sideHas, sideOf, lvl, capOf, setChapterTeam, U, awayNow, here, power, poolAt, RD, bst, ownsShiny, want, hatchMissing, LZ, passTeam, bossBusy, bossTeam, goChapter, rebuild, putBack };
 })();
 Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, setTeam: GoalKit.setTeam, setChapterTeam: GoalKit.setChapterTeam, here: GoalKit.here, hatchMissing: GoalKit.hatchMissing });
 
@@ -8155,7 +8159,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   function eligible(noTeam, booked) {
     const used = S().under?.used || {}, rsv = reserved(noTeam, booked);
     const away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
-    return (E.read('Game.ownedMons', []) || []).filter((m) => !used[m.uid] && !rsv.has(m.uid) && !away.has(m.uid) && (() => { try { return !U().why(m); } catch { return false; } })());
+    return GoalKit.owned().filter((m) => !used[m.uid] && !rsv.has(m.uid) && !away.has(m.uid) && (() => { try { return !U().why(m); } catch { return false; } })());
   }
   // One expedition by the game's own simulation. r.floors is the floor it reached (floors below the start count as
   // passed: a team that starts at 100 and loses to that floor's guard reads 99 with nothing earned), r.loot one list
@@ -10374,7 +10378,7 @@ const Plan = (() => {
   // who can be the carrier (the goal's "Carrier" menu): your fully-leveled Pokémon, strongest first
   function carrierChoices(n = 40) {
     const G = E.get('Game'), st = (m) => { try { const s = G.statsOf(m); return s.hp + s.def + s.spd + s.spe + Math.max(s.atk, s.spa); } catch { return 0; } };
-    return (E.read('Game.ownedMons', []) || []).filter((m) => m.level >= 100).sort((a, b) => st(b) - st(a)).slice(0, n).map((m) => ({ uid: m.uid, id: m.id, rank: m.rank || 0, name: `${name(m.id)}${m.shiny ? ' ✨' : ''}${m.rank ? ' ' + (['', 'I', 'II', 'III', 'IV', 'V'][m.rank] || m.rank) : ''}` }));
+    return GoalKit.owned().filter((m) => m.level >= 100).sort((a, b) => st(b) - st(a)).slice(0, n).map((m) => ({ uid: m.uid, id: m.id, rank: m.rank || 0, name: `${name(m.id)}${m.shiny ? ' ✨' : ''}${m.rank ? ' ' + (['', 'I', 'II', 'III', 'IV', 'V'][m.rank] || m.rank) : ''}` }));
   }
   // every Exp. Candy you hold (the candy spot counts what it brings in)
   function candyNow() { let n = 0; for (const k of ['exp-candy-s', 'exp-candy-m', 'exp-candy-big', 'exp-candy-xl', 'rare-candy']) n += +E.read('Game.itemCount', 0, k) || 0; return n; }
