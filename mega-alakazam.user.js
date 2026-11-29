@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.10
+// @version      3.0.0-beta.11
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.10';
+const VERSION = '3.0.0-beta.11';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -139,6 +139,18 @@ const Health = (() => {
         if (/\b(undefined|NaN)\b|\[object Object\]/.test(tx)) bad.push(`${t}: a broken value`);
       }
       return bad.length ? bad.slice(0, 6).join('; ') : true;
+    }, true);
+    // 3.0 beta: laid out at phone width (370 px) - nothing may stick out of its card
+    await run('phone screens: nothing outside its card', async () => {
+      const host = UI.root?.() || document.querySelector('#mega-alakazam')?.shadowRoot?.querySelector('.wrap'); if (!host) return true;
+      const bad = [];
+      for (const t of ['now', 'queue', 'tasks', 'care', 'gems', 'blocs', 'legends']) {
+        const box = document.createElement('div'); box.className = 'body'; box.style.cssText = 'position:fixed;left:0;top:0;width:370px;visibility:hidden;z-index:-1;pointer-events:none';
+        try { box.innerHTML = await UI.mvHtml(t); host.appendChild(box);
+          box.querySelectorAll('.card').forEach((c) => { const cr = c.getBoundingClientRect(); for (const el of c.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.right > cr.right + 2 && getComputedStyle(el.parentElement).overflow !== 'hidden') { bad.push(`${t} › ${(c.querySelector('h3')?.textContent || '').trim().slice(0, 24)}: "${(el.textContent || '').trim().slice(0, 30)}"`); break; } } });
+        } catch (e) {} finally { box.remove(); }
+      }
+      return bad.length ? bad.slice(0, 5).join('; ') : true;
     }, true);
     const failed = out.filter((x) => !x.ok && !x.warn);
     try { for (const x of out.filter((y) => !y.ok)) Problems.add({ key: 'selftest:' + x.name, what: `Self-check "${x.name}" ${x.warn ? 'found something' : 'failed'}: ${x.detail}`, did: x.warn ? 'kept going; tell Claude' : 'kept going - this needs a fix from Claude' }); } catch (x) {}
