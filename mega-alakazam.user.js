@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.24
+// @version      3.0.0-beta.25
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.24';
+const VERSION = '3.0.0-beta.25';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5148,7 +5148,26 @@ Views.now = (w, esc, fmtIn) => {
         if (f?.pity) { const pf = Math.min(1, (+f.tries || 0) / f.pity); x += `<div class="lbl" style="margin-top:10px">Master Ball</div><div style="display:grid;grid-template-columns:minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><div class="bar" style="margin:0"><i style="width:${(pf * 100).toFixed(1)}%"></i></div><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${f.tries || 0} of ${f.pity} KOs${f.left != null ? ` · guaranteed in ${f.left} more` : ''}</span></div>`; }
         return x;
       })()}
-      ${isRaid || (scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot)) ? '' : teamLine(L.team)}
+      ${(() => { // Candy Factory run (3.0 beta, Jimmy 2026-11-29): the run's own team (the game copies them for the run) and
+        // the floors ahead - every 5th floor is a candy floor - plus what the run has given so far
+        const run = S.candy?.run; if (scrGoal.type !== 'candy' || !run) return '';
+        const C = E.get('CandyRun'), G = E.get('Game'), step = +(E.get('CONFIG')?.CANDY_RUN?.STEP) || 5, f0 = +run.floor || 1;
+        const kind = (f) => { try { return C.floorNode(f, run.type)?.type || (f % step === 0 ? 'candy' : 'trainer'); } catch { return f % step === 0 ? 'candy' : 'trainer'; } };
+        const iname = (k) => esc(String(k).replace(/-/g, ' ').replace(/\bxl\b/i, 'XL').replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/^Exp Candy/, 'Exp. Candy'));
+        const cells = []; for (let f = Math.max(1, f0 - 2); f <= f0 + 8; f++) {
+          const k = kind(f), cur = f === f0, past = f < f0;
+          cells.push(`<div title="Floor ${f}: ${k === 'candy' ? 'candy floor' : 'trainer'}" style="flex:1 1 0;min-width:0;text-align:center;padding:4px 2px;border-radius:8px;border:${cur ? '2px solid var(--gold)' : '1px solid var(--line)'};background:${k === 'candy' ? 'color-mix(in srgb,var(--gold) 22%,var(--well))' : 'var(--well)'};opacity:${past ? 0.45 : 1}"><div style="font-size:11px;font-weight:800">${f}</div><div style="font-size:10px;overflow-wrap:anywhere">${k === 'candy' ? 'Candy' : 'Trainer'}</div></div>`);
+        }
+        let nextC = f0; while (kind(nextC) !== 'candy' && nextC < f0 + 50) nextC++;
+        let x = `<div class="lbl" style="margin-top:10px">Floors</div><div style="display:flex;gap:4px;margin-top:4px">${cells.join('')}</div>
+          <div class="dim" style="font-size:var(--t-s);margin-top:4px">Floor ${f0} now: ${kind(f0) === 'candy' ? 'a candy floor' : 'a trainer'}${nextC !== f0 ? ` · next candy floor ${nextC} (${nextC - f0} floor${nextC - f0 === 1 ? '' : 's'} away)` : ''}</div>`;
+        const mons = run.mons || [];
+        if (mons.length) x += `<div class="lbl" style="margin-top:10px">Team</div>${mons.map((m) => { let mx = 0, c = 0; try { mx = G.maxHp(m); c = Math.max(0, m.hp ?? mx); } catch (__e) { __h('62-nowview:165', __e); } const fr = mx ? Math.max(0, Math.min(1, c / mx)) : 1; return `<div style="display:grid;grid-template-columns:28px minmax(0,1fr) minmax(40px,30%) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${m.shiny ? E.sprite(m.id).replace('/assets/pokemon/', '/assets/pokemon/shiny/') : E.sprite(m.id)}" width="28" height="28" style="image-rendering:pixelated"><span style="min-width:0;overflow-wrap:anywhere"><b>${nm(m.id)}</b>${MT(m)} <span class="dim">Lv</span> ${m.level}</span><div class="bar" style="margin:0"><i style="width:${(fr * 100).toFixed(1)}%;background:${fr > 0.5 ? 'var(--ok)' : fr > 0.2 ? 'var(--gold)' : 'var(--bad,#e66)'}"></i></div><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${mx ? `${Math.round(c)} / ${Math.round(mx)}` : ''}</span></div>`; }).join('')}`;
+        const got = Object.entries(run.got || {}).filter(([, n]) => n > 0);
+        if (got.length) x += `<div class="lbl" style="margin-top:10px">Got so far</div><div style="margin-top:2px">${got.map(([k, n]) => `${iname(k)} ×${n}`).join(' · ')}</div>`;
+        return x;
+      })()}
+      ${isRaid || scrGoal.type === 'candy' || (scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot)) ? '' : teamLine(L.team)}
       ${where ? `<div class="dim" style="margin-top:6px">📍 ${where}${fight ? ' · ' + fight : ''}</div>` : ''}`;
   } else if (Plan.running && Plan.idle) {
     const I = Plan.idle, g = I.goal, lead = g?.uids?.[0] ? E.read('Game.getMon', null, g.uids[0]) : null;
@@ -5175,8 +5194,8 @@ Views.now = (w, esc, fmtIn) => {
     // then why() says "day" - Mega fetches it (read-only, every 5 min at most) instead of saying "closed"
     const C = E.get('CandyRun'), now = Date.now();
     let why = d.candy.why, type = null;
-    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:178', __e); } }
-    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:179', __e); }
+    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:197', __e); } }
+    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:198', __e); }
     const tname = type ? type[0].toUpperCase() + type.slice(1) : '';
     const inPlan = Plan.hasType('candy');
     h += tile('Candy Factory', d.candy.played || why === 'played' ? `<span class="ok">✔ done today</span>${tname ? ` <span class="dim">(${tname} day)</span>` : ''}`
@@ -5190,12 +5209,12 @@ Views.now = (w, esc, fmtIn) => {
     // the game only fetches the day's draw when its Raids screen opens: Mega fetches it (read-only),
     // at most every 5 min until it has today's, so this line is right without opening that screen
     const R = E.get('Raids'), now = Date.now();
-    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:193', __e); }
-    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:194', __e); } }
+    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:212', __e); }
+    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:213', __e); } }
     let nx = null, reg = null, boss = null, won = false, tries = 0;
-    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:196', __e); }
-    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:197', __e); } }
-    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:198', __e); } }
+    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:215', __e); }
+    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:216', __e); } }
+    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:217', __e); } }
     const inPlan = Plan.hasType('raid'), rname = reg ? esc((E.get('STORY.REGIONS') || []).find((x) => x.key === reg)?.name || reg) : '';
     h += tile('Shiny Raid', !ready ? '<span class="dim">checking today\'s draw…</span>'
       : !reg ? `<span class="dim">no raid today${nx ? ` · next ${DexInfo.clock(nx)}` : ''}</span>`
@@ -5203,14 +5222,14 @@ Views.now = (w, esc, fmtIn) => {
       : `<span class="warn">open now: ✨ ${boss ? nm(boss) : '?'} (${rname})</span>${tries ? ` · ${tries} tries` : ''}<div class="dim">until ${DexInfo.clock(nx)}${inPlan ? '' : ' · add Shiny Raid in the Plan tab and Mega plays it'}</div>`);
   }
   if (d.tower) { const fl = S.tower?.best?.floor; h += tile('Battle Tower', `${fl ? `last run: floor ${fl} · ` : ''}resets in ${fmtIn(d.tower.weekEnds)}`); }
-  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:206', __e); }
-  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:207', __e); }
+  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:225', __e); }
+  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:226', __e); }
   h += tile('World Boss', wb.caught ? '<span class="ok">✔ caught this edition</span>' : wb.catchable ? '<span class="warn">catchable now</span>' : wb.open ? 'shield up' : '<span class="dim">closed</span>');
   { const sm = (() => { try { return History.sideMoney(); } catch { return null; } })();
     h += tile('Money', `₽${(+(() => { try { return History.homeMoney(); } catch { return S.money || 0; } })()).toLocaleString()}${sm ? ` <span class="dim">· ${esc(sm.name)} wallet ₽${sm.money.toLocaleString()}</span>` : ''}`); }
   h += `</div></div>`; // the dailies grid, then the Today card
 
-  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:213', __e); }
+  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:232', __e); }
 
   // ---- dailies (2.17.2, Jimmy 2026-11-25): what's up now, straight from the game. The game's day turns over at
   // 3 PM Pacific, so a daily finished last night is "next in 2 h 48 m", not "done today" ----
@@ -5234,7 +5253,7 @@ Views.now = (w, esc, fmtIn) => {
           return `<div class="row" data-act="task-open" data-k="${d.key}" style="cursor:pointer"><span class="k">${esc(d.name)}${why ? ` <span class="faint" style="font-size:var(--t-s)">· ${esc(why)}</span>` : ''}${d.state === 'ready' && !inQ ? ' <span class="warn" style="font-size:var(--t-s)">· not in your queue</span>' : ''}</span><span class="v"><b class="${cls}">${l}</b></span></div>`; }).join('')
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">${rs ? `Dailies open again ${new Date(rs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} (in ${left(rs)})` : ''} · tap one to open its task · one phone alert per daily when it opens (Settings → phone alerts → Dailies ready)</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:237', __e); }
+  } catch (__e) { __h('62-nowview:256', __e); }
   // ---- coming up (2.19.0, Jimmy 2026-11-25): season / weather / time / moon windows opening today and tomorrow ----
   try {
     const U = Upcoming.list(), ask = Views.__rwAsk || null;
@@ -5253,7 +5272,7 @@ Views.now = (w, esc, fmtIn) => {
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: not in your Pokédex yet · Fight: Elite tiers left · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:256', __e); }
+  } catch (__e) { __h('62-nowview:275', __e); }
   // ---- best next rewards ----
   { const R = nowRewards(), pc = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
     const col = (x) => (x >= 0.6 ? 'ok' : x >= 0.25 ? 'warn' : 'bad');
@@ -5305,7 +5324,7 @@ Views.now = (w, esc, fmtIn) => {
       h += eggForecast(dc, nm, at2);
       h += `</div>`;
     }
-  } catch (__e) { __h('62-nowview:308', __e); }
+  } catch (__e) { __h('62-nowview:327', __e); }
 
   // ---- 4. up next ----
   // up next: not the ones that can't happen for now (zone closed, locked behind another catch)
