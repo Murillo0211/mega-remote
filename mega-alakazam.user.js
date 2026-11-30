@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.39
+// @version      3.0.0-beta.40
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.39';
+const VERSION = '3.0.0-beta.40';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7157,7 +7157,7 @@ const MoveTune = (() => {
       const tick = (+E.get('CONFIG')?.STEP_MS || 650) / 1000, sec = (x) => (isFinite(x) ? `${Math.round(x * tick)} s a win` : 'no wins');
       if (changed.length) Log.add(`moves for ${who || 'the fight'}: ${changed.join('; ')} - ${r.engine ? `in the game's engine: wins ${Math.round(r.koBase * 100)}% → ${Math.round(r.ko * 100)}%, ${sec(r.secBase)} → ${sec(r.sec)}` : `Mega's own estimate: ${Math.round(r.base * 100)} → ${Math.round(r.best * 100)} points`}`);
       return '';
-    } catch (e) { done[sig] = { at: Date.now(), error: String(e) }; return ''; } finally { busy = false; }
+    } catch (e) { done[sig] = { at: Date.now(), error: String(e) }; try { Log.add(`moves for ${who || 'the fight'}: could not be checked (${String(e?.message || e).slice(0, 120)}) - every move stays as it is`); } catch (__e) { __h('69-movetune:136', __e); } return ''; } finally { busy = false; }
   }
   // Settings: turn it off / give every move back
   function giveBack() { let n = 0; for (const u of Object.keys(mine)) if (setOff(u, [])) n++; else delete mine[u]; save(); return n; }
