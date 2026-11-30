@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.31
+// @version      3.0.0-beta.32
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.31';
+const VERSION = '3.0.0-beta.32';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9294,7 +9294,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const t = TW(), run = (() => { try { return t.run(); } catch { return null; } })();
       const standing = (() => { try { return +t.left(); } catch { return null; } })();
       // where the run should end, played out in the game's engine every 10 min while it runs (3.0 beta)
-      if (run && !g.simBusy && Date.now() - (g.sim?.at || 0) > 10 * 60_000) { g.simBusy = true; GameSim.tower(20).then((r) => { if (r) { g.sim = { ...r, from: run.floor }; Plan.save(); } }).catch(() => {}).finally(() => { g.simBusy = false; }); }
+      /* beta.32: off - froze the game */ if (false && run && !g.simBusy && Date.now() - (g.sim?.at || 0) > 10 * 60_000) { g.simBusy = true; GameSim.tower(20).then((r) => { if (r) { g.sim = { ...r, from: run.floor }; Plan.save(); } }).catch(() => {}).finally(() => { g.simBusy = false; }); }
       if (run && S().adv?.tower?.kind === 'tower') return `run in progress · floor ${run.floor} · ${standing ?? '?'} Pokémon still standing`;
       // the run is over (nobody standing): the game wraps it up itself (recap) - leave it alone
       if (run && standing === 0) return `run over at floor ${run.floor} - the game is wrapping it up`;
