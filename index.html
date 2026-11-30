@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1795911270">
+<meta name="kbuild" content="1796029182">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -300,6 +300,12 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
     .boxwrap .side{position:sticky;top:8px}
     .tmwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
   }
+  /* corner guard (Jimmy 2026-11-30): iPhone's floating status pill sits over the top-right corner - keep the header,
+     the tab row and the Game Mode bar clear of it (on by default on iPhone, a switch in Settings) */
+  body.corner header{padding-right:78px}
+  body.corner .tabs{padding-right:78px}
+  body.corner .tabs::after{content:'';flex:0 0 78px}
+  body.corner .gmbar{padding-right:78px}
 </style>
 </head>
 <body>
@@ -1070,6 +1076,10 @@ document.addEventListener('click', (e) => {
   mvSend(el, 'click');
 }, true);
 document.addEventListener('change', (e) => { const el = e.target.closest('.mv select[data-act], .mv select'); if (el && el.closest('.mv')) mvSend(el, 'change'); }, true);
+// corner guard: on by default on an iPhone, remembered per phone
+const cornerOn = () => { const v = localStorage.getItem('k-corner'); return v == null ? /iPhone/.test(navigator.userAgent) : v === '1'; };
+const cornerApply = () => document.body.classList.toggle('corner', cornerOn());
+document.addEventListener('DOMContentLoaded', cornerApply); try { cornerApply(); } catch {}
 function vSet() {
   const s = snap?.set || {};
   // 2.14.1: Mega's own Settings first, exactly as on the PC (its Text Size buttons size this phone's text);
@@ -1077,6 +1087,8 @@ function vSet() {
   return `${mvTab('engine')}
   <div class="lbl" style="margin:16px 2px 6px">This phone</div>
   ${alertsCard()}
+    <div class="card"><h3>Screen Corner</h3><div>Keep the top-right corner clear (the iPhone's floating status pill covers it): the header, the tabs and the Game Mode bar leave room there.</div>
+    <div class="btns"><button class="btn ${cornerOn() ? 'gold' : ''}" data-x="corner">${cornerOn() ? 'On - tap to turn off' : 'Off - tap to turn on'}</button></div></div>
     <div class="card"><h3>This Phone</h3><div>Paired with your PC.${snap ? ` Mega ${esc(snap.ver)}.` : ''}</div>
     <div class="btns"><button class="btn" data-c="ping" data-l="Test the connection">Test the Connection</button><button class="btn" data-c="game.reload" data-l="Reload the game">⟳ Reload Game</button></div>
     <button class="btn danger" data-x="unpair">Unpair This Phone</button>
@@ -1243,7 +1255,7 @@ function gmShow() {
   $('#tabs').innerHTML = '';
   if ($('#gmwrap')) return;
   $('#main').className = '';
-  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><b>🎮 Game Mode</b><span class="dim" id="gmst">connecting to the game…</span><button class="zbtn" data-x="gmx">Exit</button></div><div id="gmsheet"></div><iframe id="gmf" title="The game"></iframe></div>`;
+  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><b>🎮 Game Mode</b><span class="dim" id="gmst">connecting to the game…</span></div><div id="gmsheet"></div><iframe id="gmf" title="The game"></iframe></div>`;
 }
 function gmCss() { cmd('gm.css', {}, 'Game Mode', (r, d) => { if (!d || !GM.on) return; GM.css = d; gmDoc(); GM.h = ''; gmPull(true); }, true); }
 function gmDoc() {
@@ -1377,6 +1389,7 @@ document.addEventListener('click', async (e) => {
   const x = t.dataset.x;
   if (x === 'gm') { if (GM.on) gmClose(); else gmOpen(); return; }
   if (x === 'gmx') { gmClose(); return; }
+  if (x === 'corner') { localStorage.setItem('k-corner', cornerOn() ? '0' : '1'); cornerApply(); render?.(); return; }
   if (x === 'gmgo') { $('#gmsheet').innerHTML = ''; gmPress(t.dataset.i); return; }
   if (x === 'gmsheetx') { $('#gmsheet').innerHTML = ''; return; }
   if (x === 'gmz') { GM.zoom = Math.max(0.35, Math.min(1.2, +(GM.zoom + 0.08 * +t.dataset.v).toFixed(2))); store.set('mr-gmzoom', GM.zoom); const d = $('#gmf')?.contentDocument; if (d) { d.documentElement.style.setProperty('--gmz', GM.zoom); setTimeout(() => { const f = $('#gmf'); if (f) f.style.height = Math.max(400, d.documentElement.scrollHeight) + 'px'; }, 100); } return; }
