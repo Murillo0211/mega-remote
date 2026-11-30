@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.25
+// @version      3.0.0-beta.26
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.25';
+const VERSION = '3.0.0-beta.26';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10130,7 +10130,7 @@ const Plan = (() => {
       else if (g.type === 'special' && g.boss) { win = g.boss.win; how = 'simulated for this encounter'; }
       else if (g.type === 'wboss') { const st = (() => { try { return E.get('WorldBoss').state() || {}; } catch { return {}; } })(); if (st.phase === 'capture') { const z = GoalKit.wbZone(); if (z) zoneInfo(z.id); } else how = "the game's pick - the most damage possible (damage grows with total power)"; }
       else if (g.type === 'under') how = "the game's own expedition simulation";
-      else if (g.type === 'candy') how = 'simulated floor by floor';
+      else if (g.type === 'candy') { const run = S0.candy?.run; if (run?.mons?.length) uids = run.mons.map((m) => m.src || String(m.uid).replace(/^c:/, '')); how = run ? `the run's own team · floor ${run.floor}` : 'simulated floor by floor'; } // (3.0 beta: showed the training team)
       else if (['level', 'money', 'wild', 'souls', 'loot', 'shinyWild'].includes(g.type)) how = 'best carriers for this chapter';
       return { uids, win, how };
     } catch { return null; }
