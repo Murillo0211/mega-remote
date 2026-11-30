@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796030469">
+<meta name="kbuild" content="1796064597">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -498,7 +498,7 @@ function onSnap() {
   }
   // replies that arrive later (a sim finishing)
   for (const [id, w] of watch) { const r = snap.re?.[id]; if (r && w(r.data)) watch.delete(id); }
-  render();
+  if (GM.on || !['now', 'tasks', 'plan', 'care', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
 }
 const watch = new Map();
 // live ticks (every 2 s while this app is open): just the numbers that move, merged into the last full update
@@ -709,7 +709,11 @@ async function tradePost(uid) {
 // ---- Mega's own screens (Settings, Fights), shown as Mega draws them; buttons press Mega's buttons on the PC.
 // This keeps Kinesis and Mega the same: anything those screens get, the phone gets too.
 const MV = { html: {}, at: {}, busy: {} };
-function mvLoad(tab) { if (MV.busy[tab]) return; MV.busy[tab] = 1; cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, true); }
+// keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
+let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
+const scrolling = () => Date.now() - touchAt < 900;
+function mvLoad(tab) { if (MV.busy[tab]) return; MV.busy[tab] = 1; cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
+function mvRedraw() { if (scrolling()) { clearTimeout(mvRedraw.t); mvRedraw.t = setTimeout(mvRedraw, 400); return; } render(); }
 function mvBox(tab) {
   if (!MV.html[tab] || Date.now() - (MV.at[tab] || 0) > 60_000) mvLoad(tab);
   if (!MV.html[tab]) return `<div class="card dim">Loading from your PC…</div>`;
@@ -972,7 +976,9 @@ function render() {
   const ae = document.activeElement, mvFocus = ae && ae.closest?.('.mv') && ae.matches('input') ? { tab: ae.closest('.mv').dataset.mvtab, sel: ae.className ? 'input.' + ae.className.trim().split(/\s+/)[0] : 'input', pos } : null;
   const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the PC is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
   $('#main').className = ['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '';
-  $('#main').innerHTML = Icons.swap(why + (tab === 'set' ? '' : banner) + V());
+  { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
+    M0.innerHTML = Icons.swap(why + (tab === 'set' ? '' : banner) + V()); if (y) window.scrollTo(0, y);
+    clearTimeout(render.mh); render.mh = setTimeout(() => { M0.style.minHeight = ''; }, 1500); }
   animateHp();
   if (mvFocus) { const el = document.querySelector(`.mv[data-mvtab="${mvFocus.tab}"] ${mvFocus.sel}`); if (el) { el.focus(); try { el.setSelectionRange(mvFocus.pos, mvFocus.pos); } catch {} } }
   mvFolds();
