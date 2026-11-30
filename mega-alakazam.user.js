@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.30
+// @version      3.0.0-beta.31
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.30';
+const VERSION = '3.0.0-beta.31';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1469,7 +1469,30 @@ const GameSim = (() => {
     for (let i = 0; i < n; i++) { const r = gymOnce(ch, uids, base); if (r.win) { w++; st += r.steps; } if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } }
     return { ko: w / n, n, steps: w ? st / w : 0 };
   }
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym };
+  // ---- the Battle Tower (3.0 beta, Jimmy 2026-11-29): the rest of this week's run played in the game's own engine,
+  // from where it stands now (or a fresh run); the floor it ends on, n times -> median and range
+  function towerOnce(base) {
+    const G = E.get('Game'), A = E.get('Adventure');
+    const x = structuredClone(base || G.S);
+    let floor = null;
+    G.sandbox(x, () => {
+      const ad = A.ensure();
+      if (!ad.tower) { try { if (A.startTower(false, 'tower') === false) return; } catch { return; } }
+      for (let s = 0; s < 80000; s++) {
+        const ev = A.step() || [];
+        const end = ev.find((e) => e.type === 'towerEnd'); if (end) { floor = +end.floor || null; return; }
+        if (!ad.tower && s > 5) return;
+      }
+    });
+    return floor;
+  }
+  async function tower(n = 20) {
+    const base = structuredClone(E.get('Game').S), out = []; let t0 = performance.now();
+    for (let i = 0; i < n; i++) { const f = towerOnce(base); if (f) out.push(f); if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } }
+    out.sort((a, b) => a - b);
+    return out.length ? { median: out[out.length >> 1], low: out[Math.floor(out.length * 0.1)], high: out[Math.ceil(out.length * 0.9) - 1], n: out.length, at: Date.now() } : null;
+  }
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, towerOnce, tower };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -5168,7 +5191,18 @@ Views.now = (w, esc, fmtIn) => {
         if (got.length) x += `<div class="lbl" style="margin-top:10px">Got so far</div><div style="margin-top:2px">${got.map(([k, n]) => `${iname(k)} ×${n}`).join(' · ')}</div>`;
         return x;
       })()}
-      ${isRaid || scrGoal.type === 'candy' || (scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot)) ? '' : teamLine(L.team)}
+      ${(() => { // Battle Tower (3.0 beta, Jimmy 2026-11-29): the floor it's on and where the game's engine says it ends - not
+        // the team (the Tower uses your whole box)
+        if (scrGoal.type !== 'tower') return '';
+        let run = null; try { run = E.get('Tower').run(); } catch (__e) { __h('62-nowview:173', __e); }
+        const sim = scrGoal.sim, top = S.tower?.top, wkBest = S.tower?.best;
+        let x = `<div class="lbl" style="margin-top:10px">Floor</div><div style="font-size:22px;font-weight:800">${run ? run.floor : '-'}${sim?.median ? ` <span class="dim" style="font-size:var(--t-m)">→ about ${sim.median}</span>` : ''}</div>`;
+        if (sim?.median) x += `<div class="dim" style="font-size:var(--t-s)">The game's engine played the rest of this run ${sim.n} times: it ends around floor <b>${sim.median}</b> (${sim.low}–${sim.high}) · simulated ${DexInfo.clock(sim.at)}${sim.from != null && run && sim.from !== run.floor ? ` from floor ${sim.from}` : ''}</div>`;
+        else if (run) x += `<div class="dim" style="font-size:var(--t-s)">Simulating where this run ends…</div>`;
+        if (top) x += `<div class="dim" style="font-size:var(--t-s);margin-top:2px">Best ever: floor ${top}</div>`;
+        return x;
+      })()}
+      ${isRaid || scrGoal.type === 'candy' || scrGoal.type === 'tower' || (scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot)) ? '' : teamLine(L.team)}
       ${where ? `<div class="dim" style="margin-top:6px">📍 ${where}${fight ? ' · ' + fight : ''}</div>` : ''}`;
   } else if (Plan.running && Plan.idle) {
     const I = Plan.idle, g = I.goal, lead = g?.uids?.[0] ? E.read('Game.getMon', null, g.uids[0]) : null;
@@ -5195,8 +5229,8 @@ Views.now = (w, esc, fmtIn) => {
     // then why() says "day" - Mega fetches it (read-only, every 5 min at most) instead of saying "closed"
     const C = E.get('CandyRun'), now = Date.now();
     let why = d.candy.why, type = null;
-    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:197', __e); } }
-    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:198', __e); }
+    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:208', __e); } }
+    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:209', __e); }
     const tname = type ? type[0].toUpperCase() + type.slice(1) : '';
     const inPlan = Plan.hasType('candy');
     h += tile('Candy Factory', d.candy.played || why === 'played' ? `<span class="ok">✔ done today</span>${tname ? ` <span class="dim">(${tname} day)</span>` : ''}`
@@ -5210,12 +5244,12 @@ Views.now = (w, esc, fmtIn) => {
     // the game only fetches the day's draw when its Raids screen opens: Mega fetches it (read-only),
     // at most every 5 min until it has today's, so this line is right without opening that screen
     const R = E.get('Raids'), now = Date.now();
-    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:212', __e); }
-    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:213', __e); } }
+    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:223', __e); }
+    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:224', __e); } }
     let nx = null, reg = null, boss = null, won = false, tries = 0;
-    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:215', __e); }
-    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:216', __e); } }
-    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:217', __e); } }
+    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:226', __e); }
+    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:227', __e); } }
+    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:228', __e); } }
     const inPlan = Plan.hasType('raid'), rname = reg ? esc((E.get('STORY.REGIONS') || []).find((x) => x.key === reg)?.name || reg) : '';
     h += tile('Shiny Raid', !ready ? '<span class="dim">checking today\'s draw…</span>'
       : !reg ? `<span class="dim">no raid today${nx ? ` · next ${DexInfo.clock(nx)}` : ''}</span>`
@@ -5223,14 +5257,14 @@ Views.now = (w, esc, fmtIn) => {
       : `<span class="warn">open now: ✨ ${boss ? nm(boss) : '?'} (${rname})</span>${tries ? ` · ${tries} tries` : ''}<div class="dim">until ${DexInfo.clock(nx)}${inPlan ? '' : ' · add Shiny Raid in the Plan tab and Mega plays it'}</div>`);
   }
   if (d.tower) { const fl = S.tower?.best?.floor; h += tile('Battle Tower', `${fl ? `last run: floor ${fl} · ` : ''}resets in ${fmtIn(d.tower.weekEnds)}`); }
-  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:225', __e); }
-  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:226', __e); }
+  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:236', __e); }
+  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:237', __e); }
   h += tile('World Boss', wb.caught ? '<span class="ok">✔ caught this edition</span>' : wb.catchable ? '<span class="warn">catchable now</span>' : wb.open ? 'shield up' : '<span class="dim">closed</span>');
   { const sm = (() => { try { return History.sideMoney(); } catch { return null; } })();
     h += tile('Money', `₽${(+(() => { try { return History.homeMoney(); } catch { return S.money || 0; } })()).toLocaleString()}${sm ? ` <span class="dim">· ${esc(sm.name)} wallet ₽${sm.money.toLocaleString()}</span>` : ''}`); }
   h += `</div></div>`; // the dailies grid, then the Today card
 
-  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:232', __e); }
+  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:243', __e); }
 
   // ---- dailies (2.17.2, Jimmy 2026-11-25): what's up now, straight from the game. The game's day turns over at
   // 3 PM Pacific, so a daily finished last night is "next in 2 h 48 m", not "done today" ----
@@ -5254,7 +5288,7 @@ Views.now = (w, esc, fmtIn) => {
           return `<div class="row" data-act="task-open" data-k="${d.key}" style="cursor:pointer"><span class="k">${esc(d.name)}${why ? ` <span class="faint" style="font-size:var(--t-s)">· ${esc(why)}</span>` : ''}${d.state === 'ready' && !inQ ? ' <span class="warn" style="font-size:var(--t-s)">· not in your queue</span>' : ''}</span><span class="v"><b class="${cls}">${l}</b></span></div>`; }).join('')
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">${rs ? `Dailies open again ${new Date(rs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} (in ${left(rs)})` : ''} · tap one to open its task · one phone alert per daily when it opens (Settings → phone alerts → Dailies ready)</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:256', __e); }
+  } catch (__e) { __h('62-nowview:267', __e); }
   // ---- coming up (2.19.0, Jimmy 2026-11-25): season / weather / time / moon windows opening today and tomorrow ----
   try {
     const U = Upcoming.list(), ask = Views.__rwAsk || null;
@@ -5273,7 +5307,7 @@ Views.now = (w, esc, fmtIn) => {
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: not in your Pokédex yet · Fight: Elite tiers left · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:275', __e); }
+  } catch (__e) { __h('62-nowview:286', __e); }
   // ---- best next rewards ----
   { const R = nowRewards(), pc = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
     const col = (x) => (x >= 0.6 ? 'ok' : x >= 0.25 ? 'warn' : 'bad');
@@ -5325,7 +5359,7 @@ Views.now = (w, esc, fmtIn) => {
       h += eggForecast(dc, nm, at2);
       h += `</div>`;
     }
-  } catch (__e) { __h('62-nowview:327', __e); }
+  } catch (__e) { __h('62-nowview:338', __e); }
 
   // ---- 4. up next ----
   // up next: not the ones that can't happen for now (zone closed, locked behind another catch)
@@ -9259,6 +9293,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     async step(g) {
       const t = TW(), run = (() => { try { return t.run(); } catch { return null; } })();
       const standing = (() => { try { return +t.left(); } catch { return null; } })();
+      // where the run should end, played out in the game's engine every 10 min while it runs (3.0 beta)
+      if (run && !g.simBusy && Date.now() - (g.sim?.at || 0) > 10 * 60_000) { g.simBusy = true; GameSim.tower(20).then((r) => { if (r) { g.sim = { ...r, from: run.floor }; Plan.save(); } }).catch(() => {}).finally(() => { g.simBusy = false; }); }
       if (run && S().adv?.tower?.kind === 'tower') return `run in progress · floor ${run.floor} · ${standing ?? '?'} Pokémon still standing`;
       // the run is over (nobody standing): the game wraps it up itself (recap) - leave it alone
       if (run && standing === 0) return `run over at floor ${run.floor} - the game is wrapping it up`;
@@ -9270,7 +9306,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!run) { const top6 = () => { const ms = GoalKit.here().slice().sort((a, b) => GoalKit.power(b) - GoalKit.power(a)).slice(0, 6); return { v: ms.reduce((t, m) => t + GoalKit.power(m), 0), uids: ms.map((m) => m.uid), text: `best 6 power ${ms.reduce((t, m) => t + GoalKit.power(m), 0).toLocaleString()}` }; };
         const w = await GoalKit.gate(g, 'tower', async () => top6(), (h, f) => h.v >= 0.95 * f.v); if (w) return w; }
       let ok = false; try { ok = E.call('Adventure.startTower', false, 'tower'); } catch (e) { Log.add('Battle Tower: the game refused to start (' + (e?.message || e) + ')'); }
-      try { E.call('App.refresh'); } catch (__e) { __h('70-plan-12-tower:32', __e); }
+      try { E.call('App.refresh'); } catch (__e) { __h('70-plan-12-tower:34', __e); }
       if (ok && S().adv?.tower) { Log.add(run ? 'Battle Tower: resumed this week\'s run' : 'Battle Tower: started this week\'s run'); return run ? 'resumed the run' : 'started this week\'s run'; }
       return 'could not start the Tower - see the log';
     },
