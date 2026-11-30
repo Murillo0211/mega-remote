@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.28
+// @version      3.0.0-beta.29
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.28';
+const VERSION = '3.0.0-beta.29';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5946,7 +5946,7 @@ const GemFocus = (() => {
         if (r.rank >= r.max) return '';
         if (!r.why && okKeys(r).length) return `<button class="btn sm gold" data-act="gem-pick-open" data-uid="${r.m.uid}" style="width:auto;margin:0;flex:none">${F.openPick === r.m.uid ? 'Close' : 'Rank Up'}</button>`;
         const c = !r.why || /gem/i.test(r.why) ? combineFor(r) : null;
-        if (c) return `<button class="btn sm" data-act="gem-fuse" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
+        if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
         return '';
       };
       const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((x) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-key="${x.k}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-label="${esc(x.label)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${r.need} × ${esc(x.label)} (you have ${x.have})</button>`).join('')}</div>`;
