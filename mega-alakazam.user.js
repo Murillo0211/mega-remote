@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.37
+// @version      3.0.0-beta.38
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.37';
+const VERSION = '3.0.0-beta.38';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5193,7 +5193,7 @@ Views.now = (w, esc, fmtIn) => {
         if (scrGoal.type !== 'discord' || !['axsiom', 'mix'].includes(scrGoal.spot)) return '';
         const T = (() => { try { return GoalTypes.runTake(scrGoal); } catch { return null; } })(); if (!T) return '';
         const hrs = Math.max(1 / 60, (Date.now() - T.since) / 3.6e6), per = T.money / hrs;
-        return `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><div class="lbl">This run · ${hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h'}</div><div style="margin-top:2px">₽ <b>${Math.round(T.money).toLocaleString()}</b> <span class="dim">(${Math.round(per).toLocaleString()}/h)</span></div><div style="margin-top:2px;font-size:var(--t-s)">${T.berries.length ? T.berries.map((b) => `${esc(b.name)} <b>×${b.n}</b>`).join(' · ') : '<span class="dim">no berries yet</span>'}</div><div style="margin-top:4px;font-size:var(--t-s)"><span class="lbl" style="margin:0">Shinies</span> ${T.shinies?.length ? T.shinies.map((x) => `<span style="display:inline-flex;align-items:center;gap:2px;margin-right:6px" title="${esc(Casing.names(x.where))} · ${DexInfo.clock(x.at)}"><img src="${E.sprite(x.id).replace('/assets/pokemon/', '/assets/pokemon/shiny/')}" width="24" height="24" style="image-rendering:pixelated">${nm(x.id)} ✨</span>`).join('') : '<span class="dim">none yet</span>'}</div></div>`;
+        return `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><div class="lbl">This run · ${hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h'}</div><div style="margin-top:2px">₽ <b>${Math.round(T.money).toLocaleString()}</b> <span class="dim">(${Math.round(per).toLocaleString()}/h)</span></div><div style="margin-top:2px;font-size:var(--t-s)">${T.berries.length ? T.berries.map((b) => `${esc(b.name)} <b>×${b.n}</b>`).join(' · ') : '<span class="dim">no berries yet</span>'}</div><div style="margin-top:4px;font-size:var(--t-s)"><span class="lbl" style="margin:0">Shinies</span> ${T.shinies?.length ? T.shinies.map((x) => `<span title="${esc(Casing.names(x.where))} · ${DexInfo.clock(x.at)}">${nm(x.id)} ✨</span>`).join(' · ') : '<span class="dim">none yet</span>'}</div></div>`;
       })()}
       ${(() => { if (!isRaid) return ''; // Shiny Boss · My Team · Master Ball
         const G = E.get('Game'), hpOf = (m) => { try { return [Math.max(0, G.curHp(m)), G.maxHp(m)]; } catch { return [0, 0]; } };
@@ -10188,6 +10188,11 @@ const Plan = (() => {
       // Jimmy 2026-11-29: the Sinnoh League ran while Now said nothing was running - Unova held the queue spot, then
       // stepped aside for the run in progress): the owner of the run takes the screen back
       if (h && !runs.some((x) => type(x).uses === 'screen')) { const ow = st.goals.find((g) => !g.done && !g.paused && live[g.id]?.state === 'queued' && own(g)); if (ow) { live[ow.id] = { state: 'ready', why: null }; runs.push(ow); } }
+      // a training task that takes the screen back from another task starts its "This run" tally over (3.0 beta, Jimmy
+      // 2026-11-30: it didn't reset when the Axsiom Plan resumed after Battle XP)
+      { const scr = runs.find((g) => type(g).uses === 'screen');
+        if (scr && lastScreen && scr.id !== lastScreen && scr.type === 'discord' && scr.run) { scr.run = null; save(); Log.add(`${name(scr)}: back on the screen - "This run" starts over`); }
+        if (scr) lastScreen = scr.id; }
       const screenRuns = runs.some((g) => type(g).uses === 'screen');
       // a real goal wants the screen: end the idle job first (team, buddy, loop and chapter go back)
       if ((screenRuns || h) && st.idle) await idleStop(screenRuns ? 'a goal is ready' : `${h} started`);
@@ -10243,6 +10248,7 @@ const Plan = (() => {
   // wanders into new story chapters) and puts everything back when a real goal needs the screen.
   let idleLine = '', freeSince = 0;
   const waitSince = new Map(); // goal id -> when it started waiting and why (for the "Started" alert)
+  let lastScreen = null; // the goal that had the screen last tick
   const parked = new Map(); // goal id -> { until, why }: waiting for its Pokémon to come back, the next task runs meanwhile
   // the card's numbers move (floor reached, who's back): re-read them from the game each time it's shown
   const refreshNeed = (n) => { if (!n?.away) return n; try { const left = n.away.filter((x) => (E.read('Game.underMons', []) || []).some((m) => m.uid === x.uid) || x.gone); return { ...n, away: GoalKit.awayInfo(left.map((x) => x.uid)) }; } catch { return n; } };
@@ -10272,14 +10278,14 @@ const Plan = (() => {
   }
   async function idleStop(why) {
     const g = st.idle; if (!g) return;
-    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:280', __e); }
+    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:286', __e); }
     st.idle = null; delete live.idle; save();
     Log.add(`idle leveling stopped: ${why}`);
   }
   // nothing to level: keep the current chapter looping so the game can't move on to new story chapters
   function idlePark() {
     const ch = +(E.get('Game.S')?.adv?.chapter);
-    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:287', __e); } }
+    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:293', __e); } }
     live.idle = { state: 'running', line: idleLine };
   }
 
@@ -10302,7 +10308,7 @@ const Plan = (() => {
         Log.add(`added "Beat the ${nm} League" right after your dailies - they take the screen when they're due, Unova gets it the rest of the time`);
       }
       localStorage.setItem(key, '1');
-    } catch (__e) { __h('70-plan-20-engine:310', __e); }
+    } catch (__e) { __h('70-plan-20-engine:316', __e); }
     storyPlace();
   }
   // the story goal sits right after the daily screen jobs (Shiny Raid, Candy Factory, Battle Tower, World
@@ -10317,7 +10323,7 @@ const Plan = (() => {
       const want = last;
       const id = open[si].id;
       for (let n = 0; n < 60; n++) { const cur = Plan.goals.filter((g) => !g.done).findIndex((g) => g.id === id); if (cur === want) break; Plan.move(id, cur < want ? 1 : -1); }
-    } catch (__e) { __h('70-plan-20-engine:325', __e); }
+    } catch (__e) { __h('70-plan-20-engine:331', __e); }
   }
   function formGoals() {
     try {
@@ -10327,7 +10333,7 @@ const Plan = (() => {
         if (!Plan.goals.some((g) => g.type === 'legend' && g.foe === z.id && !g.done)) { Plan.add('legend', { foe: z.id, forms: true }); Log.add(`added "Catch every ${z.name} form" - a new form appears each week until you have all ${z.forms.length}`); }
         localStorage.setItem(key, '1');
       }
-    } catch (__e) { __h('70-plan-20-engine:335', __e); }
+    } catch (__e) { __h('70-plan-20-engine:341', __e); }
   }
   function boot() {
     setTimeout(formGoals, 20_000); setInterval(storyGoal, 60_000); setTimeout(storyGoal, 25_000);
