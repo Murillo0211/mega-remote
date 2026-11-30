@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.29
+// @version      3.0.0-beta.30
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.29';
+const VERSION = '3.0.0-beta.30';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3563,7 +3563,7 @@ const Sub = (() => {
     now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Held', null], ['none', 'Not Held', /^\0$/]],
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     engine: [['phone', 'Phone', /phone alerts|kinesis|popups|connection/], ['plan', 'Plan', /leveling chapters|goal chains|when the plan is idle|berries|moves/], ['look', 'Look', /^tabs$|top bar|text size/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
@@ -3595,7 +3595,7 @@ const Sub = (() => {
     if (!groups[pick]?.length) pick = shown[0][0];
     const box = document.createElement('div');
     for (const n of lead) box.appendChild(n);
-    const bar = `<div class="chips subtabs" style="position:sticky;top:-12px;z-index:3;background:var(--bg);margin:-4px -2px 8px;padding:6px 2px">${shown.map(([k, l]) => `<button class="chip${k === pick ? ' on' : ''}" data-act="subtab" data-tab="${tab}" data-k="${k}">${esc(l)} <span class="faint" style="font-weight:700">${groups[k].filter((n) => n.nodeType === 1 && n.classList.contains('card')).length}</span></button>`).join('')}</div>`;
+    const bar = `<div class="chips subtabs" style="position:sticky;top:-12px;z-index:3;background:var(--bg);margin:-4px -2px 8px;padding:6px 2px">${shown.map(([k, l]) => `<button class="chip${k === pick ? ' on' : ''}" data-act="subtab" data-tab="${tab}" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
     const sec = document.createElement('div');
     for (const n of groups[pick]) sec.appendChild(n);
     return (opt.pick ? '' : bar) + box.innerHTML + sec.innerHTML;
