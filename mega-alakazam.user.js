@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.23
+// @version      3.0.0-beta.24
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.23';
+const VERSION = '3.0.0-beta.24';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5279,7 +5279,7 @@ Views.now = (w, esc, fmtIn) => {
     if (R.length) {
       const M = (x) => (x >= 1e6 ? (x / 1e6).toFixed(1) + ' M' : Math.round(x / 1e3) + ' k');
       const have = ['exp-candy-s', 'exp-candy-m', 'exp-candy-big', 'exp-candy-xl'].map((k) => [k, +E.read('Game.itemCount', 0, k) || 0]).filter(([, n]) => n);
-      h += `<div class="card"><h3>🍬 Ready for Candy <span class="dim" style="font-weight:600">· ${R.length}</span></h3><div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, so battling is slow: feed these Exp. Candies. Discord tier-list picks first.</div>${R.slice(0, 8).map((r) => `<div style="display:grid;grid-template-columns:26px max-content minmax(0,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="white-space:nowrap"><b>${esc(Casing.names(E.get('Game.DEX')?.[r.id]?.name || '#' + r.id))}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}</span><span>${r.tier ? '<span class="ok" style="font-size:var(--t-s)">Discord pick</span>' : ''}</span><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${M(r.left)} XP to 100</span></div>`).join('')}${R.length > 8 ? `<div class="dim" style="margin-top:4px">+ ${R.length - 8} more</div>` : ''}${have.length ? `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">You have: ${have.map(([k, n]) => `${esc(Casing.names(E.get('CONFIG')?.ITEMS?.[k]?.name || k))} ×${n}`).join(' · ')}</div>` : ''}</div>`;
+      h += `<div class="card"><h3>🍬 Ready for Candy <span class="dim" style="font-weight:600">· ${R.length}</span></h3><div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, so battling is slow: feed these Exp. Candies. Discord tier-list picks first.</div>${R.slice(0, 8).map((r) => `<div style="display:grid;grid-template-columns:26px minmax(0,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(Casing.names(E.get('Game.DEX')?.[r.id]?.name || '#' + r.id))}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}${r.tier ? ' <span class="ok" style="font-size:var(--t-s)">Discord pick</span>' : ''}</span><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${M(r.left)} XP to 100</span></div>`).join('')}${R.length > 8 ? `<div class="dim" style="margin-top:4px">+ ${R.length - 8} more</div>` : ''}${have.length ? `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">You have: ${have.map(([k, n]) => `${esc(Casing.names(E.get('CONFIG')?.ITEMS?.[k]?.name || k))} ×${n}`).join(' · ')}</div>` : ''}</div>`;
     }
   }
 
@@ -11273,28 +11273,29 @@ const Decisions = (() => {
     r['leveling chapter'] = safe(() => top?.name);
     r['leveling carriers'] = safe(() => top ? Sim.carriers(top.ch, { n: 2 }).picks.map((p) => nm(p.m.id)).sort().join(', ') : '');
     r['idle trainees'] = safe(() => GoalTypes.idlePick(4).map(monName).join(', '));
-    r['gem order'] = safe(() => EliteInfo.gems().top.map((c) => `${nm(c.m.id)} (${c.key})`).join(', '));
+    // 3.0 beta: Rank Up goes by the Discord picks (the stat-based list is gone from the screens) - track what Mega shows
+    r['gem order'] = safe(() => GemFocus.readyRows().filter((c) => c.state === 'ready').map((c) => `${nm(c.m.id)} (${c.key})`).join(', '));
     const story = (Plan.goals || []).find((g) => !g.done && g.type === 'story');
     if (story && GymPlan.saved) for (const [ch, p] of Object.entries(GymPlan.saved)) {
       if (!p?.plan) continue;
       r[`gym plan ${p.gym || ch}`] = safe(() => `${Math.round(p.plan.win * 20) * 5}% · ` + p.plan.team.map((t) => nm(t.id || t.base)).join(', '));
     }
     for (const g of Plan.goals || []) if (!g.done) r[`goal: ${Plan.label ? Plan.label(g) : g.type}`] = safe(() => GoalTypes[g.type]?.check(g)?.state);
-    try { const ST = E.get('STORY'); for (const reg of new Set(ST.CHAPTERS.map((c, i) => ST.regionOf(i)?.key).filter(Boolean))) r[`level cap ${reg}`] = safe(() => ST.regionCap(E.get('Game.S')?.adv, reg)); } catch (__e) { __h('77-decisions:28', __e); }
+    try { const ST = E.get('STORY'); for (const reg of new Set(ST.CHAPTERS.map((c, i) => ST.regionOf(i)?.key).filter(Boolean))) r[`level cap ${reg}`] = safe(() => ST.regionCap(E.get('Game.S')?.adv, reg)); } catch (__e) { __h('77-decisions:29', __e); }
     return r;
   }
   // the version that is about to be replaced writes its decisions down
-  function save() { try { if (!Engine.ready()) return; localStorage.setItem(KEY, JSON.stringify({ ver: VERSION, at: Date.now(), r: now() })); } catch (__e) { __h('77-decisions:32', __e); } }
+  function save() { try { if (!Engine.ready()) return; localStorage.setItem(KEY, JSON.stringify({ ver: VERSION, at: Date.now(), r: now() })); } catch (__e) { __h('77-decisions:33', __e); } }
   // the new version (once): what changed since that record
   function compare() {
     // not connected to the game yet: every decision would read blank, so compare nothing and record nothing
     // (a reload that missed the hook once turned 15 decisions into "Mont Abrupt -> (blank)" and a false warning)
     if (!Engine.ready()) return null;
-    let rec = null; try { rec = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (__e) { __h('77-decisions:38', __e); }
+    let rec = null; try { rec = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (__e) { __h('77-decisions:39', __e); }
     if (!rec || rec.ver === VERSION) {
-      let d = null; try { d = JSON.parse(localStorage.getItem(DIFF) || 'null'); } catch (__e) { __h('77-decisions:40', __e); }
+      let d = null; try { d = JSON.parse(localStorage.getItem(DIFF) || 'null'); } catch (__e) { __h('77-decisions:41', __e); }
       // a diff recorded while disconnected (every new value blank) proves nothing: drop it
-      if (d?.changed?.length && d.changed.every((c) => c.now === '' || c.now === '(none)')) { try { localStorage.removeItem(DIFF); } catch (__e) { __h('77-decisions:42', __e); } return null; }
+      if (d?.changed?.length && d.changed.every((c) => c.now === '' || c.now === '(none)')) { try { localStorage.removeItem(DIFF); } catch (__e) { __h('77-decisions:43', __e); } return null; }
       return d;
     }
     if (Date.now() - rec.at > 60 * 60_000) { localStorage.removeItem(KEY); return null; } // too old: the save has moved on
@@ -11305,7 +11306,7 @@ const Decisions = (() => {
       changed.push({ k, was: rec.r[k] ?? '(none)', now: cur[k] ?? '(none)', expected: EXPECTED.some((x) => k.startsWith(x)) });
     }
     const d = { from: rec.ver, to: VERSION, at: Date.now(), n: Object.keys(cur).length, changed };
-    try { localStorage.setItem(DIFF, JSON.stringify(d)); localStorage.setItem(KEY, JSON.stringify({ ver: VERSION, at: Date.now(), r: cur })); } catch (__e) { __h('77-decisions:53', __e); }
+    try { localStorage.setItem(DIFF, JSON.stringify(d)); localStorage.setItem(KEY, JSON.stringify({ ver: VERSION, at: Date.now(), r: cur })); } catch (__e) { __h('77-decisions:54', __e); }
     return d;
   }
   return { now, save, compare, EXPECTED };
