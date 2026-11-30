@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.20
+// @version      3.0.0-beta.21
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.20';
+const VERSION = '3.0.0-beta.21';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10424,7 +10424,7 @@ const Plan = (() => {
         if (['xp', 'axsiom', 'mix'].includes(g.spot)) { try { sampleXp(g); } catch (__e) { __h('70-plan-23-discord:95', __e); } }
         try { tallyRun(g); } catch (__e) { __h('70-plan-23-discord:96', __e); }
         // 3.0 beta: name the carrier and why (Jimmy 2026-11-28: "why is it leveling Rayquaza" - it wasn't, it was carrying)
-        const cu = g.job.nCarry ? (g.job.carriers || []).slice(0, g.job.nCarry) : [], cm = cu.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
+        const cu = carriersNow(g), cm = cu.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
         // your chosen carrier left out: say exactly why (the game allows one of each species in a team - White and
         // Black Kyurem count as the same one; or it's away)
         let mineTxt = '';
@@ -10481,6 +10481,15 @@ const Plan = (() => {
   // Total XP so far = the XP of every level below + the XP into this one (Game.xpForNext(level, mon) - it grows with
   // rank). Sampled every step; the rate is each Pokémon's own gain over the last 20 min (a rank-up resets it).
   const xpNeed = (m, l) => +safe(() => E.get('Game').xpForNext(l, m), 0) || 0;
+  // the carrier(s) actually in the team now (3.0 beta, Jimmy 2026-11-29: "the carry is inside the trainee section"):
+  // when the first-choice carrier is away (White Kyurem in the Underground) the next one on the list carries - it's the
+  // team member from the carrier list that isn't one of the trainees
+  function carriersNow(g) {
+    const n = +(g?.job?.nCarry || 0); if (!n) return [];
+    const list = g.job.carriers || [], tr = new Set([...(g.job.uids || []), ...(g.job.extra || [])]);
+    const inTeam = (S().team || []).filter((u) => list.includes(u) && !tr.has(u));
+    return (inTeam.length ? inTeam : list.slice(0, n)).slice(0, n);
+  }
   const xpTotal = (m) => { let t = 0; for (let l = 1; l < m.level; l++) t += xpNeed(m, l); return t + (+m.xp || 0); };
   const xpTo100 = (m) => { if (m.level >= 100) return 0; let t = Math.max(0, xpNeed(m, m.level) - (+m.xp || 0)); for (let l = m.level + 1; l < 100; l++) t += xpNeed(m, l); return t; };
   // uid -> [[t, total, rank]] - kept in the page's storage (2.20.15): a reload used to start the measuring over, and a
@@ -10488,7 +10497,7 @@ const Plan = (() => {
   const XKEY = 'mega-xp-log', WIN = 2 * 3600e3;
   const xpLog = new Map((() => { try { return Object.entries(JSON.parse(localStorage.getItem(XKEY) || '{}')); } catch { return []; } })());
   let xpSaved = 0;
-  const saveXp = () => { if (Date.now() - xpSaved < 60e3) return; xpSaved = Date.now(); try { localStorage.setItem(XKEY, JSON.stringify(Object.fromEntries([...xpLog].filter(([, L]) => L.length && Date.now() - L[L.length - 1][0] < WIN)))); } catch (__e) { __h('70-plan-23-discord:162', __e); } };
+  const saveXp = () => { if (Date.now() - xpSaved < 60e3) return; xpSaved = Date.now(); try { localStorage.setItem(XKEY, JSON.stringify(Object.fromEntries([...xpLog].filter(([, L]) => L.length && Date.now() - L[L.length - 1][0] < WIN)))); } catch (__e) { __h('70-plan-23-discord:171', __e); } };
   function sampleXp(g) {
     const now = Date.now();
     for (const u of new Set([...(S().team || []), ...(g.job?.uids || []), ...(g.job?.extra || [])])) {
@@ -10503,7 +10512,7 @@ const Plan = (() => {
     // XP per hour for this task only (3.0 beta, Jimmy 2026-11-29): the trainees' XP gained while this task is the one
     // training - sampled only when it runs, so time on other tasks (dailies, Elite, raids) and reloads never count
     const T = g.xpRate || (g.xpRate = { gained: 0, ms: 0, at: 0, last: {}, since: now });
-    const carry = new Set(g.job?.nCarry ? (g.job.carriers || []).slice(0, g.job.nCarry) : []);
+    const carry = new Set(carriersNow(g));
     const fresh = T.at && now - T.at <= 90e3;
     if (fresh) T.ms += now - T.at;
     const last = {};
@@ -10514,10 +10523,10 @@ const Plan = (() => {
       last[u] = [tot, r];
     }
     T.last = last; T.at = now;
-    if (now - (T.saved || 0) > 60e3) { T.saved = now; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:188', __e); } }
+    if (now - (T.saved || 0) > 60e3) { T.saved = now; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:197', __e); } }
   }
   function xpRateOf(g) { const T = g?.xpRate; if (!T || T.ms < 120e3) return { perH: null, ms: T?.ms || 0, gained: T?.gained || 0, since: T?.since || null }; return { perH: T.gained / T.ms * 3.6e6, ms: T.ms, gained: T.gained, since: T.since }; }
-  function xpRateReset(g) { if (!g) return; g.xpRate = { gained: 0, ms: 0, at: 0, last: {}, since: Date.now() }; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:191', __e); } }
+  function xpRateReset(g) { if (!g) return; g.xpRate = { gained: 0, ms: 0, at: 0, last: {}, since: Date.now() }; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:200', __e); } }
   function focusRow(g) {
     let R = []; try { R = trainRows(g); } catch { return null; }
     const left = R.filter((r) => r.level < 100).sort((x, y) => y.pct - x.pct);
@@ -10525,7 +10534,7 @@ const Plan = (() => {
   }
   function trainRows(g) {
     if (g?.type !== 'discord' || !['xp', 'axsiom', 'mix'].includes(g.spot) || !g.job) return [];
-    const carry = new Set(g.job.nCarry ? (g.job.carriers || []).slice(0, g.job.nCarry) : []);
+    const carry = new Set(carriersNow(g));
     // the team as it is now (a trainee that reached Lv 100 is swapped out for the next one - Jimmy 2026-11-23: the card
     // still showed Gyarados after it hit 100); the goal's own list only when the team isn't set yet
     const team = (S().team || []).filter((u) => !carry.has(u));
@@ -10570,7 +10579,7 @@ const Plan = (() => {
   }
   // ---- Ready for Candy ----
   const CANDY_AT = 5.5e6; // XP to the next level where battling stops paying (the chart author's ~5-6 M)
-  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:244', __e); } return o; };
+  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:253', __e); } return o; };
   const awaySet = () => new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
   const capFor = (m) => Math.min(100, +E.read('Game.capFor', 100, m) || 100);
   const slow = (m, at) => xpNeed(m, m.level) >= at;
@@ -10598,12 +10607,12 @@ const Plan = (() => {
     g.candyTold = [...told, ...fresh.map((r) => r.uid)].slice(-200); Plan.save();
     const nm = fresh.map((r) => name(r.id)).join(', ');
     Log.add(`Ready for candy: ${nm} (next level needs ${(fresh[0].next / 1e6).toFixed(1)} M XP)`);
-    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:272', __e); }
+    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:281', __e); }
   }
   // your carrier choice per spot, kept across goals (localStorage mega-discord-carrier: { spot: uid })
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
-  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:277', __e); } Plan.save(); }
+  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:286', __e); } Plan.save(); }
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, CANDY_AT, runTake, soloLoop, loopsBack, discordSpots: SPOTS, discordSpot: spotOf });
 })();
 
