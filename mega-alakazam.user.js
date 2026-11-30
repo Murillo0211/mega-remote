@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.44
+// @version      3.0.0-beta.45
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.44';
+const VERSION = '3.0.0-beta.45';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5228,8 +5228,22 @@ Views.now = (w, esc, fmtIn) => {
     const R = g ? (() => { try { return GoalTypes.candyReady(g); } catch { return []; } })() : [];
     if (R.length) {
       const M = (x) => (x >= 1e6 ? (x / 1e6).toFixed(1) + ' M' : Math.round(x / 1e3) + ' k');
-      const have = ['exp-candy-s', 'exp-candy-m', 'exp-candy-big', 'exp-candy-xl'].map((k) => [k, +E.read('Game.itemCount', 0, k) || 0]).filter(([, n]) => n);
-      h += `<div class="card"><h3>🍬 Ready for Candy <span class="dim" style="font-weight:600">· ${R.length}</span></h3><div class="dim" style="font-size:var(--t-s);margin-bottom:4px">${g.spot === 'axsiom' && GoalTypes.candyLow() ? `Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, but you have ${esc(GoalTypes.candyStock())} (needs ${GoalTypes.CANDY_MIN.big} and ${GoalTypes.CANDY_MIN.rare}), so these keep battling in the Axsiom Plan.` : `Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, so battling is slow: feed these Exp. Candies.`} Discord tier-list picks first.</div>${R.slice(0, 8).map((r) => `<div style="display:grid;grid-template-columns:26px minmax(0,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(Casing.names(E.get('Game.DEX')?.[r.id]?.name || '#' + r.id))}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}${r.tier ? ' <span class="ok" style="font-size:var(--t-s)">Discord pick</span>' : ''}</span><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${M(r.left)} XP to 100</span></div>`).join('')}${R.length > 8 ? `<div class="dim" style="margin-top:4px">+ ${R.length - 8} more</div>` : ''}${have.length ? `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">You have: ${have.map(([k, n]) => `${esc(Casing.names(E.get('CONFIG')?.ITEMS?.[k]?.name || k))} ×${n}`).join(' · ')}</div>` : ''}</div>`;
+      h += `<div class="card"><h3>🍬 Ready for Candy <span class="dim" style="font-weight:600">· ${R.length}</span></h3><div class="dim" style="font-size:var(--t-s);margin-bottom:4px">${g.spot === 'axsiom' && GoalTypes.candyLow() ? `Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, but you have ${esc(GoalTypes.candyStock())} (needs ${GoalTypes.CANDY_MIN.big} and ${GoalTypes.CANDY_MIN.rare}), so these keep battling in the Axsiom Plan.` : `Past ${((g.candyAt || GoalTypes.CANDY_AT) / 1e6).toFixed(1)} M XP per level, so battling is slow: feed these Exp. Candies.`} Discord tier-list picks first.</div>${(() => {
+        let P = null; try { P = GoalTypes.candyPlan(g); } catch (__e) { __h('62-nowview:316', __e); }
+        const by = new Map((P?.rows || []).map((x) => [x.uid, x])), nm = (id) => esc(Casing.names(E.get('Game.DEX')?.[id]?.name || '#' + id));
+        const planOf = (x) => { if (!x) return ''; const give = [x.big && `${x.big} Big`, x.xl && `${x.xl} XL`, x.rare && `${x.rare} Rare`].filter(Boolean); return give.length ? `<div style="font-size:var(--t-s)"><b class="ok">Give ${give.join(' + ')}</b> <span class="dim">→ Lv ${x.from} to ${x.to}${x.to < x.cap ? ` (${M(x.leftXp)} XP still to Lv ${x.cap})` : ''}</span></div>` : ''; };
+        let out = R.slice(0, 8).map((r) => `<div style="display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;margin-top:4px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="min-width:0;overflow-wrap:anywhere"><b>${nm(r.id)}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}${r.tier ? ' <span class="ok" style="font-size:var(--t-s)">Discord pick</span>' : ''} <span class="dim" style="font-size:var(--t-s)">· ${M(r.left)} XP to 100</span>${planOf(by.get(r.uid))}</span></div>`).join('');
+        if (R.length > 8) out += `<div class="dim" style="margin-top:4px">+ ${R.length - 8} more</div>`;
+        if (P) {
+          const H = P.have, any = H.big || H.xl || H.rare;
+          out += `<div style="margin-top:8px;font-size:var(--t-s);line-height:1.5"><div><b>You have:</b> ${H.big} Candy Big · ${H.xl} Candy XL · ${H.rare} Rare Candy</div>`;
+          out += any ? `<div class="dim">Best use is shown under each Pokémon: Rare Candies on the most expensive levels, Big and XL below them. Feed the Big and XL first, then the Rare Candies.${P.bigLeft || P.xlLeft ? ` Left over: ${P.bigLeft} Big, ${P.xlLeft} XL.` : ''}</div>` : '';
+          out += `<div class="dim">With Candy Big only, all ${P.rows.length} need ${P.allBig.toLocaleString()} Big (₽${(P.allBig * (+E.read('Game.shopPrice', 96000, { id: 'exp-candy-big' }) || 96000)).toLocaleString()} in the Shop).</div>`;
+          if (P.nextRare) out += `<div class="dim">Your next Rare Candy goes to ${nm(P.nextRare.id)} at Lv ${P.nextRare.level}: worth ${P.nextRare.big.toFixed(1)} Candy Big there.</div>`;
+          out += `<div class="dim" style="font-size:var(--t-s)">Source: the game's own XP per level and candy values (a Rare Candy fills what the level still needs).</div></div>`;
+        }
+        return out;
+      })()}</div>`;
     }
   }
 
@@ -5255,7 +5269,7 @@ Views.now = (w, esc, fmtIn) => {
       h += eggForecast(dc, nm, at2);
       h += `</div>`;
     }
-  } catch (__e) { __h('62-nowview:342', __e); }
+  } catch (__e) { __h('62-nowview:356', __e); }
 
   // ---- 4. up next ----
   // up next: not the ones that can't happen for now (zone closed, locked behind another catch)
@@ -10577,6 +10591,42 @@ const Plan = (() => {
       .map((m) => ({ uid: m.uid, id: m.id, level: m.level, rank: +(m.rank || 0), shiny: !!m.shiny, left: xpTo100(m), next: xpNeed(m, m.level), tier: ord.has(m.uid) }))
       .sort((a, b) => (b.tier - a.tier) || (a.tier ? ord.get(a.uid) - ord.get(b.uid) : 0) || b.level - a.level);
   }
+  // ---- the candy plan (Jimmy 2026-11-30: "give x Big or x Rare, or both - the most optimized path") ----
+  // From the game's code: a Rare Candy gives exactly what the current level still needs (xpForNext - xp), and Exp.
+  // Candies add XP that carries over into the next levels. So a Rare Candy is worth the most on the most expensive
+  // levels - the top levels of the highest-rank Pokémon - and Candy Big / XL cover the cheaper levels below them.
+  // Order to feed: the Bigs (and XLs) first, then the Rare Candies.
+  function candyPlan(g) {
+    const Gm = safe(() => E.get('Game'), null);
+    const xpOf = (k, d) => +safe(() => Gm.expCandyXp(k), d) || d;
+    const X = { big: xpOf('exp-candy-big', 810000), xl: xpOf('exp-candy-xl', 202500) };
+    const have = { big: +E.read('Game.itemCount', 0, 'exp-candy-big') || 0, xl: +E.read('Game.itemCount', 0, 'exp-candy-xl') || 0, rare: +E.read('Game.itemCount', 0, 'rare-candy') || 0 };
+    const mons = candyReady(g).map((r) => { const m = E.read('Game.getMon', null, r.uid); if (!m) return null; const cap = capFor(m), steps = []; for (let l = m.level; l < cap; l++) steps.push(xpNeed(m, l)); return steps.length ? { r, m, cap, steps, xp: +m.xp || 0 } : null; }).filter(Boolean);
+    // every level still to go, priced by what a Rare Candy would give there; the Rare Candies take the most expensive
+    const slots = []; mons.forEach((x, i) => x.steps.forEach((c, j) => slots.push({ i, j, v: j ? c : c - x.xp })));
+    slots.sort((a, b) => b.v - a.v || a.i - b.i);
+    const rareN = mons.map(() => 0); for (const s0 of slots.slice(0, have.rare)) rareN[s0.i]++;
+    let big = have.big, xl = have.xl, spare = 0;
+    const rows = mons.map((x, i) => {
+      const keep = x.steps.length - rareN[i];
+      let need = 0; for (let j = 0; j < keep; j++) need += x.steps[j]; need = Math.max(0, need - (keep ? x.xp : 0));
+      let nb = Math.floor(need / X.big), rem = need - nb * X.big, nx = 0;
+      if (rem > 0) { const k = Math.ceil(rem / X.xl); if (k * X.xl < X.big && k <= xl) nx = k; else nb++; }
+      if (nb > big) { nb = big; nx = Math.min(xl, nx + Math.ceil(Math.max(0, need - nb * X.big) / X.xl)); }
+      big -= nb; xl -= nx;
+      // play it out: Bigs/XLs first (XP carries over), then one level per Rare Candy
+      let lv = x.m.level, xp = x.xp + nb * X.big + nx * X.xl; while (lv < x.cap && xp >= x.steps[lv - x.m.level]) { xp -= x.steps[lv - x.m.level]; lv++; }
+      if (lv >= x.cap) xp = 0;
+      const rare = Math.min(rareN[i], x.cap - lv); spare += rareN[i] - rare; lv += rare;
+      if (rare) xp = 0; // a Rare Candy fills the level exactly
+      let left = -xp; for (let l = lv; l < x.cap; l++) left += x.steps[l - x.m.level];
+      return { uid: x.r.uid, id: x.r.id, big: nb, xl: nx, rare, from: x.m.level, to: lv, cap: x.cap, leftXp: lv >= x.cap ? 0 : Math.max(0, left) };
+    });
+    // the next Rare Candy you get: where it'd go and what it's worth in Candy Big
+    const next = slots[have.rare]; const nextRare = next ? { id: mons[next.i].r.id, level: mons[next.i].m.level + next.j, big: next.v / X.big } : null;
+    const allBig = Math.ceil(mons.reduce((t, x) => t + x.steps.reduce((a, b) => a + b, 0) - x.xp, 0) / X.big);
+    return { rows, have, X, nextRare, allBig, spareRare: spare, bigLeft: big, xlLeft: xl };
+  }
   // a phone alert when a Pokémon this goal trained joins the list (once each)
   function tellCandy(g) {
     const R = candyReady(g), told = new Set(g.candyTold || []), mine = new Set([...(g.job?.uids || []), ...(g.job?.extra || [])]);
@@ -10585,13 +10635,13 @@ const Plan = (() => {
     g.candyTold = [...told, ...fresh.map((r) => r.uid)].slice(-200); Plan.save();
     const nm = fresh.map((r) => name(r.id)).join(', ');
     Log.add(`Ready for candy: ${nm} (next level needs ${(fresh[0].next / 1e6).toFixed(1)} M XP)`);
-    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:299', __e); }
+    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:335', __e); }
   }
   // your carrier choice per spot, kept across goals (localStorage mega-discord-carrier: { spot: uid })
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
-  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:304', __e); } Plan.save(); }
-  Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
+  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:340', __e); } Plan.save(); }
+  Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, candyPlan, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
 })();
 
 // goal module: fete15 - the Trainer Count Event (takes shared helpers from GoalKit, registers itself in GoalTypes)
