@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.26
+// @version      3.0.0-beta.27
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.26';
+const VERSION = '3.0.0-beta.27';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5154,9 +5154,9 @@ Views.now = (w, esc, fmtIn) => {
         const C = E.get('CandyRun'), G = E.get('Game'), step = +(E.get('CONFIG')?.CANDY_RUN?.STEP) || 5, f0 = +run.floor || 1;
         const kind = (f) => { try { return C.floorNode(f, run.type)?.type || (f % step === 0 ? 'candy' : 'trainer'); } catch { return f % step === 0 ? 'candy' : 'trainer'; } };
         const iname = (k) => esc(String(k).replace(/-/g, ' ').replace(/\bxl\b/i, 'XL').replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/^Exp Candy/, 'Exp. Candy'));
-        const cells = []; for (let f = Math.max(1, f0 - 2); f <= f0 + 8; f++) {
+        const cells = []; for (let f = Math.max(1, f0 - 1); f <= Math.max(1, f0 - 1) + 5; f++) { // 6 floors: one behind, the current, four ahead (fits a phone with each word on one line)
           const k = kind(f), cur = f === f0, past = f < f0;
-          cells.push(`<div title="Floor ${f}: ${k === 'candy' ? 'candy floor' : 'trainer'}" style="flex:1 1 0;min-width:0;text-align:center;padding:4px 2px;border-radius:8px;border:${cur ? '2px solid var(--gold)' : '1px solid var(--line)'};background:${k === 'candy' ? 'color-mix(in srgb,var(--gold) 22%,var(--well))' : 'var(--well)'};opacity:${past ? 0.45 : 1}"><div style="font-size:11px;font-weight:800">${f}</div><div style="font-size:10px;overflow-wrap:anywhere">${k === 'candy' ? 'Candy' : 'Trainer'}</div></div>`);
+          cells.push(`<div title="Floor ${f}: ${k === 'candy' ? 'candy floor' : 'trainer'}" style="flex:1 1 0;min-width:max-content;text-align:center;padding:4px 3px;border-radius:8px;border:${cur ? '2px solid var(--gold)' : '1px solid var(--line)'};background:${k === 'candy' ? 'color-mix(in srgb,var(--gold) 22%,var(--well))' : 'var(--well)'};opacity:${past ? 0.45 : 1}"><div style="font-size:11px;font-weight:800">${f}</div><div style="font-size:11px;white-space:nowrap">${k === 'candy' ? 'Candy' : 'Trainer'}</div></div>`);
         }
         let nextC = f0; while (kind(nextC) !== 'candy' && nextC < f0 + 50) nextC++;
         let x = `<div class="lbl" style="margin-top:10px">Floors</div><div style="display:flex;gap:4px;margin-top:4px">${cells.join('')}</div>
