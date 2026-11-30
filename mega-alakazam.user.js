@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.36
+// @version      3.0.0-beta.37
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.36';
+const VERSION = '3.0.0-beta.37';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7148,7 +7148,7 @@ const Guard = (() => {
 
 /* ---------------------------------------------------------------------------------------------
  * Buddy (x1.3 XP plus a candy every few KOs) - one rule for every activity (Jimmy):
- *   1. the lowest-level Pokémon on the team that can still gain XP (below Lv 100 and below its level cap)
+ *   1. the Pokémon on the team slowest to Lv 100 by time (3.0 beta; the lowest level when there are no times yet)
  *   2. nobody on the team can level -> the Pokémon in the PC closest to Lv 100 that still can; when it gets
  *      there, the next closest, and so on
  * A tie keeps the current buddy (no flipping). Checked every 5 s while the plan runs; the goals no longer
@@ -7166,12 +7166,22 @@ const Buddy = (() => {
     const ok = (m) => canLevel(m) && !(bad.get(m.uid) > Date.now()) && !(() => { try { return GoalKit.dexHold(m); } catch { return false; } })(); // never push a Pokédex keeper into evolving
     const growing = team.filter(ok);
     if (growing.length) {
+      // 3.0 beta (Jimmy 2026-11-30): the slowest to Lv 100 by time - the trainee that holds the group back gets the
+      // ×1.3 XP and the candies. Times come from the training task's own rates; without them, the lowest level.
+      let eta = new Map();
+      try { const g = (Plan.goals || []).find((x) => !x.done && x.type === 'discord' && Plan.live(x.id)?.state === 'running'); if (g) for (const r of GoalTypes.trainRows(g)) if (r.eta != null && r.eta > 0) eta.set(r.uid, r.eta); } catch (__e) { __h('69-buddy:24', __e); }
+      const timed = growing.filter((m) => eta.has(m.uid));
+      if (timed.length) {
+        const top = Math.max(...timed.map((m) => eta.get(m.uid)));
+        if (cur && timed.includes(cur) && eta.get(cur.uid) >= top * 0.9) return { m: cur, why: 'slowest to Lv 100 on the team' }; // within 10%: keep it (no flipping)
+        return { m: timed.find((m) => eta.get(m.uid) === top), why: 'slowest to Lv 100 on the team' };
+      }
       const low = Math.min(...growing.map((m) => m.level));
       if (cur && growing.includes(cur) && cur.level === low) return { m: cur, why: 'lowest on the team' };
       return { m: growing.find((m) => m.level === low), why: 'lowest on the team' };
     }
     // everyone on the team is at Lv 100 (or the cap): the PC Pokémon closest to 100 that can still level
-    let pc = []; try { pc = (E.read('Game.sideMons', null) || E.read('Game.allMons', []) || []).filter(ok); } catch (__e) { __h('69-buddy:26', __e); }
+    let pc = []; try { pc = (E.read('Game.sideMons', null) || E.read('Game.allMons', []) || []).filter(ok); } catch (__e) { __h('69-buddy:36', __e); }
     if (!pc.length) return null;
     const top = Math.max(...pc.map((m) => m.level));
     if (cur && pc.includes(cur) && cur.level === top) return { m: cur, why: 'closest to Lv 100 in the PC' };
@@ -7180,11 +7190,11 @@ const Buddy = (() => {
   function check() {
     if (S().adv?.zone && S().adv?.battle) return; // never mid-battle in a zone
     const p = pick(); if (!p || S().buddy?.uid === p.m.uid) return;
-    try { E.call('Game.setBuddy', p.m.uid); } catch (__e) { __h('69-buddy:35', __e); }
-    if (S().buddy?.uid === p.m.uid) { try { Log.add(`buddy: ${Engine.get('Game.DEX')?.[p.m.id]?.name || 'a Pokémon'} (Lv ${p.m.level}) - ${p.why}`); } catch (__e) { __h('69-buddy:36', __e); } }
+    try { E.call('Game.setBuddy', p.m.uid); } catch (__e) { __h('69-buddy:45', __e); }
+    if (S().buddy?.uid === p.m.uid) { try { Log.add(`buddy: ${Engine.get('Game.DEX')?.[p.m.id]?.name || 'a Pokémon'} (Lv ${p.m.level}) - ${p.why}`); } catch (__e) { __h('69-buddy:46', __e); } }
     else bad.set(p.m.uid, Date.now() + 60 * 60_000); // the game said no: try the next one
   }
-  setInterval(() => { try { if (typeof Plan !== 'undefined' && Plan.running && E.ready()) check(); } catch (__e) { __h('69-buddy:39', __e); } }, 5000);
+  setInterval(() => { try { if (typeof Plan !== 'undefined' && Plan.running && E.ready()) check(); } catch (__e) { __h('69-buddy:49', __e); } }, 5000);
   return { pick, check };
 })();
 
