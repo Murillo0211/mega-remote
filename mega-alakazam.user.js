@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.35
+// @version      3.0.0-beta.36
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.35';
+const VERSION = '3.0.0-beta.36';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5193,7 +5193,7 @@ Views.now = (w, esc, fmtIn) => {
         if (scrGoal.type !== 'discord' || !['axsiom', 'mix'].includes(scrGoal.spot)) return '';
         const T = (() => { try { return GoalTypes.runTake(scrGoal); } catch { return null; } })(); if (!T) return '';
         const hrs = Math.max(1 / 60, (Date.now() - T.since) / 3.6e6), per = T.money / hrs;
-        return `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><div class="lbl">This run · ${hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h'}</div><div style="margin-top:2px">₽ <b>${Math.round(T.money).toLocaleString()}</b> <span class="dim">(${Math.round(per).toLocaleString()}/h)</span></div><div style="margin-top:2px;font-size:var(--t-s)">${T.berries.length ? T.berries.map((b) => `${esc(b.name)} <b>×${b.n}</b>`).join(' · ') : '<span class="dim">no berries yet</span>'}</div></div>`;
+        return `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><div class="lbl">This run · ${hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h'}</div><div style="margin-top:2px">₽ <b>${Math.round(T.money).toLocaleString()}</b> <span class="dim">(${Math.round(per).toLocaleString()}/h)</span></div><div style="margin-top:2px;font-size:var(--t-s)">${T.berries.length ? T.berries.map((b) => `${esc(b.name)} <b>×${b.n}</b>`).join(' · ') : '<span class="dim">no berries yet</span>'}</div><div style="margin-top:4px;font-size:var(--t-s)"><span class="lbl" style="margin:0">Shinies</span> ${T.shinies?.length ? T.shinies.map((x) => `<span style="display:inline-flex;align-items:center;gap:2px;margin-right:6px" title="${esc(Casing.names(x.where))} · ${DexInfo.clock(x.at)}"><img src="${E.sprite(x.id).replace('/assets/pokemon/', '/assets/pokemon/shiny/')}" width="24" height="24" style="image-rendering:pixelated">${nm(x.id)} ✨</span>`).join('') : '<span class="dim">none yet</span>'}</div></div>`;
       })()}
       ${(() => { if (!isRaid) return ''; // Shiny Boss · My Team · Master Ball
         const G = E.get('Game'), hpOf = (m) => { try { return [Math.max(0, G.curHp(m)), G.maxHp(m)]; } catch { return [0, 0]; } };
@@ -10679,7 +10679,11 @@ const Plan = (() => {
   const berryCounts = () => Object.fromEntries(Object.entries(S().items || {}).filter(([k]) => /berry/.test(k)).map(([k, n]) => [k, +n || 0]));
   function tallyRun(g) {
     const earned = +(S().stats?.earned || 0), now = berryCounts();
-    if (!g.run) { g.run = { at: Date.now(), e0: earned, got: {}, last: now }; Plan.save(); return; }
+    // a new run every time this task comes back to the screen (3.0 beta, Jimmy 2026-11-30): a gap of more than 2 min
+    // since it last ran means another task (a daily, a raid, Elite) had the screen - start the tally over
+    if (g.run && g.run.seen && Date.now() - g.run.seen > 120_000) { g.run = null; }
+    if (!g.run) { g.run = { at: Date.now(), e0: earned, got: {}, last: now, seen: Date.now() }; Plan.save(); return; }
+    g.run.seen = Date.now();
     let ch = false;
     // money: add each rise of stats.earned (2.13.14 - the game keeps it per region, so a total minus the start went to 0)
     if (g.run.eLast == null) { g.run.eLast = earned; g.run.money = g.run.money || 0; ch = true; }
@@ -10694,11 +10698,13 @@ const Plan = (() => {
     if (!g?.run) return null;
     const money = g.run.money != null ? g.run.money : Math.max(0, +(S().stats?.earned || 0) - (g.run.e0 || 0));
     const berries = Object.entries(g.run.got || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, name: berryName(k), n }));
-    return { since: g.run.at, money, berries };
+    // shinies caught since the run began (not hatched from eggs)
+    const shinies = (S().mons || []).filter((m) => m.shiny && !m.egg && +m.caughtAt >= +g.run.at).sort((a, b) => a.caughtAt - b.caughtAt).map((m) => ({ id: m.id, uid: m.uid, at: +m.caughtAt, where: m.where || '' }));
+    return { since: g.run.at, money, berries, shinies };
   }
   // ---- Ready for Candy ----
   const CANDY_AT = 5.5e6; // XP to the next level where battling stops paying (the chart author's ~5-6 M)
-  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:253', __e); } return o; };
+  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:259', __e); } return o; };
   const awaySet = () => new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
   const capFor = (m) => Math.min(100, +E.read('Game.capFor', 100, m) || 100);
   const slow = (m, at) => xpNeed(m, m.level) >= at;
@@ -10726,12 +10732,12 @@ const Plan = (() => {
     g.candyTold = [...told, ...fresh.map((r) => r.uid)].slice(-200); Plan.save();
     const nm = fresh.map((r) => name(r.id)).join(', ');
     Log.add(`Ready for candy: ${nm} (next level needs ${(fresh[0].next / 1e6).toFixed(1)} M XP)`);
-    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:281', __e); }
+    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:287', __e); }
   }
   // your carrier choice per spot, kept across goals (localStorage mega-discord-carrier: { spot: uid })
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
-  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:286', __e); } Plan.save(); }
+  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:292', __e); } Plan.save(); }
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, CANDY_AT, runTake, soloLoop, loopsBack, discordSpots: SPOTS, discordSpot: spotOf });
 })();
 
