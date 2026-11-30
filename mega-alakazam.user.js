@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.32
+// @version      3.0.0-beta.33
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.32';
+const VERSION = '3.0.0-beta.33';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1225,12 +1225,45 @@ const Sim = (() => {
  * ------------------------------------------------------------------------------------------- */
 const GameSim = (() => {
   const E = Engine;
+  // ---- the safety catch (3.0 beta, Jimmy 2026-11-29: a simulated Tower run reached the game's server and showed
+  // "floor 20000" in the feed) --------------------------------------------------------------------------------------
+  // While any simulation runs on a copy of the save, nothing can leave the page: every function of the game's Cloud
+  // (its server: tower.submit, raids.zoneSubmit, pushNow, wb.attack…), fetch, XMLHttpRequest, sendBeacon and WebSocket
+  // sends are blocked and written down; timers the game sets inside a simulation are dropped (a delayed "flush" would
+  // otherwise send the copy's result later). For 2 s after a simulation, sending calls (submit, push, attack…) stay
+  // blocked too, in case one was queued; the game keeps its queue and sends its real data on its next try.
+  let depth = 0, lastEnd = 0, armed = false; const blocked = [];
+  const WRITE = /submit|push|attack|create|accept|claim|pick|take|launch|buy|post|close|respond|request|reroll|gift|wipe|profile|restore|reset/i;
+  const note = (what) => { blocked.push({ at: Date.now(), what }); if (blocked.length > 200) blocked.shift(); };
+  function arm() {
+    if (armed) return; armed = true;
+    const C = E.get('Cloud');
+    const wrap = (o, path, d) => { if (!o || d > 3) return; for (const k of Object.keys(o)) { const v = o[k];
+      if (typeof v === 'function') { if (v.__megaSeal) continue; const f = function (...a) { if (depth > 0 || (Date.now() - lastEnd < 2000 && WRITE.test(path + k))) { note('Cloud.' + path + k); return Promise.resolve({ data: null, error: 'blocked: Mega simulation' }); } return v.apply(this, a); }; f.__megaSeal = true; try { o[k] = f; } catch (__e) { __h('36-gamesim:28', __e); } }
+      else if (v && typeof v === 'object' && !Array.isArray(v)) wrap(v, path + k + '.', d + 1); } };
+    try { wrap(C, '', 0); } catch (__e) { __h('36-gamesim:30', __e); }
+    const W = window;
+    const f0 = W.fetch; W.fetch = function (...a) { if (depth > 0) { note('fetch ' + String(a[0]?.url || a[0]).replace(/\?.*$/, '').slice(0, 80)); return Promise.reject(new Error('blocked: Mega simulation')); } return f0.apply(this, a); };
+    const xs = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...a) { if (depth > 0) { note('XMLHttpRequest'); try { this.abort(); } catch (__e) { __h('36-gamesim:33', __e); } return; } return xs.apply(this, a); };
+    if (navigator.sendBeacon) { const sb = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = (...a) => { if (depth > 0) { note('sendBeacon'); return true; } return sb(...a); }; }
+    if (W.WebSocket) { const ws = WebSocket.prototype.send; WebSocket.prototype.send = function (...a) { if (depth > 0) { note('WebSocket'); return; } return ws.apply(this, a); }; }
+    const st = W.setTimeout, si = W.setInterval, raf = W.requestAnimationFrame;
+    W.setTimeout = function (fn, ...a) { if (depth > 0) { note('timer (dropped)'); return 0; } return st.call(this, fn, ...a); };
+    W.setInterval = function (fn, ...a) { if (depth > 0) { note('interval (dropped)'); return 0; } return si.call(this, fn, ...a); };
+    if (raf) W.requestAnimationFrame = function (fn) { if (depth > 0) return 0; return raf.call(this, fn); };
+  }
+  // every sandbox goes through here
+  function sandbox(x, fn) {
+    arm(); depth++;
+    try { return E.get('Game').sandbox(x, fn); } finally { depth--; if (!depth) lastEnd = Date.now(); }
+  }
+  const sealLog = () => blocked.slice();
   const yieldNow = () => new Promise((r) => setTimeout(r, 0));
   // the copy of the save the sims play on; for the dailies' gate ("as if the Underground teams were home") the
   // Pokémon on expeditions are put back into the box of the copy
   function snapshot() {
     const x = structuredClone(E.get('Game').S);
-    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:19', __e); }
+    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:52', __e); }
     return x;
   }
   // a short breather between bursts so the game keeps drawing (2.16.5)
@@ -1242,14 +1275,14 @@ const GameSim = (() => {
     x.elite = x.elite || {}; x.elite[foe] = { ...(x.elite[foe] || {}), t: tier - 1 }; // the game only starts best+1
     x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
     let win = false, left = 1, ok = false;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe, tier) !== false;
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:38', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:71', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'eliteDone')) { win = true; left = 0; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
@@ -1279,14 +1312,14 @@ const GameSim = (() => {
     if (x.dex) delete x.dex[foe];
     x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
     let win = false, left = 1, ok = false, steps = 0;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle;
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:75', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:108', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'defeat' || e.type === 'zoneShut')) return;
@@ -1347,14 +1380,14 @@ const GameSim = (() => {
     rd.pick = rd.pick || {}; rd.pick[reg] = allies.slice();
     x.eventTeams = x.eventTeams || {}; x.eventTeams['raid:' + reg] = mine.slice();
     let ko = false, left = 1, ok = false;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startRaid(reg) !== false && !!ad.event?.raid;
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:143', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:176', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
@@ -1382,7 +1415,7 @@ const GameSim = (() => {
     x.eliteLeague = x.eliteLeague || {}; x.eliteLeague[reg] = { ...(x.eliteLeague[reg] || {}), t: tier - 1 };
     x.road = uids.slice(); x.team = uids.slice();
     let won = false, beat = 0, ok = false;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startLeague(reg, tier) !== false && !!ad.league;
@@ -1416,14 +1449,14 @@ const GameSim = (() => {
     x.raids = x.raids || {}; x.raids.pick = x.raids.pick || {}; x.raids.pick[reg] = allies.slice();
     x.eventTeams = x.eventTeams || {}; x.eventTeams['fete15:' + reg] = mine.slice();
     let ko = false, left = 1, ok = false;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startFete15(reg) !== false && !!ad.event?.raid;
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:212', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:245', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
@@ -1447,7 +1480,7 @@ const GameSim = (() => {
     const x = structuredClone(base || G.S);
     x.team = uids.slice(0, 6); x.road = null;
     let win = false, ok = false, steps = 0;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       if (A.setChapter(+ch) === false) return;
@@ -1475,7 +1508,7 @@ const GameSim = (() => {
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
     let floor = null;
-    G.sandbox(x, () => {
+    sandbox(x, () => {
       const ad = A.ensure();
       if (!ad.tower) { try { if (A.startTower(false, 'tower') === false) return; } catch { return; } }
       for (let s = 0; s < 80000; s++) {
@@ -1492,7 +1525,7 @@ const GameSim = (() => {
     out.sort((a, b) => a - b);
     return out.length ? { median: out[out.length >> 1], low: out[Math.floor(out.length * 0.1)], high: out[Math.ceil(out.length * 0.9) - 1], n: out.length, at: Date.now() } : null;
   }
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, towerOnce, tower };
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, towerOnce, tower, sandbox, sealLog };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -12269,7 +12302,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, GameMode, Engine, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, GameMode, Engine, GameSim, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
