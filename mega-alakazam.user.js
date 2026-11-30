@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.45
+// @version      3.0.0-beta.46
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.45';
+const VERSION = '3.0.0-beta.46';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5237,9 +5237,9 @@ Views.now = (w, esc, fmtIn) => {
         if (P) {
           const H = P.have, any = H.big || H.xl || H.rare;
           out += `<div style="margin-top:8px;font-size:var(--t-s);line-height:1.5"><div><b>You have:</b> ${H.big} Candy Big · ${H.xl} Candy XL · ${H.rare} Rare Candy</div>`;
-          out += any ? `<div class="dim">Best use is shown under each Pokémon: Rare Candies on the most expensive levels, Big and XL below them. Feed the Big and XL first, then the Rare Candies.${P.bigLeft || P.xlLeft ? ` Left over: ${P.bigLeft} Big, ${P.xlLeft} XL.` : ''}</div>` : '';
+          out += any ? `<div class="dim">Best use is shown under each Pokémon: each Rare Candy goes where it fills the most XP, Big and XL cover the rest. Feed the Big and XL first, then the Rare Candies.${P.bigLeft || P.xlLeft ? ` Left over: ${P.bigLeft} Big, ${P.xlLeft} XL.` : ''}</div>` : '';
           out += `<div class="dim">With Candy Big only, all ${P.rows.length} need ${P.allBig.toLocaleString()} Big (₽${(P.allBig * (+E.read('Game.shopPrice', 96000, { id: 'exp-candy-big' }) || 96000)).toLocaleString()} in the Shop).</div>`;
-          if (P.nextRare) out += `<div class="dim">Your next Rare Candy goes to ${nm(P.nextRare.id)} at Lv ${P.nextRare.level}: worth ${P.nextRare.big.toFixed(1)} Candy Big there.</div>`;
+          if (P.nextRare) out += `<div class="dim">One more Rare Candy would go to ${nm(P.nextRare.id)}: worth ${P.nextRare.big.toFixed(1)} Candy Big there.</div>`;
           out += `<div class="dim" style="font-size:var(--t-s)">Source: the game's own XP per level and candy values (a Rare Candy fills what the level still needs).</div></div>`;
         }
         return out;
@@ -10602,28 +10602,40 @@ const Plan = (() => {
     const X = { big: xpOf('exp-candy-big', 810000), xl: xpOf('exp-candy-xl', 202500) };
     const have = { big: +E.read('Game.itemCount', 0, 'exp-candy-big') || 0, xl: +E.read('Game.itemCount', 0, 'exp-candy-xl') || 0, rare: +E.read('Game.itemCount', 0, 'rare-candy') || 0 };
     const mons = candyReady(g).map((r) => { const m = E.read('Game.getMon', null, r.uid); if (!m) return null; const cap = capFor(m), steps = []; for (let l = m.level; l < cap; l++) steps.push(xpNeed(m, l)); return steps.length ? { r, m, cap, steps, xp: +m.xp || 0 } : null; }).filter(Boolean);
-    // every level still to go, priced by what a Rare Candy would give there; the Rare Candies take the most expensive
-    const slots = []; mons.forEach((x, i) => x.steps.forEach((c, j) => slots.push({ i, j, v: j ? c : c - x.xp })));
-    slots.sort((a, b) => b.v - a.v || a.i - b.i);
-    const rareN = mons.map(() => 0); for (const s0 of slots.slice(0, have.rare)) rareN[s0.i]++;
-    let big = have.big, xl = have.xl, spare = 0;
-    const rows = mons.map((x, i) => {
-      const keep = x.steps.length - rareN[i];
-      let need = 0; for (let j = 0; j < keep; j++) need += x.steps[j]; need = Math.max(0, need - (keep ? x.xp : 0));
-      let nb = Math.floor(need / X.big), rem = need - nb * X.big, nx = 0;
-      if (rem > 0) { const k = Math.ceil(rem / X.xl); if (k * X.xl < X.big && k <= xl) nx = k; else nb++; }
-      if (nb > big) { nb = big; nx = Math.min(xl, nx + Math.ceil(Math.max(0, need - nb * X.big) / X.xl)); }
-      big -= nb; xl -= nx;
-      // play it out: Bigs/XLs first (XP carries over), then one level per Rare Candy
-      let lv = x.m.level, xp = x.xp + nb * X.big + nx * X.xl; while (lv < x.cap && xp >= x.steps[lv - x.m.level]) { xp -= x.steps[lv - x.m.level]; lv++; }
-      if (lv >= x.cap) xp = 0;
-      const rare = Math.min(rareN[i], x.cap - lv); spare += rareN[i] - rare; lv += rare;
-      if (rare) xp = 0; // a Rare Candy fills the level exactly
-      let left = -xp; for (let l = lv; l < x.cap; l++) left += x.steps[l - x.m.level];
-      return { uid: x.r.uid, id: x.r.id, big: nb, xl: nx, rare, from: x.m.level, to: lv, cap: x.cap, leftXp: lv >= x.cap ? 0 : Math.max(0, left) };
-    });
+    // play out one split of the Rare Candies: each Pokémon (list order) gets Big/XL for the levels below its Rare Candies,
+    // then one level per Rare Candy. Scored by XP gained, plus what's left in the bag (worth a hair less than used XP)
+    const play = (rareN) => {
+      let big = have.big, xl = have.xl, gained = 0;
+      const rows = mons.map((x, i) => {
+        const keep = Math.max(0, x.steps.length - rareN[i]);
+        let need = 0; for (let j = 0; j < keep; j++) need += x.steps[j]; need = Math.max(0, need - (keep ? x.xp : 0));
+        let nb = Math.floor(need / X.big), rem = need - nb * X.big, nx = 0;
+        if (rem > 0) { const k = Math.ceil(rem / X.xl); if (k * X.xl < X.big && k <= xl) nx = k; else nb++; }
+        if (nb > big) { nb = big; nx = Math.min(xl, nx + Math.ceil(Math.max(0, need - nb * X.big) / X.xl)); }
+        big -= nb; xl -= nx;
+        let lv = x.m.level, xp = x.xp + nb * X.big + nx * X.xl;
+        while (lv < x.cap && xp >= x.steps[lv - x.m.level]) { xp -= x.steps[lv - x.m.level]; lv++; }
+        if (lv >= x.cap) xp = 0;
+        const rare = Math.min(rareN[i], x.cap - lv);
+        for (let k = 0; k < rare; k++) { xp = 0; lv++; } // a Rare Candy fills the level exactly
+        let before = 0; for (let l = x.m.level; l < lv; l++) before += x.steps[l - x.m.level]; gained += before + xp - x.xp;
+        let left = -xp; for (let l = lv; l < x.cap; l++) left += x.steps[l - x.m.level];
+        return { uid: x.r.uid, id: x.r.id, big: nb, xl: nx, rare, from: x.m.level, to: lv, cap: x.cap, leftXp: lv >= x.cap ? 0 : Math.max(0, left) };
+      });
+      return { rows, gained, big, xl, score: gained + 0.99 * (big * X.big + xl * X.xl) };
+    };
+    // hand the Rare Candies out one at a time, each where it adds the most (the game's XP per level decides)
+    const rareN = mons.map(() => 0); let best = play(rareN);
+    for (let n = 0; n < have.rare; n++) {
+      let pick = -1, top = best;
+      for (let i = 0; i < mons.length; i++) { if (rareN[i] >= mons[i].steps.length) continue; rareN[i]++; const t = play(rareN); rareN[i]--; if (t.score > top.score + 1) { top = t; pick = i; } }
+      if (pick < 0) break; rareN[pick]++; best = top;
+    }
+    const rows = best.rows, big = best.big, xl = best.xl, spare = have.rare - rows.reduce((t, r) => t + r.rare, 0);
+    // what one more Rare Candy would add, and where
+    let nx = null; { let top = best; for (let i = 0; i < mons.length; i++) { if (rareN[i] >= mons[i].steps.length) continue; rareN[i]++; const t = play(rareN); rareN[i]--; if (t.score > top.score + 1) { top = t; nx = { i, v: t.score - best.score }; } } }
     // the next Rare Candy you get: where it'd go and what it's worth in Candy Big
-    const next = slots[have.rare]; const nextRare = next ? { id: mons[next.i].r.id, level: mons[next.i].m.level + next.j, big: next.v / X.big } : null;
+    const nextRare = nx ? { id: mons[nx.i].r.id, level: rows[nx.i].to, big: nx.v / X.big } : null;
     const allBig = Math.ceil(mons.reduce((t, x) => t + x.steps.reduce((a, b) => a + b, 0) - x.xp, 0) / X.big);
     return { rows, have, X, nextRare, allBig, spareRare: spare, bigLeft: big, xlLeft: xl };
   }
@@ -10635,12 +10647,12 @@ const Plan = (() => {
     g.candyTold = [...told, ...fresh.map((r) => r.uid)].slice(-200); Plan.save();
     const nm = fresh.map((r) => name(r.id)).join(', ');
     Log.add(`Ready for candy: ${nm} (next level needs ${(fresh[0].next / 1e6).toFixed(1)} M XP)`);
-    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:335', __e); }
+    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:347', __e); }
   }
   // your carrier choice per spot, kept across goals (localStorage mega-discord-carrier: { spot: uid })
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
-  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:340', __e); } Plan.save(); }
+  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:352', __e); } Plan.save(); }
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, candyPlan, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
 })();
 
