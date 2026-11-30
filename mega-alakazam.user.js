@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.21
+// @version      3.0.0-beta.22
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.21';
+const VERSION = '3.0.0-beta.22';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5118,6 +5118,14 @@ Views.now = (w, esc, fmtIn) => {
         const carriers = (S.team || []).filter((u) => !tr.has(u)).map((u) => Engine.read('Game.getMon', null, u)).filter(Boolean);
         let x = '';
         if (carriers.length) x += `<div class="lbl" style="margin-top:10px">Carrier${carriers.length > 1 ? 's' : ''}</div>${carriers.map((m) => `<div style="display:flex;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(m.id)}" width="26" height="26" style="image-rendering:pixelated"><span><b>${nm2(m.id)}</b>${MT(m)} <span class="dim">Lv</span> ${m.level}</span></div>`).join('')}`;
+        // your chosen carrier isn't the one carrying: say why (away in the Underground, same species as a trainee, below Lv 100)
+        if (scrGoal.carrier && !(S.team || []).includes(scrGoal.carrier)) {
+          const um = (E.read('Game.underMons', []) || []).find((m) => m.uid === scrGoal.carrier), mc = Engine.read('Game.getMon', null, scrGoal.carrier) || um;
+          let bay = null; try { bay = (E.get('Underground')?.slots?.() || []).find((b0) => (b0.team || []).includes(scrGoal.carrier)); } catch (__e) { __h('62-nowview:124', __e); }
+          const sp = mc && !um ? E.read('Game.speciesOf', null, mc) : null, clash = sp ? (S.team || []).map((u) => Engine.read('Game.getMon', null, u)).find((m) => m && E.read('Game.speciesOf', null, m) === sp) : null;
+          const why = !mc ? 'no longer in your PC' : um ? `in the Underground${bay ? ` (bay ${bay.bay}, back ${DexInfo.clock(+bay.end)})` : ''}` : clash ? `${nm2(clash.id)} is training and the game allows one of that species per team` : mc.level < 100 ? `it's Lv ${mc.level}` : 'not in the team right now';
+          if (mc) x += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Your pick ${nm2(mc.id)}${MT(mc)} is out: ${esc(why)}</div>`;
+        }
         if (R.length) x += `<div class="lbl" style="margin-top:10px">Trainees</div><div title="Training time to Lv 100: each one's XP rate while Mega trains here (last 2 h of training) - time Mega spends on other goals comes on top">${R.map((r) => `<div style="display:grid;grid-template-columns:26px max-content minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="white-space:nowrap"><b>${nm2(r.id)}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}</span><div class="bar" style="margin:0"><i style="width:${(r.pct * 100).toFixed(1)}%"></i></div><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${GoalTypes.etaText(r.eta)}</span></div>`).join('')}</div>`;
         const X = (() => { try { return GoalTypes.xpRateOf(scrGoal); } catch { return null; } })();
         if (X) { const hrs = X.ms / 3.6e6; x += `<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="lbl" style="margin:0">XP per Hour</span> <b>${X.perH != null ? Math.round(X.perH).toLocaleString() : 'measuring…'}</b> <span class="dim" style="font-size:var(--t-s)">this task only · ${hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1) + ' h'} of training${X.since ? ` since ${DexInfo.clock(X.since)}` : ''}</span> <button class="btn sm" data-act="xp-reset" data-id="${scrGoal.id}" style="width:auto;margin:0 0 0 auto">Reset</button></div>`; }
@@ -5136,7 +5144,7 @@ Views.now = (w, esc, fmtIn) => {
         let x = `<div class="lbl" style="margin-top:10px">Shiny Boss</div><div style="display:grid;grid-template-columns:40px max-content minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${shinySp(e0.id)}" width="40" height="40" style="image-rendering:pixelated"><span><b>${nm(e0.id)}</b> ✨ <span class="dim">Lv</span> ${e0.level || 100}</span>${hpBar(ec, em)}<span class="dim" style="font-size:var(--t-s);white-space:nowrap">${Math.round(ec).toLocaleString()} / ${Math.round(em).toLocaleString()}</span></div>`;
         const mine = (a.battle.allies || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
         if (mine.length) x += `<div class="lbl" style="margin-top:10px">My Team</div>${mine.map((m) => { const [c, mx] = hpOf(m); return `<div style="display:grid;grid-template-columns:28px max-content minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${m.shiny ? shinySp(m.id) : E.sprite(m.id)}" width="28" height="28" style="image-rendering:pixelated"><span><b>${nm(m.id)}</b>${MT(m)} <span class="dim">Lv</span> ${m.level}</span>${hpBar(c, mx)}<span class="dim" style="font-size:var(--t-s);white-space:nowrap">${Math.round(c)} / ${Math.round(mx)}</span></div>`; }).join('')}`;
-        let f = null; try { f = Remote.fight; } catch (__e) { __h('62-nowview:139', __e); }
+        let f = null; try { f = Remote.fight; } catch (__e) { __h('62-nowview:147', __e); }
         if (f?.pity) { const pf = Math.min(1, (+f.tries || 0) / f.pity); x += `<div class="lbl" style="margin-top:10px">Master Ball</div><div style="display:grid;grid-template-columns:minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><div class="bar" style="margin:0"><i style="width:${(pf * 100).toFixed(1)}%"></i></div><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${f.tries || 0} of ${f.pity} KOs${f.left != null ? ` · guaranteed in ${f.left} more` : ''}</span></div>`; }
         return x;
       })()}
@@ -5167,8 +5175,8 @@ Views.now = (w, esc, fmtIn) => {
     // then why() says "day" - Mega fetches it (read-only, every 5 min at most) instead of saying "closed"
     const C = E.get('CandyRun'), now = Date.now();
     let why = d.candy.why, type = null;
-    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:170', __e); } }
-    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:171', __e); }
+    if (why === 'day' && C?.loadDay && now - (Views.__candySync || 0) > 300_000) { Views.__candySync = now; try { C.loadDay(); } catch (__e) { __h('62-nowview:178', __e); } }
+    try { why = C.why(); type = C.today?.()?.type || null; } catch (__e) { __h('62-nowview:179', __e); }
     const tname = type ? type[0].toUpperCase() + type.slice(1) : '';
     const inPlan = Plan.hasType('candy');
     h += tile('Candy Factory', d.candy.played || why === 'played' ? `<span class="ok">✔ done today</span>${tname ? ` <span class="dim">(${tname} day)</span>` : ''}`
@@ -5182,12 +5190,12 @@ Views.now = (w, esc, fmtIn) => {
     // the game only fetches the day's draw when its Raids screen opens: Mega fetches it (read-only),
     // at most every 5 min until it has today's, so this line is right without opening that screen
     const R = E.get('Raids'), now = Date.now();
-    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:185', __e); }
-    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:186', __e); } }
+    let ready = false; try { ready = !!R.ready(); } catch (__e) { __h('62-nowview:193', __e); }
+    if (!ready && R?.sync && now - (Views.__raidSync || 0) > 300_000) { Views.__raidSync = now; try { R.sync(); } catch (__e) { __h('62-nowview:194', __e); } }
     let nx = null, reg = null, boss = null, won = false, tries = 0;
-    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:188', __e); }
-    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:189', __e); } }
-    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:190', __e); } }
+    try { nx = +R.nextDay(); } catch (__e) { __h('62-nowview:196', __e); }
+    if (ready) { try { reg = R.drawn(); } catch (__e) { __h('62-nowview:197', __e); } }
+    if (reg) { try { boss = (R.lane() || []).find((x) => x.key === reg)?.boss; won = !!R.done(reg); tries = +R.tried(reg) || 0; } catch (__e) { __h('62-nowview:198', __e); } }
     const inPlan = Plan.hasType('raid'), rname = reg ? esc((E.get('STORY.REGIONS') || []).find((x) => x.key === reg)?.name || reg) : '';
     h += tile('Shiny Raid', !ready ? '<span class="dim">checking today\'s draw…</span>'
       : !reg ? `<span class="dim">no raid today${nx ? ` · next ${DexInfo.clock(nx)}` : ''}</span>`
@@ -5195,14 +5203,14 @@ Views.now = (w, esc, fmtIn) => {
       : `<span class="warn">open now: ✨ ${boss ? nm(boss) : '?'} (${rname})</span>${tries ? ` · ${tries} tries` : ''}<div class="dim">until ${DexInfo.clock(nx)}${inPlan ? '' : ' · add Shiny Raid in the Plan tab and Mega plays it'}</div>`);
   }
   if (d.tower) { const fl = S.tower?.best?.floor; h += tile('Battle Tower', `${fl ? `last run: floor ${fl} · ` : ''}resets in ${fmtIn(d.tower.weekEnds)}`); }
-  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:198', __e); }
-  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:199', __e); }
+  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:206', __e); }
+  try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:207', __e); }
   h += tile('World Boss', wb.caught ? '<span class="ok">✔ caught this edition</span>' : wb.catchable ? '<span class="warn">catchable now</span>' : wb.open ? 'shield up' : '<span class="dim">closed</span>');
   { const sm = (() => { try { return History.sideMoney(); } catch { return null; } })();
     h += tile('Money', `₽${(+(() => { try { return History.homeMoney(); } catch { return S.money || 0; } })()).toLocaleString()}${sm ? ` <span class="dim">· ${esc(sm.name)} wallet ₽${sm.money.toLocaleString()}</span>` : ''}`); }
   h += `</div></div>`; // the dailies grid, then the Today card
 
-  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:205', __e); }
+  try { h += Mirror.fightCard(esc); } catch (__e) { __h('62-nowview:213', __e); }
 
   // ---- dailies (2.17.2, Jimmy 2026-11-25): what's up now, straight from the game. The game's day turns over at
   // 3 PM Pacific, so a daily finished last night is "next in 2 h 48 m", not "done today" ----
@@ -5226,7 +5234,7 @@ Views.now = (w, esc, fmtIn) => {
           return `<div class="row" data-act="task-open" data-k="${d.key}" style="cursor:pointer"><span class="k">${esc(d.name)}${why ? ` <span class="faint" style="font-size:var(--t-s)">· ${esc(why)}</span>` : ''}${d.state === 'ready' && !inQ ? ' <span class="warn" style="font-size:var(--t-s)">· not in your queue</span>' : ''}</span><span class="v"><b class="${cls}">${l}</b></span></div>`; }).join('')
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">${rs ? `Dailies open again ${new Date(rs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} (in ${left(rs)})` : ''} · tap one to open its task · one phone alert per daily when it opens (Settings → phone alerts → Dailies ready)</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:229', __e); }
+  } catch (__e) { __h('62-nowview:237', __e); }
   // ---- coming up (2.19.0, Jimmy 2026-11-25): season / weather / time / moon windows opening today and tomorrow ----
   try {
     const U = Upcoming.list(), ask = Views.__rwAsk || null;
@@ -5245,7 +5253,7 @@ Views.now = (w, esc, fmtIn) => {
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
         + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: not in your Pokédex yet · Fight: Elite tiers left · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
-  } catch (__e) { __h('62-nowview:248', __e); }
+  } catch (__e) { __h('62-nowview:256', __e); }
   // ---- best next rewards ----
   { const R = nowRewards(), pc = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
     const col = (x) => (x >= 0.6 ? 'ok' : x >= 0.25 ? 'warn' : 'bad');
@@ -5297,7 +5305,7 @@ Views.now = (w, esc, fmtIn) => {
       h += eggForecast(dc, nm, at2);
       h += `</div>`;
     }
-  } catch (__e) { __h('62-nowview:300', __e); }
+  } catch (__e) { __h('62-nowview:308', __e); }
 
   // ---- 4. up next ----
   // up next: not the ones that can't happen for now (zone closed, locked behind another catch)
