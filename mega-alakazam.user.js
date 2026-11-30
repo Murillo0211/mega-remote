@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.22
+// @version      3.0.0-beta.23
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.22';
+const VERSION = '3.0.0-beta.23';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3051,7 +3051,7 @@ const NeedCard = (() => {
     if (!U.recall(slot)) return 'the game would not recall it';
     let r = null; try { r = U.collect(slot); } catch (__e) { __h('58-needcard:81', __e); }
     try { E.call('Game.save'); } catch (__e) { __h('58-needcard:82', __e); } try { E.call('App.refresh'); } catch (__e) { __h('58-needcard:82', __e); }
-    Log.add(`Underground bay ${b.bay}: recalled by your tap at floor ${r?.floor ?? p?.floor ?? '?'} of ${b.res?.floors ?? '?'}${r ? ` - ${(b.mons || []).map((m) => nm(m.id)).join(', ')} are home` : ''}`);
+    Log.add(`Underground bay ${+b.bay + 1}: recalled by your tap at floor ${r?.floor ?? p?.floor ?? '?'} of ${b.res?.floors ?? '?'}${r ? ` - ${(b.mons || []).map((m) => nm(m.id)).join(', ')} are home` : ''}`);
     return 'ok';
   }
   return { render, find, use, goNow, recall };
@@ -5123,7 +5123,7 @@ Views.now = (w, esc, fmtIn) => {
           const um = (E.read('Game.underMons', []) || []).find((m) => m.uid === scrGoal.carrier), mc = Engine.read('Game.getMon', null, scrGoal.carrier) || um;
           let bay = null; try { bay = (E.get('Underground')?.slots?.() || []).find((b0) => (b0.team || []).includes(scrGoal.carrier)); } catch (__e) { __h('62-nowview:124', __e); }
           const sp = mc && !um ? E.read('Game.speciesOf', null, mc) : null, clash = sp ? (S.team || []).map((u) => Engine.read('Game.getMon', null, u)).find((m) => m && E.read('Game.speciesOf', null, m) === sp) : null;
-          const why = !mc ? 'no longer in your PC' : um ? `in the Underground${bay ? ` (bay ${bay.bay}, back ${DexInfo.clock(+bay.end)})` : ''}` : clash ? `${nm2(clash.id)} is training and the game allows one of that species per team` : mc.level < 100 ? `it's Lv ${mc.level}` : 'not in the team right now';
+          const why = !mc ? 'no longer in your PC' : um ? `in the Underground${bay ? ` (bay ${+bay.bay + 1}, back ${DexInfo.clock(+bay.end)})` : ''}` : clash ? `${nm2(clash.id)} is training and the game allows one of that species per team` : mc.level < 100 ? `it's Lv ${mc.level}` : 'not in the team right now';
           if (mc) x += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Your pick ${nm2(mc.id)}${MT(mc)} is out: ${esc(why)}</div>`;
         }
         if (R.length) x += `<div class="lbl" style="margin-top:10px">Trainees</div><div title="Training time to Lv 100: each one's XP rate while Mega trains here (last 2 h of training) - time Mega spends on other goals comes on top">${R.map((r) => `<div style="display:grid;grid-template-columns:26px max-content minmax(24px,1fr) max-content;gap:8px;align-items:center;margin-top:3px"><img src="${Engine.sprite(r.id)}" width="26" height="26" style="image-rendering:pixelated"><span style="white-space:nowrap"><b>${nm2(r.id)}</b>${MT(r)} <span class="dim">Lv</span> ${r.level}</span><div class="bar" style="margin:0"><i style="width:${(r.pct * 100).toFixed(1)}%"></i></div><span class="dim" style="font-size:var(--t-s);white-space:nowrap">${GoalTypes.etaText(r.eta)}</span></div>`).join('')}</div>`;
@@ -7426,7 +7426,7 @@ const GoalKit = (() => {
     return miss.map((u) => {
       const b = bays.find((x) => (x.team || []).includes(u)), m = um.find((x) => x.uid === u) || b?.mons?.find((x) => x.uid === u);
       let floor = null; if (b) { try { floor = +U().progress(b).floor; } catch (__e) { __h('70-plan-00-core:56', __e); } }
-      return { uid: u, id: m ? +m.id : null, name: m ? name(m.id) : null, bay: b ? +b.bay : null, slot: b ? b.id : null, back: b ? +b.end || null : null, floor, floors: b ? +(b.res?.floors) || null : null, gone: !b && !m };
+      return { uid: u, id: m ? +m.id : null, name: m ? name(m.id) : null, bay: b ? +b.bay + 1 : null /* the game counts bays from 0 */, slot: b ? b.id : null, back: b ? +b.end || null : null, floor, floors: b ? +(b.res?.floors) || null : null, gone: !b && !m };
     });
   }
   // the last "away" a step ran into, for the plan engine to show as a card (read once with takeAway)
