@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796109070">
+<meta name="kbuild" content="1796111010">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -514,7 +514,7 @@ function mergeTick(t) {
   for (const [id, line, pr] of t.goals || []) { const g = snap.goals.find((x) => x.id === id); if (g) { g.n = line; if (pr) g.p = pr; if (g.s !== 'paused') g.s = 'running'; } }
   if (t.idle != null && snap.idle) snap.idle.l = t.idle;
   // don't rebuild the page under the thumb more than twice a second, and only on the live tabs
-  if (['now', 'plan'].includes(tab) && Date.now() - lastPaint > 500 && !document.activeElement?.matches?.('input,select')) { lastPaint = Date.now(); render(); }
+  if (['now', 'plan'].includes(tab) && Date.now() - lastPaint > 500 && !document.activeElement?.matches?.('input,select')) { lastPaint = Date.now(); mvRedraw(); } /* waits while you scroll (Jimmy 2026-11-30: the Queue kept jumping back up) */
   else setSub();
 }
 for (const [id, p] of pending) if (Date.now() - p.at > 120000) pending.delete(id);
@@ -710,7 +710,7 @@ async function tradePost(uid) {
 // This keeps Kinesis and Mega the same: anything those screens get, the phone gets too.
 const MV = { html: {}, at: {}, busy: {} };
 // keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
-let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
+let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel', 'scroll']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
 const scrolling = () => Date.now() - touchAt < 900;
 function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
 function mvRedraw() { if (scrolling()) { clearTimeout(mvRedraw.t); mvRedraw.t = setTimeout(mvRedraw, 400); return; } render(); }
