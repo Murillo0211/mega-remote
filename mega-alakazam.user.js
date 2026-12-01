@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.55
+// @version      3.0.0-beta.56
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.55';
+const VERSION = '3.0.0-beta.56';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9969,14 +9969,17 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
 (() => {
   const { E, S, capOf, dexHold } = GoalKit;
   // ---- idle leveling: what Mega trains when every goal is done or waiting ----
-  // Jimmy's order (2026-11-25): favourites first, highest rank to lowest; then the rest, highest rank to lowest;
+  // Jimmy's order (2026-12-01): Discord tier-list picks first (Discord order); then (2026-11-25) favourites first, highest rank to lowest; then the rest, highest rank to lowest;
   // within the same rank shinies before non-shinies; then the ones closest to Lv 100. Only below their level cap, in the PC (not the Underground /
   // Day Care). Four at a time; the level goal adds two carriers and picks the chapter.
   function idlePick(n = 4) {
     const away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
+    // Jimmy 2026-12-01: the Discord tier-list picks go first, in the Discord order; then the order below
+    const disc = new Map(); try { GemFocus.watchRows().forEach((r, i) => { if (r.m?.uid && !disc.has(r.m.uid)) disc.set(r.m.uid, i); }); } catch (__e) { __h('70-plan-19-idle:11', __e); }
+    const dk = (m) => (disc.has(m.uid) ? disc.get(m.uid) : Infinity);
     return (S().mons || [])
       .filter((m) => !away.has(m.uid) && m.level < capOf(m.uid) && !dexHold(m))
-      .sort((a, b) => (!!b.fav - !!a.fav) || ((b.rank || 0) - (a.rank || 0)) || (!!b.shiny - !!a.shiny) || b.level - a.level)
+      .sort((a, b) => (dk(a) - dk(b) || 0) || (!!b.fav - !!a.fav) || ((b.rank || 0) - (a.rank || 0)) || (!!b.shiny - !!a.shiny) || b.level - a.level)
       .slice(0, n).map((m) => m.uid);
   }
   Object.assign(GoalTypes, { idlePick });
