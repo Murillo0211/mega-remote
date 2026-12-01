@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.59
+// @version      3.0.0-beta.60
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.59';
+const VERSION = '3.0.0-beta.60';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3694,7 +3694,8 @@ Views.tasks = (w, planUi, esc) => Tasks.view(w, planUi, esc);
     const U = safe(() => E.get('Underground'), null); if (!U) return '';
     const slots = safe(() => U.slots(), []) || [], max = +safe(() => U.slotsMax(), slots.length) || slots.length;
     const D = E.get('Game.DEX') || {}, g = (typeof Plan !== 'undefined' ? Plan.goals : []).find((x) => !x.done && x.type === 'under');
-    const nm = (u) => { const m = E.read('Game.getMon', null, u); return m ? `${esc(Casing.names(D[m.id]?.name || '#' + m.id))}${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level}</span>` : 'a Pokémon'; };
+    // the team is out of the PC while it's down there: the slot keeps a copy of each Pokémon (slot.mons)
+    const nm = (u, s) => { const m = E.read('Game.getMon', null, u) || (s.mons || []).find((x) => x?.uid === u); return m ? `${esc(Casing.names(D[m.id]?.name || '#' + m.id))}${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level}</span>` : 'a Pokémon'; };
     const bar = (p) => `<div style="height:6px;background:var(--well);border-radius:3px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%;background:var(--accent)"></div></div>`;
     let h = `<div class="card"><h3>Underground</h3>`;
     for (let i = 0; i < Math.max(4, max); i++) {
@@ -3707,7 +3708,7 @@ Views.tasks = (w, planUi, esc) => Tasks.view(w, planUi, esc);
       const est = g?.bays?.[s.bay ?? i]; const estOk = est && est.at >= s.start - 60_000 && est.at <= s.start + 600_000;
       h += `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Bay ${i + 1} <span class="dim" style="font-weight:400">· ${esc(THEME[s.theme] || s.theme || '')}</span></b>`
         + `<span class="${done ? 'ok' : ''}" style="font-weight:700">${done ? 'Back - ready to collect' : `${left(s.end - now)} left · back ${at(s.end)}`}</span></div>`;
-      h += `<div style="font-size:var(--t-s);overflow-wrap:anywhere">${(s.team || []).map(nm).join(', ')}</div>`;
+      h += `<div style="font-size:var(--t-s);overflow-wrap:anywhere">${(s.team || []).map((u) => nm(u, s)).join(', ')}</div>`;
       h += `<div style="margin-top:3px">${done ? '' : `Floor <b>${p?.floor ?? '?'}</b> now · `}reaches floor <b>${reach ?? '?'}</b>${p?.ko ? ' <span class="warn">· team knocked out</span>' : ''}</div>`;
       if (!done) h += bar((now - s.start) / Math.max(1, s.end - s.start));
       h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Reaches floor: the game's result, worked out when it sent them${estOk ? ` · Mega's pick expected about floor ${est.floors}${est.low != null && est.low !== est.floors ? ` (${est.low} on a bad run)` : ''}` : ''}</div>`;
