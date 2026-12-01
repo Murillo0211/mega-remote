@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.49
+// @version      3.0.0-beta.50
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.49';
+const VERSION = '3.0.0-beta.50';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5928,7 +5928,9 @@ const GemFocus = (() => {
     const bag = KINDS.map(([id, nm]) => ({ id, nm, n: +E.read('Game.itemCount', 0, id) || 0, v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
     const rare = +E.read('Game.itemCount', 0, 'rare-candy') || 0;
     const expAll = bag.reduce((t, k) => t + k.n * k.v, 0);
-    const mons = (E.get('Game.S')?.mons || []).filter((m) => (m.rank || 0) >= 1);
+    // Jimmy 2026-11-30: the training party of the Axsiom Plan / Battle XP comes first (ranked or not), then ranked Pokémon
+    const party = new Set(); for (const g of (typeof Plan !== 'undefined' ? Plan.goals : [])) if (!g.done && g.type === 'discord' && ['axsiom', 'xp'].includes(g.spot)) for (const u of g.job?.uids || []) party.add(u);
+    const mons = (E.get('Game.S')?.mons || []).filter((m) => party.has(m.uid) || (m.rank || 0) >= 1);
     const rows = [];
     for (const m of mons) {
       const cap = Math.min(100, +E.read('Game.capFor', 100, m) || 100); if (m.level >= cap) continue;
@@ -5950,10 +5952,10 @@ const GemFocus = (() => {
       }
       if (best.to <= m.level) continue;
       const lv = best.to - m.level; // what the plan leaves: Exp. Candies land on a level line (spill only past the cap)
-      rows.push({ m, cap, ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv, need: upTo(n) });
+      rows.push({ m, cap, party: party.has(m.uid), ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv, need: upTo(n) });
     }
     // the ones your bag finishes come first, cheapest to finish first; then the rest, most levels first
-    rows.sort((a, b) => (b.to === b.cap) - (a.to === a.cap) || (a.to === a.cap ? a.need - b.need : b.gain - a.gain) || (b.m.rank || 0) - (a.m.rank || 0));
+    rows.sort((a, b) => b.party - a.party || (b.to === b.cap) - (a.to === a.cap) || (a.to === a.cap ? a.need - b.need : b.gain - a.gain) || (b.m.rank || 0) - (a.m.rank || 0));
     return { rows, bag, rare, none: mons.filter((m) => m.level < Math.min(100, +E.read('Game.capFor', 100, m) || 100)).length - rows.length };
   }
 
@@ -5969,13 +5971,15 @@ const GemFocus = (() => {
       else {
         const have = [...P.bag.map((k) => `${k.n} ${k.nm}`), `${P.rare} Rare`].join(' · ');
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
-        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">Your ranked Pokémon under their level cap, and exactly what to feed each. Feed the Exp. Candies first (biggest first), then the Rare Candies. Each line assumes your whole bag, so feeding one changes the others.</div>`;
+        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">The Axsiom Plan / Battle XP training party first, then your other ranked Pokémon under their level cap, and exactly what to feed each. Feed the Exp. Candies first (biggest first), then the Rare Candies. Each line assumes your whole bag, so feeding one changes the others.</div>`;
         if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.` : 'All your ranked Pokémon are at their level cap.'}</div>`;
         for (const r of P.rows) {
           const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
           const done = r.to >= r.cap;
           const spill = done && r.over > 0 ? ` · ${r.over.toLocaleString()} XP past Lv ${r.cap} is lost` : (done ? ' · exact, nothing lost' : '');
           const rareAt = r.rare ? ` <span class="dim">(Rare on Lv ${r.to - r.rare}${r.rare > 1 ? `–${r.to - 1}` : ''})</span>` : '';
+          if (r === P.rows[0] && r.party) h += `<div style="margin-top:8px;font-weight:700">In the training party</div>`;
+          if (!r.party && (r === P.rows[0] || P.rows[P.rows.indexOf(r) - 1].party)) h += `<div style="margin-top:10px;font-weight:700">Other ranked Pokémon</div>`;
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id)}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm(r.m)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level} → </span><b class="${done ? 'ok' : ''}">${r.to}</b>${done ? '' : ` <span class="dim">of ${r.cap}</span>`}`
             + `<div style="font-size:var(--t-s)"><b>Feed ${give}</b>${rareAt}<span class="dim">${spill}</span></div>`
             + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + `</div></div>`;
