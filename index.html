@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796064597">
+<meta name="kbuild" content="1796098652">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -712,11 +712,11 @@ const MV = { html: {}, at: {}, busy: {} };
 // keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
 let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
 const scrolling = () => Date.now() - touchAt < 900;
-function mvLoad(tab) { if (MV.busy[tab]) return; MV.busy[tab] = 1; cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
+function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
 function mvRedraw() { if (scrolling()) { clearTimeout(mvRedraw.t); mvRedraw.t = setTimeout(mvRedraw, 400); return; } render(); }
 function mvBox(tab) {
   if (!MV.html[tab] || Date.now() - (MV.at[tab] || 0) > 60_000) mvLoad(tab);
-  if (!MV.html[tab]) return `<div class="card dim">Loading from your PC…</div>`;
+  if (!MV.html[tab]) { const old = snap?.at && Date.now() - snap.at > 60_000; return `<div class="card dim">Loading from your PC…${old ? `<div style="margin-top:6px">No full update from Mega since ${new Date(snap.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. If this stays, tap Reload Game in Settings or reload the game tab on the PC.</div>` : ''}</div>`; }
   return `<div class="mv" data-mvtab="${tab}">${MV.html[tab]}</div>`;
 }
 const MV_FOLD = new Set(JSON.parse(localStorage.getItem('mr-mvfold') || '[]'));
