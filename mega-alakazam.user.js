@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.56
+// @version      3.0.0-beta.58
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.56';
+const VERSION = '3.0.0-beta.58';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10522,16 +10522,17 @@ const Plan = (() => {
         if (CANDY_RULE && g.spot === 'axsiom' && !!g.candyLowWas !== low) { g.candyLowWas = low; Plan.save(); Log.add(`${discord.label(g)}: ${candyStock()} - ${low ? `under ${CANDY_MIN.big} Candy Big or under ${CANDY_MIN.rare} Rare Candy, so the Pokémon waiting for candy go back to battling` : `enough candy now, so Pokémon past ${(CANDY_AT / 1e6).toFixed(1)} M XP per level leave the team for candy again`}`); }
         const xp = g.spot === 'xp', cand = CANDY_RULE && (xp || (g.spot === 'axsiom' && !low));
         if (cand && g.candyAt == null) { g.candyAt = CANDY_AT; Plan.save(); }
-        let pick = cand ? xpPick(g) : (!CANDY_RULE && (xp || g.spot === 'axsiom') ? xpPick(g, 5, Infinity) : GoalTypes.idlePick()), past = false;
-        if (cand) { try { tellCandy(g); } catch (__e) { __h('70-plan-23-discord:81', __e); } }
+        const steady = !CANDY_RULE && (xp || g.spot === 'axsiom');
+        let pick = cand ? xpPick(g) : (steady ? steadyPick(g) : GoalTypes.idlePick()), past = false;
+        if (cand) { try { tellCandy(g); } catch (__e) { __h('70-plan-23-discord:82', __e); } }
         if (!pick.length && cand && !xp) { pick = GoalTypes.idlePick(); past = true; if (!g.pastTold) { g.pastTold = 1; Plan.save(); Log.add(`${discord.label(g)}: nobody left under ${(g.candyAt / 1e6).toFixed(1)} M XP per level - the run keeps going for money, berries and shinies with ${pick.length ? 'the usual trainees' : 'no trainees'}`); } }
         else if (cand && !xp && g.pastTold) { g.pastTold = 0; Plan.save(); }
         if (!pick.length && xp) {
-          if (g.job) { try { GoalTypes.level.finish(g.job); } catch (__e) { __h('70-plan-23-discord:85', __e); } g.job = null; }
+          if (g.job) { try { GoalTypes.level.finish(g.job); } catch (__e) { __h('70-plan-23-discord:86', __e); } g.job = null; }
           const n = candyReady(g).length;
           g.spot = 'candy'; g.restore = null; Plan.save();
           Log.add(`Battle XP: nobody left under ${(g.candyAt / 1e6).toFixed(1)} M XP per level - switching to ${SPOTS.candy.title} (${SPOTS.candy.where}). ${n} Pokémon ready for candy.`);
-          try { Notify.send('win', 'Battle XP done - on to Exp. Candies', `Everyone trainable is past ${(g.candyAt / 1e6).toFixed(1)} M XP per level. ${n} Pokémon are ready for candy; Mega now farms Exp. Candies at ${SPOTS.candy.where}.`); } catch (__e) { __h('70-plan-23-discord:89', __e); }
+          try { Notify.send('win', 'Battle XP done - on to Exp. Candies', `Everyone trainable is past ${(g.candyAt / 1e6).toFixed(1)} M XP per level. ${n} Pokémon are ready for candy; Mega now farms Exp. Candies at ${SPOTS.candy.where}.`); } catch (__e) { __h('70-plan-23-discord:90', __e); }
           return 'switching to Exp. Candies…';
         }
         if (!pick.length) return 'every Pokémon is at its level cap';
@@ -10541,14 +10542,14 @@ const Plan = (() => {
         const atCap = (j) => j.uids.every((u) => (E.read('Game.getMon', null, u)?.level ?? 999) >= Math.min(100, E.read('Game.capFor', 100, E.read('Game.getMon', null, u)) || 100));
         if (!g.job) { g.job = { id: g.id + ':job', type: 'level', uids: pick, target: 100, idle: true, started: Date.now(), force }; Plan.save(); Log.add(`${discord.label(g)}: leveling ${pick.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')}`); }
         else if (cand && !past && g.job.uids.some((u) => !pick.includes(u))) { const keep = g.job.uids.filter((u) => pick.includes(u)); g.job.uids = [...keep, ...pick.filter((u) => !keep.includes(u))].slice(0, pick.length); g.job.startLv = null; Plan.save(); Log.add(`${discord.label(g)}: now ${g.job.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')} (the others reached ${(g.candyAt / 1e6).toFixed(1)} M XP per level - ready for candy)`); }
-        else if ((atCap(g.job) || ((low || !CANDY_RULE) && g.job.candyAt)) && pick.join() !== g.job.uids.join()) { g.job.uids = pick; g.job.carriersFor = null; g.job.startLv = null; Plan.save(); Log.add(`${discord.label(g)}: now ${pick.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')}`); }
+        else if ((steady || atCap(g.job) || (low && g.job.candyAt)) && pick.join() !== g.job.uids.join()) { g.job.uids = pick; g.job.carriersFor = null; g.job.startLv = null; const was = g.job.uids; Plan.save(); { const nmU = (u) => name(E.read('Game.getMon', {}, u)?.id), out = was.filter((u) => !pick.includes(u)), inn = pick.filter((u) => !was.includes(u)); const whyOut = (u) => { const m = E.read('Game.getMon', null, u); return !m ? 'gone' : m.level >= capFor(m) ? `Lv ${m.level}` : awaySet().has(u) ? 'away' : 'left'; }; Log.add(steady && out.length ? `${discord.label(g)}: ${out.map((u) => `${nmU(u)} (${whyOut(u)})`).join(', ')} out - ${inn.length ? inn.map(nmU).join(', ') + ' in' : 'nobody to add'}; party now ${pick.map(nmU).join(', ')}` : `${discord.label(g)}: now ${pick.map(nmU).join(', ')}`); } }
         g.job.force = force; g.job.candyAt = cand && !past ? g.candyAt : null;
         if (sp.berry === 'xp' && g.spot === 'mix') Berries.keep('money', 'farming Giant Chasm');
         let kept = '';
-        for (const fam of SPOTS[g.spot]?.keep || []) { try { kept += Berries.keep(fam, `${SPOTS[g.spot].title}: ${fam} berry 24/7`); } catch (__e) { __h('70-plan-23-discord:103', __e); } }
+        for (const fam of SPOTS[g.spot]?.keep || []) { try { kept += Berries.keep(fam, `${SPOTS[g.spot].title}: ${fam} berry 24/7`); } catch (__e) { __h('70-plan-23-discord:104', __e); } }
         const line = await GoalTypes.level.step(g.job, ctx);
-        if (['xp', 'axsiom', 'mix'].includes(g.spot)) { try { sampleXp(g); } catch (__e) { __h('70-plan-23-discord:105', __e); } }
-        try { tallyRun(g); } catch (__e) { __h('70-plan-23-discord:106', __e); }
+        if (['xp', 'axsiom', 'mix'].includes(g.spot)) { try { sampleXp(g); } catch (__e) { __h('70-plan-23-discord:106', __e); } }
+        try { tallyRun(g); } catch (__e) { __h('70-plan-23-discord:107', __e); }
         // 3.0 beta: name the carrier and why (Jimmy 2026-11-28: "why is it leveling Rayquaza" - it wasn't, it was carrying)
         const cu = carriersNow(g), cm = cu.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
         // your chosen carrier left out: say exactly why (the game allows one of each species in a team - White and
@@ -10565,16 +10566,16 @@ const Plan = (() => {
       }
       // sweep spots: your 6 fastest clearers of it, on a loop
       if (!g.restore) { g.restore = { team: [...(s.team || [])], chapter: a.chapter, loops: [...(a.loops || [])] }; Plan.save(); Log.add(`${discord.label(g)}: going to ${sp.where}. Your team, chapter and loops come back when it stops.`); }
-      if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-23-discord:123', __e); } return 'leaving the legendary zone…'; }
+      if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-23-discord:124', __e); } return 'leaving the legendary zone…'; }
       if (!sp.chs.includes(+a.chapter)) {
         if (fighting()) return 'waiting for this fight to end before moving…';
         if (E.call('Adventure.setChapter', sp.ch) === false) return `waiting: the game would not open ${sp.where}`;
         return `moving to ${sp.where}…`;
       }
       soloLoop(sp.key);
-      try { XpChap.tick(+a.chapter); } catch (__e) { __h('70-plan-23-discord:130', __e); }
+      try { XpChap.tick(+a.chapter); } catch (__e) { __h('70-plan-23-discord:131', __e); }
       if (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V) {
-        let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:132', __e); }
+        let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:133', __e); }
         g.carriersFor = sp.ch; g.carriersV = Sim.CARRIER_V; g.carriers = picks.map((p) => p.m.uid); Plan.save();
         if (picks.length && setChapterTeam(g.carriers)) Log.add(`${discord.label(g)}: team ${picks.map((p) => name(p.m.id)).join(', ')} (fastest to clear it)`);
       }
@@ -10587,11 +10588,11 @@ const Plan = (() => {
       return `farming ${sp.where}${money}${candy}${berry}`;
     },
     finish(g) {
-      if (g.job) { try { GoalTypes.level.finish(g.job); } catch (__e) { __h('70-plan-23-discord:145', __e); } g.job = null; }
+      if (g.job) { try { GoalTypes.level.finish(g.job); } catch (__e) { __h('70-plan-23-discord:146', __e); } g.job = null; }
       const r = g.restore; if (!r) { Plan.save(); return; }
       if (r.loops) loopsBack(r.loops);
       const back = (r.team || []).filter((u) => E.read('Game.getMon', null, u)); if (back.length) setChapterTeam(back);
-      if (!S().adv?.zone && r.chapter != null && +S().adv?.chapter !== +r.chapter) { try { E.call('Adventure.setChapter', +r.chapter); } catch (__e) { __h('70-plan-23-discord:149', __e); } }
+      if (!S().adv?.zone && r.chapter != null && +S().adv?.chapter !== +r.chapter) { try { E.call('Adventure.setChapter', +r.chapter); } catch (__e) { __h('70-plan-23-discord:150', __e); } }
       g.restore = null; Plan.save();
       Log.add(`${discord.label(g)}: stopped - your team, chapter and loops are back`);
     },
@@ -10623,7 +10624,7 @@ const Plan = (() => {
   const XKEY = 'mega-xp-log', WIN = 2 * 3600e3;
   const xpLog = new Map((() => { try { return Object.entries(JSON.parse(localStorage.getItem(XKEY) || '{}')); } catch { return []; } })());
   let xpSaved = 0;
-  const saveXp = () => { if (Date.now() - xpSaved < 60e3) return; xpSaved = Date.now(); try { localStorage.setItem(XKEY, JSON.stringify(Object.fromEntries([...xpLog].filter(([, L]) => L.length && Date.now() - L[L.length - 1][0] < WIN)))); } catch (__e) { __h('70-plan-23-discord:181', __e); } };
+  const saveXp = () => { if (Date.now() - xpSaved < 60e3) return; xpSaved = Date.now(); try { localStorage.setItem(XKEY, JSON.stringify(Object.fromEntries([...xpLog].filter(([, L]) => L.length && Date.now() - L[L.length - 1][0] < WIN)))); } catch (__e) { __h('70-plan-23-discord:182', __e); } };
   function sampleXp(g) {
     const now = Date.now();
     for (const u of new Set([...(S().team || []), ...(g.job?.uids || []), ...(g.job?.extra || [])])) {
@@ -10649,10 +10650,10 @@ const Plan = (() => {
       last[u] = [tot, r];
     }
     T.last = last; T.at = now;
-    if (now - (T.saved || 0) > 60e3) { T.saved = now; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:207', __e); } }
+    if (now - (T.saved || 0) > 60e3) { T.saved = now; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:208', __e); } }
   }
   function xpRateOf(g) { const T = g?.xpRate; if (!T || T.ms < 120e3) return { perH: null, ms: T?.ms || 0, gained: T?.gained || 0, since: T?.since || null }; return { perH: T.gained / T.ms * 3.6e6, ms: T.ms, gained: T.gained, since: T.since }; }
-  function xpRateReset(g) { if (!g) return; g.xpRate = { gained: 0, ms: 0, at: 0, last: {}, since: Date.now() }; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:210', __e); } }
+  function xpRateReset(g) { if (!g) return; g.xpRate = { gained: 0, ms: 0, at: 0, last: {}, since: Date.now() }; try { Plan.save(); } catch (__e) { __h('70-plan-23-discord:211', __e); } }
   function focusRow(g) {
     let R = []; try { R = trainRows(g); } catch { return null; }
     const left = R.filter((r) => r.level < 100).sort((x, y) => y.pct - x.pct);
@@ -10716,11 +10717,23 @@ const Plan = (() => {
   const candyHave = () => ({ big: +E.read('Game.itemCount', 0, 'exp-candy-big') || 0, rare: +E.read('Game.itemCount', 0, 'rare-candy') || 0 });
   const candyLow = () => { const h = candyHave(); return h.big < CANDY_MIN.big || h.rare < CANDY_MIN.rare; };
   const candyStock = () => { const h = candyHave(); return `${h.big} Candy Big, ${h.rare} Rare Candy`; };
-  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:274', __e); } return o; };
+  const tierOrder = () => { const o = new Map(); try { GemFocus.watchRows().forEach((r, i) => o.set(r.m?.uid, i)); } catch (__e) { __h('70-plan-23-discord:275', __e); } return o; };
   const awaySet = () => new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
   const capFor = (m) => Math.min(100, +E.read('Game.capFor', 100, m) || 100);
   const slow = (m, at) => xpNeed(m, m.level) >= at;
   // who battles next: under the limit, in Mega's trainee order (favourites by rank, then the rest by rank, shinies first); one per species
+  // Jimmy 2026-12-01: "keep the same rules for Battle XP as the Axsiom Plan" - one training party for both: whoever is
+  // training keeps their slot until Lv 100 (or the Underground / Day Care takes them); a goal that starts picks up the
+  // other one's party; only open slots are filled, from the trainee order (Discord picks first, one per species)
+  function steadyPick(g) {
+    const ok = (u) => { const m = E.read('Game.getMon', null, u); return m && m.level < capFor(m) && u !== g.carrier && !awaySet().has(u); };
+    const other = Plan.goals.find((x) => x !== g && !x.done && x.type === 'discord' && ['xp', 'axsiom'].includes(x.spot) && x.job?.uids?.length);
+    const base = g.job?.uids?.length ? g.job.uids : (other?.job?.uids || []);
+    const keep = [], seen = new Set();
+    for (const u of base) { const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (ok(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
+    for (const u of xpPick(g, 40, Infinity)) { if (keep.length >= 5) break; const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (!keep.includes(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
+    return keep.slice(0, 5);
+  }
   function xpPick(g, n = 5, at = g.candyAt || CANDY_AT) {
     const away = awaySet(), seen = new Set(), out = [];
     const idle = GoalTypes.idlePick(400), rank = new Map(idle.map((u, i) => [u, i]));
@@ -10792,12 +10805,12 @@ const Plan = (() => {
     g.candyTold = [...told, ...fresh.map((r) => r.uid)].slice(-200); Plan.save();
     const nm = fresh.map((r) => name(r.id)).join(', ');
     Log.add(`Ready for candy: ${nm} (next level needs ${(fresh[0].next / 1e6).toFixed(1)} M XP)`);
-    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:350', __e); }
+    try { Notify.send('win', 'Ready for candy', `${nm} ${fresh.length === 1 ? 'is' : 'are'} past ${((g.candyAt || CANDY_AT) / 1e6).toFixed(1)} M XP per level - battling is slow now. Use Exp. Candies (Mega's Now tab lists them).`); } catch (__e) { __h('70-plan-23-discord:363', __e); }
   }
   // your carrier choice per spot, kept across goals (localStorage mega-discord-carrier: { spot: uid })
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
-  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:355', __e); } Plan.save(); }
+  function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:368', __e); } Plan.save(); }
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, candyPlan, CANDY_RULE, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
 })();
 
