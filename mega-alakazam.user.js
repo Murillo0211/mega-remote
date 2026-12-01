@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.58
+// @version      3.0.0-beta.59
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.58';
+const VERSION = '3.0.0-beta.59';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3677,6 +3677,50 @@ const Tasks = (() => {
 Views.tasks = (w, planUi, esc) => Tasks.view(w, planUi, esc);
 
 /* ---------------------------------------------------------------------------------------------
+ * Underground card in Tasks (Jimmy 2026-12-01): all 4 bays - who's down there, the floor they're on, the time
+ * left, and the floor they'll reach.
+ * Two numbers for the floor, each with its source:
+ *  - "the game's result": the game works out the whole expedition when it sends the team (slot.res.floors);
+ *    it's stored in your save, so this is what you'll get, not a guess.
+ *  - "Mega's estimate": what Mega's pick expected at send (with the bad-run floor), so you can see how well it picks.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
+  const left = (ms) => { if (ms <= 0) return 'done'; const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} min` : `${m} min`; };
+  const at = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const THEME = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
+
+  function card(esc) {
+    const U = safe(() => E.get('Underground'), null); if (!U) return '';
+    const slots = safe(() => U.slots(), []) || [], max = +safe(() => U.slotsMax(), slots.length) || slots.length;
+    const D = E.get('Game.DEX') || {}, g = (typeof Plan !== 'undefined' ? Plan.goals : []).find((x) => !x.done && x.type === 'under');
+    const nm = (u) => { const m = E.read('Game.getMon', null, u); return m ? `${esc(Casing.names(D[m.id]?.name || '#' + m.id))}${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level}</span>` : 'a Pokémon'; };
+    const bar = (p) => `<div style="height:6px;background:var(--well);border-radius:3px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%;background:var(--accent)"></div></div>`;
+    let h = `<div class="card"><h3>Underground</h3>`;
+    for (let i = 0; i < Math.max(4, max); i++) {
+      const s = slots[i];
+      h += `<div style="margin-top:${i ? 10 : 2}px;padding-top:${i ? 8 : 0}px;${i ? 'border-top:1px solid var(--line)' : ''}">`;
+      if (i >= max) { h += `<b>Bay ${i + 1}</b> <span class="dim">· locked</span></div>`; continue; }
+      if (!s) { h += `<b>Bay ${i + 1}</b> <span class="dim">· empty${g ? ' - the Underground task sends a team when it runs' : ' - no Underground task in the queue'}</span></div>`; continue; }
+      const now = Date.now(), p = safe(() => U.progress(s), null), done = now >= s.end || p?.done;
+      const from = +s.from || 1, reach = s.res?.floors != null ? from - 1 + +s.res.floors : null;
+      const est = g?.bays?.[s.bay ?? i]; const estOk = est && est.at >= s.start - 60_000 && est.at <= s.start + 600_000;
+      h += `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Bay ${i + 1} <span class="dim" style="font-weight:400">· ${esc(THEME[s.theme] || s.theme || '')}</span></b>`
+        + `<span class="${done ? 'ok' : ''}" style="font-weight:700">${done ? 'Back - ready to collect' : `${left(s.end - now)} left · back ${at(s.end)}`}</span></div>`;
+      h += `<div style="font-size:var(--t-s);overflow-wrap:anywhere">${(s.team || []).map(nm).join(', ')}</div>`;
+      h += `<div style="margin-top:3px">${done ? '' : `Floor <b>${p?.floor ?? '?'}</b> now · `}reaches floor <b>${reach ?? '?'}</b>${p?.ko ? ' <span class="warn">· team knocked out</span>' : ''}</div>`;
+      if (!done) h += bar((now - s.start) / Math.max(1, s.end - s.start));
+      h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Reaches floor: the game's result, worked out when it sent them${estOk ? ` · Mega's pick expected about floor ${est.floors}${est.low != null && est.low !== est.floors ? ` (${est.low} on a bad run)` : ''}` : ''}</div>`;
+      h += `</div>`;
+    }
+    return h + `</div>`;
+  }
+
+  const tasksView = Views.tasks;
+  Views.tasks = (w, planUi, esc) => tasksView(w, planUi, esc) + safe(() => card(esc), '');
+}
+
+/* ---------------------------------------------------------------------------------------------
  * UI: the Mega Alakazam panel. Lives in a shadow root so neither the game's styles nor Alakazam
  * 4.x's can leak in or out. Docked as a full-height column on the left; the game is moved right by
  * the same width (and back when folded), so nothing of the game is covered.
@@ -5206,7 +5250,7 @@ Views.now = (w, esc, fmtIn) => {
       h += `<div class="card wrapk"><h3>Coming Up</h3>`
         + `<div class="lbl" style="margin-top:2px">Today</div>${T.length ? T.map(row).join('') : '<div class="dim">Nothing new opens today.</div>'}`
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
-        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: not in your Pokédex yet · Fight: Elite tiers left · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
+        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: a Pokémon or variant not in your Pokédex yet · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
   } catch (__e) { __h('62-nowview:290', __e); }
   // ---- best next rewards ----
@@ -5252,10 +5296,6 @@ Views.now = (w, esc, fmtIn) => {
     }
   }
 
-  // ---- 3. alongside (background goals) ----
-  const bg = open.filter((g) => GoalTypes[g.type]?.uses === 'background' && !g.paused);
-  // running alongside: one short line each, at the foot of Up Next
-  const along = bg.map((g) => { const L = live(g), p = prog(g, L); return `<div style="margin:3px 0;overflow-wrap:anywhere"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()} of ${(+p.need).toLocaleString()}${p.unit ? ' ' + esc(p.unit) : ''}</span>` : ''} <span class="dim">· ${esc(L.line || L.why || L.state || '')}</span></div>`; }).join('');
 
   // ---- 3b. Day Care: eggs in the incubator and how long each has left ----
   try {
@@ -5274,22 +5314,9 @@ Views.now = (w, esc, fmtIn) => {
       h += eggForecast(dc, nm, at2);
       h += `</div>`;
     }
-  } catch (__e) { __h('62-nowview:356', __e); }
+  } catch (__e) { __h('62-nowview:352', __e); }
 
-  // ---- 4. up next ----
-  // up next: not the ones that can't happen for now (zone closed, locked behind another catch)
-  const next = open.filter((g) => g !== scrGoal && !bg.includes(g) && !(live(g).state === 'wait' && /\b(locked|closed)\b/i.test(live(g).why || '')));
-  if (next.length || along) {
-    h += `<div class="card"><h3>Up Next</h3>`;
-    for (const g of next.slice(0, 3)) {
-      const L = live(g), p = prog(g, L);
-      const st = g.paused ? '❚❚ paused' : L.state === 'wait' ? `◐ ${esc(L.why || 'waiting')}` : L.state === 'queued' ? '○ after the one above' : esc(L.why || L.state || '');
-      h += `<div style="display:flex;gap:8px;align-items:center;margin:5px 0" title="${esc(Plan.label(g))}"><span style="flex:none">${pic(g, 28)}</span><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(Plan.label(g))}</b>${p ? ` <span class="dim">· ${(+p.have).toLocaleString()}/${(+p.need).toLocaleString()}</span>` : ''} <span class="dim" style="font-size:var(--t-s)">${st}</span></div></div>`;
-    }
-    if (next.length > 3) h += `<div class="dim" data-act="tab" data-tab="plan" style="cursor:pointer">+ ${next.length - 3} more in the Queue tab ›</div>`;
-    if (along) h += `<div class="lbl" style="margin-top:8px">Running alongside</div>${along}`;
-    h += `</div>`;
-  }
+  // ---- 4. up next: removed (Jimmy 2026-12-01) - the Queue tab has the order ----
 
   // ---- 7. trades ----
   const td = Trades.data;
@@ -8560,6 +8587,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:243', __e); }
           Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (${pl.cleared}+ floors cleared, about ₽${pl.value.toLocaleString()} worth of loot) by the game's own simulation`);
           g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, theme: pl.theme };
+          (g.bays ||= {})[bay] = { ...g.lastSend, uids: pl.uids.slice() }; Plan.save(); // the Underground card in Tasks shows it per bay
           if (pl.booked) { saveBook(null); Log.add('Underground: your booked team is on its way'); }
           delete ugPlans[bay];
         }
@@ -11367,7 +11395,7 @@ const Upcoming = (() => {
         if (!z.when && !z.moon) continue;
         const foe = t(() => LZ.foe(z), z.id) || z.id, caught = !!dex[foe] || !!dex[z.id];
         const elite = caught && t(() => LZ.eliteShown(z), false) && +t(() => LZ.eliteNext(z.id), 0);
-        if (caught && !elite) continue;
+        if (caught) continue; // Jimmy 2026-12-01: Coming Up is only for Pokémon / variants you haven't caught - no Elite fights
         const at = z.moon ? moonAt(z.moon, end) : t(() => DexInfo.nextPhase((k) => (z.when === 'night' ? k === 'night' : k !== 'night')));
         const kind = caught ? 'elite' : 'legend';
         push({ kind, type: kind, id: z.id, place: z.name || '', at, why: label(z.moon || z.when), tier: elite || null, queued: queued(kind, z.id), data: kind === 'elite' ? { foe: z.id, upTo: 5 } : { foe: z.id } });
