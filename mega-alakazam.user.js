@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.48
+// @version      3.0.0-beta.49
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.48';
+const VERSION = '3.0.0-beta.49';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5939,20 +5939,21 @@ const GemFocus = (() => {
       // Exp. Candies alone all the way, or the fewest Rare Candies on the top levels with Exp. Candies below them
       for (let r = 0; r <= Math.min(rare, n) && !best; r++) {
         const f = r === n ? { use: {}, over: 0, xp: 0 } : fill(upTo(n - r), bag);
-        if (f) best = { ...f, rare: r, to: cap };
+        if (f) best = { ...f, over: r ? 0 : f.over, rare: r, to: cap }; // with a Rare Candy after it, the spill carries into that level - nothing lost
       }
       if (!best) { // can't reach the cap: the highest level the bag gets to, landing exactly on a level line
         let L = 0; while (L < n && upTo(L + 1) <= expAll) L++;
         let f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 };
         while (L > 0 && !f) { L--; f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 }; }
         const r = Math.min(rare, n - L);
-        best = { ...(f || { use: {}, over: 0 }), rare: r, to: m.level + L + r };
+        best = { ...(f || { use: {}, over: 0 }), over: 0, rare: r, to: m.level + L + r };
       }
       if (best.to <= m.level) continue;
       const lv = best.to - m.level; // what the plan leaves: Exp. Candies land on a level line (spill only past the cap)
-      rows.push({ m, cap, ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv });
+      rows.push({ m, cap, ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv, need: upTo(n) });
     }
-    rows.sort((a, b) => (b.to === b.cap) - (a.to === a.cap) || b.gain - a.gain || (b.m.rank || 0) - (a.m.rank || 0));
+    // the ones your bag finishes come first, cheapest to finish first; then the rest, most levels first
+    rows.sort((a, b) => (b.to === b.cap) - (a.to === a.cap) || (a.to === a.cap ? a.need - b.need : b.gain - a.gain) || (b.m.rank || 0) - (a.m.rank || 0));
     return { rows, bag, rare, none: mons.filter((m) => m.level < Math.min(100, +E.read('Game.capFor', 100, m) || 100)).length - rows.length };
   }
 
