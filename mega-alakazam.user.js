@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.51
+// @version      3.0.0-beta.52
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.51';
+const VERSION = '3.0.0-beta.52';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4053,7 +4053,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -4298,6 +4298,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (!t.dataset.sure && !window.confirm(`Recall Underground bay ${t.dataset.bay} now?\n\n${f && fs ? `It's on floor ${f} of ${fs}: you keep the loot and XP of the ${f} floors it cleared, and give up the other ${fs - f}.` : 'You keep what it cleared so far and give up the rest of the run.'} This can't be undone.`)) return;
       const r = NeedCard.recall(t.dataset.slot); if (r !== 'ok') Log.add('recall: ' + r); renderBody(true); return;
     }
+    if (act === 'candy-feed') {
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these candies?')) return;
+      const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
+      renderBody(true); return;
+    }
     if (act === 'egg-fill') {
       if (!t.dataset.sure && !window.confirm('Fill the incubator?\n\nMega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full.')) return;
       t.disabled = true; t.textContent = 'Filling…';
@@ -4313,7 +4318,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = U.rankUp(m.uid, t.dataset.key); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${r.spent} gem${r.spent === 1 ? '' : 's'} (back to Lv 5)`);
       renderBody(true); return;
     }
-    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:407', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
+    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:412', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
     if (act === 'gym-go' || act === 'gym-train') {
       const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
       try { if (act === 'gym-go') GoalTypes.story.goFight(g); else GoalTypes.story.trainThese(g); } catch (e) { Log.add('story button: ' + e.message); }
@@ -4321,7 +4326,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'update') { Updater.install(); return; }
     if (act === 'update-continue') { Updater.setContinue(t.checked); renderBody(true); return; }
-    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:415', __e); } return; }
+    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:420', __e); } return; }
     if (act === 'update-auto') { Updater.setAuto(t.checked); renderBody(true); return; }
     if (act === 'update-check') { Updater.check().then(() => renderBody(true)); return; }
     if (act === 'plan-clear') { Plan.clearDone(); renderBody(true); }
@@ -4362,9 +4367,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); savePrefs(); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
     };
-    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:456', __e); }
+    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:461', __e); }
     renderBody(true, w);
-    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:458', __e); } }, 1500); } b.scrollTop = keep.y; } }
+    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:463', __e); } }, 1500); } b.scrollTop = keep.y; } }
   }
 
   // the status card every tab starts with (ZGRay's layout): what runs now, and three numbers
@@ -4379,12 +4384,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
     const word = !w.ok ? 'WAITING · game engine' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
     const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
-    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:473', __e); }
+    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:478', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
     let since = null;
     if (cur && Plan.running) {
-      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:477', __e); }
-      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:478', __e); } }
+      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:482', __e); }
+      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:483', __e); } }
       since = r.at;
     }
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t}m` : `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
@@ -4417,11 +4422,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // pictures load a moment after the swap, so the new screen is briefly shorter - hold the old height until they're in
     const st = body.scrollTop, hh = body.scrollHeight;
     body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); body.dataset.html = key;
-    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:511', __e); } }, 1500); } }
+    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:516', __e); } }, 1500); } }
     body.scrollTop = st;
     if (vt === 'engine') foldCards(body);
-    try { footer(w); } catch (__e) { __h('60-ui:514', __e); }
-    try { Casing.apply(body); } catch (__e) { __h('60-ui:515', __e); }
+    try { footer(w); } catch (__e) { __h('60-ui:519', __e); }
+    try { Casing.apply(body); } catch (__e) { __h('60-ui:520', __e); }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
@@ -4436,13 +4441,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // self-test: French names left on Mega's screen (text and hover text) or in what the phone gets
   async function frenchLeft() {
     const out = new Set();
-    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:530', __e); }
-    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:531', __e); } }
+    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:535', __e); }
+    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:536', __e); } }
     return [...out];
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:536', __e); } } };
+  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:541', __e); } } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -5959,6 +5964,31 @@ const GemFocus = (() => {
     return { rows, bag, rare, none: mons.filter((m) => m.level < Math.min(100, +E.read('Game.capFor', 100, m) || 100)).length - rows.length };
   }
 
+  const sigOf = (r) => [...KINDS.map(([id]) => r.use[id] || 0), r.rare, r.to].join('.');
+  // Jimmy 2026-11-30: "click on the Pokémon, confirm, and have Mega apply the exact amount". Only from his tap, after his
+  // confirm; the plan is worked out again and must match the one he confirmed (else nothing is fed). Exp. Candies go
+  // first, biggest first, then the Rare Candies, one at a time through the game's own Use Item. An evolution the game
+  // offers on the way is left for him (Mega never evolves anything).
+  function feed(uid, sig) {
+    const P = plans(), r = P?.rows.find((x) => x.m.uid === uid);
+    if (!r) return { ok: false, why: 'that Pokémon has nothing to feed any more' };
+    if (sig && sigOf(r) !== sig) return { ok: false, why: 'your candies or its level changed since you tapped - check the new plan and tap again' };
+    const G = E.get('Game'), name = Casing.names(E.get('Game.DEX')?.[r.m.id]?.name || '#' + r.m.id), from = r.m.level, done = {};
+    let evo = null;
+    const order = [...KINDS.map(([id]) => [id, r.use[id] || 0]), ['rare-candy', r.rare]];
+    for (const [id, n] of order) {
+      for (let i = 0; i < n; i++) {
+        const res = safe(() => G.useItem(uid, id), null);
+        if (!res) { Log.add(`Candy Up: ${name} - the game refused ${id.replace('exp-candy-', 'Candy ').replace('rare-candy', 'Rare Candy')} #${i + 1}; stopped (fed so far: ${JSON.stringify(done)})`); return { ok: false, why: 'the game refused a candy part way - see the Log' }; }
+        done[id] = (done[id] || 0) + 1; if (res.evolve) evo = res.evolve;
+      }
+    }
+    const m = E.read('Game.getMon', null, uid), lv = m?.level ?? '?';
+    const fed = [...KINDS.filter(([id]) => done[id]).map(([id, nm]) => `${done[id]} ${nm}`), done['rare-candy'] ? `${done['rare-candy']} Rare` : ''].filter(Boolean).join(' + ');
+    Log.add(`Candy Up (your tap): fed ${name} ${fed} - Lv ${from} to ${lv}${lv === r.to ? '' : ` (the plan said ${r.to})`}${evo ? ` · it can evolve now - that's your call in the game` : ''}`);
+    return { ok: lv === r.to, lv, why: lv === r.to ? '' : `reached Lv ${lv}, not ${r.to}` };
+  }
+
   const gemsView = Views.gems;
   Views.gems = (esc) => {
     let h = '';
@@ -5982,7 +6012,8 @@ const GemFocus = (() => {
           if (!r.party && (r === P.rows[0] || P.rows[P.rows.indexOf(r) - 1].party)) h += `<div style="margin-top:10px;font-weight:700">Other ranked Pokémon</div>`;
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id)}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm(r.m)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level} → </span><b class="${done ? 'ok' : ''}">${r.to}</b>${done ? '' : ` <span class="dim">of ${r.cap}</span>`}`
             + `<div style="font-size:var(--t-s)"><b>Feed ${give}</b>${rareAt}<span class="dim">${spill}</span></div>`
-            + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + `</div></div>`;
+            + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + `</div>`
+            + `<button class="btn sm gold" data-act="candy-feed" data-uid="${esc(r.m.uid)}" data-sig="${sigOf(r)}" data-ask="${esc(`Feed ${D[r.m.id]?.name || 'it'} ${give}? Lv ${r.m.level} to ${r.to}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Feed</button></div>`;
         }
         if (P.rows.length && P.none > 0) h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">${P.none} more ranked Pokémon can't go up a level with these candies.</div>`;
         h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own XP per level, level caps and candy values (a Rare Candy fills what the level still needs).</div>`;
@@ -5991,7 +6022,7 @@ const GemFocus = (() => {
     } catch (e) { h = `<div class="card"><h3>Candy Up</h3><div class="dim">Couldn't work it out: ${esc(String(e?.message || e))}</div></div>`; }
     return gemsView(esc) + h;
   };
-  var CandyUp = { plans }; // reached from 90-main
+  var CandyUp = { plans, feed }; // reached from 90-main and 60-ui
 }
 
 /* ---------------------------------------------------------------------------------------------
