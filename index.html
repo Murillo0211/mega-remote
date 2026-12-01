@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796111010">
+<meta name="kbuild" content="1796111270">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -712,6 +712,7 @@ const MV = { html: {}, at: {}, busy: {} };
 // keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
 let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel', 'scroll']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
 const scrolling = () => Date.now() - touchAt < 900;
+let lastJumpNote = 0;
 function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
 function mvRedraw() { if (scrolling()) { clearTimeout(mvRedraw.t); mvRedraw.t = setTimeout(mvRedraw, 400); return; } render(); }
 function mvBox(tab) {
@@ -978,6 +979,9 @@ function render() {
   $('#main').className = ['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '';
   { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
     M0.innerHTML = Icons.swap(why + (tab === 'set' ? '' : banner) + V()); if (y) window.scrollTo(0, y);
+    // the phone can still throw the page up after a redraw (Jimmy 2026-11-30, Queue, at the last task): put it back
+    // for the next half second, and tell Mega's Log once when it happens so the cause can be found
+    if (y > 200) { const want = y, seenAt = view(); const fix = (n) => { if (view() !== seenAt || scrolling()) return; const now = window.scrollY; if (now < want - 150) { window.scrollTo(0, want); if (!fix.told && Date.now() - lastJumpNote > 60_000) { fix.told = 1; lastJumpNote = Date.now(); cmd('k.note', { t: `scroll jump on ${seenAt}: ${Math.round(want)} to ${Math.round(now)} (page ${document.documentElement.scrollHeight}, screen ${innerHeight}) ${n === 0 ? 'right after' : (n * 100) + ' ms after'} a redraw - put back` }, '', null, true); } } if (n < 5) setTimeout(() => fix(n + 1), 100); }; requestAnimationFrame(() => fix(0)); }
     clearTimeout(render.mh); render.mh = setTimeout(() => { M0.style.minHeight = ''; }, 1500); }
   animateHp();
   if (mvFocus) { const el = document.querySelector(`.mv[data-mvtab="${mvFocus.tab}"] ${mvFocus.sel}`); if (el) { el.focus(); try { el.setSelectionRange(mvFocus.pos, mvFocus.pos); } catch {} } }
