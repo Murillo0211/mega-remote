@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.52
+// @version      3.0.0-beta.53
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.52';
+const VERSION = '3.0.0-beta.53';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5969,24 +5969,30 @@ const GemFocus = (() => {
   // confirm; the plan is worked out again and must match the one he confirmed (else nothing is fed). Exp. Candies go
   // first, biggest first, then the Rare Candies, one at a time through the game's own Use Item. An evolution the game
   // offers on the way is left for him (Mega never evolves anything).
+  // the last Feed's result, shown at the top of Candy Up for 3 minutes (PC and phone) so a tap never goes silent
+  let last = null; const say = (r) => { last = { ...r, at: Date.now() }; return r; };
   function feed(uid, sig) {
     const P = plans(), r = P?.rows.find((x) => x.m.uid === uid);
-    if (!r) return { ok: false, why: 'that Pokémon has nothing to feed any more' };
-    if (sig && sigOf(r) !== sig) return { ok: false, why: 'your candies or its level changed since you tapped - check the new plan and tap again' };
+    if (!r) return say({ ok: false, why: 'that Pokémon has nothing to feed any more' });
+    // the bag keeps growing while the party farms, and a party member keeps earning XP, so the exact counts move from
+    // minute to minute: what must hold is the level you confirmed - the plan fed is the exact one for right now
+    const want = sig ? +String(sig).split('.').pop() : r.to;
+    if (r.to < want) return say({ ok: false, why: `can't reach Lv ${want} with your candies any more (now Lv ${r.to}) - nothing fed, check the new plan` });
     const G = E.get('Game'), name = Casing.names(E.get('Game.DEX')?.[r.m.id]?.name || '#' + r.m.id), from = r.m.level, done = {};
     let evo = null;
     const order = [...KINDS.map(([id]) => [id, r.use[id] || 0]), ['rare-candy', r.rare]];
     for (const [id, n] of order) {
       for (let i = 0; i < n; i++) {
         const res = safe(() => G.useItem(uid, id), null);
-        if (!res) { Log.add(`Candy Up: ${name} - the game refused ${id.replace('exp-candy-', 'Candy ').replace('rare-candy', 'Rare Candy')} #${i + 1}; stopped (fed so far: ${JSON.stringify(done)})`); return { ok: false, why: 'the game refused a candy part way - see the Log' }; }
+        if (!res) { Log.add(`Candy Up: ${name} - the game refused ${id.replace('exp-candy-', 'Candy ').replace('rare-candy', 'Rare Candy')} #${i + 1}; stopped (fed so far: ${JSON.stringify(done)})`); return say({ ok: false, why: `the game refused a candy part way (fed so far: ${JSON.stringify(done)}) - see the Log` }); }
         done[id] = (done[id] || 0) + 1; if (res.evolve) evo = res.evolve;
       }
     }
     const m = E.read('Game.getMon', null, uid), lv = m?.level ?? '?';
     const fed = [...KINDS.filter(([id]) => done[id]).map(([id, nm]) => `${done[id]} ${nm}`), done['rare-candy'] ? `${done['rare-candy']} Rare` : ''].filter(Boolean).join(' + ');
+    const line = `fed ${name} ${fed} - Lv ${from} to ${lv}`;
     Log.add(`Candy Up (your tap): fed ${name} ${fed} - Lv ${from} to ${lv}${lv === r.to ? '' : ` (the plan said ${r.to})`}${evo ? ` · it can evolve now - that's your call in the game` : ''}`);
-    return { ok: lv === r.to, lv, why: lv === r.to ? '' : `reached Lv ${lv}, not ${r.to}` };
+    return say({ ok: lv === r.to, lv, line, why: lv === r.to ? '' : `reached Lv ${lv}, not ${r.to}` });
   }
 
   const gemsView = Views.gems;
@@ -6000,6 +6006,7 @@ const GemFocus = (() => {
       if (!P) h += `<div class="dim">Waiting for the game.</div>`;
       else {
         const have = [...P.bag.map((k) => `${k.n} ${k.nm}`), `${P.rare} Rare`].join(' · ');
+        if (last && Date.now() - last.at < 180_000) h += `<div class="${last.ok ? 'ok' : 'warn'}" style="font-weight:700;margin-bottom:6px">${last.ok ? 'Done: ' + esc(last.line) : 'Not fed: ' + esc(last.why)} <span class="dim" style="font-weight:400">(${new Date(last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})</span></div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
         h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">The Axsiom Plan / Battle XP training party first, then your other ranked Pokémon under their level cap, and exactly what to feed each. Feed the Exp. Candies first (biggest first), then the Rare Candies. Each line assumes your whole bag, so feeding one changes the others.</div>`;
         if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.` : 'All your ranked Pokémon are at their level cap.'}</div>`;
