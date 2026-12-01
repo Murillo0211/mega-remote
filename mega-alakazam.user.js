@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.53
+// @version      3.0.0-beta.54
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.53';
+const VERSION = '3.0.0-beta.54';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10127,7 +10127,7 @@ const Plan = (() => {
     if (busy || !E.ready()) return;
     busy = true;
     try {
-      let screenTaken = null;
+      let screenTaken = null, lineLast = null, inLine = 0;
       // "dailies win" (as in 4.x): a daily that's ready gets the screen before your other screen goals
       let order = [...st.goals.filter((g) => type(g)?.daily), ...st.goals.filter((g) => !type(g)?.daily)];
       // finish what's on the screen first (Jimmy 2026-11-25): the goal whose zone is open right now (an Elite tier or a
@@ -10157,8 +10157,9 @@ const Plan = (() => {
         // soon as they're home
         { const pk = parked.get(g.id); if (pk && T.uses === 'screen' && Date.now() < pk.until) { live[g.id] = { state: 'wait', why: `${pk.why} - the next task runs meanwhile`, need: refreshNeed(pk.need) }; continue; } }
         if (h0 && T.uses === 'screen' && !own0(g)) { live[g.id] = { state: 'wait', why: `${h0} is using the battle screen` }; continue; }
-        if (T.uses === 'screen' && screenTaken) { live[g.id] = { state: 'queued', why: `after ${name(screenTaken)}` }; continue; }
-        if (T.uses === 'screen') screenTaken = g;
+        // in line (Jimmy 2026-11-30: "they can't all be waiting on the same one"): each names the task right ahead of it
+        if (T.uses === 'screen' && screenTaken) { inLine++; live[g.id] = { state: 'queued', why: `${inLine === 1 ? 'next, ' : `#${inLine} in line, `}after ${name(lineLast)}` }; lineLast = g; continue; }
+        if (T.uses === 'screen') { screenTaken = g; lineLast = g; }
         if (g.type === 'legend' && failsFor === g.foe && fails >= 3) { live[g.id] = { state: 'wait', why: 'could not enter the zone 3 times - see the log, then press ▶ to retry' }; continue; }
         live[g.id] = { ...(live[g.id] || {}), state: 'ready', why: null };
       }
@@ -10268,14 +10269,14 @@ const Plan = (() => {
   }
   async function idleStop(why) {
     const g = st.idle; if (!g) return;
-    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:287', __e); }
+    try { GoalTypes.level.finish(g); } catch (__e) { __h('70-plan-20-engine:288', __e); }
     st.idle = null; delete live.idle; save();
     Log.add(`idle leveling stopped: ${why}`);
   }
   // nothing to level: keep the current chapter looping so the game can't move on to new story chapters
   function idlePark() {
     const ch = +(E.get('Game.S')?.adv?.chapter);
-    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:294', __e); } }
+    if (Number.isFinite(ch) && !E.read('Adventure.isLooping', false, ch)) { try { E.call('Adventure.toggleLoop', ch); Log.add('plan idle: looping the current chapter so the story doesn\'t move on'); } catch (__e) { __h('70-plan-20-engine:295', __e); } }
     live.idle = { state: 'running', line: idleLine };
   }
 
@@ -10300,7 +10301,7 @@ const Plan = (() => {
       const want = last;
       const id = open[si].id;
       for (let n = 0; n < 60; n++) { const cur = Plan.goals.filter((g) => !g.done).findIndex((g) => g.id === id); if (cur === want) break; Plan.move(id, cur < want ? 1 : -1); }
-    } catch (__e) { __h('70-plan-20-engine:319', __e); }
+    } catch (__e) { __h('70-plan-20-engine:320', __e); }
   }
   function formGoals() {
     try {
@@ -10310,7 +10311,7 @@ const Plan = (() => {
         if (!Plan.goals.some((g) => g.type === 'legend' && g.foe === z.id && !g.done)) { Plan.add('legend', { foe: z.id, forms: true }); Log.add(`added "Catch every ${z.name} form" - a new form appears each week until you have all ${z.forms.length}`); }
         localStorage.setItem(key, '1');
       }
-    } catch (__e) { __h('70-plan-20-engine:329', __e); }
+    } catch (__e) { __h('70-plan-20-engine:330', __e); }
   }
   function boot() {
     setTimeout(formGoals, 20_000); setInterval(storyGoal, 60_000); setTimeout(storyGoal, 25_000);
