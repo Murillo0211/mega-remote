@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.47
+// @version      3.0.0-beta.48
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.47';
+const VERSION = '3.0.0-beta.48';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3517,7 +3517,7 @@ const Sub = (() => {
     now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['candy', 'Candy Up', /^candy up/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     engine: [['phone', 'Phone', /phone alerts|kinesis|popups|connection/], ['plan', 'Plan', /leveling chapters|goal chains|when the plan is idle|berries|moves/], ['look', 'Look', /top bar|text size/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
@@ -5892,6 +5892,101 @@ const GemFocus = (() => {
     }
     return h + gemsView(esc);
   };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Candy Up (Jimmy 2026-11-30): a section of the Rank Up tab, right after Rank Up. Your ranked Pokémon that
+ * aren't at their level cap, and - with the candies you hold right now - how far each can go and exactly which
+ * candies to feed, with no XP thrown away.
+ * The game's rules (read in its code):
+ *  - Exp. Candies add XP that carries over from level to level; XP past the level cap is lost.
+ *  - A Rare Candy fills exactly what the current level still needs (xpForNext - xp): nothing is ever lost.
+ * So each plan: Exp. Candies cover the lower levels, largest first, landing exactly on a level line when the
+ * candies allow it; Rare Candies are only used for the levels Exp. Candies can't cover (they're worth the most
+ * on the top levels, where a level costs the most). Each row assumes your whole bag - feeding one changes the rest.
+ * Mega never feeds anything: this is a plan for your own taps.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const KINDS = [['exp-candy-big', 'Big'], ['exp-candy-xl', 'XL'], ['exp-candy-m', 'M'], ['exp-candy-s', 'S']];
+  const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
+
+  // the fewest candies (largest first) that reach X XP, with the least spill past it; null if the bag can't
+  function fill(X, bag) {
+    const use = {}; let rem = X;
+    if (rem <= 0) return { use, over: 0, xp: 0 };
+    for (const k of bag) { const n = Math.min(k.n, Math.floor(rem / k.v)); if (n) { use[k.id] = n; rem -= n * k.v; } }
+    if (rem > 0) { // one more candy to finish it - the smallest one still in the bag that covers what's left
+      const k = [...bag].reverse().find((b) => b.n - (use[b.id] || 0) > 0 && b.v >= rem);
+      if (!k) return null;
+      use[k.id] = (use[k.id] || 0) + 1; rem -= k.v;
+    }
+    return { use, over: -rem, xp: X - rem };
+  }
+
+  function plans() {
+    const G = safe(() => E.get('Game'), null); if (!G) return null;
+    const bag = KINDS.map(([id, nm]) => ({ id, nm, n: +E.read('Game.itemCount', 0, id) || 0, v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
+    const rare = +E.read('Game.itemCount', 0, 'rare-candy') || 0;
+    const expAll = bag.reduce((t, k) => t + k.n * k.v, 0);
+    const mons = (E.get('Game.S')?.mons || []).filter((m) => (m.rank || 0) >= 1);
+    const rows = [];
+    for (const m of mons) {
+      const cap = Math.min(100, +E.read('Game.capFor', 100, m) || 100); if (m.level >= cap) continue;
+      const steps = []; for (let l = m.level; l < cap; l++) steps.push(+safe(() => G.xpForNext(l, m), 0) || 0);
+      if (steps.some((c) => !(c > 0))) continue;
+      const xp0 = +m.xp || 0, n = steps.length, upTo = (L) => { let t = -xp0; for (let j = 0; j < L; j++) t += steps[j]; return t; }; // XP to reach the start of level m.level + L
+      let best = null;
+      // Exp. Candies alone all the way, or the fewest Rare Candies on the top levels with Exp. Candies below them
+      for (let r = 0; r <= Math.min(rare, n) && !best; r++) {
+        const f = r === n ? { use: {}, over: 0, xp: 0 } : fill(upTo(n - r), bag);
+        if (f) best = { ...f, rare: r, to: cap };
+      }
+      if (!best) { // can't reach the cap: the highest level the bag gets to, landing exactly on a level line
+        let L = 0; while (L < n && upTo(L + 1) <= expAll) L++;
+        let f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 };
+        while (L > 0 && !f) { L--; f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 }; }
+        const r = Math.min(rare, n - L);
+        best = { ...(f || { use: {}, over: 0 }), rare: r, to: m.level + L + r };
+      }
+      if (best.to <= m.level) continue;
+      const lv = best.to - m.level; // what the plan leaves: Exp. Candies land on a level line (spill only past the cap)
+      rows.push({ m, cap, ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv });
+    }
+    rows.sort((a, b) => (b.to === b.cap) - (a.to === a.cap) || b.gain - a.gain || (b.m.rank || 0) - (a.m.rank || 0));
+    return { rows, bag, rare, none: mons.filter((m) => m.level < Math.min(100, +E.read('Game.capFor', 100, m) || 100)).length - rows.length };
+  }
+
+  const gemsView = Views.gems;
+  Views.gems = (esc) => {
+    let h = '';
+    try {
+      const P = plans(), D = E.get('Game.DEX') || {};
+      const sp = (id) => `<img src="${Engine.sprite(id)}" width="40" height="40" style="image-rendering:pixelated;flex:none">`;
+      const nm = (m) => esc(Casing.names(D[m.id]?.name || '#' + m.id));
+      h += `<div class="card"><h3>Candy Up</h3>`;
+      if (!P) h += `<div class="dim">Waiting for the game.</div>`;
+      else {
+        const have = [...P.bag.map((k) => `${k.n} ${k.nm}`), `${P.rare} Rare`].join(' · ');
+        h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
+        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">Your ranked Pokémon under their level cap, and exactly what to feed each. Feed the Exp. Candies first (biggest first), then the Rare Candies. Each line assumes your whole bag, so feeding one changes the others.</div>`;
+        if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.` : 'All your ranked Pokémon are at their level cap.'}</div>`;
+        for (const r of P.rows) {
+          const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
+          const done = r.to >= r.cap;
+          const spill = done && r.over > 0 ? ` · ${r.over.toLocaleString()} XP past Lv ${r.cap} is lost` : (done ? ' · exact, nothing lost' : '');
+          const rareAt = r.rare ? ` <span class="dim">(Rare on Lv ${r.to - r.rare}${r.rare > 1 ? `–${r.to - 1}` : ''})</span>` : '';
+          h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id)}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm(r.m)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level} → </span><b class="${done ? 'ok' : ''}">${r.to}</b>${done ? '' : ` <span class="dim">of ${r.cap}</span>`}`
+            + `<div style="font-size:var(--t-s)"><b>Feed ${give}</b>${rareAt}<span class="dim">${spill}</span></div>`
+            + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + `</div></div>`;
+        }
+        if (P.rows.length && P.none > 0) h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">${P.none} more ranked Pokémon can't go up a level with these candies.</div>`;
+        h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own XP per level, level caps and candy values (a Rare Candy fills what the level still needs).</div>`;
+      }
+      h += `</div>`;
+    } catch (e) { h = `<div class="card"><h3>Candy Up</h3><div class="dim">Couldn't work it out: ${esc(String(e?.message || e))}</div></div>`; }
+    return gemsView(esc) + h;
+  };
+  var CandyUp = { plans }; // reached from 90-main
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -12214,7 +12309,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, GameMode, Engine, GameSim, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
