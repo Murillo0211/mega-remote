@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.61
+// @version      3.0.0-beta.62
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.61';
+const VERSION = '3.0.0-beta.62';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1240,9 +1240,14 @@ const GameSim = (() => {
       if (typeof v === 'function') { if (v.__megaSeal) continue; const f = function (...a) { if (depth > 0 || (Date.now() - lastEnd < 2000 && WRITE.test(path + k))) { note('Cloud.' + path + k); return Promise.resolve({ data: null, error: 'blocked: Mega simulation' }); } return v.apply(this, a); }; f.__megaSeal = true; try { o[k] = f; } catch (__e) { __h('36-gamesim:28', __e); } }
       else if (v && typeof v === 'object' && !Array.isArray(v)) wrap(v, path + k + '.', d + 1); } };
     try { wrap(C, '', 0); } catch (__e) { __h('36-gamesim:30', __e); }
+    // 3.0 (Jimmy 2026-12-01: the feed filled with his shiny raid boss): the game's News feed is not in the save copy -
+    // a won raid / Tower floor inside a simulation called News.share / News.post on the real one, which queues the event
+    // and the game's next normal check-in sends it to the server. While a simulation runs, nothing gets into the feed.
+    try { const N = E.get('News'); for (const k of Object.keys(N || {})) { const v = N[k]; if (typeof v !== 'function' || v.__megaSeal || !/^(share|post|hold|release|skipMon)$/.test(k)) continue;
+      const f = function (...a) { if (depth > 0) { note('News.' + k + (a[0]?.k ? ' ' + a[0].k : '')); return undefined; } return v.apply(this, a); }; f.__megaSeal = true; N[k] = f; } } catch (__e) { __h('36-gamesim:35', __e); }
     const W = window;
     const f0 = W.fetch; W.fetch = function (...a) { if (depth > 0) { note('fetch ' + String(a[0]?.url || a[0]).replace(/\?.*$/, '').slice(0, 80)); return Promise.reject(new Error('blocked: Mega simulation')); } return f0.apply(this, a); };
-    const xs = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...a) { if (depth > 0) { note('XMLHttpRequest'); try { this.abort(); } catch (__e) { __h('36-gamesim:33', __e); } return; } return xs.apply(this, a); };
+    const xs = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...a) { if (depth > 0) { note('XMLHttpRequest'); try { this.abort(); } catch (__e) { __h('36-gamesim:38', __e); } return; } return xs.apply(this, a); };
     if (navigator.sendBeacon) { const sb = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = (...a) => { if (depth > 0) { note('sendBeacon'); return true; } return sb(...a); }; }
     if (W.WebSocket) { const ws = WebSocket.prototype.send; WebSocket.prototype.send = function (...a) { if (depth > 0) { note('WebSocket'); return; } return ws.apply(this, a); }; }
     const st = W.setTimeout, si = W.setInterval, raf = W.requestAnimationFrame;
@@ -1260,7 +1265,7 @@ const GameSim = (() => {
   // Pokémon on expeditions are put back into the box of the copy
   function snapshot() {
     const x = structuredClone(E.get('Game').S);
-    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:51', __e); }
+    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:56', __e); }
     return x;
   }
   // a short breather between bursts so the game keeps drawing (2.16.5)
@@ -1279,7 +1284,7 @@ const GameSim = (() => {
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:70', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:75', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
@@ -1316,7 +1321,7 @@ const GameSim = (() => {
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:107', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:112', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'defeat' || e.type === 'zoneShut')) return;
@@ -1384,7 +1389,7 @@ const GameSim = (() => {
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:175', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:180', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
@@ -1453,7 +1458,7 @@ const GameSim = (() => {
       if (!ok) return;
       for (let s = 0; s < 20000; s++) {
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:244', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:249', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
