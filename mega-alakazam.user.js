@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.64
+// @version      3.0.0-beta.65
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.64';
+const VERSION = '3.0.0-beta.65';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1347,29 +1347,35 @@ const GameSim = (() => {
   // Refine Mega's heuristic pick with the real engine: score its candidates, then try swapping each slot
   // for the strongest few alternatives (the game's 1-Legendary cap kept). cands: arrays of mons.
   async function refine(foe, tier, cands, pool, { legOk = () => true, species = (m) => m.id, onProgress } = {}) {
+    // 3.0 (Jimmy 2026-12-02, "make the sim faster"): a quick look first and the full count only for close calls,
+    // and no search past a team that already wins every time
     const seen = new Map();
     const rate = async (team, n) => { const k = team.map((m) => m.uid).join(',') + ':' + n; if (!seen.has(k)) seen.set(k, await play(foe, tier, team.map((m) => m.uid), n)); return seen.get(k); };
+    const allWin = (r) => r.ko >= 0.999;
     let best = null;
-    for (const t of cands) { if (t.length < 6 || !legOk(t)) continue; const r = await rate(t, 24); if (!best || score(r) > score(best.r)) best = { team: t.slice(), r }; }
+    for (const t of cands) { if (t.length < 6 || !legOk(t)) continue; const r = await rate(t, 12); if (!best || score(r) > score(best.r)) best = { team: t.slice(), r }; }
     if (!best) return null;
-    const alt = pool.slice(0, 10);
-    let step = 0; const total = 6 * alt.length * 2;
-    for (let pass = 0; pass < 2; pass++) {
-      let improved = false;
-      for (let slot = 0; slot < 6; slot++) {
-        for (const c of alt) {
-          step++; onProgress?.(Math.min(0.97, step / total));
-          if (best.team.some((m, i) => i !== slot && species(m) === species(c)) || best.team[slot].uid === c.uid) continue;
-          const trial = best.team.slice(); trial[slot] = c; if (!legOk(trial)) continue;
-          const q = await rate(trial, 12);
-          if (score(q) <= score(best.r) - 0.05) continue;
-          const r = await rate(trial, 30);
-          if (score(r) > score(best.r) + 0.02) { best = { team: trial, r }; improved = true; }
+    best.r = await rate(best.team, 24);
+    if (!allWin(best.r)) {
+      const alt = pool.slice(0, 10);
+      let step = 0; const total = 6 * alt.length * 2;
+      for (let pass = 0; pass < 2 && !allWin(best.r); pass++) {
+        let improved = false;
+        for (let slot = 0; slot < 6 && !allWin(best.r); slot++) {
+          for (const c of alt) {
+            step++; onProgress?.(Math.min(0.97, step / total));
+            if (best.team.some((m, i) => i !== slot && species(m) === species(c)) || best.team[slot].uid === c.uid) continue;
+            const trial = best.team.slice(); trial[slot] = c; if (!legOk(trial)) continue;
+            const q = await rate(trial, 8); // quick look: most swaps are clearly worse
+            if (score(q) <= score(best.r) - 0.02) continue;
+            const r = await rate(trial, 30);
+            if (score(r) > score(best.r) + 0.02) { best = { team: trial, r }; improved = true; if (allWin(r)) break; }
+          }
         }
+        if (!improved) break;
       }
-      if (!improved) break;
     }
-    const final = await play(foe, tier, best.team.map((m) => m.uid), 100);
+    const final = await play(foe, tier, best.team.map((m) => m.uid), allWin(best.r) ? 40 : 60);
     return { team: best.team, final };
   }
   // ---- Shiny Raid (2.16.1): one try of today's raid in `reg` with your `mine` (uids) and ally trainer keys.
@@ -1390,14 +1396,14 @@ const GameSim = (() => {
       if (!ok) return;
       const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:181', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:187', __e); } }
         // 3.0 (Jimmy 2026-12-01: his news bar filled with shiny raid boss catches): stop the moment the boss is down -
         // the catch that follows makes the game post it to the news bar (News.share, outside the save copy)
         if (en && left <= 0) { ko = true; return; }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
-        const e2 = ad.battle?.enemies?.[0]; if (e2) { try { if (G.curHp(e2) <= 0) { ko = true; left = 0; return; } } catch (__e) { __h('36-gamesim:188', __e); } }
+        const e2 = ad.battle?.enemies?.[0]; if (e2) { try { if (G.curHp(e2) <= 0) { ko = true; left = 0; return; } } catch (__e) { __h('36-gamesim:194', __e); } }
       }
     });
     if (!ok) throw new Error('the game would not start that raid in the simulator');
@@ -1463,7 +1469,7 @@ const GameSim = (() => {
       if (!ok) return;
       const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:254', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:260', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
@@ -4196,7 +4202,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const tier = +t.dataset.tier, k = act === 'elite-sim' ? `L${t.dataset.id}:${tier}` : `G${t.dataset.reg}:${tier}`;
       Views.__eliteRun = Views.__eliteRun || {}; Views.__eliteRun[k] = 0; renderBody(true);
       const onProgress = (p) => { Views.__eliteRun[k] = Math.round(p * 100); renderBody(true); };
-      (act === 'elite-sim' ? EliteSim.legend(+t.dataset.id, tier, { onProgress }) : EliteSim.leagueSim(t.dataset.reg, tier, { onProgress }))
+      (act === 'elite-sim' ? EliteSim.legend(+t.dataset.id, tier, { onProgress, force: true }) : EliteSim.leagueSim(t.dataset.reg, tier, { onProgress }))
         .then((r) => Log.add(`${act === 'elite-sim' ? `${World.dex.name(+t.dataset.id)} elite` : `Elite League ${t.dataset.reg}`} tier ${tier}: ${Math.round(r.ko * 100)}%`))
         .catch((e) => Log.add('simulation failed: ' + (e?.message || e))).finally(() => { delete Views.__eliteRun[k]; renderBody(true); });
     }
@@ -6279,11 +6285,24 @@ const EliteSim = (() => {
   // a zone with opening times (night, full moon, new moon) that's closed now can't be played in the game's engine
   // (the game won't start it - and Mega never touches the clock): it's simulated once it opens (2.18.2)
   const closedNow = (foe) => { try { const LZ = E.get('LegendZones'), z = LZ.get(+foe); return !!z && (z.when || z.moon) && !LZ.eliteOpen(z); } catch { return false; } };
+  // 3.0 (Jimmy 2026-12-02, "make the sim faster"): skip what hasn't changed. The answer depends on the Pokémon that
+  // can make the shortlist - in practice your Lv 90+ ones - and their level, rank, moves turned off and whether
+  // they're home, plus the game's build. Same fingerprint as the last engine result for this legendary + tier: reuse it.
+  function sigNow() {
+    const g = G(), away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
+    const bits = (g.S.mons || []).filter((m) => m.level >= 90).map((m) => `${m.uid}.${m.level}.${m.rank || 0}.${away.has(m.uid) ? 'a' : ''}.${(m.ban || []).join('+')}`).sort();
+    let h = 0; const str = bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return h.toString(36);
+  }
   async function legendRun(foe, tier, opts = {}) {
     if (tier > 0 && !opts.asMax && closedNow(foe)) return null;
+    const k = `L${foe}:${tier}`, sig = opts.asMax ? null : sigNow(), was = get(k);
+    if (sig && !opts.force && was?.engine && was.sig === sig) { skips++; return was; }
     const r = await Sim.search(foe, { tier, asMax: !!opts.asMax, onProgress: opts.onProgress });
-    return put(`L${foe}:${tier}`, { uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today?.ko ?? r.final.ko, asMax: !!r.asMax, engine: !!r.engine, left: r.final.left ?? null, v2: true });
+    return put(k, { uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today?.ko ?? r.final.ko, asMax: !!r.asMax, engine: !!r.engine, left: r.final.left ?? null, v2: true, sig: r.engine ? sig : null });
   }
+  let skips = 0;
 
   // ---- Elite League ----
   function members(reg) {
@@ -6292,8 +6311,8 @@ const EliteSim = (() => {
       const c = st.CHAPTERS[ch]; if (!c?.league) continue;
       const step = (c.steps || []).find((x) => x.kind === 'gym'); if (!step) continue;
       const gym = Sim.gymNow(step, ch); // Unova: the night version when the League is entered at night
-      let team = []; try { team = st.gymTeam(ch, gym); } catch (__e) { __h('65-elitesim:46', __e); }
-      let field = 1; try { field = +E.call('Adventure.fieldSize', gym) || 1; } catch (__e) { __h('65-elitesim:47', __e); }
+      let team = []; try { team = st.gymTeam(ch, gym); } catch (__e) { __h('65-elitesim:59', __e); }
+      let field = 1; try { field = +E.call('Adventure.fieldSize', gym) || 1; } catch (__e) { __h('65-elitesim:60', __e); }
       out.push({ ch, leader: gym.leader, champion: !!gym.champion, type: gym.type, power: gym.power || 1, field, team, swaps: !!step.atNight, night: !!step.atNight && (gym.leader !== step.leader || JSON.stringify(gym.team) !== JSON.stringify(step.team)) });
     }
     return out;
@@ -6379,7 +6398,7 @@ const EliteSim = (() => {
         opts.onProgress?.(1);
         return put(`G${reg}:${tier}`, { uids: uidsOf(cur.team), ko: fin.ko, per: fights.map((f, i) => ({ leader: f.leader, champion: f.champion, win: fin.per[i] ?? 0 })), sim: 2, engine: true });
       }
-    } catch (e) { try { Log.add(`Elite League sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('65-elitesim:133', __e); } }
+    } catch (e) { try { Log.add(`Elite League sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('65-elitesim:146', __e); } }
     // the final odds with more runs (Mega's own model - only if the engine couldn't run)
     const wins = each(team, 160), fin = rate(wins);
     opts.onProgress?.(1);
@@ -6394,8 +6413,8 @@ const EliteSim = (() => {
     const k = `${reg}:${tier}`; if (running.has(k) || Date.now() - (failed.get(k) || 0) < 10 * 60e3) return;
     running.set(k, 0); onChange?.();
     queue = queue.then(() => leagueSim(reg, tier, { onProgress: (p) => { const v = Math.round(p * 100); if (v !== running.get(k)) { running.set(k, v); onChange?.(); } } })
-      .then((r) => { try { Log.add(`Elite League ${reg} tier ${tier}: best team ${Math.round(r.ko * 100)}% to win all 5 (${r.per.map((p) => `${p.leader} ${Math.round(p.win * 100)}%`).join(', ')})`); } catch (__e) { __h('65-elitesim:148', __e); } })
-      .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite League sim failed: ${e?.message || e}`); } catch (__e) { __h('65-elitesim:149', __e); } })
+      .then((r) => { try { Log.add(`Elite League ${reg} tier ${tier}: best team ${Math.round(r.ko * 100)}% to win all 5 (${r.per.map((p) => `${p.leader} ${Math.round(p.win * 100)}%`).join(', ')})`); } catch (__e) { __h('65-elitesim:161', __e); } })
+      .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite League sim failed: ${e?.message || e}`); } catch (__e) { __h('65-elitesim:162', __e); } })
       .finally(() => { running.delete(k); onChange?.(); }));
   }
   // the same for elite legendaries (the Elite screen's "Easiest Next Tier"): one search at a time, kept 3 h
@@ -6405,10 +6424,10 @@ const EliteSim = (() => {
     running.set(k, 0); onChange?.();
     queue = queue.then(() => legend(+id, +tier, { onProgress: (p) => { const v = Math.round(p * 100); if (v !== running.get(k)) { running.set(k, v); onChange?.(); } } })
       .then((r) => { if (!r) failed.set(k, Date.now()); }) // a closed zone: try again in 10 min
-      .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite sim failed (#${id} tier ${tier}): ${e?.message || e}`); } catch (__e) { __h('65-elitesim:159', __e); } })
+      .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite sim failed (#${id} tier ${tier}): ${e?.message || e}`); } catch (__e) { __h('65-elitesim:172', __e); } })
       .finally(() => { running.delete(k); onChange?.(); }));
   }
-  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, leagueRunning: running };
+  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, leagueRunning: running, get skipped() { return skips; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -9820,7 +9839,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (sim && legs(sim.uids) > cap) { try { EliteSim.drop(`L${g.foe}:${next}`); } catch (__e) { __h('70-plan-16-elite:48', __e); } sim = null; }
       const zt0 = E.read('Game.zoneTeam', [], g.foe) || [];
       if (!sim && legs(zt0) > cap) {
-        if (!g.simming) { g.simming = Date.now(); Log.add(`${name(g.foe)} elite: the team had ${legs(zt0)} Legendaries but Elite allows ${cap} - simulating a legal team`); EliteSim.legend(g.foe, next).catch(() => {}).finally(() => { g.simming = 0; Plan.save(); }); }
+        if (!g.simming) { g.simming = Date.now(); Log.add(`${name(g.foe)} elite: the team had ${legs(zt0)} Legendaries but Elite allows ${cap} - simulating a legal team`); EliteSim.legend(g.foe, next, { force: true }).catch(() => {}).finally(() => { g.simming = 0; Plan.save(); }); }
         if (inIt && !(a.battle && !a.battle.over)) { try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:52', __e); } }
         return `simulating an Elite team with at most ${cap} Legendary…`;
       }
@@ -11993,7 +12012,7 @@ const Remote = (() => {
     'elite.sim': async (a, rid) => {
       const id = +a.id, tier = +a.tier; if (!(E.get('LegendZones')?.ZONES || []).some((z) => +z.id === id) || !(tier >= 1 && tier <= 5)) throw new Error('bad request');
       replies[rid] = { at: Date.now(), data: { id, tier, running: 1 } };
-      const r = await EliteSim.legend(id, tier);
+      const r = await EliteSim.legend(id, tier, { force: true }); // you asked: a fresh run
       Log.add(`${D()[id]?.name} elite tier ${tier}: best team ${Math.round(r.ko * 100)}% (from the phone)`);
       replies[rid] = { at: Date.now(), data: { id, tier, ko: r.ko, team: r.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean).map((m) => [m.id, m.level]) } };
       return 'simulated';
