@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.63
+// @version      3.0.0-beta.64
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.63';
+const VERSION = '3.0.0-beta.64';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1256,11 +1256,17 @@ const GameSim = (() => {
     try { return E.get('Game').sandbox(x, fn); } finally { depth--; if (!depth) lastEnd = Date.now(); }
   }
   const sealLog = () => blocked.slice();
+  // 3.0 (Jimmy 2026-12-02, "is the elite sim crashing my game?"): a fight no team can win (the foe heals as fast as it's
+  // hit) ran every one of its 20,000 steps on the page's only thread - the game froze for minutes. Now one simulated
+  // fight gets 2 s at most; past that it stops and counts as a loss. Cut runs are counted and written in the Log once a
+  // minute so a slow spot shows up.
+  const SIM_MAX_MS = 2000; let cuts = 0, cutTold = 0;
+  const cutRun = () => { cuts++; if (Date.now() - cutTold > 60_000) { cutTold = Date.now(); try { Log.add(`simulator: a simulated fight ran past 2 s and was stopped (counted as a loss) - ${cuts} so far this session; the game stays responsive`); } catch (__e) { __h('36-gamesim:52', __e); } } };
   // the copy of the save the sims play on; for the dailies' gate ("as if the Underground teams were home") the
   // Pokémon on expeditions are put back into the box of the copy
   function snapshot() {
     const x = structuredClone(E.get('Game').S);
-    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:51', __e); }
+    try { if (GoalKit.allOn() && x.under?.slots) { const have = new Set((x.mons || []).map((m) => m.uid)); for (const b of x.under.slots) for (const m of b?.mons || []) if (!have.has(m.uid)) { x.mons.push(structuredClone(m)); have.add(m.uid); } } } catch (__e) { __h('36-gamesim:57', __e); }
     return x;
   }
   // a short breather between bursts so the game keeps drawing (2.16.5)
@@ -1277,9 +1283,9 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe, tier) !== false;
       if (!ok) return;
-      for (let s = 0; s < 20000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:70', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:76', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
@@ -1314,9 +1320,9 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle;
       if (!ok) return;
-      for (let s = 0; s < 20000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:107', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:113', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'defeat' || e.type === 'zoneShut')) return;
@@ -1382,16 +1388,16 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startRaid(reg) !== false && !!ad.event?.raid;
       if (!ok) return;
-      for (let s = 0; s < 20000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:175', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:181', __e); } }
         // 3.0 (Jimmy 2026-12-01: his news bar filled with shiny raid boss catches): stop the moment the boss is down -
         // the catch that follows makes the game post it to the news bar (News.share, outside the save copy)
         if (en && left <= 0) { ko = true; return; }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
-        const e2 = ad.battle?.enemies?.[0]; if (e2) { try { if (G.curHp(e2) <= 0) { ko = true; left = 0; return; } } catch (__e) { __h('36-gamesim:182', __e); } }
+        const e2 = ad.battle?.enemies?.[0]; if (e2) { try { if (G.curHp(e2) <= 0) { ko = true; left = 0; return; } } catch (__e) { __h('36-gamesim:188', __e); } }
       }
     });
     if (!ok) throw new Error('the game would not start that raid in the simulator');
@@ -1421,7 +1427,7 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startLeague(reg, tier) !== false && !!ad.league;
       if (!ok) return;
-      for (let s = 0; s < 40000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 40000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const ev = A.step() || [];
         for (const e of ev) { if (e.type === 'victory') beat++; if (e.type === 'defeat') return; }
         if (!ad.league) { won = true; steps = s + 1; return; }
@@ -1455,9 +1461,9 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startFete15(reg) !== false && !!ad.event?.raid;
       if (!ok) return;
-      for (let s = 0; s < 20000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
-        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:248', __e); } }
+        if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:254', __e); } }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'capture')) { ko = true; left = 0; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
@@ -1488,7 +1494,7 @@ const GameSim = (() => {
       const gi = (ad.nodes || []).findIndex((n) => n.type === 'gym'); if (gi < 0) return;
       let from = 0; for (let i = gi - 1; i >= 0; i--) if (ad.nodes[i].type === 'heal') { from = i + 1; break; }
       ad.node = from; ok = true;
-      for (let s = 0; s < 8000; s++) {
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 8000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const ev = A.step() || [];
         if (ev.some((e) => e.type === 'chapterEnd')) { win = true; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'defeat')) return;
