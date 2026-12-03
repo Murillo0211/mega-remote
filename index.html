@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796111270">
+<meta name="kbuild" content="1796262823">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -668,10 +668,10 @@ function vTrades() {
 // gem rank-up: only after this sheet on the phone (Mega never spends gems by itself)
 async function gemSheet(d) {
   const ok = await confirmSheet(`<h3>Rank up ${N(+d.i)}?</h3>${img(+d.i, 64)}
-    ${row('Uses', `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${d.r} → ${+d.r + 1}`)}${row('Stats at Lv 100', `+${d.g}`)}
+    ${row('Uses', d.tx ? esc(d.tx) : `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${d.r} → ${+d.r + 1}`)}${d.g ? row('Stats at Lv 100', `+${d.g}`) : ''}
     <div class="warn" style="margin:8px 0">It goes back to <b>Lv 5</b>${d.lv ? ` (it's Lv ${d.lv} now)` : ''} and has to level up again. This can't be undone.</div>${+d.ev ? `<div class="warn">⚠ It won't evolve any more once ranked.</div>` : ''}`, `Rank Up ${N(+d.i)}`);
   if (!ok) return;
-  cmd('gem.rank', { uid: d.u, key: d.k, rank: +d.r }, `Rank up ${N(+d.i)}`);
+  cmd('gem.rank', { uid: d.u, key: d.k, split: d.sp, rank: +d.r }, `Rank up ${N(+d.i)}`); /* game v0.5.21: split = the exact gems, a two-type Pokémon can mix */
   MV.fastUntil = Date.now() + 60_000; MV.at.gems = 0;
 }
 function confirmSheet(html, okLabel) {
@@ -741,7 +741,7 @@ function mvSend(el, kind) {
   if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
   if (data.act === 'bigger' || data.act === 'smaller') { zoomI = Math.max(0, Math.min(ZOOMS.length - 1, zoomI + (data.act === 'bigger' ? 1 : -1))); store.set('mr-zoom', zoomI); applyZoom(); toast(`Text size: ${Math.round(ZOOMS[zoomI] * 100)}%`); return; } // Mega's Text Size card sizes the phone's text here
-  if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key }); return; }
+  if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key, sp: data.split, tx: data.txt }); return; }
   MV.fastUntil = Date.now() + 60_000;
   cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } });
 }
@@ -1073,14 +1073,6 @@ document.addEventListener('click', async (e) => {
     watch.set(rq, (d) => { if (d && !d.running) { ui.simRes[id] = d; loadSims(); render(); return true; } return false; });
   }
   if (x === 'gemRank') { gemSheet(t.dataset); return; }
-  if (x === 'gemRankOld') {
-    const d = t.dataset, ok = await confirmSheet(`<h3>Rank up ${N(+d.i)}?</h3>${img(+d.i, 64)}
-      ${row('Uses', `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${d.r} → ${+d.r + 1}`)}${row('Stats at Lv 100', `+${d.g}`)}
-      <div class="warn" style="margin:8px 0">It goes back to <b>Lv 5</b>${d.lv ? ` (it's Lv ${d.lv} now)` : ''} and has to level up again. This can't be undone.</div>${+d.ev ? `<div class="warn">⚠ It won't evolve any more once ranked.</div>` : ''}`, `Rank Up ${N(+d.i)}`);
-    if (!ok) return;
-    cmd('gem.rank', { uid: d.u, key: d.k, rank: +d.r }, `Rank up ${N(+d.i)}`);
-    return;
-  }
   if (x === 'mvReload') { MV.at[t.dataset.t] = 0; mvLoad(t.dataset.t); toast('Refreshing…'); return; }
   if (x === 'addGoal') {
     const ty = ui.addType, v = ui.addVal;
