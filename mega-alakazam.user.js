@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.66
+// @version      3.0.0-beta.67
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.66';
+const VERSION = '3.0.0-beta.67';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5848,12 +5848,20 @@ const GemFocus = (() => {
   Views.gems = (esc) => {
     const F = GemFocus;
     const sp = (id, n = 44) => `<img src="${Engine.sprite(id)}" width="${n}" height="${n}" style="image-rendering:pixelated;flex:none">`;
+    // Underground today (Jimmy 2026-12-02): each Pokémon goes once a day (the game keeps the list; the day resets at 3 PM).
+    // Done today = ranking it now can't cost an expedition; still out = wait for the bay; not yet = it may still be sent.
+    const UGt = (() => { try { const U = Engine.get('Underground'), S = Engine.get('Game').S, away = new Map(); (U.slots() || []).forEach((x, i) => x && x.team.forEach((u) => away.set(u, { bay: i + 1, end: x.end }))); return { used: S.under?.used || {}, away, left: +U.left() || 0 }; } catch { return null; } })();
+    const ugTag = (m) => { if (!UGt || (m.rank || 0) >= (+Engine.get('CONFIG')?.UNDERGROUND?.RANK_MAX || 5)) return ''; const a = UGt.away.get(m.uid), t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (a) return ` <span class="pill" style="background:var(--well)">Underground · bay ${a.bay} · back ${t(a.end)}</span>`;
+      if (UGt.used[m.uid] || !UGt.left) return ` <span class="pill ok" style="background:var(--well)">Underground done today</span>`;
+      return ` <span class="pill dim" style="background:var(--well)">may still go today (${UGt.left} send${UGt.left === 1 ? '' : 's'} left)</span>`; };
     let h = '';
     // ready-to-rank-up banner (Jimmy 2026-11-27): big and green at the top, so it can't be missed
     { const R = F.readyRows(), go = R.filter((r) => r.state === 'ready'), wait = R.filter((r) => r.state === 'gems'), share = R.filter((r) => r.state === 'share');
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in hand'}</h3>`;
-        h += go.map((r) => `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span><div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${r.need} × ${esc(F.label(r.key))} <span class="dim">(you have ${r.keys.find((x) => x.k === r.key)?.have ?? '?'})</span></div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-key="${r.key}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-label="${esc(F.label(r.key))}" data-lv="${r.m.level}">Rank Up</button></div>`).join('');
+        h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}:${n}`).join(',');
+          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button></div>`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
           const by = new Map(); for (const r of wait) { const k = /level 100/i.test(r.why) ? 'Lv 100' : /underground/i.test(r.why) ? 'it to come back from the Underground' : r.why; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -5895,7 +5903,7 @@ const GemFocus = (() => {
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
-        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">READY</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? 'rank ' + c.rank + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
+        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">READY</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? 'rank ' + c.rank + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
       };
       // the next gems worth spending: the first picks (list order) that can rank up right now
       const gap = W.filter((r) => r.rank === 0 && r.m.level >= 100 && (r.leg ? r.list === 'S' : r.pts >= 70));
@@ -5903,7 +5911,7 @@ const GemFocus = (() => {
       if (gap.length) h += `<div style="margin-top:2px"><b class="warn">Top picks still at rank 0:</b> ${gap.slice(0, 5).map((r) => esc(r.name)).join(', ')}</div>`;
       // the list filter (Jimmy 2026-11-24): every tier, or one at a time
       const TIERS = [['', 'All tiers'], ['S', 'Legendary · Tier S'], ['A', 'Legendary · Tier A'], ['Pseudo', 'Pseudo-legendaries'], ['Rare', 'Top 10 Rare'], ['Uncommon', 'Top 10 Uncommon'], ['Top', "Top player's other picks"]];
-      let tf = ''; try { tf = localStorage.getItem('mega-gem-tier') || ''; } catch (__e) { __h('63-gemfocus:218', __e); }
+      let tf = ''; try { tf = localStorage.getItem('mega-gem-tier') || ''; } catch (__e) { __h('63-gemfocus:226', __e); }
       if (!TIERS.some(([k]) => k === tf)) tf = '';
       const n = (k) => (k ? W.filter((r) => r.list === k).length : W.length);
       h += `<select class="sel" data-act="gem-tier" style="margin-top:8px">${TIERS.filter(([k]) => !k || n(k)).map(([k, t]) => `<option value="${k}" ${tf === k ? 'selected' : ''}>${t} (${n(k)})</option>`).join('')}</select>`;
