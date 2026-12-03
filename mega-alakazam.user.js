@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.68
+// @version      3.0.0-beta.69
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.68';
+const VERSION = '3.0.0-beta.69';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2706,6 +2706,7 @@ const DayCare = (() => {
   }
   // ---- alert: egg ready (once per egg) ----
   let told = (() => { try { return JSON.parse(localStorage.getItem(DONE) || '[]'); } catch { return []; } })();
+  let hatching = false;
   function check() {
     if (!E.ready()) return;
     const d = info(), ready = d.eggs.filter((e) => e.ready && !told.includes(e.uid));
@@ -2714,8 +2715,10 @@ const DayCare = (() => {
     if (ready.length && autoOn() && !(typeof GameMode !== 'undefined' && GameMode.on())) {
       const a = E.get('Game.S')?.adv || {};
       if (!(a.zone || a.league || a.tower || a.raid || a.event)) {
-        const r = hatch(); Log.add(`Day Care auto-collect: ${r}`);
-        if (/^hatched/.test(r)) { try { Notify.send('egg', `Day Care: ${r}`, 'Auto-collect hatched it - it is in your PC'); } catch (__e) { __h('57-daycare:34', __e); } told = [...told, ...ready.map((e) => e.uid)]; try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:34', __e); } return; }
+        if (!hatching) { hatching = true; hatch().then((r) => { Log.add(`Day Care auto-collect: ${r}`);
+          if (/^hatched/.test(r)) { try { Notify.send('egg', `Day Care: ${r}`, 'Auto-collect hatched it - it is in your PC'); } catch (__e) { __h('57-daycare:35', __e); } told = [...told, ...ready.map((e) => e.uid)]; try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:35', __e); } }
+        }).finally(() => { hatching = false; }); }
+        return; // auto-collect has it (the game's server answers in a moment)
       }
     }
     if (ready.length) {
@@ -2724,21 +2727,27 @@ const DayCare = (() => {
     }
     const live = new Set(d.eggs.map((e) => e.uid));
     told = [...told.filter((u) => live.has(u)), ...ready.map((e) => e.uid)];
-    try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:43', __e); }
+    try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:46', __e); }
   }
   const autoOn = () => { try { return localStorage.getItem('mega-egg-auto') === '1'; } catch { return false; } };
-  const setAuto = (on) => { try { localStorage.setItem('mega-egg-auto', on ? '1' : '0'); } catch (__e) { __h('57-daycare:46', __e); } Log.add(`Day Care auto-collect ${on ? 'on' : 'off'}`); if (on) try { check(); } catch (__e) { __h('57-daycare:46', __e); } };
+  const setAuto = (on) => { try { localStorage.setItem('mega-egg-auto', on ? '1' : '0'); } catch (__e) { __h('57-daycare:49', __e); } Log.add(`Day Care auto-collect ${on ? 'on' : 'off'}`); if (on) try { check(); } catch (__e) { __h('57-daycare:49', __e); } };
   let timer = null;
-  function boot() { if (timer) return; timer = setInterval(() => { try { check(); } catch (__e) { __h('57-daycare:48', __e); } }, 30_000); }
+  function boot() { if (timer) return; timer = setInterval(() => { try { check(); } catch (__e) { __h('57-daycare:51', __e); } }, 30_000); }
   const left = (ms) => { const m = Math.ceil(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`; };
   // hatch ready eggs (one by uid, or every ready one) - for a tap in Mega or Kinesis
-  function hatch(uid) {
+  async function hatch(uid) {
     const eggs = (E.get('Game.S')?.pension?.eggs || []).filter((e) => (uid ? e.uid === uid : true) && E.read('Game.eggReady', false, e));
     if (!eggs.length) return 'no egg is ready yet';
-    const got = [];
-    for (const e of eggs) { let r = null; try { r = E.call('Game.hatchEgg', e.uid); } catch (__e) { __h('57-daycare:55', __e); } if (r) got.push(name(e.id)); }
-    try { E.call('Game.save'); } catch (__e) { __h('57-daycare:56', __e); } try { E.call('App.refresh'); } catch (__e) { __h('57-daycare:56', __e); }
-    return got.length ? `hatched ${got.join(', ')}` : 'the game didn\'t hatch it - open the Day Care';
+    // game v0.5.21: most eggs get their shiny roll from the game's server first - the game's own Open step (Game.openEgg,
+    // the same call its Hatch button makes), then the hatch. Without it the game answers no (Jimmy 2026-12-03, Kinesis).
+    const got = [], wait = [];
+    for (const e of eggs) {
+      let o = null; try { o = await E.call('Game.openEgg', e.uid); } catch (__e) { __h('57-daycare:61', __e); }
+      if (o && o.ok === false) { wait.push(`${name(e.id)} (${o.wait === 'net' ? 'the game\'s server didn\'t answer' : o.wait ? 'the game says wait: ' + o.wait : 'not ready'})`); continue; }
+      let r = null; try { r = E.call('Game.hatchEgg', e.uid); } catch (__e) { __h('57-daycare:63', __e); } if (r) got.push(name(e.id) + (r.shiny ? ' ✨' : '')); else wait.push(name(e.id));
+    }
+    try { E.call('Game.save'); } catch (__e) { __h('57-daycare:65', __e); } try { E.call('App.refresh'); } catch (__e) { __h('57-daycare:65', __e); }
+    return got.length ? `hatched ${got.join(', ')}${wait.length ? ` - not ${wait.join(', ')}` : ''}` : `the game didn't hatch ${wait.join(', ') || 'it'} - try again in a minute or open the Day Care`;
   }
   // ---- Fill the incubator (2.20.30, Jimmy 2026-11-28 - only from his tap) ---------------------------------------
   // The game's own calls, as its Day Care buttons: Game.usePensionBerry(berry) adds the berry's minutes to the next egg
@@ -2775,11 +2784,11 @@ const DayCare = (() => {
       }
     } finally {
       filling = false;
-      try { E.call('Game.save'); } catch (__e) { __h('57-daycare:94', __e); } try { E.call('App.refresh'); } catch (__e) { __h('57-daycare:94', __e); }
+      try { E.call('Game.save'); } catch (__e) { __h('57-daycare:103', __e); } try { E.call('App.refresh'); } catch (__e) { __h('57-daycare:103', __e); }
     }
     const B = { 'berry-oran': 'Oran', 'berry-pecha': 'Pecha', 'berry-sitrus': 'Sitrus', 'belue-berry': 'Belue' };
     const txt = Object.entries(used).map(([k, v]) => `${v} ${B[k] || k}`).join(', ') || 'no berries';
-    if (/would not/.test(why)) try { Problems.add({ key: 'egg-fill', what: `Fill the incubator stopped early: ${why}`, did: `made ${laid.length} egg${laid.length === 1 ? '' : 's'} first, nothing else was spent` }); } catch (__e) { __h('57-daycare:98', __e); }
+    if (/would not/.test(why)) try { Problems.add({ key: 'egg-fill', what: `Fill the incubator stopped early: ${why}`, did: `made ${laid.length} egg${laid.length === 1 ? '' : 's'} first, nothing else was spent` }); } catch (__e) { __h('57-daycare:107', __e); }
     Log.add(`Day Care: filled the incubator - ${laid.length} egg${laid.length === 1 ? '' : 's'}${laid.length ? ` (${laid.join(', ')})` : ''}, used ${txt}; stopped: ${why}`);
     return { ok: true, laid, used, why };
   }
@@ -7069,7 +7078,7 @@ const Mirror = (() => {
       case 'm-dex-f': ui.dex.f = v; ui.dex.show = 300; break;
       case 'm-dex-more': ui.dex.show += 400; break;
       case 'm-shiny-add': say(shinyAdd(+t.dataset.id, +t.dataset.way)); break;
-      case 'm-egg-hatch': Log.add(DayCare.hatch(t.dataset.uid || null)); break;
+      case 'm-egg-hatch': DayCare.hatch(t.dataset.uid || null).then((r) => Log.add(r)); break;
       case 'm-raid-repick': Log.add('Shiny Raid: re-picking the team (about 10 s)…'); done(); Log.add('Shiny Raid: ' + await GoalTypes.raidRepick()); break;
       case 'm-tm-slot': ui.tm.slot = +v; break;
       case 'm-tm-drop': ui.tm.draft[+v] = undefined; ui.tm.draft = ui.tm.draft.filter(Boolean); ui.tm.slot = Math.min(ui.tm.draft.length, 5); break;
@@ -12100,7 +12109,7 @@ const Remote = (() => {
     'gm.set': (a) => GameMode.set(a.f, a.i, a.v),
     'gm.off': () => { GameMode.off(); return 'Mega is back in charge'; },
     'game.reload': () => { Updater.reloadNow('phone: reloading the game'); return 'reloading the game - back in a few seconds'; },
-    'egg.hatch': (a) => { const r = DayCare.hatch(a.uid || null); if (/^hatched/.test(r)) Log.add('phone: ' + r); return r; },
+    'egg.hatch': async (a) => { const r = await DayCare.hatch(a.uid || null); if (/^hatched/.test(r)) Log.add('phone: ' + r); return r; },
     'team.get': (a, rid) => { // your team + everyone who can join it (not in the Underground)
       const team = (E.get('Game.S')?.team || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
       const opts = GoalTypes.here().sort((x, y) => y.level - x.level || (y.rank || 0) - (x.rank || 0) || (y.shiny ? 1 : 0) - (x.shiny ? 1 : 0)).slice(0, 400);
