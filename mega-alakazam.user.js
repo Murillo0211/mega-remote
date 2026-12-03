@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.65
+// @version      3.0.0-beta.66
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.65';
+const VERSION = '3.0.0-beta.66';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4326,15 +4326,18 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       return;
     }
     if (act === 'gem-rank') {
-      // your click + the game's own confirm text; the game's rank-up (rank +1, back to Lv 5). Mega never does this by itself.
+      // your click + a confirm with the exact gems; the game's rank-up (rank +1, back to Lv 5). Mega never does this by itself.
+      // game v0.5.21: the payment is a split {gem type: count} - all one type, or a mix of a two-type Pokémon's types
       const m = Engine.read('Game.getMon', null, t.dataset.uid), U = Engine.get('Underground'); if (!m || !U) return;
-      const ro = (() => { try { return U.rankOf(m, t.dataset.key); } catch { return null; } })(); if (!ro || ro.why) { Log.add('gem: ' + (ro?.why || 'that gem does not fit')); renderBody(true); return; }
-      const nm = Engine.get('Game.DEX')?.[m.id]?.name || 'it';
-      if (!t.dataset.sure && !window.confirm(`Rank up ${nm} (Lv ${m.level}) to rank ${ro.next} with ${ro.need} gem${ro.need === 1 ? '' : 's'}?\n\nIt goes back to Lv 5 and has to level up again. This can't be undone.`)) return;
-      const r = U.rankUp(m.uid, t.dataset.key); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${r.spent} gem${r.spent === 1 ? '' : 's'} (back to Lv 5)`);
+      const split = Object.fromEntries(String(t.dataset.split || '').split(',').filter(Boolean).map((x) => { const [k, n] = x.split(':'); return [k, +n]; }));
+      const ro = (() => { try { return U.rankOf(m); } catch { return null; } })(); if (!ro || ro.why) { Log.add('gem: ' + (ro?.why || 'that gem does not fit')); renderBody(true); return; }
+      if (+t.dataset.rank !== (+m.rank || 0) || !(() => { try { return U.rankSplit(m, split); } catch { return null; } })()) { Log.add('gem: its rank or your gems changed - check Rank Up and tap again'); renderBody(true); return; }
+      const nm = Engine.get('Game.DEX')?.[m.id]?.name || 'it', txt = Object.entries(split).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
+      if (!t.dataset.sure && !window.confirm(`Rank up ${nm} (Lv ${m.level}) to rank ${ro.next} with ${txt}?\n\nIt goes back to Lv 5 and has to level up again. This can't be undone.`)) return;
+      const r = U.rankUp(m.uid, split); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); else Log.add(`gem: the game said no to ranking up ${nm}`);
       renderBody(true); return;
     }
-    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:412', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
+    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:415', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
     if (act === 'gym-go' || act === 'gym-train') {
       const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
       try { if (act === 'gym-go') GoalTypes.story.goFight(g); else GoalTypes.story.trainThese(g); } catch (e) { Log.add('story button: ' + e.message); }
@@ -4342,7 +4345,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'update') { Updater.install(); return; }
     if (act === 'update-continue') { Updater.setContinue(t.checked); renderBody(true); return; }
-    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:420', __e); } return; }
+    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:423', __e); } return; }
     if (act === 'update-auto') { Updater.setAuto(t.checked); renderBody(true); return; }
     if (act === 'update-check') { Updater.check().then(() => renderBody(true)); return; }
     if (act === 'plan-clear') { Plan.clearDone(); renderBody(true); }
@@ -4383,9 +4386,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); savePrefs(); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
     };
-    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:461', __e); }
+    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:464', __e); }
     renderBody(true, w);
-    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:463', __e); } }, 1500); } b.scrollTop = keep.y; } }
+    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:466', __e); } }, 1500); } b.scrollTop = keep.y; } }
   }
 
   // the status card every tab starts with (ZGRay's layout): what runs now, and three numbers
@@ -4400,12 +4403,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
     const word = !w.ok ? 'WAITING · game engine' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
     const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
-    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:478', __e); }
+    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:481', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
     let since = null;
     if (cur && Plan.running) {
-      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:482', __e); }
-      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:483', __e); } }
+      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:485', __e); }
+      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:486', __e); } }
       since = r.at;
     }
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t}m` : `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
@@ -4438,11 +4441,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // pictures load a moment after the swap, so the new screen is briefly shorter - hold the old height until they're in
     const st = body.scrollTop, hh = body.scrollHeight;
     body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); body.dataset.html = key;
-    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:516', __e); } }, 1500); } }
+    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:519', __e); } }, 1500); } }
     body.scrollTop = st;
     if (vt === 'engine') foldCards(body);
-    try { footer(w); } catch (__e) { __h('60-ui:519', __e); }
-    try { Casing.apply(body); } catch (__e) { __h('60-ui:520', __e); }
+    try { footer(w); } catch (__e) { __h('60-ui:522', __e); }
+    try { Casing.apply(body); } catch (__e) { __h('60-ui:523', __e); }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
@@ -4457,13 +4460,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // self-test: French names left on Mega's screen (text and hover text) or in what the phone gets
   async function frenchLeft() {
     const out = new Set();
-    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:535', __e); }
-    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:536', __e); } }
+    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:538', __e); }
+    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:539', __e); } }
     return [...out];
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:541', __e); } } };
+  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:544', __e); } } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -5532,8 +5535,8 @@ const EliteInfo = (() => {
       const cands = [];
       for (const m of mons) {
         if (tierOf(m.id) !== +r || !(D()[m.id]?.types || []).includes(type)) continue;
-        let ro = null; try { ro = U.rankOf(m, key); } catch (__e) { __h('63-eliteview:80', __e); }
-        if (!ro || ro.key !== key) continue; // that species can't use this gem
+        let ro = null; try { ro = U.rankOf(m); } catch (__e) { __h('63-eliteview:80', __e); }
+        if (!ro || !(ro.kinds || []).some((x) => x.key === key)) continue; // that species can't use this gem (game v0.5.21: rankOf lists both types)
         const use = (team.has(m.uid) ? 2 : 0) + (simUids.has(m.uid) ? 1 : 0);
         const gain = upgrade(m);
         // the strong get stronger: highest base stats first (Jimmy's rule), then the biggest total gain
@@ -5657,7 +5660,7 @@ Views.gems = (esc) => {
     const picks = (() => { try { return GemFocus.watchRows().filter((p) => p.rank < p.max); } catch { return []; } })(), U = Engine.get('Underground');
     const pickFor = (key) => { // the first pick that can take it now, else the first pick that will (same order as the green card)
       let wait = null;
-      for (const p of picks) { if (!p.keys.some((x) => x.k === key)) continue; const ro = (() => { try { return U.rankOf(p.m, key); } catch { return null; } })(); if (!ro) continue; const c = { m: p.m, next: ro.next, why: ro.why || null, pick: true }; if (!c.why) return c; wait = wait || c; }
+      for (const p of picks) { if (!p.keys.some((x) => x.k === key)) continue; const ro = (() => { try { return U.rankOf(p.m); } catch { return null; } })(); if (!ro) continue; const c = { m: p.m, next: ro.next, why: ro.why || null, pick: true }; if (!c.why) return c; wait = wait || c; }
       return wait; };
     const line = (r) => { const c = pickFor(r.key) || r.top[0];
       return `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)"><div style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(r.label.split(' · ')[0])}</b> <span class="dim">×${r.have}</span>${c ? ` · <img src="${Engine.sprite(c.m.id)}" width="22" height="22" style="image-rendering:pixelated;vertical-align:middle"> ${nm(c.m.id)}${c.m.shiny ? ' ✨' : ''} <span class="dim">${c.m.rank ? RK(c.m.rank) : 'unranked'} → ${RK(c.next)}</span> <span class="${c.why ? 'dim' : 'ok'}" style="font-size:var(--t-s)">${c.why ? esc(c.why) : '✓ ready'}</span>${c.pick ? ' <span class="pill gms">Discord</span>' : ''}${r.more + r.top.length > 1 ? ` <span class="faint" style="font-size:var(--t-s)">+${r.more + r.top.length - 1}</span>` : ''}` : ' <span class="faint">· nobody can use it yet</span>'}</div>${c ? `<button class="btn sm" data-act="gem-open" data-uid="${c.m.uid}" style="width:auto;margin:0">Open</button>` : ''}</div>`; };
@@ -5808,8 +5811,16 @@ const GemFocus = (() => {
   // the menu: Discord picks first, then everyone by name
   // ready to rank up (Jimmy 2026-11-27): the Discord picks and the Focus Pokémon that have the gems in hand.
   //  ready = gems + nothing else in the way (the game's own rankOf says yes) · gems = enough gems, but something else first (level, Underground)
+  // the gems for one rank-up out of `pool` ({key: count}): the chosen type first, then the other; null if short
+  function splitFrom(r, pool, first = r.key) {
+    let need = r.need; const sp = {};
+    const order = [...r.keys].sort((a, b) => (b.k === first) - (a.k === first) || (pool[b.k] || 0) - (pool[a.k] || 0));
+    for (const x of order) { const n = Math.min(pool[x.k] || 0, need); if (n > 0) { sp[x.k] = n; need -= n; } }
+    return need > 0 ? null : sp;
+  }
+  const splitText = (r, sp) => Object.entries(sp).map(([k, n]) => `${n} ${r.keys.find((x) => x.k === k)?.label || k}`).join(' + ');
   function readyRows() {
-    let rows = []; try { rows = watchRows(); } catch (__e) { __h('63-gemfocus:127', __e); }
+    let rows = []; try { rows = watchRows(); } catch (__e) { __h('63-gemfocus:135', __e); }
     // the gems are shared: Dialga, Reshiram and Giratina all take Legendary Dragon gems. Picks in list order (best
     // first) each take what they need from what's left; one that can't be covered any more is 'share' (2.20.22)
     const out = [], left = {};
@@ -5817,17 +5828,18 @@ const GemFocus = (() => {
     for (const r of rows) {
       if (r.rank >= r.max) continue;
       if (!r.why) {
-        const k = r.key && left[r.key] >= r.need ? r.key : r.keys.find((x) => left[x.k] >= r.need)?.k;
-        if (k) { left[k] -= r.need; out.push({ ...r, key: k, state: 'ready' }); }
+        // game v0.5.21: a two-type Pokémon can pay with a mix of its two gem types - take its own pick first, then the other
+        const sp = splitFrom(r, left);
+        if (sp) { for (const [k, n] of Object.entries(sp)) left[k] -= n; out.push({ ...r, split: sp, state: 'ready' }); }
         else out.push({ ...r, state: 'share', with: out.filter((o) => o.state === 'ready' && r.keys.some((x) => x.k === o.key)).map((o) => o.name) });
-      } else if (r.keys.some((x) => x.have >= r.need)) out.push({ ...r, state: 'gems' });
+      } else if (r.keys.reduce((t, x) => t + x.have, 0) >= r.need) out.push({ ...r, state: 'gems' });
     }
     return out;
   }
   let rcAt = 0, rcN = 0; // the tab badge asks on every redraw: worked out at most every 5 s
   function readyCount() { if (Date.now() - rcAt < 5000) return rcN; rcAt = Date.now(); try { rcN = readyRows().filter((r) => r.state === 'ready').length; } catch { rcN = 0; } return rcN; }
   let openPick = null;
-  return { get openPick() { return openPick; }, set openPick(v) { openPick = v; }, readyRows, readyCount, gems, pinCopy, copiesOf, pins, status, fuseFor, shop, price, shards, watchRows, shopHits, watchShop, boot, fuse, buy, reroll, label, TIER, nameOf };
+  return { splitFrom, splitText, get openPick() { return openPick; }, set openPick(v) { openPick = v; }, readyRows, readyCount, gems, pinCopy, copiesOf, pins, status, fuseFor, shop, price, shards, watchRows, shopHits, watchShop, boot, fuse, buy, reroll, label, TIER, nameOf };
 })();
 
 // ---- the Gems tab: Focus Pokémon, the shop, the Discord picks - above the gem lists that were already there ----
@@ -5863,8 +5875,15 @@ const GemFocus = (() => {
       const RS = new Map(F.readyRows().map((x) => [x.m.uid, x.state])); // READY = the gems are there for it after the picks above it
       // the row's action (3.0 beta, Jimmy 2026-11-29: Rank Up right here, choosing the gem - or Combine when fusing
       // lower gems gets it there; the Focus section is gone)
-      const okKeys = (r) => r.keys.filter((x) => x.have >= r.need);
-      const combineFor = (r) => { for (const x of r.keys) { const f = F.fuseFor(x.k), short = r.need - x.have; if (short > 0 && f?.can && f.makes >= short) return { x, f, n: short }; } return null; };
+      // the ways to pay (game v0.5.21): all of one type, or - for a two-type Pokémon - a mix of both
+      const payWays = (r) => {
+        const have = Object.fromEntries(r.keys.map((x) => [x.k, x.have])), ways = [], seen = new Set();
+        for (const x of r.keys) if (x.have >= r.need) ways.push({ [x.k]: r.need });
+        if (r.keys.length > 1) for (const x of r.keys) { const sp = F.splitFrom(r, have, x.k); if (sp && Object.keys(sp).length > 1) ways.push(sp); }
+        return ways.filter((w) => { const k = JSON.stringify(Object.entries(w).sort()); if (seen.has(k)) return false; seen.add(k); return true; });
+      };
+      const okKeys = (r) => payWays(r);
+      const combineFor = (r) => { const all = r.keys.reduce((t, y) => t + y.have, 0); for (const x of r.keys) { const f = F.fuseFor(x.k), short = r.need - all; if (short > 0 && f?.can && f.makes >= short) return { x, f, n: short }; } return null; };
       const act = (r) => {
         if (r.rank >= r.max) return '';
         if (!r.why && okKeys(r).length) return `<button class="btn sm gold" data-act="gem-pick-open" data-uid="${r.m.uid}" style="width:auto;margin:0;flex:none">${F.openPick === r.m.uid ? 'Close' : 'Rank Up'}</button>`;
@@ -5872,7 +5891,7 @@ const GemFocus = (() => {
         if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
         return '';
       };
-      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((x) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-key="${x.k}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-label="${esc(x.label)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${r.need} × ${esc(x.label)} (you have ${x.have})</button>`).join('')}</div>`;
+      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}:${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
@@ -5884,7 +5903,7 @@ const GemFocus = (() => {
       if (gap.length) h += `<div style="margin-top:2px"><b class="warn">Top picks still at rank 0:</b> ${gap.slice(0, 5).map((r) => esc(r.name)).join(', ')}</div>`;
       // the list filter (Jimmy 2026-11-24): every tier, or one at a time
       const TIERS = [['', 'All tiers'], ['S', 'Legendary · Tier S'], ['A', 'Legendary · Tier A'], ['Pseudo', 'Pseudo-legendaries'], ['Rare', 'Top 10 Rare'], ['Uncommon', 'Top 10 Uncommon'], ['Top', "Top player's other picks"]];
-      let tf = ''; try { tf = localStorage.getItem('mega-gem-tier') || ''; } catch (__e) { __h('63-gemfocus:202', __e); }
+      let tf = ''; try { tf = localStorage.getItem('mega-gem-tier') || ''; } catch (__e) { __h('63-gemfocus:218', __e); }
       if (!TIERS.some(([k]) => k === tf)) tf = '';
       const n = (k) => (k ? W.filter((r) => r.list === k).length : W.length);
       h += `<select class="sel" data-act="gem-tier" style="margin-top:8px">${TIERS.filter(([k]) => !k || n(k)).map(([k, t]) => `<option value="${k}" ${tf === k ? 'selected' : ''}>${t} (${n(k)})</option>`).join('')}</select>`;
@@ -12049,14 +12068,19 @@ const Remote = (() => {
     // rank-up (Underground.rankUp): rank +1, back to Lv 5. Mega never spends gems by itself.
     'gem.rank': (a) => {
       const U = E.get('Underground'), m = E.read('Game.getMon', null, String(a.uid)); if (!U || !m) throw new Error('that Pokémon is gone');
-      const ro = U.rankOf(m, String(a.key)); if (!ro || ro.key !== String(a.key)) throw new Error('that gem doesn\'t fit it'); if (ro.why) throw new Error(ro.why);
+      // game v0.5.21: pay with a split {gem type: count} (a two-type Pokémon can mix its two types); an old phone sends a key
+      const split = a.split ? Object.fromEntries(String(a.split).split(',').filter(Boolean).map((x) => { const [k, n] = x.split(':'); return [k, +n]; })) : null;
+      const ro = U.rankOf(m); if (!ro) throw new Error('that Pokémon is gone'); if (ro.why) throw new Error(ro.why);
       if (+a.rank !== (+m.rank || 0)) throw new Error('its rank changed - refresh and try again');
-      const r = U.rankUp(m.uid, String(a.key)); if (!r) throw new Error('the game said no');
-      Log.add(`phone: ranked up ${D()[m.id]?.name} to rank ${r.rank} with ${r.spent} gem${r.spent === 1 ? '' : 's'} (back to Lv 5)`); try { push(true); } catch (__e) { __h('80-remote:259', __e); }
+      const pay = split || (a.key ? { [String(a.key)]: ro.need } : null);
+      if (!pay || !U.rankSplit(m, pay)) throw new Error('your gems changed - refresh and try again');
+      const r = U.rankUp(m.uid, pay); if (!r) throw new Error('the game said no');
+      const txt = Object.entries(pay).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
+      Log.add(`phone: ranked up ${D()[m.id]?.name} to rank ${r.rank} with ${txt} (back to Lv 5)`); try { push(true); } catch (__e) { __h('80-remote:264', __e); }
       return `${D()[m.id]?.name} is rank ${r.rank} now (back to Lv 5)`;
     },
     'update.check': async () => {
-      await Updater.check(); try { push(true); } catch (__e) { __h('80-remote:263', __e); }
+      await Updater.check(); try { push(true); } catch (__e) { __h('80-remote:268', __e); }
       const v = Updater.available, I = Updater.info;
       if (I.err && !I.latest) return 'could not reach GitHub: ' + I.err;
       return v ? `New Update ${v} is ready${Updater.downloaded === v ? ' - downloaded, tap Reload Game to run it' : ''}` : `you're up to date (${VERSION})`;
@@ -12131,16 +12155,16 @@ const Remote = (() => {
   let lastPair = 0;
   let es = null, seen = new Set(), parts = new Map(), lastSig = '', lastSent = 0, pushing = false, pushingAt = 0, lastErr = null, watchedAt = 0;
   function listen() {
-    try { es?.close(); } catch (__e) { __h('80-remote:338', __e); }
+    try { es?.close(); } catch (__e) { __h('80-remote:343', __e); }
     es = null;
     if (!cfg.on || !cfg.cmd) return;
     if (relay()) {
       es = new EventSource(`${RELAY}/sub/${encodeURIComponent(cfg.cmd)}`);
-      es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); onMsg({ id: 'r' + m.t + Math.random(), message: m.d }); } catch (__e) { __h('80-remote:343', __e); } };
+      es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); onMsg({ id: 'r' + m.t + Math.random(), message: m.d }); } catch (__e) { __h('80-remote:348', __e); } };
       pairRelay();
     } else {
       es = new EventSource(`https://ntfy.sh/${cfg.cmd}/sse?since=${cfg.lastCmd || '10m'}`);
-      es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.event === 'message') onMsg(m); } catch (__e) { __h('80-remote:347', __e); } };
+      es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.event === 'message') onMsg(m); } catch (__e) { __h('80-remote:352', __e); } };
     }
     es.onerror = () => { lastErr = 'phone link reconnecting…'; };
     es.onopen = () => { lastErr = null; };
@@ -12177,7 +12201,7 @@ const Remote = (() => {
   function soon() { if (!relay() || !cfg.on || soonT) return; soonT = setTimeout(() => { soonT = null; push(true); }, 500); }
   async function push(force = false) {
     if (pushing && force) { again = true; return; }
-    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Kinesis: an update to the phone never finished - Mega started over (Kinesis may have shown "Loading from your PC")'); } catch (__e) { __h('80-remote:384', __e); } }
+    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Kinesis: an update to the phone never finished - Mega started over (Kinesis may have shown "Loading from your PC")'); } catch (__e) { __h('80-remote:389', __e); } }
     if (!cfg.on || !cfg.status || pushing || !E.ready()) return;
     if (relay() && (relayOk !== true || Date.now() - lastPair > 60_000)) { lastPair = Date.now(); await pairRelay(); if (relayOk && es?.readyState === 2) listen(); }
     const watched = Date.now() - watchedAt < 4 * 60_000;
@@ -12209,7 +12233,7 @@ const Remote = (() => {
     if (ev?.raid) { kind = 'raid'; foe = +ev.id; }
     else if (a.zone) { foe = +(a.zone.foe ?? a.zone.id); kind = a.zone.wb ? 'wboss' : a.zone.tier ? 'elite' : 'legend'; }
     if (!kind || !foe) return null;
-    let fights = []; try { fights = await Recorder.all(foe); } catch (__e) { __h('80-remote:416', __e); }
+    let fights = []; try { fights = await Recorder.all(foe); } catch (__e) { __h('80-remote:421', __e); }
     const day = Date.now() - 86_400_000;
     // boss fights today against this foe (raid: the raid's static boss; zone: zone fights)
     // (a Legendary like Cresselia is also a 'static' encounter, so 'static' can't mean raid - only the raid flag does)
@@ -12224,11 +12248,11 @@ const Remote = (() => {
     const per = gaps.length ? gaps[Math.floor(gaps.length / 2)] : kind === 'raid' ? +ev.loopMs || null : boss[0]?.ms || null;
     let chance = null;
     if (kind === 'raid') chance = +(C.RAID?.CATCH) || 0.01;
-    else { try { const e = b?.enemies?.[0] || { id: foe, level: 100 }; chance = +A.catchProb(A.catchCtx(e)); } catch (__e) { __h('80-remote:431', __e); } }
+    else { try { const e = b?.enemies?.[0] || { id: foe, level: 100 }; chance = +A.catchProb(A.catchCtx(e)); } catch (__e) { __h('80-remote:436', __e); } }
     if (!(chance > 0)) chance = fightCache?.foe === foe ? fightCache.chance : null;
     let tries = 0, pity = null;
     if (kind === 'raid') { tries = RaidCount.gauge(ev); pity = +(C.RAID?.PITY) || null; }
-    else if (kind === 'wboss') { try { tries = +E.get('WorldBoss').tries() || 0; } catch (__e) { __h('80-remote:435', __e); } }
+    else if (kind === 'wboss') { try { tries = +E.get('WorldBoss').tries() || 0; } catch (__e) { __h('80-remote:440', __e); } }
     else tries = +(S.legTries?.[foe] ?? 0);
     const koRate = kos + wipes ? kos / (kos + wipes) : null;
     // expected: KOs for a 50% / 90% chance, and the time that takes at today's KO rate
@@ -12246,7 +12270,7 @@ const Remote = (() => {
     const S = E.get('Game.S') || {}, Dx = E.get('Game.DEX') || {}, a = S.adv || {}, g = E.get('Game');
     const hp = (m) => { try { return [Math.max(0, Math.round(g.curHp(m))), Math.round(g.maxHp(m))]; } catch { return [0, 0]; } };
     const goals = Plan.goals.filter((x) => !x.done && ['running', 'ready'].includes(Plan.live(x.id)?.state)).map((x) => {
-      let p = null; try { const q = GoalTypes[x.type]?.progress?.(x); if (q) p = [q.have, q.need, q.unit || '', q.money ? 1 : 0]; } catch (__e) { __h('80-remote:453', __e); }
+      let p = null; try { const q = GoalTypes[x.type]?.progress?.(x); if (q) p = [q.have, q.need, q.unit || '', q.money ? 1 : 0]; } catch (__e) { __h('80-remote:458', __e); }
       return [x.id, Casing.names(Plan.live(x.id)?.line || ''), p];
     });
     const foes = (a.battle?.enemies || []).filter((e) => e && e.id != null).map((e) => [e.id, e.level || 0, ...hp(e)]);
