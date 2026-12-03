@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.67
+// @version      3.0.0-beta.68
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.67';
+const VERSION = '3.0.0-beta.68';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4329,7 +4329,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       // your click + a confirm with the exact gems; the game's rank-up (rank +1, back to Lv 5). Mega never does this by itself.
       // game v0.5.21: the payment is a split {gem type: count} - all one type, or a mix of a two-type Pokémon's types
       const m = Engine.read('Game.getMon', null, t.dataset.uid), U = Engine.get('Underground'); if (!m || !U) return;
-      const split = Object.fromEntries(String(t.dataset.split || '').split(',').filter(Boolean).map((x) => { const [k, n] = x.split(':'); return [k, +n]; }));
+      const split = Object.fromEntries(String(t.dataset.split || '').split(',').filter(Boolean).map((x) => { const i = x.lastIndexOf('='); return [x.slice(0, i), +x.slice(i + 1)]; }) /* key = "type:tier", count after "=" */);
       const ro = (() => { try { return U.rankOf(m); } catch { return null; } })(); if (!ro || ro.why) { Log.add('gem: ' + (ro?.why || 'that gem does not fit')); renderBody(true); return; }
       if (+t.dataset.rank !== (+m.rank || 0) || !(() => { try { return U.rankSplit(m, split); } catch { return null; } })()) { Log.add('gem: its rank or your gems changed - check Rank Up and tap again'); renderBody(true); return; }
       const nm = Engine.get('Game.DEX')?.[m.id]?.name || 'it', txt = Object.entries(split).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
@@ -5860,7 +5860,7 @@ const GemFocus = (() => {
     { const R = F.readyRows(), go = R.filter((r) => r.state === 'ready'), wait = R.filter((r) => r.state === 'gems'), share = R.filter((r) => r.state === 'share');
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in hand'}</h3>`;
-        h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}:${n}`).join(',');
+        h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
           return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button></div>`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
@@ -5899,7 +5899,7 @@ const GemFocus = (() => {
         if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
         return '';
       };
-      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}:${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
+      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}=${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
@@ -12077,7 +12077,7 @@ const Remote = (() => {
     'gem.rank': (a) => {
       const U = E.get('Underground'), m = E.read('Game.getMon', null, String(a.uid)); if (!U || !m) throw new Error('that Pokémon is gone');
       // game v0.5.21: pay with a split {gem type: count} (a two-type Pokémon can mix its two types); an old phone sends a key
-      const split = a.split ? Object.fromEntries(String(a.split).split(',').filter(Boolean).map((x) => { const [k, n] = x.split(':'); return [k, +n]; })) : null;
+      const split = a.split ? Object.fromEntries(String(a.split).split(',').filter(Boolean).map((x) => { const i = x.lastIndexOf('='); return [x.slice(0, i), +x.slice(i + 1)]; }) /* key = "type:tier", count after "=" */) : null;
       const ro = U.rankOf(m); if (!ro) throw new Error('that Pokémon is gone'); if (ro.why) throw new Error(ro.why);
       if (+a.rank !== (+m.rank || 0)) throw new Error('its rank changed - refresh and try again');
       const pay = split || (a.key ? { [String(a.key)]: ro.need } : null);
