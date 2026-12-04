@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.71
+// @version      3.0.0-beta.72
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.71';
+const VERSION = '3.0.0-beta.72';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11052,8 +11052,12 @@ const Plan = (() => {
   // the Discord picks in Jimmy's order (each list keeps the Discord order; Rare and Uncommon: the top 10 only)
   function order() {
     const rows = (() => { try { return GemFocus.watchRows(); } catch { return []; } })().filter((r) => r.rank < r.max);
+    // Jimmy 2026-12-03: the shiny copy is the one that gets ranked (Metagross ✨, Slaking ✨...) - if you have several
+    // shinies of it, the highest rank, then the highest level; no shiny -> the copy the Rank Up screen uses
+    const mons = S().mons || [];
+    const shinyOf = (m) => mons.filter((x) => x.shiny && +x.id === +m.id).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0] || null;
     const out = [];
-    for (const [list, n] of ORDER) out.push(...rows.filter((r) => r.list === list).slice(0, n));
+    for (const [list, n] of ORDER) for (const r of rows.filter((x) => x.list === list).slice(0, n)) { const sh = r.m.shiny ? null : shinyOf(r.m); out.push(sh ? { ...r, m: sh, rank: sh.rank || 0 } : r); }
     return out;
   }
   // done = every bay home and nothing more will go down today
@@ -11084,22 +11088,22 @@ const Plan = (() => {
       if (d.note) lines.push(d.note);
       // 1) the geodes (the game's own Open All)
       let opened = []; try { opened = u.openAll() || []; } catch (e) { lines.push('geodes: could not open (' + (e?.message || e) + ')'); }
-      if (opened.length) { lines.push(`opened ${opened.length} geode${opened.length === 1 ? '' : 's'}`); try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:47', __e); } }
+      if (opened.length) { lines.push(`opened ${opened.length} geode${opened.length === 1 ? '' : 's'}`); try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:51', __e); } }
       // 2) rank up at most 5, in Jimmy's order, each paid with its exact gems (its own gem type first, then a mix)
       const ranked = [];
       for (const r of order()) {
         if (ranked.length >= MAX_RANKS) break;
         const m = E.read('Game.getMon', null, r.m.uid); if (!m) continue;
-        let ro = null; try { ro = u.rankOf(m); } catch (__e) { __h('70-plan-25-night:53', __e); } if (!ro || ro.why) continue;
+        let ro = null; try { ro = u.rankOf(m); } catch (__e) { __h('70-plan-25-night:57', __e); } if (!ro || ro.why) continue;
         const have = Object.fromEntries((ro.kinds || []).map((k) => [k.key, k.have]));
         const split = GemFocus.splitFrom({ ...r, need: ro.need }, have, r.key);
         if (!split || !(() => { try { return u.rankSplit(m, split); } catch { return null; } })()) continue;
-        let res = null; try { res = u.rankUp(m.uid, split); } catch (__e) { __h('70-plan-25-night:57', __e); }
+        let res = null; try { res = u.rankUp(m.uid, split); } catch (__e) { __h('70-plan-25-night:61', __e); }
         if (!res) continue;
         ranked.push(m.uid);
         Log.add(`End of Night: ranked up ${name(m.id)}${m.shiny ? ' ✨' : ''} (${r.list} list) to rank ${res.rank} with ${GemFocus.splitText(r, split)} - back to Lv 5`);
       }
-      try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:62', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-25-night:62', __e); }
+      try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:66', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-25-night:66', __e); }
       lines.push(ranked.length ? `ranked up ${ranked.length}: ${ranked.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')}` : 'nobody on the lists had the gems for a rank-up');
       // 3) the Axsiom Plan with those in the party (open slots filled by the usual order), at the front of the queue
       const ax = Plan.goals.find((x) => !x.done && x.type === 'discord' && x.spot === 'axsiom');
@@ -11111,7 +11115,7 @@ const Plan = (() => {
       }
       g.result = `${t(Date.now())}: ${lines.join(' · ')}`; Plan.save();
       Log.add(`End of Night: ${lines.join(' · ')}`);
-      try { Notify.send('daily', 'End of Night done', lines.join(' · ')); } catch (__e) { __h('70-plan-25-night:74', __e); }
+      try { Notify.send('daily', 'End of Night done', lines.join(' · ')); } catch (__e) { __h('70-plan-25-night:78', __e); }
       return 'done';
     },
   };
