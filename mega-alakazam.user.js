@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.69
+// @version      3.0.0-beta.70
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.69';
+const VERSION = '3.0.0-beta.70';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3144,6 +3144,14 @@ Views.planAdd = (w, ui, esc) => {
     const WHY = { money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
     h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to plan</button>
     <div class="note dim">From the Discord's Auto-Replay Farming Guide (made on game v0.5.091 - later versions changed XP and money for older regions, so Mega's own measuring may disagree). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
+  } else if (ui.addType === 'night') {
+    // the preview: who it would rank up if the Underground were done now (the real pick happens then, with the gems you have then)
+    const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
+    try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:58', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:58', __e); }
+    const has = Plan.hasType('night');
+    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
+    <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
+    <div class="note" style="margin-top:6px"><b>If it ran now:</b> ${now.length ? now.join(', ') : '<span class="dim">nobody on the lists has the gems yet (geodes opened at the time may change that)</span>'}</div>`;
   } else if (ui.addType === 'bloc') {
     h += `<button class="btn" data-act="plan-add-bloc" ${Plan.hasType('bloc') ? 'disabled' : ''}>${Plan.hasType('bloc') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">Once a day, after the daily reset: tries hundreds of 10-Pokémon teams with the game's own Pokéblock Boss forecast (the same team on the same day always ends the same way), then attacks with the one that empties the most bars. The attack is instant - nobody is sent away, so the 10 stay free for raids and the Underground.</div></div>`;
@@ -3153,7 +3161,7 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'story') {
     // regions you've unlocked whose League isn't beaten yet (new regions show up here as the game adds them)
     const ST = Engine.get('STORY'), un = +(Engine.get('Game.S')?.adv?.unlocked ?? 0), NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' };
-    const regs = (ST?.REGIONS || []).filter((r) => r && r.key).map((r) => { let chs = []; try { chs = ST.chaptersOf(r.key) || []; } catch (__e) { __h('58-planview:64', __e); } return { key: r.key, name: NM[r.key] || r.name, chs }; })
+    const regs = (ST?.REGIONS || []).filter((r) => r && r.key).map((r) => { let chs = []; try { chs = ST.chaptersOf(r.key) || []; } catch (__e) { __h('58-planview:72', __e); } return { key: r.key, name: NM[r.key] || r.name, chs }; })
       .filter((r) => r.chs.length && un >= r.chs[0] && !Engine.read('Game.regionCleared', false, r.key));
     h += regs.length ? `<select class="sel" data-act="add-story"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addStory === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? 'disabled' : ''}>${esc(r.name)} League${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? ' (in your plan)' : ''}</option>`).join('')}</select>
     <button class="btn" data-act="plan-add-story" ${ui.addStory ? '' : 'disabled'}>Add to plan</button>` : `<div class="note">Every League you've unlocked is beaten.</div>`;
@@ -3612,13 +3620,14 @@ const Tasks = (() => {
     { k: 'bloc', cat: 'evt', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
     { k: 'wboss', cat: 'evt', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
     { k: 'under', cat: 'res', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
+    { k: 'night', cat: 'res', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
     { k: 'item', cat: 'res', ic: 'pin', name: 'Find a rare item', t: 'item', hint: 'Hunts an item stop until it drops.' },
   ];
   // Daily clears = these goal types, each added once
   const DAILY = [['raid', 'Shiny Raid every day'], ['candy', 'Candy Factory every day'], ['bloc', 'Pokéblock Boss every day'], ['tower', 'Battle Tower every week'], ['wboss', 'World Boss every edition']];
   const ui = { cat: 'adv', pick: null, daily: Object.fromEntries(DAILY.map(([k]) => [k, true])), msg: '' };
-  try { const p = JSON.parse(localStorage.getItem('mega-tasks-ui') || '{}'); if (p.cat) ui.cat = p.cat; if (p.pick) ui.pick = p.pick; if (p.daily) Object.assign(ui.daily, p.daily); } catch (__e) { __h('59-tasks:36', __e); }
-  const save = () => { try { localStorage.setItem('mega-tasks-ui', JSON.stringify({ cat: ui.cat, pick: ui.pick, daily: ui.daily })); } catch (__e) { __h('59-tasks:37', __e); } };
+  try { const p = JSON.parse(localStorage.getItem('mega-tasks-ui') || '{}'); if (p.cat) ui.cat = p.cat; if (p.pick) ui.pick = p.pick; if (p.daily) Object.assign(ui.daily, p.daily); } catch (__e) { __h('59-tasks:37', __e); }
+  const save = () => { try { localStorage.setItem('mega-tasks-ui', JSON.stringify({ cat: ui.cat, pick: ui.pick, daily: ui.daily })); } catch (__e) { __h('59-tasks:38', __e); } };
   const task = (k) => LIST.find((x) => x.k === k) || null;
   const inPlan = (type) => { try { return Plan.hasType(type); } catch { return false; } };
 
@@ -3667,6 +3676,7 @@ const Tasks = (() => {
   }
   function canGo(w, planUi, esc) {
     const T = task(ui.pick); if (!T) return false;
+    if (T.t === 'night') return false; // it ranks Pokémon up later: only its own gold button (with its confirm) sets it
     if (T.t === 'daily') return DAILY.some(([k]) => ui.daily[k] && !inPlan(k));
     return !!addBtn(w, planUi, esc);
   }
@@ -3675,6 +3685,7 @@ const Tasks = (() => {
   function whyNot(w, planUi, esc) {
     const T = task(ui.pick); if (!T) return 'Pick a task first: choose a category, then tap one of the tasks above.';
     if (!w.ok) return 'The game isn\'t ready yet - try again in a moment.';
+    if (T.t === 'night') return 'Use the gold Set End of Night button above - it asks first, because it ranks Pokémon up later.';
     if (T.t === 'daily') return DAILY.some(([k]) => ui.daily[k]) ? 'All the dailies you ticked are already in your queue.' : 'Tick at least one daily above first.';
     if (['shiny', 'elite'].includes(T.t)) return `${T.name}: use the buttons in its options above.`;
     return `${T.name}: it's already in your queue, or pick its options above first.`;
@@ -4078,7 +4089,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -4230,6 +4241,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-wboss') { Plan.add('wboss', {}); renderBody(true); }
     if (act === 'plan-add-train') { Plan.add('train', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-discord' && t.dataset.spot) { Plan.add('discord', { spot: t.dataset.spot }); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'plan-add-night') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set the End of Night plan?')) return; if (!Plan.hasType('night')) { Plan.add('night', {}); Log.add('End of Night set (your tap): waits for the Underground, then geodes, up to 5 rank-ups, Axsiom Plan'); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-bloc') { Plan.add('bloc', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
     if (act === 'tr-pick') { Trades.pick = { id: +t.dataset.id, shiny: !!t.dataset.shiny }; Trades.openMsg = ''; renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
@@ -4248,7 +4260,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add' && planUi.addFoe) { Plan.add('legend', { foe: planUi.addFoe }); planUi.addFoe = null; renderBody(true); }
     if (act === 'ug-preview') { const g = Plan.goals.find((x) => x.id === t.dataset.id); if (g) { const p = GoalTypes.ugPreview(g); if (p && !p.then && p.error) g.preview = p; renderBody(true); Promise.resolve(p).finally(() => renderBody(true)); } return; }
     if (act === 'plan-add-ug') { Plan.add('under', { from: planUi.addFrom || 'auto', aim: planUi.addAim || 'deep' }); planUi.addType = 'legend'; renderBody(true); }
-    if (act === 'plan-add-story' && planUi.addStory) { const NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' }; Plan.add('story', { region: planUi.addStory, regionName: NM[planUi.addStory] || planUi.addStory }); planUi.addStory = null; planUi.addType = 'legend'; try { GoalTypes.storyPlace?.(); } catch (__e) { __h('60-ui:317', __e); } renderBody(true); return; }
+    if (act === 'plan-add-story' && planUi.addStory) { const NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' }; Plan.add('story', { region: planUi.addStory, regionName: NM[planUi.addStory] || planUi.addStory }); planUi.addStory = null; planUi.addType = 'legend'; try { GoalTypes.storyPlace?.(); } catch (__e) { __h('60-ui:318', __e); } renderBody(true); return; }
     if (act === 'plan-add-league' && planUi.addLeague) { if (!Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === planUi.addLeague)) Plan.add('league', { reg: planUi.addLeague, upTo: 5 }); planUi.addLeague = null; planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-reg' && planUi.addReg) { Plan.add('region', { reg: planUi.addReg }); planUi.addReg = null; planUi.addType = 'legend'; renderBody(true); }
     if (act === 'rows') { e.preventDefault(); planUi.openRows = planUi.openRows || {}; planUi.openRows[gid] = !planUi.openRows[gid]; renderBody(true); }
@@ -4274,7 +4286,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'rm-rekey') { Remote.reKey(); Log.add('phone remote: new keys - pair your phone again'); renderBody(true); }
     if (act === 'cards') { Cards.set(!!t.checked); }
     if (act === 'n-test') { Notify.test().then(() => renderBody(true)); }
-    if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:343', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
+    if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:344', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
     if (act === 'n-new') { Notify.newTopic(); renderBody(true); }
     if (act === 'plan-add-money') { const sel = root?.querySelector('select[data-act="add-money"]'); Plan.add('money', { target: planUi.addMoney || +sel?.value || 1e7 }); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
@@ -4303,7 +4315,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'gem-reroll') {
       const o = GemFocus.shop(); if (!o) return;
       if (!t.dataset.sure && !window.confirm(`Get a new gem shop offer for ₽${(+o.cost).toLocaleString()}? (the next one costs double)`)) return;
-      const r = GemFocus.reroll(); Log.add(r?.error ? `gem shop: ${r.error}` : `gem shop: new offer for ₽${(+o.cost).toLocaleString()} - ${(r?.ids || []).map((k) => GemFocus.label(k)).join(', ')}`); try { GemFocus.watchShop(); } catch (__e) { __h('60-ui:372', __e); } renderBody(true); return;
+      const r = GemFocus.reroll(); Log.add(r?.error ? `gem shop: ${r.error}` : `gem shop: new offer for ₽${(+o.cost).toLocaleString()} - ${(r?.ids || []).map((k) => GemFocus.label(k)).join(', ')}`); try { GemFocus.watchShop(); } catch (__e) { __h('60-ui:373', __e); } renderBody(true); return;
     }
     // need card (3.0 alpha): next-best team, go now, recall a bay - each from Jimmy's tap, each asks first
     if (act === 'xp-reset') { GoalTypes.xpRateReset(Plan.goal(t.dataset.id)); Log.add('XP per hour: reset - your tap'); renderBody(true); return; }
@@ -4346,7 +4358,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = U.rankUp(m.uid, split); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); else Log.add(`gem: the game said no to ranking up ${nm}`);
       renderBody(true); return;
     }
-    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:415', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
+    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:416', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
     if (act === 'gym-go' || act === 'gym-train') {
       const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
       try { if (act === 'gym-go') GoalTypes.story.goFight(g); else GoalTypes.story.trainThese(g); } catch (e) { Log.add('story button: ' + e.message); }
@@ -4354,7 +4366,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'update') { Updater.install(); return; }
     if (act === 'update-continue') { Updater.setContinue(t.checked); renderBody(true); return; }
-    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:423', __e); } return; }
+    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:424', __e); } return; }
     if (act === 'update-auto') { Updater.setAuto(t.checked); renderBody(true); return; }
     if (act === 'update-check') { Updater.check().then(() => renderBody(true)); return; }
     if (act === 'plan-clear') { Plan.clearDone(); renderBody(true); }
@@ -4395,9 +4407,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); savePrefs(); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
     };
-    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:464', __e); }
+    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:465', __e); }
     renderBody(true, w);
-    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:466', __e); } }, 1500); } b.scrollTop = keep.y; } }
+    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:467', __e); } }, 1500); } b.scrollTop = keep.y; } }
   }
 
   // the status card every tab starts with (ZGRay's layout): what runs now, and three numbers
@@ -4412,12 +4424,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
     const word = !w.ok ? 'WAITING · game engine' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
     const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
-    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:481', __e); }
+    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:482', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
     let since = null;
     if (cur && Plan.running) {
-      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:485', __e); }
-      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:486', __e); } }
+      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:486', __e); }
+      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:487', __e); } }
       since = r.at;
     }
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t}m` : `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
@@ -4450,11 +4462,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // pictures load a moment after the swap, so the new screen is briefly shorter - hold the old height until they're in
     const st = body.scrollTop, hh = body.scrollHeight;
     body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); body.dataset.html = key;
-    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:519', __e); } }, 1500); } }
+    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:520', __e); } }, 1500); } }
     body.scrollTop = st;
     if (vt === 'engine') foldCards(body);
-    try { footer(w); } catch (__e) { __h('60-ui:522', __e); }
-    try { Casing.apply(body); } catch (__e) { __h('60-ui:523', __e); }
+    try { footer(w); } catch (__e) { __h('60-ui:523', __e); }
+    try { Casing.apply(body); } catch (__e) { __h('60-ui:524', __e); }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
@@ -4469,13 +4481,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // self-test: French names left on Mega's screen (text and hover text) or in what the phone gets
   async function frenchLeft() {
     const out = new Set();
-    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:538', __e); }
-    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:539', __e); } }
+    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:539', __e); }
+    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:540', __e); } }
     return [...out];
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:544', __e); } } };
+  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:545', __e); } } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -10822,7 +10834,7 @@ const Plan = (() => {
   function steadyPick(g) {
     const ok = (u) => { const m = E.read('Game.getMon', null, u); return m && m.level < capFor(m) && u !== g.carrier && !awaySet().has(u); };
     const other = Plan.goals.find((x) => x !== g && !x.done && x.type === 'discord' && ['xp', 'axsiom'].includes(x.spot) && x.job?.uids?.length);
-    const base = g.job?.uids?.length ? g.job.uids : (other?.job?.uids || []);
+    const base = g.job?.uids?.length ? g.job.uids : g.seedUids?.length ? g.seedUids : (other?.job?.uids || []); // seedUids: End of Night's freshly ranked five
     const keep = [], seen = new Set();
     for (const u of base) { const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (ok(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
     for (const u of xpPick(g, 40, Infinity)) { if (keep.length >= 5) break; const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (!keep.includes(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
@@ -11024,6 +11036,86 @@ const Plan = (() => {
     return `picked ${name(r.id)} - simulating the team, then the raid starts`;
   }
   Object.assign(GoalTypes, { fete15, fetePick, feteAdvice: advice });
+})();
+
+// goal module: night - the End of Night plan (registers itself in GoalTypes)
+// Jimmy 2026-12-03: "when I set this plan, wait for all the Undergrounds to be done, open the geodes, then from the
+// Discord list - Legendary S, then A, then pseudo-legendaries, then the top 10 Rares, then the top 10 Uncommons - rank up
+// at most 5, then switch to the Axsiom Plan with those 5 in the party." So he doesn't have to stay up till ~2 AM.
+// Adding this task is his go-ahead for the rank-ups it makes (the add button asks first); nothing else ever ranks up.
+(() => {
+  const { E, S, name } = GoalKit;
+  const U = () => E.get('Underground');
+  const MAX_RANKS = 5, ORDER = [['S', 99], ['A', 99], ['Pseudo', 99], ['Rare', 10], ['Uncommon', 10]];
+  const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  // the Discord picks in Jimmy's order (each list keeps the Discord order; Rare and Uncommon: the top 10 only)
+  function order() {
+    const rows = (() => { try { return GemFocus.watchRows(); } catch { return []; } })().filter((r) => r.rank < r.max);
+    const out = [];
+    for (const [list, n] of ORDER) out.push(...rows.filter((r) => r.list === list).slice(0, n));
+    return out;
+  }
+  // done = every bay home and nothing more will go down today
+  function ugDone(g) {
+    const u = U(); if (!u) return { done: true, why: '' };
+    const slots = S().under?.slots || [], left = +u.left() || 0;
+    const ugGoal = Plan.goals.find((x) => !x.done && x.type === 'under' && !x.paused);
+    if (slots.length) { g.emptySince = 0; const end = Math.max(...slots.map((x) => +x.end)); return { done: false, why: `${slots.length} Underground bay${slots.length === 1 ? '' : 's'} still out - the last one is back at ${t(end)}` }; }
+    if (!left || !ugGoal) return { done: true };
+    // bays empty but sends left: the Underground task may send again - give it 20 minutes, then go ahead
+    if (!g.emptySince) { g.emptySince = Date.now(); Plan.save(); }
+    if (Date.now() - g.emptySince > 20 * 60_000) return { done: true, note: `${left} Underground run${left === 1 ? '' : 's'} left unused today (nothing was sent for 20 min)` };
+    return { done: false, why: `all bays are home, but ${left} Underground run${left === 1 ? '' : 's'} left today - waiting until ${t(g.emptySince + 20 * 60_000)} in case another team goes down` };
+  }
+
+  const night = {
+    uses: 'background',
+    label: () => 'End of Night: Underground → geodes → rank up 5 → Axsiom Plan',
+    sprite: () => null,
+    check(g) {
+      if (g.result) return { state: 'done', why: g.result };
+      const d = ugDone(g);
+      return d.done ? { state: 'ready', why: null } : { state: 'wait', why: d.why };
+    },
+    async step(g) {
+      const d = ugDone(g); if (!d.done) return d.why;
+      const u = U(), lines = [];
+      if (d.note) lines.push(d.note);
+      // 1) the geodes (the game's own Open All)
+      let opened = []; try { opened = u.openAll() || []; } catch (e) { lines.push('geodes: could not open (' + (e?.message || e) + ')'); }
+      if (opened.length) { lines.push(`opened ${opened.length} geode${opened.length === 1 ? '' : 's'}`); try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:47', __e); } }
+      // 2) rank up at most 5, in Jimmy's order, each paid with its exact gems (its own gem type first, then a mix)
+      const ranked = [];
+      for (const r of order()) {
+        if (ranked.length >= MAX_RANKS) break;
+        const m = E.read('Game.getMon', null, r.m.uid); if (!m) continue;
+        let ro = null; try { ro = u.rankOf(m); } catch (__e) { __h('70-plan-25-night:53', __e); } if (!ro || ro.why) continue;
+        const have = Object.fromEntries((ro.kinds || []).map((k) => [k.key, k.have]));
+        const split = GemFocus.splitFrom({ ...r, need: ro.need }, have, r.key);
+        if (!split || !(() => { try { return u.rankSplit(m, split); } catch { return null; } })()) continue;
+        let res = null; try { res = u.rankUp(m.uid, split); } catch (__e) { __h('70-plan-25-night:57', __e); }
+        if (!res) continue;
+        ranked.push(m.uid);
+        Log.add(`End of Night: ranked up ${name(m.id)}${m.shiny ? ' ✨' : ''} (${r.list} list) to rank ${res.rank} with ${GemFocus.splitText(r, split)} - back to Lv 5`);
+      }
+      try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:62', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-25-night:62', __e); }
+      lines.push(ranked.length ? `ranked up ${ranked.length}: ${ranked.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')}` : 'nobody on the lists had the gems for a rank-up');
+      // 3) the Axsiom Plan with those in the party (open slots filled by the usual order), at the front of the queue
+      const ax = Plan.goals.find((x) => !x.done && x.type === 'discord' && x.spot === 'axsiom');
+      if (!ax) lines.push('no Axsiom Plan in your queue - add it and it will train them');
+      else {
+        if (ranked.length) { if (ax.job) { ax.job.uids = ranked.slice(0, 5); ax.job.carriersFor = null; } else ax.seedUids = ranked.slice(0, 5); }
+        ax.paused = false; Plan.toTop(ax.id); if (!Plan.running) Plan.setRunning(true);
+        lines.push(`switched to the Axsiom Plan${ranked.length ? ' with them in the party' : ''}`);
+      }
+      g.result = `${t(Date.now())}: ${lines.join(' · ')}`; Plan.save();
+      Log.add(`End of Night: ${lines.join(' · ')}`);
+      try { Notify.send('daily', 'End of Night done', lines.join(' · ')); } catch (__e) { __h('70-plan-25-night:74', __e); }
+      return 'done';
+    },
+  };
+  Object.assign(GoalTypes, { night, nightOrder: order });
 })();
 
 /* ===================================================================================================
