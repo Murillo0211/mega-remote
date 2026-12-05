@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.73
+// @version      3.0.0-beta.74
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.73';
+const VERSION = '3.0.0-beta.74';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3130,6 +3130,11 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'raid') {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
+  } else if (ui.addType === 'noel') {
+    const n = Engine.get('Noel'), pend = (() => { try { return n.pending(); } catch { return []; } })() || [], got = (() => { try { return Engine.get('Game.S').noel?.got || {}; } catch { return {}; } })();
+    h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In your queue' : 'Add to plan'}</button>
+    <div class="note dim">The game's Christmas Gifts (Dec 6 - 25): a gift every day at midnight Paris time (3 PM here) - Candy, Exp. Candies, coins, money, Pokéblocks, and some days a winter shiny egg that hatches straight away. Mega opens each one with the game's own Open as soon as it's there (missed days too, until Dec 31). You have to be signed in.</div>
+    <div class="note" style="margin-top:6px">${pend.length ? `<b>${pend.length} to open now</b> (Dec ${pend.join(', Dec ')})` : 'Nothing to open right now.'}${Object.keys(got).length ? ` · Opened: ${Object.entries(got).map(([d, b]) => `Dec ${d} ${esc(GoalTypes.noel.gotText(b))}`).join(', ')}` : ''}</div>`;
   } else if (ui.addType === 'fete15') {
     h += (typeof Views.feteBlock === 'function' ? Views.feteBlock(esc) : '') + `<button class="btn" data-act="plan-add-fete15" ${Plan.hasType('fete15') ? 'disabled' : ''}>${Plan.hasType('fete15') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">The game's 15,000 Trainers event, until Dec 1: each region whose League you've won opens a day apart (7 AM). You pick its shiny starter (right here, or in the game), then Mega picks your 2 and the ally trainers in the game's own engine, starts the raid and lets the game retry until it's caught (a Master Ball by the 150th try). Catching it opens the next region.</div>`;
@@ -3147,7 +3152,7 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'night') {
     // the preview: who it would rank up if the Underground were done now (the real pick happens then, with the gems you have then)
     const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
-    try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:58', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:58', __e); }
+    try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:63', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:63', __e); }
     const has = Plan.hasType('night');
     h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
     <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
@@ -3161,7 +3166,7 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'story') {
     // regions you've unlocked whose League isn't beaten yet (new regions show up here as the game adds them)
     const ST = Engine.get('STORY'), un = +(Engine.get('Game.S')?.adv?.unlocked ?? 0), NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' };
-    const regs = (ST?.REGIONS || []).filter((r) => r && r.key).map((r) => { let chs = []; try { chs = ST.chaptersOf(r.key) || []; } catch (__e) { __h('58-planview:72', __e); } return { key: r.key, name: NM[r.key] || r.name, chs }; })
+    const regs = (ST?.REGIONS || []).filter((r) => r && r.key).map((r) => { let chs = []; try { chs = ST.chaptersOf(r.key) || []; } catch (__e) { __h('58-planview:77', __e); } return { key: r.key, name: NM[r.key] || r.name, chs }; })
       .filter((r) => r.chs.length && un >= r.chs[0] && !Engine.read('Game.regionCleared', false, r.key));
     h += regs.length ? `<select class="sel" data-act="add-story"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addStory === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? 'disabled' : ''}>${esc(r.name)} League${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? ' (in your plan)' : ''}</option>`).join('')}</select>
     <button class="btn" data-act="plan-add-story" ${ui.addStory ? '' : 'disabled'}>Add to plan</button>` : `<div class="note">Every League you've unlocked is beaten.</div>`;
@@ -3614,7 +3619,7 @@ const Tasks = (() => {
     { k: 'league', cat: 'evt', ic: 'trophy', name: 'Elite League', t: 'league', hint: 'Win a region\'s tiers for Legendary gems.' },
     { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
-    { k: 'fete15', cat: 'evt', ic: 'shiny', name: 'Trainer Count Event', t: 'fete15', one: 1, hint: 'Shiny starters, a region a day (until Dec 1).' },
+    { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
     { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
     { k: 'tower', cat: 'evt', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
     { k: 'bloc', cat: 'evt', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
@@ -4289,6 +4294,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:344', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
     if (act === 'n-new') { Notify.newTopic(); renderBody(true); }
     if (act === 'plan-add-money') { const sel = root?.querySelector('select[data-act="add-money"]'); Plan.add('money', { target: planUi.addMoney || +sel?.value || 1e7 }); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'fete-pick') { const reg = t.dataset.reg, id = +t.dataset.id; Views.__rwAsk = null; Views.__feteMsg = 'picking…'; renderBody(true); GoalTypes.fetePick(reg, id).then((m) => { Views.__feteMsg = m; renderBody(true); }); return; }
     if (act === 'plan-add-raid') { Plan.add('raid', {}); planUi.addType = 'legend'; renderBody(true); }
@@ -4315,7 +4321,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'gem-reroll') {
       const o = GemFocus.shop(); if (!o) return;
       if (!t.dataset.sure && !window.confirm(`Get a new gem shop offer for ₽${(+o.cost).toLocaleString()}? (the next one costs double)`)) return;
-      const r = GemFocus.reroll(); Log.add(r?.error ? `gem shop: ${r.error}` : `gem shop: new offer for ₽${(+o.cost).toLocaleString()} - ${(r?.ids || []).map((k) => GemFocus.label(k)).join(', ')}`); try { GemFocus.watchShop(); } catch (__e) { __h('60-ui:373', __e); } renderBody(true); return;
+      const r = GemFocus.reroll(); Log.add(r?.error ? `gem shop: ${r.error}` : `gem shop: new offer for ₽${(+o.cost).toLocaleString()} - ${(r?.ids || []).map((k) => GemFocus.label(k)).join(', ')}`); try { GemFocus.watchShop(); } catch (__e) { __h('60-ui:374', __e); } renderBody(true); return;
     }
     // need card (3.0 alpha): next-best team, go now, recall a bay - each from Jimmy's tap, each asks first
     if (act === 'xp-reset') { GoalTypes.xpRateReset(Plan.goal(t.dataset.id)); Log.add('XP per hour: reset - your tap'); renderBody(true); return; }
@@ -4358,7 +4364,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = U.rankUp(m.uid, split); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); else Log.add(`gem: the game said no to ranking up ${nm}`);
       renderBody(true); return;
     }
-    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:416', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
+    if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:417', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
     if (act === 'gym-go' || act === 'gym-train') {
       const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
       try { if (act === 'gym-go') GoalTypes.story.goFight(g); else GoalTypes.story.trainThese(g); } catch (e) { Log.add('story button: ' + e.message); }
@@ -4366,7 +4372,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'update') { Updater.install(); return; }
     if (act === 'update-continue') { Updater.setContinue(t.checked); renderBody(true); return; }
-    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:424', __e); } return; }
+    if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:425', __e); } return; }
     if (act === 'update-auto') { Updater.setAuto(t.checked); renderBody(true); return; }
     if (act === 'update-check') { Updater.check().then(() => renderBody(true)); return; }
     if (act === 'plan-clear') { Plan.clearDone(); renderBody(true); }
@@ -4407,9 +4413,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); savePrefs(); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
     };
-    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:465', __e); }
+    try { Casing.apply(root.querySelector('.tabs')); } catch (__e) { __h('60-ui:466', __e); }
     renderBody(true, w);
-    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:467', __e); } }, 1500); } b.scrollTop = keep.y; } }
+    if (keep.y && keep.v === view()) { const b = root.querySelector('.body'); if (b) { if (b.scrollHeight < keep.y + b.clientHeight) { const pad = document.createElement('div'); pad.style.height = (keep.y + b.clientHeight - b.scrollHeight) + 'px'; b.appendChild(pad); setTimeout(() => { try { const y = b.scrollTop; pad.remove(); b.scrollTop = y; } catch (__e) { __h('60-ui:468', __e); } }, 1500); } b.scrollTop = keep.y; } }
   }
 
   // the status card every tab starts with (ZGRay's layout): what runs now, and three numbers
@@ -4424,12 +4430,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
     const word = !w.ok ? 'WAITING · game engine' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
     const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
-    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:482', __e); }
+    let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c}/${all}`; } catch (__e) { __h('60-ui:483', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
     let since = null;
     if (cur && Plan.running) {
-      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:486', __e); }
-      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:487', __e); } }
+      let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:487', __e); }
+      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:488', __e); } }
       since = r.at;
     }
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t}m` : `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
@@ -4462,11 +4468,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // pictures load a moment after the swap, so the new screen is briefly shorter - hold the old height until they're in
     const st = body.scrollTop, hh = body.scrollHeight;
     body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); body.dataset.html = key;
-    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:520', __e); } }, 1500); } }
+    { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:521', __e); } }, 1500); } }
     body.scrollTop = st;
     if (vt === 'engine') foldCards(body);
-    try { footer(w); } catch (__e) { __h('60-ui:523', __e); }
-    try { Casing.apply(body); } catch (__e) { __h('60-ui:524', __e); }
+    try { footer(w); } catch (__e) { __h('60-ui:524', __e); }
+    try { Casing.apply(body); } catch (__e) { __h('60-ui:525', __e); }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
@@ -4481,13 +4487,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // self-test: French names left on Mega's screen (text and hover text) or in what the phone gets
   async function frenchLeft() {
     const out = new Set();
-    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:539', __e); }
-    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:540', __e); } }
+    try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:540', __e); }
+    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:541', __e); } }
     return [...out];
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:545', __e); } } };
+  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -5237,16 +5243,16 @@ Views.now = (w, esc, fmtIn) => {
       const when = (x) => (x.now ? '<b class="ok">now</b>' : esc(new Date(x.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
       const row = (x) => {
         const k = `u${x.kind}${x.id}`, tag = x.queued ? ' <span class="chip on" style="font-size:var(--t-s);padding:1px 7px">In queue</span>' : '';
-        const act = x.kind === 'fete' ? 'data-act="task-open" data-k="fete15"' : x.queued ? 'data-act="tab" data-tab="plan"' : `data-act="rw-ask" data-k="${k}"`;
+        const act = x.kind === 'fete' ? 'data-act="task-open" data-k="fete15"' : x.kind === 'noel' ? 'data-act="task-open" data-k="noel"' : x.queued ? 'data-act="tab" data-tab="plan"' : `data-act="rw-ask" data-k="${k}"`;
         let r = `<div class="row" ${act} style="cursor:pointer"><span class="k"><span class="faint" style="font-size:var(--t-s)">${Upcoming.verb(x) === 'fight' ? 'Fight' : Upcoming.verb(x) === 'event' ? 'Event' : 'Catch'}</span> ${esc(Upcoming.what(x))}${tag} <span class="faint" style="font-size:var(--t-s)">· ${esc(x.why)}${x.place ? ' · ' + esc(x.place) : ''}</span></span><span class="v">${when(x)}</span></div>`;
-        if (x.kind !== 'fete' && !x.queued && ask === k) r += `<div class="note" style="margin:4px 0 6px">Add <b>${x.kind === 'elite' ? `${esc(Upcoming.what(x).replace(/ · Elite tier \d+.*$/, ''))} Elite up to tier 5` : `Catch ${esc(Upcoming.what(x))}`}</b> to your queue?<div class="btns" style="margin-top:6px"><button class="btn sm gold" data-act="up-add" data-type="${x.type}" data-json="${esc(JSON.stringify(x.data))}">Add to Queue</button><button class="btn sm" data-act="rw-cancel">Cancel</button></div></div>`;
+        if (x.kind !== 'fete' && x.kind !== 'noel' && !x.queued && ask === k) r += `<div class="note" style="margin:4px 0 6px">Add <b>${x.kind === 'elite' ? `${esc(Upcoming.what(x).replace(/ · Elite tier \d+.*$/, ''))} Elite up to tier 5` : `Catch ${esc(Upcoming.what(x))}`}</b> to your queue?<div class="btns" style="margin-top:6px"><button class="btn sm gold" data-act="up-add" data-type="${x.type}" data-json="${esc(JSON.stringify(x.data))}">Add to Queue</button><button class="btn sm" data-act="rw-cancel">Cancel</button></div></div>`;
         return r;
       };
       const T = U.filter((x) => x.day === 'today'), M = U.filter((x) => x.day === 'tomorrow');
       h += `<div class="card wrapk"><h3>Coming Up</h3>`
         + `<div class="lbl" style="margin-top:2px">Today</div>${T.length ? T.map(row).join('') : '<div class="dim">Nothing new opens today.</div>'}`
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
-        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: a Pokémon or variant not in your Pokédex yet (Arceus forms: the World Boss) · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
+        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: a Pokémon or variant not in your Pokédex yet (Arceus forms: the World Boss) · Event: Christmas Gifts (tap to set it up in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
   } catch (__e) { __h('62-nowview:290', __e); }
   // ---- best next rewards ----
@@ -11122,6 +11128,51 @@ const Plan = (() => {
   Object.assign(GoalTypes, { night, nightOrder: order });
 })();
 
+// goal module: noel - Christmas Gifts (game v0.5.22, Dec 6-25; Jimmy 2026-12-05: "replace the Trainer Count Event with the
+// Christmas event"). A gift each day at midnight Paris time (3 PM Pacific), opened with the game's own Open (Noel.claim,
+// the same server call as the banner on Raids). Missed days stay openable until Dec 31. Some days it's a winter shiny egg
+// that hatches straight away. Runs alongside your other tasks; signed in only (the game's rule).
+(() => {
+  const { E, name } = GoalKit;
+  const N = () => E.get('Noel');
+  const t = (f, d = null) => { try { return f(); } catch { return d; } };
+  // the next midnight in Paris, as a time here
+  function nextParisMidnight(now = Date.now()) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
+    const since = ((+p.hour % 24) * 3600 + +p.minute * 60 + +p.second) * 1000;
+    return now - since + 86_400_000;
+  }
+  const gotText = (b) => { if (!b) return 'a gift'; if (b.k === 'mon') return `${name(b.id)} ✨ (winter shiny egg)`; const n = b.n ?? b.qty ?? b.amount; const id = String(b.id || b.k || 'gift'); return `${n != null ? n + ' ' : ''}${t(() => Casing.items ? Casing.items(id) : null) || id.replace(/-/g, ' ')}`; };
+  const noel = {
+    uses: 'background',
+    label: () => 'Christmas Gifts (Dec 6 - 25)',
+    sprite: () => null,
+    nextAt: nextParisMidnight,
+    gotText,
+    check(g) {
+      const n = N(); if (!n) return { state: 'wait', why: 'the game has no Christmas Gifts in this version' };
+      const pend = t(() => n.pending(), []) || [];
+      if (pend.length) return { state: 'ready', why: null };
+      if (t(() => n.allDone(), false) || (!t(() => n.open(), false) && Date.now() > Date.parse('2026-12-31T23:00:00Z'))) return { state: 'done', why: 'all Christmas gifts opened' };
+      if (!t(() => E.get('Cloud')?.user, null)) return { state: 'wait', why: 'sign in to the game to open the gifts (the game\'s rule)' };
+      const at = nextParisMidnight(); return { state: 'wait', why: `today's gift is opened - the next one comes ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` };
+    },
+    async step(g) {
+      const n = N(); if (!n) return 'no Christmas Gifts in this game version';
+      const got = [];
+      for (let i = 0; i < 25 && (t(() => n.pending(), []) || []).length; i++) {
+        let r = null; try { r = await n.claim(); } catch (e) { r = { error: String(e?.message || e) }; }
+        if (!r || r.error) { const why = r?.error === 'not_signed_in' ? 'sign in to the game first' : r?.error === 'closed' ? 'the gifts are closed' : `the game said: ${r?.error || 'no answer'}`; Log.add(`Christmas Gifts: couldn't open a gift - ${why}`); g.lastTry = Date.now(); return why; }
+        if (r.none) break;
+        got.push(`Dec ${r.day}: ${gotText(r.box)}`);
+      }
+      if (got.length) { Log.add(`Christmas Gifts: opened ${got.join(' · ')}`); try { Notify.send('daily', 'Christmas gift opened', got.join(' · ')); } catch (__e) { __h('70-plan-26-noel:39', __e); } }
+      return got.length ? 'opened' : 'nothing to open';
+    },
+  };
+  Object.assign(GoalTypes, { noel });
+})();
+
 /* ===================================================================================================
  * Chains - goals that plan themselves. A legendary that's locked gets the goals it needs added for it.
  * The game describes each unlock with a few building blocks (LegendZones.ZONES[].cond):
@@ -11422,16 +11473,13 @@ const Dailies = (() => {
       if (st.phase === 'capture') return t(() => W.caught(st), false) ? { state: 'done', line: 'caught this round', at: +st.next || 0 } : { state: 'ready', line: 'catch phase' };
       return { state: 'closed', line: 'next round', at: +st.next || 0 };
     } },
-    // the Trainer Count Event (until Dec 1): a region open to pick, or a picked starter not caught yet
-    { key: 'fete15', icon: '🎉', name: 'Trainer Count Event', read() {
-      const F = E.get('Fete15'); if (!F || !t(() => F.open(), false)) return { state: 'off' };
-      const regs = t(() => F.regions(), []) || [], st = (k) => t(() => F.state(k));
-      const ev = E.get('Game.S')?.adv?.event; if (ev?.raid && ev.date === 'fete15') return { state: 'run', line: `${ev.reg} raid going` };
-      const pick = regs.find((r) => st(r.key) === 'ready');
-      if (pick) { const a = t(() => GoalTypes.feteAdvice(pick.key)); return { state: 'ready', line: `pick your ${pick.key[0].toUpperCase() + pick.key.slice(1)} starter${a?.discord ? ` · Discord: ${name(a.discord.id)}` : ''}${a?.mine ? ` · Mega: ${name(a.mine.id)}` : ''}` }; }
-      const run = regs.find((r) => st(r.key) === 'run'); if (run) return { state: 'ready', line: `catch your ${run.key} starter` };
-      const soon = regs.find((r) => st(r.key) === 'soon'); if (soon) return { state: 'closed', line: `${soon.key[0].toUpperCase() + soon.key.slice(1)} opens ${new Date(+t(() => F.openAt(soon.key), 0)).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` };
-      return { state: 'done', line: 'all caught' };
+    // Christmas Gifts (game v0.5.22, Dec 6-25; replaced the Trainer Count Event, Jimmy 2026-12-05)
+    { key: 'noel', icon: '', name: 'Christmas Gift', read() {
+      const n = E.get('Noel'); if (!n || !t(() => n.open(), false)) return { state: 'off' };
+      const pend = t(() => n.pending(), []) || [];
+      if (pend.length) return { state: 'ready', line: `${pend.length} to open (Dec ${pend.join(', Dec ')})` };
+      const got = E.get('Game.S')?.noel?.got || {}, today = t(() => n.today(), null), b = today != null ? got[today] : null;
+      return { state: 'done', line: b ? `opened: ${GoalTypes.noel.gotText(b)}` : 'opened', at: GoalTypes.noel.nextAt() };
     } },
     { key: 'tower', icon: '🗼', name: 'Battle Tower', week: true, read() {
       const T = E.get('Tower'); if (!T || !t(() => T.unlocked(), false)) return { state: 'off' };
@@ -11458,12 +11506,12 @@ const Dailies = (() => {
       if (x.state !== 'ready') continue;
       const id = x.week ? 'w' + wk : d;
       if (told[x.key] === id) continue;
-      told[x.key] = id; try { localStorage.setItem(KEY, JSON.stringify(told)); } catch (__e) { __h('76-dailies:101', __e); }
-      try { Notify.send('ready', `${x.name} is ready`, `${x.line ? x.line + ' · ' : ''}${x.week ? 'new week' : 'up for today'}${Plan.goals.some((g) => !g.done && !g.paused && g.type === x.key) ? ' - Mega will run it' : ' - not in your queue'}`); } catch (__e) { __h('76-dailies:102', __e); }
+      told[x.key] = id; try { localStorage.setItem(KEY, JSON.stringify(told)); } catch (__e) { __h('76-dailies:98', __e); }
+      try { Notify.send('ready', `${x.name} is ready`, `${x.line ? x.line + ' · ' : ''}${x.week ? 'new week' : 'up for today'}${Plan.goals.some((g) => !g.done && !g.paused && g.type === x.key) ? ' - Mega will run it' : ' - not in your queue'}`); } catch (__e) { __h('76-dailies:99', __e); }
     }
   }
   let timer = null;
-  function boot() { if (!timer) timer = setInterval(() => { try { tick(); } catch (__e) { __h('76-dailies:106', __e); } }, 30_000); }
+  function boot() { if (!timer) timer = setInterval(() => { try { tick(); } catch (__e) { __h('76-dailies:103', __e); } }, 30_000); }
   return { list, resetAt, tick, boot };
 })();
 
@@ -11563,14 +11611,12 @@ const Upcoming = (() => {
         push({ kind, type: kind, id: z.id, place: z.name || '', at, why: label(z.moon || z.when), tier: elite || null, queued: queued(kind, z.id), data: kind === 'elite' ? { foe: z.id, upTo: 5 } : { foe: z.id } });
       }
     });
-    // 4. the Trainer Count Event: a region open to pick now, or opening (7 AM) today / tomorrow
+    // 4. Christmas Gifts (game v0.5.22, Dec 6-25; replaces the Trainer Count Event, Jimmy 2026-12-05): to open now, or the next one
     t(() => {
-      const F = E.get('Fete15'); if (!F || !F.open()) return;
-      for (const r of F.regions() || []) {
-        const st = t(() => F.state(r.key)), R = r.key[0].toUpperCase() + r.key.slice(1);
-        if (st === 'ready') push({ kind: 'fete', type: 'fete15', id: r.key, at: Date.now(), why: 'pick a shiny starter', place: 'Trainer Count Event', name: `${R} starters`, queued: false });
-        else if (st === 'soon') push({ kind: 'fete', type: 'fete15', id: r.key, at: +t(() => F.openAt(r.key), 0) || null, why: 'shiny starters open', place: 'Trainer Count Event', name: `${R} starters`, queued: false });
-      }
+      const n = E.get('Noel'); if (!n || !n.open()) return;
+      const pend = n.pending() || [], q = Plan.goals.some((g) => !g.done && g.type === 'noel');
+      if (pend.length) push({ kind: 'noel', type: 'noel', id: 'noel', at: Date.now(), name: `Christmas gift${pend.length > 1 ? `s (${pend.length})` : ''}`, why: 'ready to open', place: 'Raids banner', queued: q });
+      else { const at = GoalTypes.noel.nextAt(); if (new Date(at).getMonth() === 11 && new Date(at).getDate() <= 25) push({ kind: 'noel', type: 'noel', id: 'noel', at, name: 'Christmas gift', why: 'next gift', place: 'Raids banner', queued: q }); }
     });
     // 5. the World Boss (Arceus) while you're missing some of its forms (Jimmy 2026-12-04): its capture window, or when
     //    the next edition starts. The game decides the window (WorldBoss.state); the form list comes from your Pokédex.
@@ -11590,8 +11636,8 @@ const Upcoming = (() => {
   }
   // an Elite tier says its simulated odds when Mega has them (2.20.25: Dialga tier 3 sims 0% and was listed like any other)
   const odds = (x) => { const r = t(() => EliteSim.legendFresh(x.id, x.tier) || EliteSim.get(`L${x.id}:${x.tier}`)); return r && typeof r.ko === 'number' ? r.ko : null; };
-  const what = (x) => { if (x.kind === 'fete' || x.kind === 'wboss') return x.name; if (x.kind !== 'elite') return nm(x.id); const o = odds(x); return `${nm(x.id)} · Elite tier ${x.tier}${o == null ? '' : ` · ${Math.round(o * 100)}% to win${o < 0.1 ? ' (too low - Mega skips it)' : ''}`}`; };
-  const verb = (x) => (x.kind === 'elite' ? 'fight' : x.kind === 'fete' ? 'event' : 'catch');
+  const what = (x) => { if (x.kind === 'fete' || x.kind === 'wboss' || x.kind === 'noel') return x.name; if (x.kind !== 'elite') return nm(x.id); const o = odds(x); return `${nm(x.id)} · Elite tier ${x.tier}${o == null ? '' : ` · ${Math.round(o * 100)}% to win${o < 0.1 ? ' (too low - Mega skips it)' : ''}`}`; };
+  const verb = (x) => (x.kind === 'elite' ? 'fight' : x.kind === 'fete' || x.kind === 'noel' ? 'event' : 'catch');
   return { list, what, verb, clear: () => { cache = null; } };
 })();
 
