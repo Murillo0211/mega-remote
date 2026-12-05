@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.72
+// @version      3.0.0-beta.73
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.72';
+const VERSION = '3.0.0-beta.73';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4229,7 +4229,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // Best Next Rewards: tap a tier -> confirm -> add its goal (Jimmy 2026-11-25)
     if (act === 'rw-ask') { Views.__rwAsk = Views.__rwAsk === t.dataset.k ? null : t.dataset.k; renderBody(true); return; }
     if (act === 'rw-cancel') { Views.__rwAsk = null; renderBody(true); return; }
-    if (act === 'up-add') { let d = null; try { d = JSON.parse(t.dataset.json || 'null'); } catch (__e) { __h('60-ui:287', __e); } const ty = t.dataset.type; if (d && ty && !Plan.goals.some((g) => !g.done && g.type === ty && +g.foe === +d.foe)) Plan.add(ty, d); try { Upcoming.clear(); } catch (__e) { __h('60-ui:287', __e); } Views.__rwAsk = null; renderBody(true); return; }
+    if (act === 'up-add') { let d = null; try { d = JSON.parse(t.dataset.json || 'null'); } catch (__e) { __h('60-ui:287', __e); } const ty = t.dataset.type; if (d && ty && !Plan.goals.some((g) => !g.done && g.type === ty && (ty === 'wboss' || +g.foe === +d.foe))) Plan.add(ty, d); try { Upcoming.clear(); } catch (__e) { __h('60-ui:287', __e); } Views.__rwAsk = null; renderBody(true); return; }
     if (act === 'rw-add') {
       const k = t.dataset.k || '';
       if (k[0] === 'e' && t.dataset.id && !Plan.goals.some((g) => !g.done && g.type === 'elite' && +g.foe === +t.dataset.id)) Plan.add('elite', { foe: +t.dataset.id, upTo: 5 });
@@ -5246,7 +5246,7 @@ Views.now = (w, esc, fmtIn) => {
       h += `<div class="card wrapk"><h3>Coming Up</h3>`
         + `<div class="lbl" style="margin-top:2px">Today</div>${T.length ? T.map(row).join('') : '<div class="dim">Nothing new opens today.</div>'}`
         + `<div class="lbl" style="margin-top:8px">Tomorrow</div>${M.length ? M.map(row).join('') : '<div class="dim">Nothing new opens tomorrow.</div>'}`
-        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: a Pokémon or variant not in your Pokédex yet · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
+        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Catch: a Pokémon or variant not in your Pokédex yet (Arceus forms: the World Boss) · Event: Trainer Count Event (tap to pick in Tasks). Times are when it opens; tap one to add it to your queue.</div></div>`;
     }
   } catch (__e) { __h('62-nowview:290', __e); }
   // ---- best next rewards ----
@@ -11572,13 +11572,25 @@ const Upcoming = (() => {
         else if (st === 'soon') push({ kind: 'fete', type: 'fete15', id: r.key, at: +t(() => F.openAt(r.key), 0) || null, why: 'shiny starters open', place: 'Trainer Count Event', name: `${R} starters`, queued: false });
       }
     });
+    // 5. the World Boss (Arceus) while you're missing some of its forms (Jimmy 2026-12-04): its capture window, or when
+    //    the next edition starts. The game decides the window (WorldBoss.state); the form list comes from your Pokédex.
+    t(() => {
+      const W = E.get('WorldBoss'), D = E.get('Game.DEX') || {}; if (!W || !t(() => W.open(), false)) return;
+      const forms = Object.keys(D).filter((k) => +k === 493 || (+k > 49300 && +k < 49400)), miss = forms.filter((k) => !dex[k]);
+      if (!miss.length) return;
+      const st = t(() => W.state()) || {}, hm = (x) => new Date(x).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+      const name = `Arceus · ${miss.length} form${miss.length === 1 ? '' : 's'} you don't have`;
+      const caughtNow = t(() => W.caught(), false);
+      if (st.phase === 'capture' && !caughtNow) push({ kind: 'wboss', type: 'wboss', id: 493, name, at: Date.now(), why: `World Boss capture until ${hm(st.captureEnd)}`, place: 'World Boss', queued: Plan.goals.some((g) => !g.done && g.type === 'wboss'), data: {} });
+      else if (st.next) push({ kind: 'wboss', type: 'wboss', id: 493, name, at: +st.next, why: 'next World Boss edition starts', place: 'World Boss', queued: Plan.goals.some((g) => !g.done && g.type === 'wboss'), data: {} });
+    });
     out.sort((a, b) => a.at - b.at);
     cache = { at: Date.now(), items: out };
     return out;
   }
   // an Elite tier says its simulated odds when Mega has them (2.20.25: Dialga tier 3 sims 0% and was listed like any other)
   const odds = (x) => { const r = t(() => EliteSim.legendFresh(x.id, x.tier) || EliteSim.get(`L${x.id}:${x.tier}`)); return r && typeof r.ko === 'number' ? r.ko : null; };
-  const what = (x) => { if (x.kind === 'fete') return x.name; if (x.kind !== 'elite') return nm(x.id); const o = odds(x); return `${nm(x.id)} · Elite tier ${x.tier}${o == null ? '' : ` · ${Math.round(o * 100)}% to win${o < 0.1 ? ' (too low - Mega skips it)' : ''}`}`; };
+  const what = (x) => { if (x.kind === 'fete' || x.kind === 'wboss') return x.name; if (x.kind !== 'elite') return nm(x.id); const o = odds(x); return `${nm(x.id)} · Elite tier ${x.tier}${o == null ? '' : ` · ${Math.round(o * 100)}% to win${o < 0.1 ? ' (too low - Mega skips it)' : ''}`}`; };
   const verb = (x) => (x.kind === 'elite' ? 'fight' : x.kind === 'fete' ? 'event' : 'catch');
   return { list, what, verb, clear: () => { cache = null; } };
 })();
