@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.87
+// @version      3.0.0-beta.88
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.87';
+const VERSION = '3.0.0-beta.88';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3204,7 +3204,7 @@ Views.planAdd = (w, ui, esc) => {
     const k = ui.addType.slice(8), v = (GoalTypes.discordSpots || {})[k] || {};
     const WHY = { 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
     h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to plan</button>
-    <div class="note dim">From the Discord's Auto-Replay Farming Guide (made on game v0.5.091 - later versions changed XP and money for older regions, so Mega's own measuring may disagree). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
+    <div class="note dim">From the Discord's Auto-Replay Farming Guide (rerun on game v0.6.01, Dec 8 2026 - every chapter simulated in the game's engine; Mega's own measuring may still differ a little). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
   } else if (ui.addType === 'night') {
     // the preview: who it would rank up if the Underground were done now (the real pick happens then, with the gems you have then)
     const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
@@ -3672,7 +3672,7 @@ const Tasks = (() => {
     { k: 'd-xp', cat: 'col', ic: 'trophy', name: 'Battle XP', t: 'discord-xp', hint: 'Discord guide: the Kanto League loop, candy when ready.' },
     { k: 'd-axsiom', cat: 'col', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
     { k: 'd-mix', cat: 'col', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
-    { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Kanto Victory Road.' },
+    { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
     { k: 'd-berry-gr', cat: 'col', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
     { k: 'd-berry-lpc', cat: 'col', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
     { k: 'd-berry-ne', cat: 'col', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
@@ -10934,17 +10934,21 @@ const Plan = (() => {
   const { E, S, name, setChapterTeam, safe } = GoalKit;
   // ---- Discord Recommended (Jimmy 2026-11-23): the four picks of the Discord's "Auto-Replay Farming Guide"
   // (@destryyy, made on game v0.5.091 - the game's own battle engine, every loop simulated):
-  //   money  -> Legend Badge (Unova)               a team that sweeps it: a faster lap is more money
+  //   money  -> After the League (Kalos) / Galactic HQ until the Kalos League is beaten (v0.6.01 rerun)
   //   xp     -> the Kanto League, run as ONE loop  every team member gets each win's XP: 1 carry + 5 leveling
   //   mix    -> Giant Chasm (Unova)                the best mix of money, battle XP and Exp. Candies
-  //   candy  -> Kanto Victory Road                 the most Exp. Candy drops
+  //   candy  -> Giant Chasm (v0.6.01 rerun; was Kanto Victory Road)
   // The game, read in its code: after a chapter it goes on to the NEXT looped chapter (in order) - so while one
   // of these runs, its spot is the only loop; your loops, team and chapter come back when it's paused / removed.
   const ST = () => E.get('STORY');
   const eng = (c) => safe(() => Casing.names(c.name), c?.name || '');
   const findCh = (test) => safe(() => ST().CHAPTERS.findIndex((c) => test(c)), -1);
+  const kalosDone = () => !!safe(() => E.read('Game.regionCleared', false, 'kalos'), false);
   const SPOTS = {
-    money: { title: 'Money', where: 'Legend Badge', kind: 'sweep', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Legend Badge'), berry: 'money' },
+    // 3.0.0-beta.88: the guide rerun on v0.6.01 (Dec 8 2026). Money: After the League (Kalos) P1.15M/h - it opens once the
+    // Kalos League is beaten (the sides link then); until then Galactic HQ (Sinnoh) P940K/h, the best one your side can run.
+    // Legend Badge dropped out of the top 16.
+    money: { title: 'Money', get where() { return kalosDone() ? 'After the League (Kalos)' : 'Galactic HQ (Sinnoh)'; }, kind: 'sweep', find: () => kalosDone() ? findCh((c) => c.reg === 'kalos' && c.name === 'Après la Ligue') : findCh((c) => c.reg === 'sinnoh' && c.name === 'QG Galaxie'), berry: 'money' },
     xp: { title: 'Battle XP for your party', where: 'Kanto Pokémon League', kind: 'level', league: 'kanto', berry: 'xp' },
     mix: { title: 'Money + battle XP + candies', where: 'Giant Chasm', kind: 'level', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Giant Chasm'), berry: 'xp' },
     // Axsiom's run (Jimmy 2026-11-23, from the Discord): Giant Chasm with ONE carrier (his are rank V), the rest leveling,
@@ -10955,7 +10959,8 @@ const Plan = (() => {
     'berry-gr': { title: 'Farm Golden Razz + Bluk', where: 'Jet Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Jet'), berry: 'xp' },
     'berry-lpc': { title: 'Farm Lansat + Pinap + Cheri', where: 'Trio Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Triple'), berry: 'xp' },
     'berry-ne': { title: 'Farm Nanab + Enigma', where: 'Freeze Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Stalactite'), berry: 'xp' },
-    candy: { title: 'Exp. Candies', where: 'Kanto Victory Road', kind: 'sweep', find: () => findCh((c) => (c.reg || 'kanto') === 'kanto' && eng(c) === 'Victory Road') },
+    // 3.0.0-beta.88 (guide v0.6.01): Giant Chasm now drops the most candy (19M candy XP/h; Kanto Victory Road 17M)
+    candy: { title: 'Exp. Candies', where: 'Giant Chasm', kind: 'sweep', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Giant Chasm') },
   };
   // where a spot is: its first chapter, every chapter of it (a League is several), and the game's loop key for it
   function spotOf(key) {
