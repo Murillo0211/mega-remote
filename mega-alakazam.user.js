@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.84
+// @version      3.0.0-beta.85
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.84';
+const VERSION = '3.0.0-beta.85';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4107,7 +4107,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -4354,6 +4354,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (!t.dataset.sure && !window.confirm(`Recall Underground bay ${t.dataset.bay} now?\n\n${f && fs ? `It's on floor ${f} of ${fs}: you keep the loot and XP of the ${f} floors it cleared, and give up the other ${fs - f}.` : 'You keep what it cleared so far and give up the rest of the run.'} This can't be undone.`)) return;
       const r = NeedCard.recall(t.dataset.slot); if (r !== 'ok') Log.add('recall: ' + r); renderBody(true); return;
     }
+    if (act === 'mstone-evolve') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Mega Evolve it?')) return; MegaStones.setLast(MegaStones.evolve(t.dataset.key, t.dataset.sh === '1', t.dataset.uid)); renderBody(true); return; }
     if (act === 'mstone-board') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Board it at the Day Care?')) return; MegaStones.setLast(MegaStones.board(+t.dataset.id)); renderBody(true); return; }
     if (act === 'taste-feed') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these Pokéblocks?')) return; Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0); renderBody(true); return; }
     if (act === 'candy-feed') {
@@ -6162,29 +6163,46 @@ const GemFocus = (() => {
  * --------------------------------------------------------------------------------------------- */
 var GiftAuto;
 {
+  // 3.0.0-beta.85 (Jimmy: "I had to remote in and accept them"): taking the gift with chooseGift cleared the game's
+  // pause, but the game had already opened its gift screen and kept waiting for a tap on it - the story sat still.
+  // Now: wait up to 15 s for the game's own gift screen and tap through it (Skip, then the closing tap), so the game
+  // hands the Pokémon over itself; only if no screen shows, chooseGift. And for 5 min after any gift, a leftover gift
+  // screen is tapped away (sweep, run from the story task's every check).
   const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
-  let lastTry = 0, logged = '';
+  let lastTry = 0, lastTap = 0, tookAt = 0, logged = '', seen = { key: '', at: 0 };
+  const screen = () => document.querySelector('.lk-fx');
+  function tap(fx) {
+    const sk = fx.querySelector('.fx-skip');
+    if (sk && !sk.disabled && !sk.dataset.gone) sk.click(); else fx.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    lastTap = Date.now();
+  }
+  function sweep() {
+    if (!tookAt || Date.now() - tookAt > 5 * 60_000) return;
+    const fx = screen(); if (fx && Date.now() - lastTap > 1500) { tap(fx); if (logged !== 'sweep' + tookAt) { logged = 'sweep' + tookAt; Log.add('story: tapped away the game\'s gift screen so the story keeps going'); } }
+  }
   function take(p) {
     const gf = p?.type === 'gift' ? p.gift : null;
     if (!gf || gf.items || gf.trade || /^starter/.test(gf.key || '') || (gf.choices || []).length !== 1) return false;
     if (!safe(() => E.read('Game.hasRoom', true), true)) return false;
+    if (seen.key !== gf.key) seen = { key: gf.key, at: Date.now() };
+    const id = gf.choices[0], nm = E.get('Game.DEX')?.[id]?.name || `#${id}`;
+    const fx = screen();
+    if (fx) {
+      if (Date.now() - lastTap > 1500) tap(fx);
+      tookAt = Date.now();
+      if (logged !== gf.key) { logged = gf.key; Log.add(`story: taking the gift ${nm} Lv ${gf.level} - the only Pokémon offered (Mega taps through the game's gift screen)`); }
+      return true;
+    }
+    if (Date.now() - seen.at < 15_000) return true; // give the game time to open its gift screen
     if (Date.now() - lastTry < 6000) return true;
     lastTry = Date.now();
-    const id = gf.choices[0], nm = E.get('Game.DEX')?.[id]?.name || `#${id}`;
-    const fx = document.querySelector('.lk-fx');
-    if (fx) {
-      const sk = fx.querySelector('.fx-skip');
-      if (sk && !sk.disabled && !sk.dataset.gone) sk.click(); else fx.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      if (logged !== gf.key) { logged = gf.key; Log.add(`story: took the gift ${nm} Lv ${gf.level} - the only Pokémon offered (Mega tapped through the game's gift screen)`); }
-    } else {
-      const r = safe(() => E.get('Adventure').chooseGift(id), null);
-      safe(() => E.call('Game.save'));
-      if (logged !== gf.key) { logged = gf.key; Log.add(r?.mon ? `story: took the gift ${nm} Lv ${r.mon.level}${r.mon.shiny ? ' ✨' : ''} - the only Pokémon offered` : `story: tried to take the gift ${nm} - the game didn't hand it over, it will ask you`); }
-      if (!r?.mon) return false;
-    }
-    return true;
+    const r = safe(() => E.get('Adventure').chooseGift(id), null);
+    safe(() => E.call('Game.save'));
+    tookAt = Date.now();
+    if (logged !== gf.key) { logged = gf.key; Log.add(r?.mon ? `story: took the gift ${nm} Lv ${r.mon.level}${r.mon.shiny ? ' ✨' : ''} - the only Pokémon offered (no gift screen was open)` : `story: tried to take the gift ${nm} - the game didn't hand it over, it will ask you`); }
+    return !!r?.mon;
   }
-  GiftAuto = { take };
+  GiftAuto = { take, sweep };
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -6270,6 +6288,23 @@ var MegaStones;
       for (const r of MC()?.RAIDS || []) if (safe(() => MC().active(r.key), false)) now.push(`Mega Raid up now: ${title(r.key)} at ${r.at.join(' / ')} (${r.chapter} chapter)`);
       for (const [k, v] of Object.entries(G().S.mega?.wait || {})) now.push(`${title(k)} waiting as a "?" ${typeof v === 'string' ? 'at ' + place(v) : 'on its route'} - walk past it`);
       if (now.length) h += `<div class="ok" style="font-size:var(--t-s);font-weight:700">${now.map(esc).join('<br>')}</div>`;
+      // stones in the bag: Mega Evolve (3.0.0-beta.85, Jimmy's tap + confirm; "Take back the Mega Stone" on the
+      // Pokémon's card in the game undoes it)
+      const ev = [];
+      for (const k of keys) for (const sh of [false, true]) {
+        if (safe(() => M.state(k, sh), null) !== 'ready') continue;
+        const c = (safe(() => M.bases(k, sh), []) || []).filter((x) => !x.why).map((x) => x.m || x.mon).filter(Boolean).sort((a, b) => (b.reg === 'kalos') - (a.reg === 'kalos') || b.level - a.level).slice(0, 2);
+        const blocked = c.length ? '' : ((safe(() => M.bases(k, sh), []) || []).map((x) => x.why).filter(Boolean)[0] || 'no Pokémon of that family to use it on');
+        ev.push({ k, sh, c, blocked });
+      }
+      if (ev.length) {
+        h += `<div style="margin-top:6px;font-weight:700">Stones ready to use</div>`;
+        for (const x of ev) {
+          h += `<div style="font-size:var(--t-s);margin-top:2px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}`;
+          for (const m of x.c) h += `<button class="btn sm gold" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg || '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}</button>`;
+          h += `</div>`;
+        }
+      }
       // guaranteed
       const gl = goals();
       if (gl.length) {
@@ -6292,7 +6327,15 @@ var MegaStones;
     } catch (e) { h = `<div class="card"><h3>Mega Stones</h3><div class="dim">Couldn't read the stones: ${esc(String(e?.message || e))}</div></div>`; }
     return gemsView(esc) + h;
   };
-  MegaStones = { board, sources, goals, setLast: (line) => { last = { at: Date.now(), line }; } };
+  function evolve(key, sh, uid) {
+    const m = E.read('Game.getMon', null, uid); if (!m) return 'that Pokémon is gone';
+    const why = safe(() => Mg().why(m, key, sh), 'the game said no'); if (why) return `can't: ${why}`;
+    const r = safe(() => Mg().evolve(key, sh, uid), null); if (!r) return 'the game didn\'t Mega Evolve it';
+    safe(() => E.call('Game.save'));
+    const line = `Mega Evolved ${nm(r.from)}${m.shiny ? ' ✨' : ''} Lv ${m.level} into ${nm(r.to)} with the ${title(key)}${sh ? ' ✨' : ''}`;
+    Log.add(`Mega Stones (your tap): ${line}`); return line;
+  }
+  MegaStones = { board, evolve, sources, goals, setLast: (line) => { last = { at: Date.now(), line }; } };
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -6858,6 +6901,18 @@ const GymPlan = (() => {
     return cur;
   }
   const fam = (id) => safe(() => [...(E.read('Game.familyOf', [], id) || [])].map(Number), [+id]);
+  // 3.0.0-beta.85 (Jimmy 2026-12-08): the Discord's "Kalos League - Kalos-Caught Teams" (v0.6.01, simulated by its
+  // author with the game's engine, 5 levels under each cap). For the Kalos League chapters these 5 teams are tried
+  // as they are (lead first), their missing members can be caught even when slow to find, and the best of them
+  // and Mega's own search wins. Mega Lucario / Mega Venusaur count once you've Mega Evolved them (Mega Stones card).
+  const KALOS_GUIDE = [
+    [130, 103, 715, 473, 448, 306], [143, 445, 473, 715, 448, 3], [130, 673, 448, 306, 143, 373],
+    [131, 445, 103, 448, 149, 248], [248, 3, 462, 445, 584, 306],
+  ];
+  const MEGA_OF = { 74481: 448, 70031: 3 };
+  const guideOn = (ch) => safe(() => { const c = ST().CHAPTERS[ch]; return !!c?.league && ST().regionOf(ch)?.key === 'kalos'; }, false);
+  const guideIds = new Set(KALOS_GUIDE.flat());
+  const guideId = (id) => MEGA_OF[id] ?? +id;
   const winRaw = (team, foes, power) => safe(() => +E.call('Adventure.winChance', team, foes, 'gym', 1, power) || 0, 0);
   // ---- the game's Auto Switch: in a real fight the healthy Pokémon with the best matchup against the foe on the
   // field goes out (slot order only breaks ties). The game's estimate fights in slot order, which under-rates
@@ -6960,8 +7015,8 @@ const GymPlan = (() => {
       for (const p of safe(() => Sim.chapterPool(ch), []) || []) {
         if (ownFam.has(+p.id)) continue;
         const mins = (1 / Math.max(p.w, 1e-6)) / (rate / 60);
-        if (mins > 15) continue;
         const id = evolveTo(p.id, cap), k = 'c' + id;
+        if (mins > 15 && !(guideOn(G.ch) && guideIds.has(id))) continue; // the guide's members are worth a longer hunt
         const prev = out.find((x) => x.key === k);
         if (prev) { if (mins < prev.mins) Object.assign(prev, { base: +p.id, ch, mins, where: st.CHAPTERS[ch]?.name }); continue; }
         if (seen.has('o' + id)) continue; seen.add(k);
@@ -7027,6 +7082,13 @@ const GymPlan = (() => {
         for (let i = 0; i < t.length; i++) for (const x of top) { if (t.includes(x)) continue; const t2 = [...t]; t2[i] = x; if (new Set(t2.map(sp)).size < t2.length) continue; const s2 = await obj(t2); if (s2 > s) { t = t2; s = s2; imp = true; } }
       }
       if (s > bs) { bs = s; best = t; }
+    }
+    // the Kalos League guide's teams, as they are (5 of 6 found: the 6th from Mega's own pick)
+    if (guideOn(G.ch)) for (const ids of KALOS_GUIDE) {
+      const t = ids.map((gid) => pool.find((x) => guideId(x.id) === gid)).filter(Boolean);
+      if (t.length < 5) continue;
+      for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x))) t.push(x); }
+      const s = await obj(t); if (s >= bs) { bs = s; best = t; G.guide = KALOS_GUIDE.indexOf(ids) + 1; }
     }
     return { greedy: greedy.map((x) => x.id), cov: best ? covScore(best) : 0, team: best || [], win: best ? simWin(best.map((x) => x.mon), G) : 0, soft: best ? simWin(best.map((x) => x.mon), G) : 0, run: best ? simRun(best.map((x) => x.mon), G) : null };
   }
@@ -8260,6 +8322,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     },
     check(g) {
       const ST = E.get('STORY'), reg = g.region || 'unova';
+      try { GiftAuto.sweep(); } catch (__e) { __h('70-plan-02-story:gift', __e); }
       if (safe(() => E.read('Game.regionCleared', false, reg))) return { state: 'done', why: 'League beaten - the two sides are linked now' };
       const chs = safe(() => ST.chaptersOf(reg), []) || [];
       if (!chs.length) return { state: 'wait', why: 'region not in the game data' };
