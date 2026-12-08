@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.82
+// @version      3.0.0-beta.83
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.82';
+const VERSION = '3.0.0-beta.83';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3568,7 +3568,7 @@ const Sub = (() => {
     now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['candy', 'Candy Up', /^candy up/], ['taste', 'Tastes', /^tastes/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['candy', 'Candy Up', /^candy up/], ['taste', 'Tastes', /^tastes/], ['mstone', 'Mega Stones', /^mega stones/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     engine: [['phone', 'Phone', /phone alerts|kinesis|popups|connection/], ['plan', 'Plan', /leveling chapters|goal chains|when the plan is idle|berries|moves/], ['look', 'Look', /top bar|text size/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
@@ -4107,7 +4107,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -4354,6 +4354,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (!t.dataset.sure && !window.confirm(`Recall Underground bay ${t.dataset.bay} now?\n\n${f && fs ? `It's on floor ${f} of ${fs}: you keep the loot and XP of the ${f} floors it cleared, and give up the other ${fs - f}.` : 'You keep what it cleared so far and give up the rest of the run.'} This can't be undone.`)) return;
       const r = NeedCard.recall(t.dataset.slot); if (r !== 'ok') Log.add('recall: ' + r); renderBody(true); return;
     }
+    if (act === 'mstone-board') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Board it at the Day Care?')) return; MegaStones.setLast(MegaStones.board(+t.dataset.id)); renderBody(true); return; }
     if (act === 'taste-feed') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these Pokéblocks?')) return; Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0); renderBody(true); return; }
     if (act === 'candy-feed') {
       if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these candies?')) return;
@@ -6184,6 +6185,114 @@ var GiftAuto;
     return true;
   }
   GiftAuto = { take };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Mega Stones (3.0.0-beta.83, Jimmy 2026-12-08 - the Discord's Mega Stone Finder for v0.6.1): a section of the Rank Up
+ * tab. All 42 stones from the game's own tables (Mega.byKey / DROPS / SPOTS / RANK_GEMS / TOWER_GEM / NURSE and
+ * MegaChapters.RAIDS): which you have (normal / shiny), what's up right now, the guaranteed ones with your progress, and
+ * where every missing one comes from. The few ways the game keeps out of reach (Kalos story, Kangaskhan egg, coin
+ * pusher, Mega Geodes) are written from the Finder. Day Care buttons (Kangaskhan, Audino) ask first and only show once
+ * the Kalos League is beaten - before that the game gives no stone for them.
+ * --------------------------------------------------------------------------------------------- */
+var MegaStones;
+{
+  const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
+  const Mg = () => E.get('Mega'), MC = () => E.get('MegaChapters'), G = () => E.get('Game');
+  const WHEN = { night: 'at night', day: 'by day', rain: 'in rain', storm: 'in a thunderstorm', blizzard: 'in a blizzard', gale: 'in a gale', snow: 'in snow', fog: 'in fog', sun: 'in harsh sunlight' };
+  const title = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
+  const pct = (r) => `${+(r * 100).toFixed(1)}%`;
+  const place = (s) => { const [reg, nm] = String(s).split(':'); return nm ? `${nm} (${reg[0].toUpperCase() + reg.slice(1)})` : s; };
+  const D = () => E.get('Game.DEX') || {};
+  const nm = (id) => D()[id]?.name || `#${id}`;
+  const STORY_K = {
+    mawilite: 'Kalos story (Palais Chaydeuvre chapter): beat the calm Mega Mawile at Cave Connecterre - knocked out, it leaves its stone',
+    lucarionite: 'Kalos story (Badge Végétal chapter): a gift at Tour Maîtrise with the Lucario',
+    tyranitarite: 'Kalos story (Route Victoire chapter): beat the calm Mega Tyranitar at Route Victoire - knocked out, it leaves its stone',
+  };
+  const FIXED = {
+    kangaskhanite: 'get a Kangaskhan egg: board a Kangaskhan at the Day Care (holding the egg is enough; a shiny egg gives the shiny stone)',
+    alakazite: 'Casino coin pusher: every 2,000 plays its prize stone drops onto the board - push it off',
+    aerodactylite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
+    steelixite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
+    sablenite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
+  };
+  function sources(key) {
+    const M = Mg(), out = [];
+    if (STORY_K[key]) out.push({ k: 'story', t: STORY_K[key] });
+    for (const d of M.DROPS || []) { const gs = [].concat(d.gem); if (!gs.includes(key)) continue; out.push({ k: 'drop', t: `wild ${d.fam.map(nm).join(' / ')} beaten or caught in a story chapter at ${d.at.map(place).join(' or ')}${d.when ? ' ' + WHEN[d.when] : ''} - ${pct(d.rate)}${gs.length > 1 ? ' (Charizardite X or Y)' : ''}` }); }
+    for (const r of MC()?.RAIDS || []) if (r.key === key) out.push({ k: 'raid', t: `Mega Raid at ${r.at.join(' / ')} (${r.reg[0].toUpperCase() + r.reg.slice(1)}, ${r.chapter} chapter)${r.when ? ' ' + WHEN[r.when] : ''}${r.trainer ? ` with ${r.trainer}` : ''} - ${r.gem ? '100%' : pct(E.get('CONFIG')?.MEGA_CHAPTER?.GEM ?? 0.05)} per win${r.shiny ? ', always shiny' : ''}` });
+    for (const s of M.SPOTS || []) if (s.gem === key) out.push({ k: 'spot', t: `map spot: start the chapter of ${place(s.at)} with ${s.team.map(nm).join(' and ')} on your team${s.when ? ' ' + WHEN[s.when] : ''} - ${pct(M.SPOT_RATE ?? 0.01)}, then walk past the "?"` });
+    const rk = Object.entries(M.RANK_GEMS || {}).find(([, k]) => k === key); if (rk) out.push({ k: 'goal', t: `get a ${nm(+rk[0])} to Rank 5 (a shiny one for the shiny stone)` });
+    if (M.TOWER_GEM?.key === key) out.push({ k: 'goal', t: `clear Battle Tower floor ${M.TOWER_GEM.floor} (floor ${M.TOWER_GEM.shiny} for the shiny stone)` });
+    if (key === 'audinite') out.push({ k: 'goal', t: `hatch ${M.NURSE_EGGS} eggs while an ${nm(+M.NURSE)} is boarded at the Day Care (a shiny Audino counts for the shiny stone)` });
+    if (FIXED[key]) out.push({ k: 'goal', t: FIXED[key] });
+    if (key === 'venusaurite' || key === 'charizardite-x' || key === 'charizardite-y' || key === 'blastoisinite') out.push({ k: 'story', t: 'Kalos story (Illumis chapter, Professor Sycamore\'s lab): the stone of the Kanto starter you pick there' });
+    return out;
+  }
+  // the guaranteed ones, with Jimmy's progress (from his save)
+  function goals() {
+    const M = Mg(), S = G().S, mons = S.mons || [], out = [];
+    const best = (id, sh) => Math.max(-1, ...mons.filter((m) => +m.id === +id && !!m.shiny === sh).map((m) => m.rank || 0));
+    for (const [id, key] of Object.entries(M.RANK_GEMS || {})) for (const sh of [false, true]) {
+      if (safe(() => M.found(key, sh), false)) continue; const b = best(id, sh); if (b < 0) continue;
+      out.push({ key, sh, uid: null, t: `${title(key)}${sh ? ' ✨' : ''}: your ${sh ? 'shiny ' : ''}${nm(+id)} is Rank ${b} of 5`, left: 5 - b });
+    }
+    const T = M.TOWER_GEM; if (T) { const top = +(S.tower?.top || 0); for (const [sh, f] of [[false, T.floor], [true, T.shiny]]) if (!safe(() => M.found(T.key, sh), false)) out.push({ key: T.key, sh, t: `${title(T.key)}${sh ? ' ✨' : ''}: Battle Tower best floor ${top} of ${f}`, left: 99 }); }
+    if (!safe(() => M.found('audinite', false), false)) { const n = safe(() => M.nurseCount(), null); out.push({ key: 'audinite', t: `Audinite: ${n ? `${n.n} of ${n.need} eggs hatched with Audino boarded` : 'Audino not boarded'}`, left: 98 }); }
+    if (!safe(() => M.found('kangaskhanite', false), false)) { const egg = (S.pension?.eggs || []).some((e) => +e.id === 115 || +e.k === 115); out.push({ key: 'kangaskhanite', t: `Kangaskhanite: ${egg ? 'a Kangaskhan egg is in the Day Care - the stone comes at the game\'s next check' : 'no Kangaskhan egg yet - board a Kangaskhan at the Day Care'}`, left: egg ? 0 : 97 }); }
+    return out.sort((a, b) => a.left - b.left);
+  }
+  function board(id) {
+    const g = G(), mons = (g.S.mons || []).filter((m) => +m.id === +id && !(m.rank > 0) && !(g.S.team || []).includes(m.uid)).sort((a, b) => (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
+    if (!mons.length) return `no free Rank 0 ${nm(id)} to board (not in your team, on this side)`;
+    const r = safe(() => g.toPension(mons[0].uid), { error: 'the game said no' });
+    if (r?.error) return `Day Care said: ${r.error}`;
+    safe(() => E.call('Game.save'));
+    const line = `boarded ${nm(id)}${mons[0].shiny ? ' ✨' : ''} Lv ${mons[0].level} at the Day Care (for its Mega stone)${r.out ? ` - ${nm(r.out.id)} came out to make room` : ''}`;
+    Log.add(`Mega Stones (your tap): ${line}`); return line;
+  }
+  let last = null;
+  const gemsView = Views.gems;
+  Views.gems = (esc) => {
+    let h = '';
+    try {
+      const M = Mg(), keys = Object.keys(M?.byKey || {});
+      if (!keys.length) return gemsView(esc);
+      const leagueDone = !!safe(() => MC().open(), false);
+      const have = keys.filter((k) => safe(() => M.found(k, false), false)), shiny = keys.filter((k) => safe(() => M.found(k, true), false));
+      h += `<div class="card"><h3>Mega Stones</h3>`;
+      if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
+      h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have ${have.length} of ${keys.length}</b> normal · ${shiny.length} of ${keys.length} shiny. ${leagueDone ? 'Kalos League beaten: every way is open.' : '<span class="warn">Kalos League not beaten yet: only the Kalos story stones drop, and a stone found in Kalos only works on Kalos Pokémon.</span>'}</div>`;
+      h += `<div class="dim" style="font-size:var(--t-s);margin:2px 0 6px">Only a Rank 0 Pokémon can Mega Evolve - rank one copy for a stone, keep another at Rank 0 to use it.</div>`;
+      // up right now
+      const now = [];
+      for (const r of MC()?.RAIDS || []) if (safe(() => MC().active(r.key), false)) now.push(`Mega Raid up now: ${title(r.key)} at ${r.at.join(' / ')} (${r.chapter} chapter)`);
+      for (const [k, v] of Object.entries(G().S.mega?.wait || {})) now.push(`${title(k)} waiting as a "?" ${typeof v === 'string' ? 'at ' + place(v) : 'on its route'} - walk past it`);
+      if (now.length) h += `<div class="ok" style="font-size:var(--t-s);font-weight:700">${now.map(esc).join('<br>')}</div>`;
+      // guaranteed
+      const gl = goals();
+      if (gl.length) {
+        h += `<div style="margin-top:6px;font-weight:700">Guaranteed - your progress</div>`;
+        for (const x of gl) h += `<div style="font-size:var(--t-s)">${esc(x.t)}</div>`;
+        if (leagueDone) {
+          const btn = (id, txt) => `<button class="btn sm gold" data-act="mstone-board" data-id="${id}" data-ask="${esc(`Board a ${nm(id)} at the Day Care? If it's full, the game swaps out a Pokémon.`)}" style="width:auto;margin:4px 6px 0 0">${txt}</button>`;
+          const pen = (G().S.pension?.mons || []).map((x) => +x.mon?.id);
+          if (!safe(() => M.found('kangaskhanite', false), false) && !pen.includes(115)) h += btn(115, 'Board Kangaskhan');
+          if (!safe(() => M.found('audinite', false), false) && !pen.includes(531)) h += btn(531, 'Board Audino');
+        } else h += `<div class="dim" style="font-size:var(--t-s)">Day Care buttons for Kangaskhan and Audino show here once the Kalos League is beaten.</div>`;
+      }
+      // missing
+      const miss = keys.filter((k) => !have.includes(k));
+      h += `<details style="margin-top:6px"><summary><b>Missing (${miss.length}) - where to look</b></summary>`;
+      for (const k of miss) { const src = sources(k); h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(title(k))}</b>${src.map((s) => `<div class="dim">· ${esc(s.t)}</div>`).join('') || '<div class="dim">· not in the game\'s tables</div>'}</div>`; }
+      h += `</details>`;
+      h += `<details><summary>Have (${have.length})</summary><div style="font-size:var(--t-s)">${have.map((k) => esc(title(k)) + (shiny.includes(k) ? ' ✨' : '') + (safe(() => M.state(k, false), '') === 'used' ? ' (in use)' : '')).join(', ') || 'none yet'}${shiny.filter((k) => !have.includes(k)).map((k) => ', ' + esc(title(k)) + ' ✨ only').join('')}</div></details>`;
+      h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own Mega tables (drop, spot and raid rates, places, weather); Kalos story, Kangaskhan egg, coin pusher and Mega Geodes from the Discord's Mega Stone Finder (v0.6.1).</div></div>`;
+    } catch (e) { h = `<div class="card"><h3>Mega Stones</h3><div class="dim">Couldn't read the stones: ${esc(String(e?.message || e))}</div></div>`; }
+    return gemsView(esc) + h;
+  };
+  MegaStones = { board, sources, goals, setLast: (line) => { last = { at: Date.now(), line }; } };
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -11198,7 +11307,12 @@ const Plan = (() => {
     const shinyOf = (m) => mons.filter((x) => x.shiny && +x.id === +m.id).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0] || null;
     const out = [];
     for (const [list, n] of ORDER) for (const r of rows.filter((x) => x.list === list).slice(0, n)) { const sh = r.m.shiny ? null : shinyOf(r.m); out.push(sh ? { ...r, m: sh, rank: sh.rank || 0 } : r); }
-    return out;
+    // Jimmy 2026-12-08 (Mega Stone Finder): a Pokémon whose Rank 5 gives a Mega stone it hasn't given yet goes first
+    // (Garchomp, Salamence, Gardevoir - the game's Mega.RANK_GEMS; the shiny copy -> the shiny stone)
+    const RG = (() => { try { return E.get('Mega')?.RANK_GEMS || {}; } catch { return {}; } })();
+    const stoneFirst = (r) => { const k = RG[r.m.id]; return !!k && (r.rank || 0) < 5 && !(() => { try { return E.get('Mega').found(k, !!r.m.shiny); } catch { return true; } })(); };
+    const seen = new Set(), res = [...out.filter(stoneFirst).map((r) => ({ ...r, stone: RG[r.m.id] })), ...out.filter((r) => !stoneFirst(r))].filter((r) => !seen.has(r.m.uid) && seen.add(r.m.uid));
+    return res;
   }
   // done = every bay home and nothing more will go down today
   function ugDone(g) {
@@ -11241,7 +11355,7 @@ const Plan = (() => {
         let res = null; try { res = u.rankUp(m.uid, split); } catch (__e) { __h('70-plan-25-night:61', __e); }
         if (!res) continue;
         ranked.push(m.uid);
-        Log.add(`End of Night: ranked up ${name(m.id)}${m.shiny ? ' ✨' : ''} (${r.list} list) to rank ${res.rank} with ${GemFocus.splitText(r, split)} - back to Lv 5`);
+        Log.add(`End of Night: ranked up ${name(m.id)}${m.shiny ? ' ✨' : ''} (${r.list} list${r.stone ? `, first for its Mega stone at Rank 5` : ''}) to rank ${res.rank} with ${GemFocus.splitText(r, split)} - back to Lv 5`);
       }
       try { E.call('Game.save'); } catch (__e) { __h('70-plan-25-night:66', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-25-night:66', __e); }
       lines.push(ranked.length ? `ranked up ${ranked.length}: ${ranked.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')}` : 'nobody on the lists had the gems for a rank-up');
