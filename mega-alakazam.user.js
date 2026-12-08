@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.88
+// @version      3.0.0-beta.89
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.88';
+const VERSION = '3.0.0-beta.89';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8865,24 +8865,24 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // the Pokémon worth trying for this bay: the strongest, plus the best against the theme's types and the guards of
   // the floors the run starts at (a guard every GUARD_EVERY floors, x GUARD_MULT strength - the start floor's
   // guard is the first wall: a plain Lv 100 team lost to it on floor 100)
-  // the Discord guide "Underground Expedition Picks" (@destryyy, game v0.5.19, Rank 0, from floor 1 - updated 2026-11-29,
-  // Jimmy): the best 8 per theme, then the best 8 non-legendaries. The ones you own always get tried by the simulator,
-  // and the guide's top trio you own is a starting team. The game's own expedition simulation still decides (your
-  // levels, ranks, start floor and today's guards differ from the guide's). Game theme keys: dark = Shadowy,
-  // galleries = Tunnels.
+  // the Discord guide "Underground Expedition Picks" (@destryyy) - 3.0.0-beta.89: the v0.6.01 rerun (Dec 8 2026), Rank 5
+  // trios from floor 1 (at Rank 0 every trio stalls near floor 100, where ranked foes start): the best 8 per theme, then
+  // the best 8 non-legendaries. The ones you own always get tried by the simulator, and the guide's top trio you own
+  // is a starting team. The game's own expedition simulation still decides (your levels, ranks, start floor and
+  // today's guards differ from the guide's). Game theme keys: dark = Shadowy, galleries = Tunnels.
   const GUIDE = {
-    flooded: ['White Kyurem', 'Reshiram', 'Dialga', 'Giratina (Origin Forme)', 'Arceus (Bug)', 'Zekrom', 'Ho-Oh', 'Regigigas',
-      'Slaking', 'Ferrothorn', 'Venusaur', 'Hydreigon', 'Salamence', 'Roserade', 'Metagross', 'Vileplume'],
-    volcanic: ['Kyogre', 'Arceus (Water)', 'Palkia', 'Groudon', 'Keldeo', 'Suicune', 'Giratina (Origin Forme)', 'Regigigas',
-      'Garchomp', 'Slaking', 'Walrein', 'Vaporeon', 'Kingdra', 'Feraligatr', 'Milotic', 'Slowbro'],
-    crystal: ['Ho-Oh', 'Reshiram', 'Dialga', 'Entei', 'Giratina (Origin Forme)', 'Palkia', 'Arceus (Ghost)', 'Kyogre',
-      'Slaking', 'Metagross', 'Chandelure', 'Darmanitan', 'Escavalier', 'Kingdra', 'Gallade', 'Dusknoir'],
-    dark: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Dialga', 'Entei', 'Arceus (Steel)', 'Slaking', 'Zekrom',
-      'Darmanitan', 'Tyranitar', 'Arcanine', 'Braviary', 'Garchomp', 'Gyarados', 'Emboar'],
-    ancient: ['Lugia', 'Ho-Oh', 'Arceus (Psychic)', 'Giratina (Origin Forme)', 'Landorus (Therian Forme)', 'Rayquaza', 'Zekrom', 'Mewtwo',
-      'Gyarados', 'Garchomp', 'Salamence', 'Dragonite', 'Slowbro', 'Musharna', 'Braviary', 'Gliscor'],
-    galleries: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Zekrom', 'Dialga', 'Regigigas', 'Entei', 'Giratina (Origin Forme)',
-      'Slaking', 'Rhyperior', 'Magnezone', 'Gigalith', 'Dragonite', 'Chandelure', 'Armaldo', 'Rampardos'],
+    flooded: ['Reshiram', 'Dialga', 'Black Kyurem', 'Arceus (Psychic)', 'Giratina (Origin Forme)', 'Palkia', 'Regigigas', 'Ho-Oh',
+      'Slaking', 'Ferrothorn', 'Heracross', 'Venusaur', 'Vileplume', 'Roserade', 'Metagross', 'Goodra'],
+    volcanic: ['Kyogre', 'Palkia', 'Suicune', 'Groudon', 'Giratina', 'Volcanion', 'Arceus (Water)', 'Dialga',
+      'Slaking', 'Vaporeon', 'Feraligatr', 'Kingdra', 'Octillery', 'Walrein', 'Garchomp', 'Gyarados'],
+    crystal: ['Reshiram', 'Ho-Oh', 'Entei', 'Arceus (Ghost)', 'Palkia', 'Kyogre', 'Groudon', 'Yveltal',
+      'Slaking', 'Chandelure', 'Metagross', 'Delphox', 'Dusknoir', 'Darmanitan', 'Emboar', 'Gallade'],
+    dark: ['Ho-Oh', 'Dialga', 'White Kyurem', 'Reshiram', 'Entei', 'Yveltal', 'Arceus (Steel)', 'Heatran',
+      'Slaking', 'Darmanitan', 'Arcanine', 'Magnezone', 'Rampardos', 'Nidoqueen', 'Skuntank', 'Mamoswine'],
+    ancient: ['Yveltal', 'Groudon', 'Zekrom', 'Rayquaza', 'Arceus (Psychic)', 'Landorus (Therian Forme)', 'Giratina (Origin Forme)', 'Mewtwo',
+      'Gyarados', 'Garchomp', 'Salamence', 'Dragonite', 'Slaking', 'Musharna', 'Braviary', 'Hippowdon'],
+    galleries: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Kyogre', 'Regigigas', 'Dialga', 'Xerneas', 'Slaking',
+      'Chandelure', 'Glaceon', 'Skuntank', 'Armaldo', 'Muk', 'Beartic', 'Tyrantrum'],
   };
   // the themes in English, as the Discord guide names them (the game's own names are French: Inondés, Volcaniques…)
   const THEME_EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
