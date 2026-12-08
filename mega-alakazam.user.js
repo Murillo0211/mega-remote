@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.85
+// @version      3.0.0-beta.86
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.85';
+const VERSION = '3.0.0-beta.86';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4107,7 +4107,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -4356,6 +4356,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'mstone-evolve') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Mega Evolve it?')) return; MegaStones.setLast(MegaStones.evolve(t.dataset.key, t.dataset.sh === '1', t.dataset.uid)); renderBody(true); return; }
     if (act === 'mstone-board') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Board it at the Day Care?')) return; MegaStones.setLast(MegaStones.board(+t.dataset.id)); renderBody(true); return; }
+    if (act === 'taste-rainbow') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed Rainbows?')) return; Tastes.rainbow(t.dataset.uid, t.dataset.want, +t.dataset.n || 0); renderBody(true); return; }
     if (act === 'taste-feed') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these Pokéblocks?')) return; Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0); renderBody(true); return; }
     if (act === 'candy-feed') {
       if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these candies?')) return;
@@ -5437,7 +5438,7 @@ Views.blocs = (esc) => {
   let h = `<div class="card"><h3>Pokéblocks</h3>
     <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:var(--t-m)"><span>🌈 <b>${rainbow}</b> Rainbow</span>${T.ORDER.map((k) => `<span>${chip(k)}<b>${count(T.ITEM[k])}</b> ${COLOUR[k]} <span class="dim">(${STAT[k]})</span></span>`).join('')}</div>
     <div class="dim" style="margin-top:8px;font-size:var(--t-s)">A <b>Rainbow</b> reveals a Pokémon's tastes: one stat it dislikes (−20%, for good) and one it likes (+10%), both at random. Then each <b>coloured</b> Pokéblock raises its stat, up to +20% after ${MAX} (the first ones count most). All raises together stay under +20%, two stats at most. It refuses its disliked colour; another colour moves its liked stat. A new Rainbow starts over from scratch, and a trade wipes it. Boosts count in every fight.</div>
-    <div class="note dim" style="margin-top:8px">Suggestions only - Mega never feeds Pokéblocks. Get more from the Pokéblock Boss (weekends: every colour + 5 Rainbows) or the Battle Tower counter (20 BP each, Rainbow 150 BP).</div></div>`;
+    <div class="note dim" style="margin-top:8px">Feed and Rainbow buttons are in Rank Up → Tastes (your tap + a confirm). Get more from the Pokéblock Boss (weekends: every colour + 5 Rainbows) or the Battle Tower counter (20 BP each, Rainbow 150 BP).</div></div>`;
 
   // today's Pokéblock Boss
   const BB = E.get('BlocBoss');
@@ -6370,6 +6371,21 @@ var MegaStones;
     const badHate = t?.h === a.like;
     return { r, m, a, likeNow, hateNow, at, need, badHate, hateOk: t?.h === a.hate, none: !t?.h };
   }
+  function rainbow(uid, want, n) {
+    const G = E.get('Game'), D = E.get('Game.DEX') || {}; let m = E.read('Game.getMon', null, uid); if (!m || !G) return 'that Pokémon is gone';
+    let used = 0, why = '';
+    for (let i = 0; i < n; i++) {
+      if (m.taste?.h === want) break;
+      if (!(+safe(() => G.itemCount('mystery-candy'), 0) > 0)) { why = 'out of Rainbows'; break; }
+      const r = safe(() => G.useMystery(uid), null); if (!r) { why = 'the game said no'; break; }
+      used++; m = E.read('Game.getMon', m, uid);
+    }
+    safe(() => E.call('Game.save'));
+    const ok = m.taste?.h === want;
+    const line = `fed ${D[m.id]?.name || 'it'} ${used} Rainbow${used === 1 ? '' : 's'} - ${ok ? `now hates ${STAT[want]} (step 1 done)` : `hates ${STAT[m.taste?.h] || 'nothing'} - not ${STAT[want]} yet${why ? ` (stopped: ${why})` : ' (limit reached - tap again for more)'}`}`;
+    Log.add(`Tastes (your tap): ${line}`); last = { at: Date.now(), line };
+    return line;
+  }
   function feed(uid, stat, n) {
     const G = E.get('Game'), m = E.read('Game.getMon', null, uid); if (!m || !G) return 'that Pokémon is gone';
     const item = T()?.ITEM?.[stat], have = +safe(() => G.itemCount(item), 0) || 0; let done = 0, why = '';
@@ -6393,17 +6409,20 @@ var MegaStones;
         const away = safe(() => G.S.link?.side === 'to' && G.S.link?.stash?.items, null);
         if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>Your Pokéblocks:</b> ${bag}${away ? ` <span class="warn">· you're on the ${esc(G.S.link.to)} side - your blocks are in the other side's bag until you go back</span>` : ''}</div>`;
-        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin:4px 0">How it works: a Pokémon <b>likes</b> up to 2 stats (feed a color: up to +20% after 25 blocks) and <b>hates</b> 1 stat (-20%). Best: like the attack stat it hits with (Red = Attack, Blue = Sp. Atk) and hate the one it never uses. You can't feed the hated color; only a Rainbow Pokéblock changes the hate (at random) - Mega can't feed Rainbows.</div>`;
+        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin:4px 0">How it works: a Pokémon <b>likes</b> up to 2 stats (feed a color: up to +20% after 25 blocks) and <b>hates</b> 1 stat (-20%). Best (the Discord's guide): 1) Rainbows until it hates the attack stat it never uses, 2) feed the color of the one it hits with (Red = Attack, Blue = Sp. Atk) until maxed. Each Rainbow picks a new hate at random (never the same one twice in a row); what it likes after a Rainbow doesn't matter.</div>`;
         const rows = (safe(() => GemFocus.watchRows(), []) || []).map(rowOf);
         for (const x of rows.slice(0, 40)) {
           const D = E.get('Game.DEX') || {}, nm = esc(D[x.m.id]?.name || '?') + (x.m.shiny ? ' ✨' : '');
-          const verdict = x.none ? `<span class="warn">no taste yet - give it a Rainbow Pokéblock first (the game only takes colored blocks once it has a taste), then come back here</span>` : x.badHate ? `<span class="warn">hates ${STAT[x.a.like]}, the stat it hits with - needs Rainbow Pokéblocks first</span>`
-            : x.need ? `<b>feed ${x.need} ${COLOR[x.a.like]}</b> to max ${STAT[x.a.like]} (+20%)${x.hateOk ? '' : ` <span class="dim">· its hate (${x.hateNow}) is fine to keep - the ideal dump is ${STAT[x.a.hate]}</span>`}`
-            : `<span class="ok">done: ${STAT[x.a.like]} maxed</span>`;
-          const can = !x.none && !x.badHate && x.need > 0;
+          const step1 = !x.hateOk; // step 1 of the guide: Rainbow until it hates the unused attack stat
+          const verdict = step1 ? `<b>step 1: Rainbows until it hates ${STAT[x.a.hate]}</b> <span class="dim">(about 4 on average, random)</span>${x.need ? ` · then ${x.need} ${COLOR[x.a.like]}` : ''}`
+            : x.need ? `<b>step 2: feed ${x.need} ${COLOR[x.a.like]}</b> to max ${STAT[x.a.like]} (+20%)`
+            : `<span class="ok">done: hates ${STAT[x.a.hate]}, ${STAT[x.a.like]} maxed</span>`;
+          const can = !step1 && x.need > 0;
+          const rb = Math.min(15, +safe(() => G.itemCount('mystery-candy'), 0) || 0);
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><img src="${Engine.sprite(x.m.id)}" width="36" height="36" style="image-rendering:pixelated;flex:none"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm}</b> <span class="dim">· ${esc(x.r.list || '')} · ${x.a.why}</span>`
             + `<div style="font-size:var(--t-s)">Likes: ${x.likeNow} · Hates: ${x.hateNow}</div><div style="font-size:var(--t-s)">${verdict}</div></div>`
-            + (can ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(x.m.uid)}" data-stat="${x.a.like}" data-n="${x.need}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} ${x.need} ${COLOR[x.a.like]} Pokéblocks (${STAT[x.a.like]})? It stops if you run out.`)}" style="width:auto;margin:0;flex:none">Feed</button>` : '') + `</div>`;
+            + (can ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(x.m.uid)}" data-stat="${x.a.like}" data-n="${x.need}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} ${x.need} ${COLOR[x.a.like]} Pokéblocks (${STAT[x.a.like]})? It stops if you run out.`)}" style="width:auto;margin:0;flex:none">Feed</button>` : '')
+            + (step1 && rb > 0 ? `<button class="btn sm gold" data-act="taste-rainbow" data-uid="${esc(x.m.uid)}" data-want="${x.a.hate}" data-n="${rb}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} Rainbow Pokéblocks until it hates ${STAT[x.a.hate]}? At most ${rb} (you have ${+safe(() => G.itemCount('mystery-candy'), 0) || 0}); each one is random, it stops the moment the hate is right.`)}" style="width:auto;margin:0;flex:none">Rainbow</button>` : '') + `</div>`;
         }
         h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own taste rules and each Pokémon's taste in your save; the Discord's Pokéblock Taste Guide for what to pick.</div>`;
       }
@@ -6411,7 +6430,7 @@ var MegaStones;
     } catch (e) { h = `<div class="card"><h3>Tastes</h3><div class="dim">Couldn't read the tastes: ${esc(String(e?.message || e))}</div></div>`; }
     return gemsView(esc) + h;
   };
-  var Tastes = { feed, rowOf }; // reached from 60-ui
+  var Tastes = { feed, rainbow, rowOf }; // reached from 60-ui
 }
 
 /* ---------------------------------------------------------------------------------------------
