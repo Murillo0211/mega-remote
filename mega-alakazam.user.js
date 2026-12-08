@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.83
+// @version      3.0.0-beta.84
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.83';
+const VERSION = '3.0.0-beta.84';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6220,7 +6220,7 @@ var MegaStones;
   function sources(key) {
     const M = Mg(), out = [];
     if (STORY_K[key]) out.push({ k: 'story', t: STORY_K[key] });
-    for (const d of M.DROPS || []) { const gs = [].concat(d.gem); if (!gs.includes(key)) continue; out.push({ k: 'drop', t: `wild ${d.fam.map(nm).join(' / ')} beaten or caught in a story chapter at ${d.at.map(place).join(' or ')}${d.when ? ' ' + WHEN[d.when] : ''} - ${pct(d.rate)}${gs.length > 1 ? ' (Charizardite X or Y)' : ''}` }); }
+    for (const d of M.DROPS || []) { const gs = [].concat(d.gem); if (!gs.includes(key)) continue; out.push({ k: 'drop', t: `wild ${d.fam.map(nm).join(' / ')} beaten or caught in ${d.at?.length ? `a story chapter at ${d.at.map(place).join(' or ')}` : 'any story chapter'}${d.when ? ' ' + WHEN[d.when] : ''} - ${pct(d.rate)}${gs.length > 1 ? ' (Charizardite X or Y)' : ''}` }); }
     for (const r of MC()?.RAIDS || []) if (r.key === key) out.push({ k: 'raid', t: `Mega Raid at ${r.at.join(' / ')} (${r.reg[0].toUpperCase() + r.reg.slice(1)}, ${r.chapter} chapter)${r.when ? ' ' + WHEN[r.when] : ''}${r.trainer ? ` with ${r.trainer}` : ''} - ${r.gem ? '100%' : pct(E.get('CONFIG')?.MEGA_CHAPTER?.GEM ?? 0.05)} per win${r.shiny ? ', always shiny' : ''}` });
     for (const s of M.SPOTS || []) if (s.gem === key) out.push({ k: 'spot', t: `map spot: start the chapter of ${place(s.at)} with ${s.team.map(nm).join(' and ')} on your team${s.when ? ' ' + WHEN[s.when] : ''} - ${pct(M.SPOT_RATE ?? 0.01)}, then walk past the "?"` });
     const rk = Object.entries(M.RANK_GEMS || {}).find(([, k]) => k === key); if (rk) out.push({ k: 'goal', t: `get a ${nm(+rk[0])} to Rank 5 (a shiny one for the shiny stone)` });
