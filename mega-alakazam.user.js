@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.74
+// @version      3.0.0-beta.75
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.74';
+const VERSION = '3.0.0-beta.75';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -846,7 +846,9 @@ const Sim = (() => {
   async function search(foeId, { onProgress, pool: poolIn, asMax = false, tier = 0, zone: zoneIn = null } = {}) {
     const L = C().MAX_LEVEL || 100;
     const lift = (m) => (asMax && m.level < L ? { ...m, level: L, realLevel: m.level } : m);
-    const all = (poolIn || Gm().allMons() || []).filter((m) => dex(m.id)).map(lift);
+    // 3.0.0-beta.75: a legendary of a region that's still its own side (Kalos until its League) - only that side's Pokémon
+    const sideIn = !poolIn ? (() => { try { const zr = (Engine.get('LegendZones')?.ZONES || []).find((x) => +x.id === +foeId)?.region; if (!zr || !Gm().S?.link || Gm().groupOf(zr) !== 'to' || Gm().regionCleared?.(zr)) return null; const chs = G().STORY.chaptersOf(zr) || []; return chs.length ? sidePool(chs[0]) : null; } catch { return null; } })() : null;
+    const all = (poolIn || sideIn || Gm().allMons() || []).filter((m) => dex(m.id)).map(lift);
     const keyOf = (m) => `${m.id}-${!!m.shiny}`;
     // best copy of each species: higher rank first, then the higher (real) level
     const better = (a, b) => (a.rank || 0) - (b.rank || 0) || (a.realLevel ?? a.level) - (b.realLevel ?? b.level);
@@ -2625,6 +2627,9 @@ const DexInfo = (() => {
   // only copy of the pre-evolution (Elekid -> Electabuzz takes Elekid out of your Pokédex, and getting
   // it back means a Day Care egg), catching it directly goes first if it can be caught.
   function routes(id) {
+    // a Mega / Primal form (game v0.6.0): not caught anywhere - it comes from Mega-Evolving the base Pokémon with its gem
+    const fm = (() => { try { return (E.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))) || null; } catch { return null; } })();
+    if (fm) return [{ kind: 'mega', base: fm.base, text: `${/primal/.test(fm.slug || '') ? 'Primal Reversion' : 'Mega Evolution'} of ${Casing.names(D()[fm.base]?.name || '#' + fm.base)} - needs its Mega Gem (Mega can't do Mega Evolution yet)` }];
     const h = howTo(id), out = [];
     if (h.eggs.length) { const e = h.eggs.sort((a, b) => a.hatchAt - b.hatchAt)[0]; out.push({ kind: 'egg', text: e.ready ? 'egg in the Day Care - ready to hatch' : `egg in the Day Care - hatches ${clock(e.hatchAt)}` }); }
     if (h.legend) out.push({ kind: 'legend', text: `legendary zone (${h.legend.state === 'locked' ? 'locked: ' + (h.legend.progress?.text || '') : h.legend.when || 'open'})` });
@@ -2658,7 +2663,10 @@ const DexInfo = (() => {
   // every Pokédex entry of a region: species numbers in its range, plus their forms
   function regionIds(key) {
     const r = (E.get('STORY.REGIONS') || []).find((x) => x && x.key === key); if (!r?.dex) return [];
-    return Object.values(D()).filter((d) => { const n = d.num ?? d.id; return n >= r.dex[0] && n <= r.dex[1]; }).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
+    // 3.0.0-beta.75 (game v0.6.0): the game's own region for each entry - its Mega and Primal forms are Kalos entries
+    // (Mega Charizard X is in the Kalos Pokédex, not Kanto's); the number range only when the game gives none
+    const regOf = (d) => { try { const k = E.get('Game').regionOfDex(d.id); if (k) return k; } catch (__e) { /* older game */ } const n = d.num ?? d.id; return n >= r.dex[0] && n <= r.dex[1] ? key : null; };
+    return Object.values(D()).filter((d) => regOf(d) === key).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
   }
 
   // can it be caught right now? (wild under today's time/weather, a special encounter whose
@@ -3178,8 +3186,9 @@ Views.planAdd = (w, ui, esc) => {
     <button class="btn" data-act="plan-add-league" ${ui.addLeague ? '' : 'disabled'}>Add to plan</button>
     <div class="note dim">That region's Elite Four + Champion again, at Lv 100 and ranked to the tier (tier 1 = rank 1 … tier 5 = rank 5), with a Pokémon Center before each one. Win all five in a row to win the tier. <b>Every tier pays once: 1 Legendary gem</b> of one of that League's types (you pick it in the game), and tiers 3 and 5 also give a frame. Mega simulates each tier to pick your best 6 (any region's Pokémon can join), shows the odds, and steps back after 10 losses at one tier.</div></div>`;
   } else if (ui.addType === 'region') {
-    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => ({ ...r, miss: GoalTypes.regionMissing(r.key).length })).filter((r) => r.miss);
-    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss} missing</option>`).join('')}</select>
+    const isMegaF = (id) => { try { return !!(Engine.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))); } catch { return false; } };
+    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key); return { ...r, miss: m.length, megaMiss: m.filter(isMegaF).length }; }).filter((r) => r.miss);
+    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss} missing${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}</option>`).join('')}</select>
     <button class="btn" data-act="plan-add-reg" ${ui.addReg ? '' : 'disabled'}>Add to plan</button>
     <div class="note dim">Finds a way to get each missing Pokémon and adds those jobs to your plan right below it: catch in the wild (restarting the chapter when it can't show up any more), level to evolve, or catch the legendary. What it can't do yet is listed with the reason.</div></div>`;
   } else
@@ -9837,7 +9846,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       }
       g.rows = rows; Plan.save();
       const jobs = rows.filter((x) => x.job).length;
-      return g.line = `${miss.length} missing · ${jobs} being worked on${miss.length - jobs ? ` · ${miss.length - jobs} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
+      const megaN = rows.filter((x) => x.kind === 'mega').length, other = miss.length - jobs - megaN;
+      return g.line = `${miss.length} missing · ${jobs} being worked on${megaN ? ` · ${megaN} Mega/Primal form${megaN === 1 ? '' : 's'} (need their Mega Gem)` : ''}${other > 0 ? ` · ${other} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
     },
   };
   Object.assign(GoalTypes, { region, regionMissing });
