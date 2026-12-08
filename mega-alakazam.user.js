@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.77
+// @version      3.0.0-beta.78
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.77';
+const VERSION = '3.0.0-beta.78';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5748,11 +5748,14 @@ const GemFocus = (() => {
   // Lv 100 rank 5 in the game's own battle engine), in their order. Elite allows one Legendary, so the
   // legendary list fills that slot and the rare/uncommon list the other five.
   //  [name, list, tier/place, score or null, where it is strongest]
+  // 3.0.0-beta.78: the legendary list rerun for game v0.6.01 (build bd2af65dff, Dec 8 2026) - S, A and B tiers
   const LEG = [
-    ['White Kyurem', 'S', 1, null, '#1 overall'], ['Dialga', 'S', 2, null, 'leads Elite Leagues'], ['Reshiram', 'S', 3, null, ''], ['Black Kyurem', 'S', 4, null, ''],
-    ['Kyogre', 'S', 5, null, ''], ['Ho-Oh', 'S', 6, null, 'leads Elite legendary fights'], ['Palkia', 'S', 7, null, ''],
-    ['Giratina (Origin Forme)', 'A', 8, null, ''], ['Zekrom', 'A', 9, null, ''], ['Giratina', 'A', 10, null, ''], ['Regigigas', 'A', 11, null, ''], ['Arceus (Ice)', 'A', 12, null, ''],
-    ['Groudon', 'A', 13, null, ''], ['Entei', 'A', 14, null, ''], ['Arceus (Dark)', 'A', 15, null, ''], ['Kyurem', 'A', 16, null, ''],
+    ['Ho-Oh', 'S', 1, null, 'best in Elite legendary fights'], ['White Kyurem', 'S', 2, null, 'best in the Underground'], ['Yveltal', 'S', 3, null, 'new in Kalos'], ['Black Kyurem', 'A', 4, null, 'leads Elite Leagues'],
+    ['Reshiram', 'A', 5, null, ''], ['Dialga', 'A', 6, null, ''], ['Lugia', 'A', 7, null, ''], ['Heatran', 'A', 8, null, ''],
+    ['Xerneas', 'B', 9, null, ''], ['Genesect (Chill Drive)', 'B', 10, null, ''], ['Arceus (Steel)', 'B', 11, null, ''], ['Kyogre', 'B', 12, null, ''],
+    ['Entei', 'B', 13, null, ''], ['Victini', 'B', 14, null, ''], ['Giratina', 'B', 15, null, ''], ['Zekrom', 'B', 16, null, ''],
+    ['Jirachi', 'B', 17, null, ''], ['Genesect (Burn Drive)', 'B', 18, null, ''], ['Arceus (Ice)', 'B', 19, null, ''], ['Genesect (Douse Drive)', 'B', 20, null, ''],
+    ['Giratina (Origin Forme)', 'B', 21, null, ''], ['Groudon', 'B', 22, null, ''], ['Arceus (Bug)', 'B', 23, null, ''], ['Genesect (Shock Drive)', 'B', 24, null, ''],
   ];
   const NON = [
     ['Metagross', 'Pseudo', 1, 79, 'Underground #2'], ['Garchomp', 'Pseudo', 2, 78, 'Underground #3'], ['Tyranitar', 'Pseudo', 3, 70, 'Elite #2'],
@@ -5764,7 +5767,7 @@ const GemFocus = (() => {
     ['Dewgong', 'Uncommon', 5, 51, 'League #11'], ['Darmanitan', 'Uncommon', 6, 51, 'Underground #27'], ['Froslass', 'Uncommon', 7, 49, 'Elite #57'], ['Granbull', 'Uncommon', 8, 48, 'League #53'],
     ['Hariyama', 'Uncommon', 9, 48, 'Underground #26'], ['Gastrodon', 'Uncommon', 10, 48, 'League #45'],
   ];
-  const tagOf = (r) => (r[1] === 'S' || r[1] === 'A' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
+  const tagOf = (r) => (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
   // the Discord's top player (has cleared everything and every Elite tier) - his rank-5 picks, Jimmy 2026-11-23:
   // a tag on the ones the lists have, and listed last (after the lists) for the ones they don't
   const TOP = ['Skuntank', 'Venomoth', 'White Kyurem', 'Dialga', 'Metagross', 'Magcargo', 'Gardevoir'];
@@ -5814,7 +5817,7 @@ const GemFocus = (() => {
       // your choice of copy (3.0 beta, Jimmy 2026-11-30: "swap Metagross with my shiny Metagross") wins over the default
       const pin = pins()[n], pm = pin && ms.find((m) => m.uid === pin);
       if (pm) { ms.splice(ms.indexOf(pm), 1); ms.unshift(pm); }
-      if (ms.length) out.push({ ...status(ms[0]), copies: ms.length, tag: tag + (TOP.includes(n) && listed.has(n) ? " · top player's pick" : ''), name: n, leg: r[1] === 'S' || r[1] === 'A', list: r[1], place: r[2], pts: r[3] });
+      if (ms.length) out.push({ ...status(ms[0]), copies: ms.length, tag: tag + (TOP.includes(n) && listed.has(n) ? " · top player's pick" : ''), name: n, leg: r[1] === 'S' || r[1] === 'A' || r[1] === 'B', list: r[1], place: r[2], pts: r[3] });
     }
     // the five other slots: best score first (the list's own order inside a tier)
     const leg = out.filter((x) => x.leg), non = out.filter((x) => !x.leg).sort((a, b) => b.pts - a.pts || a.place - b.place);
