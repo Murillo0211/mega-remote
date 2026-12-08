@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.86
+// @version      3.0.0-beta.87
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.86';
+const VERSION = '3.0.0-beta.87';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2158,6 +2158,48 @@ const Views = (() => {
   return { dex, engine, fights };
 })();
 
+// 3.0.0-beta.87 (Jimmy 2026-12-08, the Discord's Berry Farming Guide v0.6.01): where each berry comes from best, and
+// how long your stock lasts - from your own bag counts, sampled every hour for up to a week (Unova side only: the
+// Kalos side has its own bag). Net change: what Mega and the game use minus what drops.
+const BerryStock = (() => {
+  const KEY = 'mega-berry-snaps';
+  const SRC = {
+    starf: 'Giant Chasm loop (Axsiom Plan) ~1/h · Battle Tower shop 325 BP (floor 75+)',
+    belue: 'Battle Tower shop 250 BP (floor 75+) - the only sure source',
+    'golden-razz': 'Farm task: Jet Badge (Unova) ~9.8/h · 40 BP', bluk: 'Farm task: Jet Badge (Unova) ~9.8/h · 40 BP',
+    nanab: 'Farm task: Freeze Badge (Unova) ~4.5/h · 40 BP', enigma: 'Farm task: Freeze Badge (Unova) ~4.5/h · 40 BP',
+    lansat: 'Farm task: Trio Badge (Unova) ~7.7/h', pinap: 'Farm task: Trio Badge (Unova) ~7.7/h', cheri: 'Farm task: Trio Badge (Unova) ~7.7/h · 40 BP',
+    pomeg: 'Battle Tower shop (Kalos) 40 BP - never drops on routes', rowap: 'town events (roamers out) · 40 BP',
+    razz: 'no longer drops (v0.6.0) - what you have stays', oran: 'Day Care berry - Bug Badge loops', pecha: 'Day Care berry - Bug Badge loops', sitrus: 'Day Care berry - Bug Badge loops',
+  };
+  const base = (k) => String(k).replace(/-berry$/, '');
+  const isBerry = (k) => /-berry$|^(oran|pecha|sitrus)$/.test(k);
+  let snaps = []; try { snaps = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (__e) { __h('berrystock:1', __e); }
+  function snap() {
+    try {
+      const S = Engine.get('Game.S'); if (!S || S.link?.side === 'to') return;
+      if (snaps.length && Date.now() - snaps[snaps.length - 1].at < 3600_000) return;
+      const c = {}; for (const [k, v] of Object.entries(S.items || {})) if (isBerry(k)) c[k] = +v || 0;
+      snaps.push({ at: Date.now(), c }); snaps = snaps.filter((x) => Date.now() - x.at < 8 * 86400_000);
+      localStorage.setItem(KEY, JSON.stringify(snaps));
+    } catch (__e) { __h('berrystock:2', __e); }
+  }
+  // "lasts about N days" from the oldest sample at least 6 h old; null = not enough history yet
+  function lasts(k, have) {
+    const old = snaps.find((x) => Date.now() - x.at >= 6 * 3600_000); if (!old || old.c[k] == null) return null;
+    const hrs = (Date.now() - old.at) / 3600_000, perDay = (old.c[k] - have) / hrs * 24;
+    if (perDay <= 0.05) return { up: true, hrs };
+    return { days: have / perDay, perDay, hrs };
+  }
+  function line(k, have) {
+    const L = lasts(k, have), src = SRC[base(k)];
+    const l = !L ? 'stock history starts now (needs 6 h)' : L.up ? `not going down (last ${Math.round(L.hrs)} h)` : `lasts about ${L.days < 2 ? Math.round(L.days * 24) + ' h' : Math.round(L.days) + ' days'} (-${L.perDay < 10 ? L.perDay.toFixed(1) : Math.round(L.perDay)}/day over the last ${Math.round(L.hrs)} h)`;
+    return `${l}${src ? ` · best source: ${src}` : ''}`;
+  }
+  setInterval(snap, 10 * 60_000); setTimeout(snap, 60_000);
+  return { snap, lasts, line, SRC, base };
+})();
+
 // Settings › Berries: each boost berry on/off and how many to keep (Mega stops using it at that number)
 function berryRows(esc) {
   const FAM = { capture: 'catching', dex: 'missing Pokémon', rare: 'rare finds', xp: 'XP', money: 'money', shiny: 'shiny hunts', roam: 'roaming legendaries' };
@@ -2165,7 +2207,9 @@ function berryRows(esc) {
   const nm = (k) => { try { return DexInfo.itemName(k) || k; } catch { return k; } };
   return `<div style="margin-top:10px">${L.map((b) => `<div class="row" style="align-items:center;gap:8px">
     <label class="chk" style="flex:1;margin:0"><input type="checkbox" data-act="berry-on" data-k="${esc(b.key)}" ${b.off ? '' : 'checked'}> <b>${esc(nm(b.key))}</b> <span class="dim">· ${esc(FAM[b.family] || b.family)} ×${b.mult} · you have ${b.have}${b.active ? ' · <span class="ok">active</span>' : ''}</span></label>
-    <span class="dim" style="font-size:var(--t-s)">keep</span><input type="number" min="0" max="9999" inputmode="numeric" data-act="berry-keep" data-k="${esc(b.key)}" value="${b.keep}" style="width:64px"></div>`).join('')}
+    <span class="dim" style="font-size:var(--t-s)">keep</span><input type="number" min="0" max="9999" inputmode="numeric" data-act="berry-keep" data-k="${esc(b.key)}" value="${b.keep}" style="width:64px"></div>
+    <div class="dim" style="font-size:var(--t-s);margin:-2px 0 4px 24px">${esc(BerryStock.line(b.key, b.have))}</div>`).join('')}
+    ${(() => { const have = +(() => { try { return Engine.read('Game.itemCount', 0, 'belue-berry'); } catch { return 0; } })() || 0; return `<div class="row" style="gap:8px"><b>Belue Berry</b> <span class="dim">· shiny eggs ×2 (Day Care, a Belue before each egg) · you have ${have}</span></div><div class="dim" style="font-size:var(--t-s);margin:-2px 0 4px 24px">${esc(BerryStock.line('belue-berry', have))}</div>`; })()}
     <div class="dim" style="font-size:var(--t-s);margin-top:4px">Unchecked: Mega never uses that berry (it uses a weaker one of the same kind if it has one). Keep: Mega stops when you're down to that many.</div></div>`;
 }
 
@@ -3158,7 +3202,7 @@ Views.planAdd = (w, ui, esc) => {
     <div class="note dim">Exactly what the plan does when it has nothing to do - levels your team first, then your strongest in the PC, in the chapter with the best XP per hour - but as a goal in your list: goals above it go first, goals below wait. It never finishes by itself; remove or pause it when you're done.</div></div>`;
   } else if (String(ui.addType).startsWith('discord-')) {
     const k = ui.addType.slice(8), v = (GoalTypes.discordSpots || {})[k] || {};
-    const WHY = { money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
+    const WHY = { 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
     h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to plan</button>
     <div class="note dim">From the Discord's Auto-Replay Farming Guide (made on game v0.5.091 - later versions changed XP and money for older regions, so Mega's own measuring may disagree). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
   } else if (ui.addType === 'night') {
@@ -3166,7 +3210,7 @@ Views.planAdd = (w, ui, esc) => {
     const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
     try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:63', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:63', __e); }
     const has = Plan.hasType('night');
-    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, B, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
+    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
     <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, Legendary B, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
     <div class="note" style="margin-top:6px"><b>If it ran now:</b> ${now.length ? now.join(', ') : '<span class="dim">nobody on the lists has the gems yet (geodes opened at the time may change that)</span>'}</div>`;
   } else if (ui.addType === 'bloc') {
@@ -3629,6 +3673,9 @@ const Tasks = (() => {
     { k: 'd-axsiom', cat: 'col', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
     { k: 'd-mix', cat: 'col', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
     { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Kanto Victory Road.' },
+    { k: 'd-berry-gr', cat: 'col', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
+    { k: 'd-berry-lpc', cat: 'col', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
+    { k: 'd-berry-ne', cat: 'col', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
     { k: 'league', cat: 'evt', ic: 'trophy', name: 'Elite League', t: 'league', hint: 'Win a region\'s tiers for Legendary gems.' },
     { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
@@ -5761,15 +5808,17 @@ const GemFocus = (() => {
     ['Jirachi', 'B', 17, null, ''], ['Genesect (Burn Drive)', 'B', 18, null, ''], ['Arceus (Ice)', 'B', 19, null, ''], ['Genesect (Douse Drive)', 'B', 20, null, ''],
     ['Giratina (Origin Forme)', 'B', 21, null, ''], ['Groudon', 'B', 22, null, ''], ['Arceus (Bug)', 'B', 23, null, ''], ['Genesect (Shock Drive)', 'B', 24, null, ''],
   ];
+  // 3.0.0-beta.87: the Discord's Rare & Uncommon Investment Tier List rerun for game v0.6.01 (build bd2af65dff,
+  // Dec 8 2026): 396 species at Lv 100 rank 5 in the game's engine. Goodra is the 7th pseudo; Slaking is Rare now.
   const NON = [
-    ['Metagross', 'Pseudo', 1, 79, 'Underground #2'], ['Garchomp', 'Pseudo', 2, 78, 'Underground #3'], ['Tyranitar', 'Pseudo', 3, 70, 'Elite #2'],
-    ['Hydreigon', 'Pseudo', 4, 65, 'Elite #12'], ['Salamence', 'Pseudo', 5, 64, 'Underground #7'], ['Dragonite', 'Pseudo', 6, 61, 'Underground #11'],
-    ['Slaking', 'Rare', 1, 92, 'Underground #1'], ['Gyarados', 'Rare', 2, 78, 'League #3'], ['Walrein', 'Rare', 3, 74, 'League #1'], ['Mamoswine', 'Rare', 4, 71, 'League #2'],
-    ['Rhyperior', 'Rare', 5, 68, 'Elite #7'], ['Feraligatr', 'Rare', 6, 67, 'League #4'], ['Emboar', 'Rare', 7, 66, 'Elite #8'], ['Lapras', 'Rare', 8, 66, 'League #10'],
-    ['Chandelure', 'Rare', 9, 65, 'Elite #1'], ['Glaceon', 'Rare', 10, 64, 'League #12'],
-    ['Scrafty', 'Uncommon', 1, 61, 'Underground #15'], ['Escavalier', 'Uncommon', 2, 60, 'Elite #9'], ['Skuntank', 'Uncommon', 3, 53, 'Elite #3'], ['Golurk', 'Uncommon', 4, 52, 'Underground #36'],
-    ['Dewgong', 'Uncommon', 5, 51, 'League #11'], ['Darmanitan', 'Uncommon', 6, 51, 'Underground #27'], ['Froslass', 'Uncommon', 7, 49, 'Elite #57'], ['Granbull', 'Uncommon', 8, 48, 'League #53'],
-    ['Hariyama', 'Uncommon', 9, 48, 'Underground #26'], ['Gastrodon', 'Uncommon', 10, 48, 'League #45'],
+    ['Metagross', 'Pseudo', 1, 62, 'Underground #3'], ['Hydreigon', 'Pseudo', 2, 57, 'Underground #6'], ['Garchomp', 'Pseudo', 3, 56, 'League #14'],
+    ['Tyranitar', 'Pseudo', 4, 50, 'Elite #14'], ['Dragonite', 'Pseudo', 5, 48, 'League #46'], ['Salamence', 'Pseudo', 6, 48, 'League #31'], ['Goodra', 'Pseudo', 7, 37, 'Underground #59'],
+    ['Lapras', 'Rare', 1, 72, 'League #3'], ['Glaceon', 'Rare', 2, 71, 'League #1'], ['Venusaur', 'Rare', 3, 67, 'Elite #1'], ['Gardevoir', 'Rare', 4, 67, 'Elite #3'],
+    ['Lucario', 'Rare', 5, 59, 'League #2'], ['Gallade', 'Rare', 6, 56, 'Elite #11'], ['Volcarona', 'Rare', 7, 55, 'League #11'], ['Slaking', 'Rare', 8, 55, 'Underground #1'],
+    ['Rampardos', 'Rare', 9, 54, 'Elite #25'], ['Togekiss', 'Rare', 10, 54, 'Underground #2'],
+    ['Escavalier', 'Uncommon', 1, 64, 'Elite #2'], ['Poliwrath', 'Uncommon', 2, 64, 'Elite #6'], ['Tangrowth', 'Uncommon', 3, 63, 'Underground #7'], ['Walrein', 'Uncommon', 4, 62, 'League #6'],
+    ['Vanilluxe', 'Uncommon', 5, 61, 'League #5'], ['Weavile', 'Uncommon', 6, 58, 'League #4'], ['Skuntank', 'Uncommon', 7, 57, 'Elite #16'], ['Exeggutor', 'Uncommon', 8, 56, 'Elite #4'],
+    ['Magnezone', 'Uncommon', 9, 55, 'League #12'], ['Toxicroak', 'Uncommon', 10, 52, 'League #21'],
   ];
   // 3.0.0-beta.79: the Discord's Best Megas Top 20 (game v0.6.01, Dec 8 2026). A Mega ranks up with Opals of its types
   // (3 Legendary gems of a type fuse into 1 Opal in the Underground); it starts from a rank-0 Pokémon and stays Mega.
@@ -10901,6 +10950,11 @@ const Plan = (() => {
     // Axsiom's run (Jimmy 2026-11-23, from the Discord): Giant Chasm with ONE carrier (his are rank V), the rest leveling,
     // and the Shiny berry on 24/7 with Money and XP - Giant Chasm can drop Shiny berries, so it keeps itself going
     axsiom: { title: 'Axsiom Plan', where: 'Giant Chasm', kind: 'level', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Giant Chasm'), berry: 'xp', keep: ['shiny', 'capture', 'money'] }, // capture: a shiny gets one ball - Golden Razz x1.5 / Razz x1.25 (Jimmy 2026-11-23)
+    // 3.0.0-beta.87: the Discord's Berry Farming Guide (v0.6.01) - the best Unova loops for the berries Jimmy runs low on
+    // (Unova side: the berries land in the same bag Mega uses). Kalos's Psychic/Bug Badge loops are better but drop into the Kalos bag.
+    'berry-gr': { title: 'Farm Golden Razz + Bluk', where: 'Jet Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Jet'), berry: 'xp' },
+    'berry-lpc': { title: 'Farm Lansat + Pinap + Cheri', where: 'Trio Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Triple'), berry: 'xp' },
+    'berry-ne': { title: 'Farm Nanab + Enigma', where: 'Freeze Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Stalactite'), berry: 'xp' },
     candy: { title: 'Exp. Candies', where: 'Kanto Victory Road', kind: 'sweep', find: () => findCh((c) => (c.reg || 'kanto') === 'kanto' && eng(c) === 'Victory Road') },
   };
   // where a spot is: its first chapter, every chapter of it (a League is several), and the game's loop key for it
@@ -11377,7 +11431,7 @@ const Plan = (() => {
 (() => {
   const { E, S, name } = GoalKit;
   const U = () => E.get('Underground');
-  const MAX_RANKS = 5, ORDER = [['S', 99], ['A', 99], ['B', 99], ['Pseudo', 99], ['Rare', 10], ['Uncommon', 10]]; // B: Jimmy 2026-12-08, until the Rare/Uncommon list is redone
+  const MAX_RANKS = 5, ORDER = [['S', 99], ['A', 99], ['Pseudo', 99], ['Rare', 10], ['Uncommon', 10]]; // B was in until the Rare/Uncommon list was redone (Jimmy 2026-12-08); it is now (beta.87)
   const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   // the Discord picks in Jimmy's order (each list keeps the Discord order; Rare and Uncommon: the top 10 only)
