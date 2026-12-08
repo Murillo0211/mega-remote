@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.80
+// @version      3.0.0-beta.81
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.80';
+const VERSION = '3.0.0-beta.81';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6152,6 +6152,41 @@ const GemFocus = (() => {
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * GiftAuto (3.0.0-beta.81, Jimmy 2026-12-08 "Yes"): a story gift with ONE Pokémon in it (Kalos: Lucario, Lapras) is
+ * taken by Mega so the story run doesn't stop. In the game's code every Pokémon gift pauses the run (adv.pending) until
+ * its gift screen is tapped, even with nothing to choose. Never for: starters, gifts with 2+ Pokémon (fossils, Hitmon...),
+ * item gifts, trades, or a full box (the game would hand out money instead of the Pokémon).
+ * How: the game's gift screen on screen -> Mega presses its own Skip / taps it (the game then gives the Pokémon itself);
+ * no gift screen -> the game's own Adventure.chooseGift (tested on a copy of the save: Lapras Lv 38, pause cleared).
+ * --------------------------------------------------------------------------------------------- */
+var GiftAuto;
+{
+  const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
+  let lastTry = 0, logged = '';
+  function take(p) {
+    const gf = p?.type === 'gift' ? p.gift : null;
+    if (!gf || gf.items || gf.trade || /^starter/.test(gf.key || '') || (gf.choices || []).length !== 1) return false;
+    if (!safe(() => E.read('Game.hasRoom', true), true)) return false;
+    if (Date.now() - lastTry < 6000) return true;
+    lastTry = Date.now();
+    const id = gf.choices[0], nm = E.get('Game.DEX')?.[id]?.name || `#${id}`;
+    const fx = document.querySelector('.lk-fx');
+    if (fx) {
+      const sk = fx.querySelector('.fx-skip');
+      if (sk && !sk.disabled && !sk.dataset.gone) sk.click(); else fx.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      if (logged !== gf.key) { logged = gf.key; Log.add(`story: took the gift ${nm} Lv ${gf.level} - the only Pokémon offered (Mega tapped through the game's gift screen)`); }
+    } else {
+      const r = safe(() => E.get('Adventure').chooseGift(id), null);
+      safe(() => E.call('Game.save'));
+      if (logged !== gf.key) { logged = gf.key; Log.add(r?.mon ? `story: took the gift ${nm} Lv ${r.mon.level}${r.mon.shiny ? ' ✨' : ''} - the only Pokémon offered` : `story: tried to take the gift ${nm} - the game didn't hand it over, it will ask you`); }
+      if (!r?.mon) return false;
+    }
+    return true;
+  }
+  GiftAuto = { take };
+}
+
+/* ---------------------------------------------------------------------------------------------
  * Tastes (3.0.0-beta.80, Jimmy 2026-12-08 - the Discord's Pokéblock Taste Guide, "I don't understand it"): a section of
  * the Rank Up tab. For your Discord picks: what each one likes and hates today, what it should like and hate, and a
  * Feed button for the Like color. The game's rules (read in its code, TASTES):
@@ -8122,6 +8157,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const un = +(S().adv?.unlocked ?? 0);
       if (un < chs[0]) return { state: 'wait', why: 'region not unlocked yet' };
       const pend = S().adv?.pending;
+      if (pend && GiftAuto.take(pend)) return { state: 'wait', why: `taking the gift: ${name(pend.gift.choices[0])} (the only Pokémon offered - nothing to choose)` };
       if (pend) { if (!g.askedPend) { g.askedPend = true; Plan.save(); try { Notify.send('problem', 'Poke\'Catch needs you', 'The game is waiting for a choice in your story run (a gift or a question). Open the game and choose.'); } catch (__e) { __h('70-plan-02-story:31', __e); } } return { state: 'wait', why: 'the game is waiting for you to choose something' }; }
       g.askedPend = false;
       const mons = (E.read('Game.sideMons', []) || []);
