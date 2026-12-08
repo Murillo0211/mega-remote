@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.81
+// @version      3.0.0-beta.82
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.81';
+const VERSION = '3.0.0-beta.82';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6245,10 +6245,10 @@ var GiftAuto;
         const rows = (safe(() => GemFocus.watchRows(), []) || []).map(rowOf);
         for (const x of rows.slice(0, 40)) {
           const D = E.get('Game.DEX') || {}, nm = esc(D[x.m.id]?.name || '?') + (x.m.shiny ? ' ✨' : '');
-          const verdict = x.badHate ? `<span class="warn">hates ${STAT[x.a.like]}, the stat it hits with - needs Rainbow Pokéblocks first</span>`
+          const verdict = x.none ? `<span class="warn">no taste yet - give it a Rainbow Pokéblock first (the game only takes colored blocks once it has a taste), then come back here</span>` : x.badHate ? `<span class="warn">hates ${STAT[x.a.like]}, the stat it hits with - needs Rainbow Pokéblocks first</span>`
             : x.need ? `<b>feed ${x.need} ${COLOR[x.a.like]}</b> to max ${STAT[x.a.like]} (+20%)${x.hateOk ? '' : ` <span class="dim">· its hate (${x.hateNow}) is fine to keep - the ideal dump is ${STAT[x.a.hate]}</span>`}`
             : `<span class="ok">done: ${STAT[x.a.like]} maxed</span>`;
-          const can = !x.badHate && x.need > 0;
+          const can = !x.none && !x.badHate && x.need > 0;
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><img src="${Engine.sprite(x.m.id)}" width="36" height="36" style="image-rendering:pixelated;flex:none"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm}</b> <span class="dim">· ${esc(x.r.list || '')} · ${x.a.why}</span>`
             + `<div style="font-size:var(--t-s)">Likes: ${x.likeNow} · Hates: ${x.hateNow}</div><div style="font-size:var(--t-s)">${verdict}</div></div>`
             + (can ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(x.m.uid)}" data-stat="${x.a.like}" data-n="${x.need}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} ${x.need} ${COLOR[x.a.like]} Pokéblocks (${STAT[x.a.like]})? It stops if you run out.`)}" style="width:auto;margin:0;flex:none">Feed</button>` : '') + `</div>`;
