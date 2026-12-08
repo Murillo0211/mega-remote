@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.78
+// @version      3.0.0-beta.79
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.78';
+const VERSION = '3.0.0-beta.79';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3166,8 +3166,8 @@ Views.planAdd = (w, ui, esc) => {
     const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
     try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:63', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:63', __e); }
     const has = Plan.hasType('night');
-    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
-    <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
+    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, B, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
+    <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, Legendary B, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
     <div class="note" style="margin-top:6px"><b>If it ran now:</b> ${now.length ? now.join(', ') : '<span class="dim">nobody on the lists has the gems yet (geodes opened at the time may change that)</span>'}</div>`;
   } else if (ui.addType === 'bloc') {
     h += `<button class="btn" data-act="plan-add-bloc" ${Plan.hasType('bloc') ? 'disabled' : ''}>${Plan.hasType('bloc') ? 'In your queue' : 'Add to plan'}</button>
@@ -5767,14 +5767,18 @@ const GemFocus = (() => {
     ['Dewgong', 'Uncommon', 5, 51, 'League #11'], ['Darmanitan', 'Uncommon', 6, 51, 'Underground #27'], ['Froslass', 'Uncommon', 7, 49, 'Elite #57'], ['Granbull', 'Uncommon', 8, 48, 'League #53'],
     ['Hariyama', 'Uncommon', 9, 48, 'Underground #26'], ['Gastrodon', 'Uncommon', 10, 48, 'League #45'],
   ];
-  const tagOf = (r) => (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
+  // 3.0.0-beta.79: the Discord's Best Megas Top 20 (game v0.6.01, Dec 8 2026). A Mega ranks up with Opals of its types
+  // (3 Legendary gems of a type fuse into 1 Opal in the Underground); it starts from a rank-0 Pokémon and stays Mega.
+  // They show here once you have that Mega.
+  const MEGA = [['Mega Venusaur', 'Mega', 1, null, 'best Mega in Elite legendary fights'], ['Mega Tyranitar', 'Mega', 2, null, 'best Mega in Elite Leagues'], ['Mega Garchomp', 'Mega', 3, null, ''], ['Mega Swampert', 'Mega', 4, null, ''], ['Mega Salamence', 'Mega', 5, null, ''], ['Mega Camerupt', 'Mega', 6, null, ''], ['Mega Blastoise', 'Mega', 7, null, ''], ['Mega Ampharos', 'Mega', 8, null, ''], ['Mega Slowbro', 'Mega', 9, null, ''], ['Mega Abomasnow', 'Mega', 10, null, ''], ['Mega Metagross', 'Mega', 11, null, ''], ['Mega Gallade', 'Mega', 12, null, ''], ['Mega Heracross', 'Mega', 13, null, ''], ['Mega Gardevoir', 'Mega', 14, null, ''], ['Mega Gyarados', 'Mega', 15, null, ''], ['Mega Altaria', 'Mega', 16, null, ''], ['Mega Charizard Y', 'Mega', 17, null, ''], ['Mega Scizor', 'Mega', 18, null, ''], ['Mega Aerodactyl', 'Mega', 19, null, ''], ['Mega Kangaskhan', 'Mega', 20, null, '']];
+  const tagOf = (r) => r[1] === 'Mega' ? `Best Megas #${r[2]}${r[4] ? ` · ${r[4]}` : ''} · ranks up with Opals` : (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
   // the Discord's top player (has cleared everything and every Elite tier) - his rank-5 picks, Jimmy 2026-11-23:
   // a tag on the ones the lists have, and listed last (after the lists) for the ones they don't
   const TOP = ['Skuntank', 'Venomoth', 'White Kyurem', 'Dialga', 'Metagross', 'Magcargo', 'Gardevoir'];
-  const listed = new Set([...LEG, ...NON].map((r) => r[0]));
+  const listed = new Set([...LEG, ...NON, ...MEGA].map((r) => r[0]));
   const EXTRA = TOP.filter((n) => !listed.has(n)).map((n) => [n, 'Top', 0, 0, '']);
   const tagOf2 = (r) => (r[1] === 'Top' ? "the top player's rank-5 pick (not on the lists)" : tagOf(r));
-  const WATCH = [...LEG, ...NON, ...EXTRA].map((r) => [r[0], tagOf2(r), r]);
+  const WATCH = [...LEG, ...NON, ...MEGA, ...EXTRA].map((r) => [r[0], tagOf2(r), r]);
   const nameOf = (id) => { try { return Casing.names(E.get('Game.DEX')[id].name); } catch { return '#' + id; } };
   const gems = () => E.get('Game.S')?.under?.gems || {};
   const tierOf = (k) => +String(k).split(':')[1] || 0;
@@ -11069,7 +11073,7 @@ const Plan = (() => {
 (() => {
   const { E, S, name } = GoalKit;
   const U = () => E.get('Underground');
-  const MAX_RANKS = 5, ORDER = [['S', 99], ['A', 99], ['Pseudo', 99], ['Rare', 10], ['Uncommon', 10]];
+  const MAX_RANKS = 5, ORDER = [['S', 99], ['A', 99], ['B', 99], ['Pseudo', 99], ['Rare', 10], ['Uncommon', 10]]; // B: Jimmy 2026-12-08, until the Rare/Uncommon list is redone
   const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   // the Discord picks in Jimmy's order (each list keeps the Discord order; Rare and Uncommon: the top 10 only)
