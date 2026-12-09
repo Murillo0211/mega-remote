@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.98
+// @version      3.0.0-beta.99
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.98';
+const VERSION = '3.0.0-beta.99';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6995,7 +6995,12 @@ const GymPlan = (() => {
     'kalos:Team Flare': [[26, 591, 553, 658, 448, 130]],
     // Iceberg Badge (Wulfric), Discord: Tyranitar 64, Heatmor 63, Durant 67, Chesnaught 62, Mega Lucario 64, Gyarados 64.
     // Whole chapter in the engine at the cap (67): 38 of 40 (the Team Flare team at 67: 35 of 40; either at 64: 1-9 of 40)
-    'kalos:Badge Iceberg': [[248, 631, 632, 652, 448, 130]] };
+    // + Jimmy 2026-12-08 "this can also be used for chapter 11 and 12": Gyarados, Pyroar, Magnezone, Beartic, Mega Lucario,
+    // Krookodile. Engine, whole chapter: Iceberg at 67: 30 of 30. Victory Road at 72: 14 of 30 - there the Team Flare
+    // team (all yours) won 24 of 30 and the Iceberg Discord team 25 of 30, so Victory Road gets all three and the best
+    // one by Mega's score goes.
+    'kalos:Badge Iceberg': [[130, 668, 462, 614, 448, 553], [248, 631, 632, 652, 448, 130]],
+    'kalos:Route Victoire': [[26, 591, 553, 658, 448, 130], [248, 631, 632, 652, 448, 130], [130, 668, 462, 614, 448, 553]] };
   const guideTeams = (ch) => safe(() => { const c = ST().CHAPTERS[ch]; const reg = ST().regionOf(ch)?.key; if (c?.league && reg === 'kalos') return KALOS_GUIDE; return GYM_GUIDE[`${reg}:${c?.name}`] || []; }, []);
   const guideOn = (ch) => guideTeams(ch).length > 0;
   const guideIdsOf = (ch) => new Set(guideTeams(ch).flat());
@@ -7172,6 +7177,7 @@ const GymPlan = (() => {
       if (s > bs) { bs = s; best = t; }
     }
     // the Kalos League guide's teams, as they are (5 of 6 found: the 6th from Mega's own pick)
+    let gBest = null, gS = -1, gIx = 0;
     if (guideOn(G.ch)) for (const ids of guideTeams(G.ch)) {
       // exact form first; else the same family (a Weepinbell waiting on its Leaf Stone stands in for Victreebel)
       const t = ids.map((gid) => pool.find((x) => guideId(x.id) === gid) || pool.find((x) => fam(x.id).includes(gid))).filter(Boolean);
@@ -7180,8 +7186,10 @@ const GymPlan = (() => {
       // Mega's score only looks at the gym fight; the guide's team was picked for the whole chapter (Fairy Badge: Mega's
       // own pick lost on the routes before Valerie), so it wins unless Mega's model scores it under 40% of its own best (beta.97: at Team Flare the model put
       // Garchomp + Relicanth ahead, while the whole chapter in the game's engine gave the Discord team 5 of 40 and others 0)
-      const s = await obj(t); if (s >= bs * 0.4) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
+      const s = await obj(t); if (s > gS) { gS = s; gBest = t; gIx = guideTeams(G.ch).indexOf(ids) + 1; }
     }
+    // the best of the chapter's Discord teams (by Mega's score) goes unless it scores under 40% of Mega's own best
+    if (gBest && gS >= bs * 0.4) { bs = Math.max(bs, gS); best = gBest; G.guide = gIx; }
     return { greedy: greedy.map((x) => x.id), cov: best ? covScore(best) : 0, team: best || [], win: best ? simWin(best.map((x) => x.mon), G) : 0, soft: best ? simWin(best.map((x) => x.mon), G) : 0, run: best ? simRun(best.map((x) => x.mon), G) : null };
   }
   // plan the gym of chapter `ch` (cached per gym + side). Returns the saved plan, or null while it's thinking.
