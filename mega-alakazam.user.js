@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.93
+// @version      3.0.0-beta.94
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.93';
+const VERSION = '3.0.0-beta.94';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7031,7 +7031,7 @@ const GymPlan = (() => {
   }
   // 0..1: the win chance at full gym power counts most; 70% and 40% of the gym's extra power count less
   const LEVELS = [[1, 1], [0.7, 0.35], [0.4, 0.15]];
-  const PLAN_V = 17; // bump when the scoring changes: saved plans from before are redone
+  const PLAN_V = 18; // bump when the scoring changes: saved plans from before are redone
   // fast: only the Auto Switch lineup (what really happens), used while searching
   const winA = (team, foes, power) => (team.length > 1 && foes.length ? winRaw(autoOrder(team, foes), foes, power) : winRaw(team, foes, power));
   const grade = (team, foes, P, wf = win) => {
@@ -7166,8 +7166,8 @@ const GymPlan = (() => {
       if (t.length < 5) continue;
       for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x))) t.push(x); }
       // Mega's score only looks at the gym fight; the guide's team was picked for the whole chapter (Fairy Badge: Mega's
-      // own pick lost on the routes before Valerie), so it wins unless it scores clearly (10%+) lower
-      const s = await obj(t); if (s >= bs * 0.9) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
+      // own pick lost on the routes before Valerie), so it wins unless it scores clearly (25%+) lower
+      const s = await obj(t); if (s >= bs * 0.75) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
     }
     return { greedy: greedy.map((x) => x.id), cov: best ? covScore(best) : 0, team: best || [], win: best ? simWin(best.map((x) => x.mon), G) : 0, soft: best ? simWin(best.map((x) => x.mon), G) : 0, run: best ? simRun(best.map((x) => x.mon), G) : null };
   }
@@ -7199,7 +7199,7 @@ const GymPlan = (() => {
       // your actual current team always competes too (the search samples, and could miss it)
       const curMons = (E.get('Game.S')?.team || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
       if (curMons.length && !banned(ch, curMons.map((m) => m.uid))) { const cur = curMons.map((m) => nowPool.find((x) => x.uid === m.uid)).filter(Boolean); const cw = simWin(cur.map((x) => x.mon), G); if (cw >= now.win - 0.02) Object.assign(now, { team: cur, win: Math.max(cw, now.win), soft: Math.max(cw, now.win), current: true }); /* a tie keeps the team you have (no swapping back and forth) */ }
-      let plan = await search(pool, G, 1600, (n) => { b.done = 700 + n; });
+      G.guide = 0; let plan = await search(pool, G, 1600, (n) => { b.done = 700 + n; });
       // 3.0 beta: the teams Mega's model picked are now played in the game's own engine (from the Pokémon Center to the
       // leader); its numbers replace the model's. A planned team that still needs catches can't be played yet - its
       // number stays Mega's estimate and says so.
@@ -7207,7 +7207,10 @@ const GymPlan = (() => {
       { const en = await engineOf(now.team); if (en) Object.assign(now, { win: en.ko, engine: true, steps: en.steps }); }
       { const en = plan.team === now.team ? null : await engineOf(plan.team); if (en) Object.assign(plan, { win: en.ko, engine: true, steps: en.steps }); }
       // always the one that needs less training: if what's ready right now wins about as well, that's the plan
-      if (now.team.length && now.win >= plan.win - 0.03) plan = { ...now, ready: true };
+      // ...except a Discord team for this chapter (3.0.0-beta.94, Jimmy: "it's not catching the Pokémon it needs"): Mega's
+      // number is only the Pokémon Center to the leader, where both read 100% at Valerie - the losses were on the
+      // routes before her (the whole chapter in the engine: Discord 45 of 60, the ready team 33 of 60)
+      if (now.team.length && now.win >= plan.win - 0.03 && !G.guide) plan = { ...now, ready: true };
       const r = {
         v: PLAN_V, ch, at: Date.now(), sig: sig(ch), gym: G.name, chapter: G.chapter, cap: G.cap, foes: G.foes.map((f) => [f.id, f.level]),
         trainers: G.trainers || 0,
@@ -7218,6 +7221,7 @@ const GymPlan = (() => {
         plan: { win: plan.win, engine: !!plan.engine, soft: plan.soft, run: plan.run, ready: !!plan.ready, team: plan.team.map((x) => x.kind === 'own' ? { kind: 'own', uid: x.uid, id: x.id, from: x.from.id, level: x.from.level } : { kind: 'catch', id: x.id, base: x.base, ch: x.ch, where: x.where, mins: Math.round(x.mins || 0) }) },
       };
       saved[ch] = r; for (const k of Object.keys(saved).sort((a, b) => saved[b].at - saved[a].at).slice(3)) delete saved[k]; keep();
+      try { if (G.guide) Log.add(`gym plan for ${G.name}: going with the Discord team${guideTeams(ch).length > 1 ? ' #' + G.guide : ''} - catches and training for it come first`); } catch (__e) { __h('66-gymplan:guide', __e); }
       try { Log.add(`gym plan for ${G.name}: your team now ${Math.round(now.win * 100)}% (${now.engine ? "game's engine" : "Mega's estimate"}), best possible ${Math.round(plan.win * 100)}% (${plan.engine ? "game's engine" : "Mega's estimate - needs catches first"}) (${r.plan.team.map((t) => D()[t.id]?.name).join(', ')})${G.trainers ? ` - ranked on the ${G.trainers} trainers after the last Pokémon Center too` : ''}`); } catch (__e) { __h('66-gymplan:290', __e); }
       try { UI.refresh?.(); } catch (__e) { __h('66-gymplan:291', __e); }
       return r;
