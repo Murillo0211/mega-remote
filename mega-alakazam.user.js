@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.94
+// @version      3.0.0-beta.95
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.94';
+const VERSION = '3.0.0-beta.95';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6983,7 +6983,10 @@ const GymPlan = (() => {
   // Gyarados 52. In the game's engine over the whole chapter at Lv 52 it won 43 of 60 vs 15 of 60 for Mega's own pick.
   // Psychic Badge (Olympia), same Discord thread: Rotom 55, Abomasnow 55, Gyarados 57, Sneasel 56, Drapion 56,
   // Chandelure 57 - whole chapter in the game's engine at those levels: 25 of 40 (Mega's Fairy-chapter team at 57: 3 of 40).
-  const GYM_GUIDE = { 'kalos:Badge Nymphe': [[282, 71, 181, 455, 452, 130]], 'kalos:Badge Psychisme': [[479, 460, 130, 215, 452, 609]] };
+  const GYM_GUIDE = { 'kalos:Badge Nymphe': [[282, 71, 181, 455, 452, 130]], 'kalos:Badge Psychisme': [[479, 460, 130, 215, 452, 609]],
+    // Team Flare (Jimmy 2026-12-08, Discord): Raichu 62, Amoonguss 58, Krookodile 62, Greninja 62, Lucario 62, Gyarados 62 -
+    // a hard chapter: whole chapter in one go at those levels 5 of 40 in the engine; the Fairy and Psychic teams at 62: 0 of 40
+    'kalos:Team Flare': [[26, 591, 553, 658, 448, 130]] };
   const guideTeams = (ch) => safe(() => { const c = ST().CHAPTERS[ch]; const reg = ST().regionOf(ch)?.key; if (c?.league && reg === 'kalos') return KALOS_GUIDE; return GYM_GUIDE[`${reg}:${c?.name}`] || []; }, []);
   const guideOn = (ch) => guideTeams(ch).length > 0;
   const guideIdsOf = (ch) => new Set(guideTeams(ch).flat());
