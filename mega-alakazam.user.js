@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.89
+// @version      3.0.0-beta.90
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.89';
+const VERSION = '3.0.0-beta.90';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6978,8 +6978,13 @@ const GymPlan = (() => {
     [131, 445, 103, 448, 149, 248], [248, 3, 462, 445, 584, 306],
   ];
   const MEGA_OF = { 74481: 448, 70031: 3 };
-  const guideOn = (ch) => safe(() => { const c = ST().CHAPTERS[ch]; return !!c?.league && ST().regionOf(ch)?.key === 'kalos'; }, false);
-  const guideIds = new Set(KALOS_GUIDE.flat());
+  // 3.0.0-beta.90 (Jimmy 2026-12-08): single gym teams the Discord shared, by chapter (region:French chapter name).
+  // Fairy Badge (Valerie), credit: creations - Gardevoir 52, Victreebel 52, Ampharos 52, Carnivine 51, Drapion 52,
+  // Gyarados 52. In the game's engine over the whole chapter at Lv 52 it won 43 of 60 vs 15 of 60 for Mega's own pick.
+  const GYM_GUIDE = { 'kalos:Badge Nymphe': [[282, 71, 181, 455, 452, 130]] };
+  const guideTeams = (ch) => safe(() => { const c = ST().CHAPTERS[ch]; const reg = ST().regionOf(ch)?.key; if (c?.league && reg === 'kalos') return KALOS_GUIDE; return GYM_GUIDE[`${reg}:${c?.name}`] || []; }, []);
+  const guideOn = (ch) => guideTeams(ch).length > 0;
+  const guideIdsOf = (ch) => new Set(guideTeams(ch).flat());
   const guideId = (id) => MEGA_OF[id] ?? +id;
   const winRaw = (team, foes, power) => safe(() => +E.call('Adventure.winChance', team, foes, 'gym', 1, power) || 0, 0);
   // ---- the game's Auto Switch: in a real fight the healthy Pokémon with the best matchup against the foe on the
@@ -7084,7 +7089,7 @@ const GymPlan = (() => {
         if (ownFam.has(+p.id)) continue;
         const mins = (1 / Math.max(p.w, 1e-6)) / (rate / 60);
         const id = evolveTo(p.id, cap), k = 'c' + id;
-        if (mins > 15 && !(guideOn(G.ch) && guideIds.has(id))) continue; // the guide's members are worth a longer hunt
+        if (mins > 15 && !guideIdsOf(G.ch).has(id)) continue; // the guide's members are worth a longer hunt
         const prev = out.find((x) => x.key === k);
         if (prev) { if (mins < prev.mins) Object.assign(prev, { base: +p.id, ch, mins, where: st.CHAPTERS[ch]?.name }); continue; }
         if (seen.has('o' + id)) continue; seen.add(k);
@@ -7152,11 +7157,14 @@ const GymPlan = (() => {
       if (s > bs) { bs = s; best = t; }
     }
     // the Kalos League guide's teams, as they are (5 of 6 found: the 6th from Mega's own pick)
-    if (guideOn(G.ch)) for (const ids of KALOS_GUIDE) {
-      const t = ids.map((gid) => pool.find((x) => guideId(x.id) === gid)).filter(Boolean);
+    if (guideOn(G.ch)) for (const ids of guideTeams(G.ch)) {
+      // exact form first; else the same family (a Weepinbell waiting on its Leaf Stone stands in for Victreebel)
+      const t = ids.map((gid) => pool.find((x) => guideId(x.id) === gid) || pool.find((x) => fam(x.id).includes(gid))).filter(Boolean);
       if (t.length < 5) continue;
       for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x))) t.push(x); }
-      const s = await obj(t); if (s >= bs) { bs = s; best = t; G.guide = KALOS_GUIDE.indexOf(ids) + 1; }
+      // Mega's score only looks at the gym fight; the guide's team was picked for the whole chapter (Fairy Badge: Mega's
+      // own pick lost on the routes before Valerie), so it wins unless it scores clearly (10%+) lower
+      const s = await obj(t); if (s >= bs * 0.9) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
     }
     return { greedy: greedy.map((x) => x.id), cov: best ? covScore(best) : 0, team: best || [], win: best ? simWin(best.map((x) => x.mon), G) : 0, soft: best ? simWin(best.map((x) => x.mon), G) : 0, run: best ? simRun(best.map((x) => x.mon), G) : null };
   }
