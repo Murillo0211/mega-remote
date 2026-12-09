@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.100
+// @version      3.0.0-beta.101
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.100';
+const VERSION = '3.0.0-beta.101';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4431,6 +4431,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       renderBody(true); return;
     }
     if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:417', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
+    if (act === 'gym-newest') {
+      const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
+      g.trainNewest = !g.trainNewest; Plan.save();
+      Log.add(`story: Train in the newest chapter ${g.trainNewest ? 'on - leveling moves to the chapter you\'re stuck on' : 'off - leveling goes back to the best cleared chapter'}`);
+      renderBody(true); return;
+    }
     if (act === 'gym-go' || act === 'gym-train') {
       const g = (Plan.goals || []).find((x) => !x.done && x.type === 'story'); if (!g) return;
       try { if (act === 'gym-go') GoalTypes.story.goFight(g); else GoalTypes.story.trainThese(g); } catch (e) { Log.add('story button: ' + e.message); }
@@ -6607,7 +6613,9 @@ Views.league = (esc) => {
         h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
           <button class="btn" data-act="gymplan-run" data-ch="${s.ch}" ${B ? 'disabled' : ''}>${B ? 'Simulating…' : 'Simulate the Fight'}</button>
           ${sg ? `<button class="btn${sg.goFight ? '' : ' gold'}" data-act="gym-go" ${sg.goFight ? 'disabled' : ''}>${sg.goFight ? 'Fighting…' : 'Go Fight'}</button>` : ''}
-          ${sg && canTrain ? `<button class="btn${sg.levelFirst ? '' : ' gold'}" data-act="gym-train">${sg.levelFirst ? 'Train These (training now)' : 'Train These'}</button>` : ''}</div>
+          ${sg && canTrain ? `<button class="btn${sg.levelFirst ? '' : ' gold'}" data-act="gym-train">${sg.levelFirst ? 'Train These (training now)' : 'Train These'}</button>` : ''}
+          ${sg ? `<button class="btn${sg.trainNewest ? ' gold' : ''}" data-act="gym-newest">${sg.trainNewest ? 'Training in the newest chapter: on' : 'Train in the newest chapter: off'}</button>` : ''}</div>
+          <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.trainNewest ? 'Leveling happens in the chapter you\'re stuck on (more XP per win, but a loss sends the team back to the last Pokémon Center; winning it moves the story on).' : 'Leveling happens in the best cleared chapter (Mega\'s measured XP per hour, else the newest cleared one).'}</div>
           <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.goFight ? 'Going for the chapter and the leader now with the best team at today\'s levels. After 2 losses Mega goes back to leveling.' : sg?.levelFirst ? 'Leveling the planned team to the level cap, then Mega tries again by itself. Simulate the Fight changes who trains right away; Train These again sends the newest team in now.' : `Simulate the Fight checks every Pokémon you have. Go Fight: try the chapter and leader now.${canTrain ? ' Train These: level the planned team to the cap first.' : ' Everyone in the plan is at the level cap, so there is nothing to train.'}`}${sg && !on ? ' <span class="warn">The plan is paused - these start when it runs.</span>' : ''}</div></div>`;
       }
     }
@@ -8568,7 +8576,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
             const uids = [...low, ...capped, ...carriers].map((m) => m.uid).filter((u, i, a) => a.indexOf(u) === i).slice(0, 6);
             const done = chs.filter((c) => c < front);
             const r = safe(() => XpChap.rank().filter((x) => done.includes(x.ch)), []) || [];
-            const tch = r[0]?.ch ?? done[done.length - 1] ?? front;
+            // 3.0.0-beta.101 (Jimmy: "it can gain better xp in team flare, instead of psychic badge"): the Train in Newest
+            // switch levels in the chapter you're stuck on - stronger foes, more XP per win, but losses there send the team
+            // back to the last Pokémon Center (and a win there clears it and moves the story on)
+            const tch = g.trainNewest ? front : (r[0]?.ch ?? done[done.length - 1] ?? front);
             if (fullTeam(uids).slice().sort().join() !== (S().team || []).slice(0, 6).slice().sort().join()) { setChapterTeam(uids); Log.add(`gym plan: leveling ${low.map((m) => `${name(m.id)} Lv ${m.level}`).join(', ')} to the cap (${G.cap})`); }
             if (+a.chapter !== tch) { if (E.call('Adventure.setChapter', tch) === false) return `waiting: the game would not open ${ST.CHAPTERS[tch]?.name}`; return `moving to ${ST.CHAPTERS[tch]?.name} to level the gym team…`; }
             if (!E.read('Adventure.isLooping', false, tch)) { try { E.call('Adventure.toggleLoop', tch); g.loopOn = tch; Plan.save(); } catch (__e) { __h('70-plan-02-story:168', __e); } }
