@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.103
+// @version      3.0.0-beta.104
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.103';
+const VERSION = '3.0.0-beta.104';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3192,6 +3192,11 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'raid') {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
+  } else if (ui.addType === 'mraid') {
+    const H = MegaRaidHunt, pick = ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]);
+    h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
+    for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${have ? ' · you have it' : ''}${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span></label>`; }
+    h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid" ${Plan.hasType('mraid') ? 'disabled' : ''}>${Plan.hasType('mraid') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'noel') {
     const n = Engine.get('Noel'), pend = (() => { try { return n.pending(); } catch { return []; } })() || [], got = (() => { try { return Engine.get('Game.S').noel?.got || {}; } catch { return {}; } })();
     h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In your queue' : 'Add to plan'}</button>
@@ -3686,6 +3691,7 @@ const Tasks = (() => {
     { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
+    { k: 'mraid', cat: 'evt', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
     { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
     { k: 'tower', cat: 'evt', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
     { k: 'bloc', cat: 'evt', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
@@ -4360,6 +4366,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:344', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
     if (act === 'n-new') { Notify.newTopic(); renderBody(true); }
     if (act === 'plan-add-money') { const sel = root?.querySelector('select[data-act="add-money"]'); Plan.add('money', { target: planUi.addMoney || +sel?.value || 1e7 }); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'mraid-pick') { const p = planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT]); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
+    if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'fete-pick') { const reg = t.dataset.reg, id = +t.dataset.id; Views.__rwAsk = null; Views.__feteMsg = 'picking…'; renderBody(true); GoalTypes.fetePick(reg, id).then((m) => { Views.__feteMsg = m; renderBody(true); }); return; }
@@ -11008,7 +11016,8 @@ const Plan = (() => {
     // 3.0.0-beta.88: the guide rerun on v0.6.01 (Dec 8 2026). Money: After the League (Kalos) P1.15M/h - it opens once the
     // Kalos League is beaten (the sides link then); until then Galactic HQ (Sinnoh) P940K/h, the best one your side can run.
     // Legend Badge dropped out of the top 16.
-    money: { title: 'Money', get where() { return kalosDone() ? 'After the League (Kalos)' : 'Galactic HQ (Sinnoh)'; }, kind: 'sweep', find: () => kalosDone() ? findCh((c) => c.reg === 'kalos' && c.name === 'Après la Ligue') : findCh((c) => c.reg === 'sinnoh' && c.name === 'QG Galaxie'), berry: 'money' },
+    // 3.0.0-beta.104 (guide v0.6.2): until the Kalos League, Legend Badge (Unova) P980K/h is back ahead of Galactic HQ (P930K)
+    money: { title: 'Money', get where() { return kalosDone() ? 'After the League (Kalos)' : 'Legend Badge (Unova)'; }, kind: 'sweep', find: () => kalosDone() ? findCh((c) => c.reg === 'kalos' && c.name === 'Après la Ligue') : findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Legend Badge'), berry: 'money' },
     xp: { title: 'Battle XP for your party', where: 'Kanto Pokémon League', kind: 'level', league: 'kanto', berry: 'xp' },
     mix: { title: 'Money + battle XP + candies', where: 'Giant Chasm', kind: 'level', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Giant Chasm'), berry: 'xp' },
     // Axsiom's run (Jimmy 2026-11-23, from the Discord): Giant Chasm with ONE carrier (his are rank V), the rest leveling,
@@ -11620,6 +11629,73 @@ const Plan = (() => {
     },
   };
   Object.assign(GoalTypes, { noel });
+})();
+
+/* ===================================================================================================
+// goal module: mraid - Mega Raid hunter (3.0.0-beta.104, Jimmy 2026-12-09, the Discord's "Mega Raids" guide for v0.6.2).
+// After the Kalos League each of the 10 raids takes over its route for an hour, about 1 hour in 14. Every win is a
+// 3% chance at its stone (the game's CONFIG.MEGA_CHAPTER.GEM); a shiny Mega (10%) drops the shiny stone; each stone
+// once. Lucario's raid (Tower of Mastery) is always shiny and drops shiny Lucarionite on the first win.
+// When a raid you picked is on and its stone is still missing, Mega enters it with the game's own entry
+// (Adventure.startZone of its zone), finds the best team in the game's engine the way legendary zones do, and keeps
+// fighting until the hour ends or the stone drops; then the task waits for the next one.
+ * =================================================================================================== */
+var MegaRaidHunt;
+(() => {
+  const { E, S, pending, setTeam, autoTeam } = GoalKit;
+  const MC = () => E.get('MegaChapters'), MG = () => E.get('Mega');
+  const t = (f, d = null) => { try { return f(); } catch { return d; } };
+  const title = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
+  const DEFAULT = ['lucarionite', 'slowbronite', 'gyaradosite', 'abomasite', 'altarianite']; // Lucario + the Best Megas with a raid
+  const raids = () => t(() => MC().RAIDS, []) || [];
+  const raidOf = (k) => raids().find((r) => r.key === k);
+  // what's still wanted from a raid: the shiny stone for an always-shiny raid, else the normal one
+  const wantShiny = (k) => !!raidOf(k)?.shiny;
+  const missing = (k) => !t(() => MG().found(k, wantShiny(k)), true);
+  const zid = (k) => t(() => MC().zoneId(k), null);
+  const isOn = (k) => !!t(() => MC().active(k), false);
+  const wins = (k) => +(t(() => S().mega?.r?.[k], 0) || 0);
+  const where = (k) => { const r = raidOf(k); return r ? `${r.at.join(' / ')} (${r.chapter})` : k; };
+  const mraid = {
+    uses: 'screen',
+    label: (g) => `Hunt Mega Raids (${(g.keys || DEFAULT).map(title).join(', ')})`,
+    sprite: (g) => raidOf(g.cur || (g.keys || DEFAULT)[0])?.mega || null,
+    check(g) {
+      const keys = g.keys || DEFAULT;
+      if (!t(() => MC().open(), false)) return { state: 'wait', why: 'Mega Raids open once the Kalos League is beaten' };
+      const left = keys.filter(missing);
+      if (!left.length) return { state: 'done', why: 'every picked stone found' };
+      const on = left.filter(isOn);
+      if (!on.length) { g.cur = null; return { state: 'wait', why: `no picked raid is on right now (each raid is on about 1 hour in 14) · still missing: ${left.map((k) => `${title(k)}${wantShiny(k) ? ' ✨' : ''} (${wins(k)} wins so far)`).join(', ')}` }; }
+      // stay on the one you're in; else Lucarionite (one win) first, then the fewest wins so far
+      const inZ = +(S().adv?.zone?.id) || 0;
+      g.cur = on.find((k) => zid(k) === inZ) || on.sort((a, b) => wantShiny(b) - wantShiny(a) || wins(a) - wins(b))[0];
+      return { state: 'ready', why: null };
+    },
+    async step(g, ctx) {
+      const k = g.cur; if (!k) return 'waiting for a raid';
+      const id = zid(k); if (!id) return 'the game has no zone for that raid';
+      const inZone = +(S().adv?.zone?.id) === id;
+      if (pending.has(id)) return `finding the best team for the ${title(k)} raid…`;
+      if (!inZone) {
+        const sim = Legends.sims()[id], zt = E.read('Game.zoneTeam', [], id) || [];
+        if (sim) { const same = zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u); if (!same) { const r = setTeam(id, sim.uids); if (!r.ok) return 'waiting: ' + r.why; } }
+        else if (zt.length < 6) { autoTeam(id); return `finding the best team for the ${title(k)} raid in the game's engine…`; }
+        if (!g.told || g.told !== k + ':' + new Date().getHours()) { g.told = k + ':' + new Date().getHours(); Log.add(`Mega Raid: the ${title(k)} raid is on at ${where(k)} - going in (${wins(k)} wins so far, ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win)`); }
+        return (await ctx.enter(id)) ? `entered the ${title(k)} raid` : `entering the ${title(k)} raid…`;
+      }
+      return `${title(k)} raid at ${where(k)} · ${wins(k)} wins so far${wantShiny(k) ? ' · always shiny: the first win drops the shiny stone' : ` · ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win`}`;
+    },
+  };
+  // a stone drop shows up in the Log (watched, as the game gives it inside the fight)
+  let had = null;
+  setInterval(() => { try {
+    const now = {}; for (const r of raids()) now[r.key] = [!!t(() => MG().found(r.key, false), false), !!t(() => MG().found(r.key, true), false)];
+    if (had) for (const [k, v] of Object.entries(now)) { if (v[0] && !had[k]?.[0]) Log.add(`Mega Raid: got ${title(k)}! (after ${wins(k)} wins)`); if (v[1] && !had[k]?.[1]) Log.add(`Mega Raid: got ${title(k)} ✨ (shiny)! (after ${wins(k)} wins)`); }
+    had = now;
+  } catch (__e) { __h('70-plan-27-mraid:watch', __e); } }, 20_000);
+  MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn };
+  Object.assign(GoalTypes, { mraid });
 })();
 
 /* ===================================================================================================
