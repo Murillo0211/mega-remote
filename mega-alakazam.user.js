@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.99
+// @version      3.0.0-beta.100
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.99';
+const VERSION = '3.0.0-beta.100';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1504,7 +1504,7 @@ const GameSim = (() => {
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       if (A.setChapter(+ch) === false) return;
       let gi = (ad.nodes || []).findIndex((n) => n.type === 'gym');
-      if (gi < 0) for (let i = (ad.nodes || []).length - 1; i >= 0; i--) if (ad.nodes[i].type === 'trainer') { gi = i; break; } // a boss chapter (Team Flare): its last trainer
+      if (gi < 0) for (let i = (ad.nodes || []).length - 1; i >= 0; i--) if (ad.nodes[i].type !== 'heal' && ad.nodes[i].type !== 'berry') { gi = i; break; } // a boss chapter (Team Flare, Victory Road): its last stop
       if (gi < 0) return;
       let from = 0; for (let i = gi - 1; i >= 0; i--) if (ad.nodes[i].type === 'heal') { from = i + 1; break; }
       ad.node = from; ok = true;
@@ -6923,9 +6923,9 @@ const GymPlan = (() => {
     const st = ST(), c = st?.CHAPTERS?.[ch]; if (!c) return null;
     // 3.0.0-beta.96 (Jimmy: "I don't see it in the logs"): a chapter with a boss trainer and no gym (Team Flare: Lysandre)
     // gets a plan too - only when the Discord gave a team for it - with the boss as the "leader"
-    const bossStep = !(c.steps || []).some((x) => x.kind === 'gym') && GYM_GUIDE[`${safe(() => st.regionOf(ch)?.key)}:${c.name}`] ? (c.steps || []).find((x) => x.kind === 'trainer' && x.chapterBoss) : null;
+    const bossStep = !(c.steps || []).some((x) => x.kind === 'gym') && GYM_GUIDE[`${safe(() => st.regionOf(ch)?.key)}:${c.name}`] ? (c.steps || []).find((x) => (x.kind === 'trainer' || x.kind === 'static') && x.chapterBoss) : null; // Victory Road: a static boss (Mega Tyranitar)
     const gym = bossStep ? { ...bossStep, leader: bossStep.trainer, boss: true } : Sim.gymNow((c.steps || []).find((x) => x.kind === 'gym'), ch); if (!gym) return null; // night version at night
-    let foes = []; try { foes = (bossStep ? bossStep.team : st.gymTeam(ch, gym)).map(([id, lv], i) => ({ uid: 'foe' + i, id: +id, level: +lv })); } catch (__e) { __h('66-gymplan:22', __e); }
+    let foes = []; try { foes = (bossStep ? (bossStep.team || [[bossStep.id, +bossStep.level || safe(() => +st.capOf(ch), 70) || 70]]) : st.gymTeam(ch, gym)).map(([id, lv], i) => ({ uid: 'foe' + i, id: +id, level: +lv })); } catch (__e) { __h('66-gymplan:22', __e); }
     const cap = safe(() => +st.capOf(ch), null);
     // the stretch: trainers between the chapter's last Pokémon Center and the gym. There's no heal before the
     // leader, so the team arrives worn down - each trainer is modelled as 2 of the chapter's own Pokémon
@@ -6933,7 +6933,7 @@ const GymPlan = (() => {
     let trainers = steps.slice(hi + 1, gi).reduce((n, x) => n + (+x.trainers || 0) + (x.kind === 'trainer' ? 1 : 0), 0);
     // in the chapter you're playing, the game's real map is better than the outline (it can place more trainers)
     const adv = E.get('Game.S')?.adv, nodes = adv && +adv.chapter === +ch ? adv.nodes || [] : null;
-    const lastT = (ns) => { for (let i = ns.length - 1; i >= 0; i--) if (ns[i].type === 'trainer') return i; return -1; };
+    const lastT = (ns) => { for (let i = ns.length - 1; i >= 0; i--) if (ns[i].type !== 'heal' && ns[i].type !== 'berry') return i; return -1; }; // the boss is the chapter's last stop
     if (nodes?.length) { const gn = bossStep ? lastT(nodes) : nodes.findIndex((x) => x.type === 'gym'), hn = nodes.slice(0, gn).map((x) => x.type).lastIndexOf('heal'); if (gn > 0) trainers = nodes.slice(hn + 1, gn).filter((x) => x.type === 'trainer').length; }
     const pool = (safe(() => Sim.chapterPool(ch), []) || []).slice().sort((a, b) => b.w - a.w);
     const stretch = []; for (let i = 0; pool.length && i < trainers * 2; i++) { const p = pool[i % pool.length]; stretch.push({ uid: 'way' + i, id: +p.id, level: +p.lv }); }
