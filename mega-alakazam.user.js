@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.96
+// @version      3.0.0-beta.97
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.96';
+const VERSION = '3.0.0-beta.97';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7040,7 +7040,7 @@ const GymPlan = (() => {
   }
   // 0..1: the win chance at full gym power counts most; 70% and 40% of the gym's extra power count less
   const LEVELS = [[1, 1], [0.7, 0.35], [0.4, 0.15]];
-  const PLAN_V = 18; // bump when the scoring changes: saved plans from before are redone
+  const PLAN_V = 19; // bump when the scoring changes: saved plans from before are redone
   // fast: only the Auto Switch lineup (what really happens), used while searching
   const winA = (team, foes, power) => (team.length > 1 && foes.length ? winRaw(autoOrder(team, foes), foes, power) : winRaw(team, foes, power));
   const grade = (team, foes, P, wf = win) => {
@@ -7175,8 +7175,9 @@ const GymPlan = (() => {
       if (t.length < 5) continue;
       for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x))) t.push(x); }
       // Mega's score only looks at the gym fight; the guide's team was picked for the whole chapter (Fairy Badge: Mega's
-      // own pick lost on the routes before Valerie), so it wins unless it scores clearly (25%+) lower
-      const s = await obj(t); if (s >= bs * 0.75) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
+      // own pick lost on the routes before Valerie), so it wins unless Mega's model scores it under 40% of its own best (beta.97: at Team Flare the model put
+      // Garchomp + Relicanth ahead, while the whole chapter in the game's engine gave the Discord team 5 of 40 and others 0)
+      const s = await obj(t); if (s >= bs * 0.4) { bs = Math.max(bs, s); best = t; G.guide = guideTeams(G.ch).indexOf(ids) + 1; }
     }
     return { greedy: greedy.map((x) => x.id), cov: best ? covScore(best) : 0, team: best || [], win: best ? simWin(best.map((x) => x.mon), G) : 0, soft: best ? simWin(best.map((x) => x.mon), G) : 0, run: best ? simRun(best.map((x) => x.mon), G) : null };
   }
