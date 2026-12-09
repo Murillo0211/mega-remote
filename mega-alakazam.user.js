@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.91
+// @version      3.0.0-beta.92
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.91';
+const VERSION = '3.0.0-beta.92';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -170,7 +170,7 @@ const Health = (() => {
  * Read-only for the game; nothing here clicks or changes anything.
  * ------------------------------------------------------------------------------------------- */
 const Blackbox = (() => {
-  const KEY = 'mega-blackbox', KEEP = 360;
+  const KEY = 'mega-blackbox', KEEP = 120; // 3.0.0-beta.92: 2 hours (was 6) - it took 75K of the page storage
   let worst = 0, worstAt = 0, stalls = 0;
   try {
     new PerformanceObserver((l) => { for (const e of l.getEntries()) { stalls++; if (e.duration > worst) { worst = e.duration; worstAt = Date.now(); } } }).observe({ type: 'longtask', buffered: false });
@@ -12272,9 +12272,11 @@ const Updater = (() => {
       if (code.length < 100_000 || !new RegExp('@version\\s+' + v.replace(/\./g, '\\.') + '\\s').test(code) || !code.includes('window.__MEGA_HOT_OK')) return false;
       let used = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^mega-(next|prev)-/.test(k)) used += k.length + (localStorage.getItem(k) || '').length; }
       // 2.20.13: Mega passed 1 MB and the old 1.8 M limit refused it (the browser allows about 2.6 M characters here)
-      if (used + code.length > 2_200_000) { err = 'not enough room in the page storage to keep the update'; return false; }
+      // 3.0.0-beta.92: 2.2 M was hit at beta.90 (used 1.06 M + code 1.17 M) and the update was skipped with no word in the log -
+      // the page allows about 2.6 M, and replacing the kept copy frees its old size, so 2.45 M; and the log now says so
+      if (used + code.length > 2_450_000) { err = 'not enough room in the page storage to keep the update'; try { Log.add(`couldn't keep update ${v}: the page storage is full (${Math.round((used + code.length) / 1000)}K of 2,450K) - tap Check now after clearing room, or reload with Tampermonkey's update`); } catch (__e) { __h('79-update:room', __e); } return false; }
       // the copy kept for a roll-back only stays when there's room for it too (2.13.4: it blocked 2.13.1-2.13.3)
-      const keepPrev = used + 2 * code.length <= 2_200_000;
+      const keepPrev = used + 2 * code.length <= 2_450_000;
       if (!keepPrev) { try { localStorage.removeItem('mega-prev-code'); localStorage.removeItem('mega-prev-ver'); } catch (__e) { __h('79-update:35', __e); } }
       // keep the version running now (if it came this way) so a bad update can go back to it
       if (keepPrev && window.__MEGA_HOT === VERSION) { const cur = localStorage.getItem('mega-next-code'); if (cur && localStorage.getItem('mega-next-ver') === VERSION) { try { localStorage.setItem('mega-prev-code', cur); localStorage.setItem('mega-prev-ver', VERSION); } catch { localStorage.removeItem('mega-prev-code'); localStorage.removeItem('mega-prev-ver'); } } }
