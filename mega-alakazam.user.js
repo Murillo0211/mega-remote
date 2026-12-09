@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.102
+// @version      3.0.0-beta.103
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.102';
+const VERSION = '3.0.0-beta.103';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1517,8 +1517,12 @@ const GameSim = (() => {
     if (!ok) throw new Error('the game would not set up that chapter\'s gym in the simulator');
     return { win, steps };
   }
-  async function gym(ch, uids, n = 40) {
+  // up (3.0.0-beta.103): { uid: { level, id } } - the copy's Pokémon raised to those levels (and forms) first, so
+  // "once they reach the cap" is measured at the cap (it was measured at today's levels: Siebold read 5% at Lv 88
+  // while the same team at 88 won 15 of 15 in the engine)
+  async function gym(ch, uids, n = 40, up = null) {
     const base = snapshot();
+    if (up) for (const m of base.mons || []) { const u = up[m.uid]; if (!u) continue; if (u.level > m.level) { m.level = u.level; m.xp = 0; } if (u.id) m.id = u.id; m.hp = null; }
     let w = 0, st = 0, t0 = performance.now();
     for (let i = 0; i < n; i++) { const r = gymOnce(ch, uids, base); if (r.win) { w++; st += r.steps; } if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } }
     return { ko: w / n, n, steps: w ? st / w : 0 };
@@ -7065,7 +7069,7 @@ const GymPlan = (() => {
   }
   // 0..1: the win chance at full gym power counts most; 70% and 40% of the gym's extra power count less
   const LEVELS = [[1, 1], [0.7, 0.35], [0.4, 0.15]];
-  const PLAN_V = 19; // bump when the scoring changes: saved plans from before are redone
+  const PLAN_V = 20; // bump when the scoring changes: saved plans from before are redone
   // fast: only the Auto Switch lineup (what really happens), used while searching
   const winA = (team, foes, power) => (team.length > 1 && foes.length ? winRaw(autoOrder(team, foes), foes, power) : winRaw(team, foes, power));
   const grade = (team, foes, P, wf = win) => {
@@ -7241,9 +7245,9 @@ const GymPlan = (() => {
       // 3.0 beta: the teams Mega's model picked are now played in the game's own engine (from the Pokémon Center to the
       // leader); its numbers replace the model's. A planned team that still needs catches can't be played yet - its
       // number stays Mega's estimate and says so.
-      const engineOf = async (team) => { const own = team.filter((x) => x.kind === 'own' && x.uid); if (!own.length || own.length < team.length) return null; try { return await GameSim.gym(ch, own.map((x) => x.uid), 40); } catch (e) { return null; } };
+      const engineOf = async (team, atCap) => { const own = team.filter((x) => x.kind === 'own' && x.uid); if (!own.length || own.length < team.length) return null; const up = atCap ? Object.fromEntries(own.map((x) => [x.uid, { level: x.mon?.level || G.cap, id: x.id }])) : null; try { return await GameSim.gym(ch, own.map((x) => x.uid), 40, up); } catch (e) { return null; } };
       { const en = await engineOf(now.team); if (en) Object.assign(now, { win: en.ko, engine: true, steps: en.steps }); }
-      { const en = plan.team === now.team ? null : await engineOf(plan.team); if (en) Object.assign(plan, { win: en.ko, engine: true, steps: en.steps }); }
+      { const en = await engineOf(plan.team, true); if (en) Object.assign(plan, { win: en.ko, engine: true, steps: en.steps }); }
       // always the one that needs less training: if what's ready right now wins about as well, that's the plan
       // ...except a Discord team for this chapter (3.0.0-beta.94, Jimmy: "it's not catching the Pokémon it needs"): Mega's
       // number is only the Pokémon Center to the leader, where both read 100% at Valerie - the losses were on the
