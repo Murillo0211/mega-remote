@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.101
+// @version      3.0.0-beta.102
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.101';
+const VERSION = '3.0.0-beta.102';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6618,6 +6618,15 @@ Views.league = (esc) => {
           <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.trainNewest ? 'Leveling happens in the chapter you\'re stuck on (more XP per win, but a loss sends the team back to the last Pokémon Center; winning it moves the story on).' : 'Leveling happens in the best cleared chapter (Mega\'s measured XP per hour, else the newest cleared one).'}</div>
           <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.goFight ? 'Going for the chapter and the leader now with the best team at today\'s levels. After 2 losses Mega goes back to leveling.' : sg?.levelFirst ? 'Leveling the planned team to the level cap, then Mega tries again by itself. Simulate the Fight changes who trains right away; Train These again sends the newest team in now.' : `Simulate the Fight checks every Pokémon you have. Go Fight: try the chapter and leader now.${canTrain ? ' Train These: level the planned team to the cap first.' : ' Everyone in the plan is at the level cap, so there is nothing to train.'}`}${sg && !on ? ' <span class="warn">The plan is paused - these start when it runs.</span>' : ''}</div></div>`;
       }
+    }
+    // a chapter with no gym (Team Flare, Victory Road): what Mega is doing, and the Train in Newest switch (beta.102)
+    if (!s.gym) {
+      const sg = (() => { try { return (Plan.goals || []).find((g) => !g.done && g.type === 'story') || null; } catch { return null; } })();
+      const sl = sg ? (() => { try { return Plan.live(sg.id); } catch { return null; } })() : null;
+      h += `<div><b>${esc(s.chapter)}</b> <span class="dim">· no gym in this chapter${s.cap ? ' · level cap ' + s.cap : ''}</span></div>`;
+      if (sl && (sl.line || sl.why)) h += `<div class="dim" style="margin-top:2px">Mega: ${esc(sl.line || sl.why)}</div>`;
+      if (sg) h += `<div style="margin-top:8px"><button class="btn${sg.trainNewest ? ' gold' : ''}" data-act="gym-newest">${sg.trainNewest ? 'Training in the newest chapter: on' : 'Train in the newest chapter: off'}</button></div>
+        <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg.trainNewest ? 'Leveling happens in the chapter you\'re stuck on (more XP per win, but a loss sends the team back to the last Pokémon Center; winning it moves the story on).' : 'Leveling happens in the best cleared chapter (Mega\'s measured XP per hour, else the newest cleared one).'}</div>`;
     }
     h += `</div>`;
   }
