@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.92
+// @version      3.0.0-beta.93
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.92';
+const VERSION = '3.0.0-beta.93';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7050,7 +7050,8 @@ const GymPlan = (() => {
   const fresh = (m) => { const c = { ...m }; delete c.hp; delete c.curHp; return c; };
   const sideMons = () => (E.read('Game.sideMons', []) || []).filter((m) => !(() => { try { return GoalKit.dexHold(m); } catch { return false; } })());
   // the plan is redone when your side's Pokémon change (caught, evolved), not on every level-up
-  const sig = (ch) => sideMons().map((m) => m.uid + ':' + m.id + (m.ban?.length ? ':' + m.ban.join('.') : '')).sort().join('|') + '#' + JSON.stringify(bans[ch] || []);
+  // 3.0.0-beta.93: + the Discord teams for that chapter, so a plan saved before a guide team was added is made again
+  const sig = (ch) => sideMons().map((m) => m.uid + ':' + m.id + (m.ban?.length ? ':' + m.ban.join('.') : '')).sort().join('|') + '#' + JSON.stringify(bans[ch] || []) + '#g' + JSON.stringify(guideTeams(ch));
   // Teams that lost twice with everyone already at the level cap (the stdAri idea: when levels aren't the problem,
   // change the team, don't train it again). Kept per gym chapter; the plan picks the next-best team instead.
   const BKEY = 'mega-gym-bans';
