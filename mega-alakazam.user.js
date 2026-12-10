@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.109
+// @version      3.0.0-beta.110
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.109';
+const VERSION = '3.0.0-beta.110';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9691,7 +9691,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       }
       const w = goChapter(g, g.ch, loot.label(g)); if (w) return w;
       const a = S().adv || {}, nodes = a.nodes || [], at = +a.node || 0;
-      const isStop = (n) => n.type === 'item' && !n.find && n.name === g.place;
+      // 3.0.0-beta.110: the place can be saved in English ("Lumiose City (Boulevard)" = the game's "Illumis (Avenue)") - the
+      // stop was in the run but never matched: 215 restarts for nothing (Jimmy 2026-12-10)
+      const isStop = (n) => n.type === 'item' && !n.find && (n.name === g.place || (() => { try { return Casing.names(n.name); } catch { return n.name; } })() === g.place);
       // count each item stop we get past (that's one roll); a run is told apart by its stop list
       let w8 = lootWatch.get(g.id);
       if (!w8 || w8.run !== a.nodes) { w8 = { run: a.nodes, stop: nodes.findIndex(isStop), counted: false }; lootWatch.set(g.id, w8); }
