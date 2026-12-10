@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.106
+// @version      3.0.0-beta.107
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.106';
+const VERSION = '3.0.0-beta.107';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1323,17 +1323,19 @@ const GameSim = (() => {
     const x = structuredClone(base || G.S);
     if (x.dex) delete x.dex[foe];
     x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
-    let win = false, left = 1, ok = false, steps = 0;
+    let win = false, left = 1, ok = false, steps = 0, raid = false;
     sandbox(x, () => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle;
       if (!ok) return;
+      raid = !!ad.zone.mch;
       const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
         if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:113', __e); } }
         const ev = A.step() || [];
-        if (ev.some((e) => e.type === 'capture')) { win = true; left = 0; steps = s + 1; return; }
+        // a Mega Raid can't be caught: its win is the 'victory' (3.0.0-beta.107 - every raid team read 0% before)
+        if (ev.some((e) => e.type === 'capture' || (raid && (e.type === 'victory' || e.type === 'megaGem')))) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'defeat' || e.type === 'zoneShut')) return;
       }
     });
@@ -2403,6 +2405,7 @@ const Legends = (() => {
     // (2.20.33, Jimmy 2026-11-28: Arceus's saved team still had Golurk, simulated at Lv 100, now Lv 54 after a rank-up)
     const lv = {}; for (const m of r.team) { const g = Engine.read('Game.getMon', null, m.uid) || m; lv[m.uid] = [+g.level || 0, +g.rank || 0]; }
     all[id] = { uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today ? r.today.ko : r.final.ko, toLevel: r.toLevel || [], asMax: !!r.asMax, rounds: r.final.rounds, current: r.current ? r.current.ko : null, at: r.at, engine: !!(r.engine || r.final?.engine), steps: r.final?.steps || null, lv };
+    if (+id >= 9_000_000) all[id].raidV = 1; // a Mega Raid team from beta.107 on (raid wins counted)
     try { localStorage.setItem(SIM_KEY, JSON.stringify(all)); } catch (__e) { __h('55-legends:69', __e); }
     return all[id];
   }
@@ -11680,6 +11683,8 @@ var MegaRaidHunt;
       const id = zid(k); if (!id) return 'the game has no zone for that raid';
       const inZone = +(S().adv?.zone?.id) === id;
       if (pending.has(id)) return `finding the best team for the ${title(k)} raid…`;
+      // beta.107: teams saved before raid wins counted in the simulator all read 0% - find them again once
+      { const sv = Legends.sims()[id]; if (sv && !sv.raidV && !inZone) { Legends.dropSim(id); autoTeam(id); return `finding the best team for the ${title(k)} raid again…`; } }
       if (!inZone) {
         const sim = Legends.sims()[id], zt = E.read('Game.zoneTeam', [], id) || [];
         if (sim) { const same = zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u); if (!same) { const r = setTeam(id, sim.uids); if (!r.ok) return 'waiting: ' + r.why; } }
