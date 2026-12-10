@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.107
+// @version      3.0.0-beta.108
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.107';
+const VERSION = '3.0.0-beta.108';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3219,7 +3219,7 @@ Views.planAdd = (w, ui, esc) => {
     <div class="note dim">Exactly what the plan does when it has nothing to do - levels your team first, then your strongest in the PC, in the chapter with the best XP per hour - but as a goal in your list: goals above it go first, goals below wait. It never finishes by itself; remove or pause it when you're done.</div></div>`;
   } else if (String(ui.addType).startsWith('discord-')) {
     const k = ui.addType.slice(8), v = (GoalTypes.discordSpots || {})[k] || {};
-    const WHY = { 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
+    const WHY = { zcell: 'From the Discord\'s Zygarde Cells guide (v0.6.22): once you own Xerneas and Yveltal, every wild win in a Kalos chapter has a 5% chance at a Zygarde Cell; 100 opens Zygarde at Terminus Cave. Psychic Badge has the most wild fights a lap (16): about 30 cells an hour, 3.3 hours for 100. Mega restarts the chapter after its last wild route (the rest gives no cells) with your 6 fastest clearers. Don\'t use Pomeg Berries here: a horde rolls once for 5 fights.', 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
     h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to plan</button>
     <div class="note dim">From the Discord's Auto-Replay Farming Guide (rerun on game v0.6.01, Dec 8 2026 - every chapter simulated in the game's engine; Mega's own measuring may still differ a little). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
   } else if (ui.addType === 'night') {
@@ -3690,6 +3690,7 @@ const Tasks = (() => {
     { k: 'd-axsiom', cat: 'col', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
     { k: 'd-mix', cat: 'col', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
     { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
+    { k: 'd-zcell', cat: 'col', ic: 'candy', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
     { k: 'd-berry-gr', cat: 'col', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
     { k: 'd-berry-lpc', cat: 'col', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
     { k: 'd-berry-ne', cat: 'col', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
@@ -11035,6 +11036,10 @@ const Plan = (() => {
     'berry-lpc': { title: 'Farm Lansat + Pinap + Cheri', where: 'Trio Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Triple'), berry: 'xp' },
     'berry-ne': { title: 'Farm Nanab + Enigma', where: 'Freeze Badge (Unova)', kind: 'level', find: () => findCh((c) => c.reg === 'unova' && c.name === 'Badge Stalactite'), berry: 'xp' },
     // 3.0.0-beta.88 (guide v0.6.01): Giant Chasm now drops the most candy (19M candy XP/h; Kanto Victory Road 17M)
+    // 3.0.0-beta.108: the Discord's "Zygarde Cells" guide (v0.6.22): once you own Xerneas and Yveltal, any wild win in a
+    // Kalos chapter has a 5% chance at a cell; 100 opens Zygarde at Terminus Cave. Psychic Badge has the most wild fights
+    // a lap (16, ~30 cells/h, ~3.3 h for 100). Restart after its last wild route - the rest of the lap gives no cells.
+    zcell: { title: 'Zygarde Cells', where: 'Psychic Badge (Kalos)', kind: 'sweep', restartWild: true, find: () => findCh((c) => c.reg === 'kalos' && c.name === 'Badge Psychisme') },
     candy: { title: 'Exp. Candies', where: 'Giant Chasm', kind: 'sweep', find: () => findCh((c) => (c.reg || 'kanto') === 'unova' && eng(c) === 'Giant Chasm') },
   };
   // where a spot is: its first chapter, every chapter of it (a League is several), and the game's loop key for it
@@ -11074,6 +11079,12 @@ const Plan = (() => {
       if (!sp) return { state: 'wait', why: `can't find ${SPOTS[g.spot]?.where || 'that spot'} in this game version` };
       if (sp.ch > unlocked()) return { state: 'wait', why: `${sp.where} isn't unlocked yet` };
       if (sp.kind === 'level' && g.spot !== 'xp' && !safe(() => GoalTypes.idlePick().length, 0)) return { state: 'wait', why: 'every Pokémon is at its level cap' };
+      if (g.spot === 'zcell') {
+        const cells = +safe(() => E.read('Game.itemCount', 0, 'zygarde-cell'), 0) || 0;
+        if (cells >= 100 || safe(() => E.read('Game.owns', false, 718), false)) return { state: 'done', why: `${cells} Zygarde Cells - Zygarde waits at Terminus Cave (After the League)` };
+        const need = [716, 717].filter((id) => !safe(() => E.read('Game.owns', false, id), false)).map(name);
+        if (need.length) return { state: 'wait', why: `cells only drop once you own Xerneas and Yveltal - still need ${need.join(' and ')}` };
+      }
       return { state: 'ready', why: null };
     },
     async step(g, ctx) {
@@ -11144,6 +11155,11 @@ const Plan = (() => {
         return `moving to ${sp.where}…`;
       }
       soloLoop(sp.key);
+      // Zygarde Cells: past the chapter's last wild route nothing drops - start the lap again (the game's own Restart)
+      if (sp.restartWild && Array.isArray(a.nodes) && a.nodes.length && !fighting()) {
+        let lw = -1; for (let i = a.nodes.length - 1; i >= 0; i--) if (a.nodes[i]?.type === 'wild') { lw = i; break; }
+        if (lw >= 0 && +a.node > lw) { try { GoalKit.rebuild(+a.chapter); } catch (__e) { __h('70-plan-23-discord:zc', __e); } }
+      }
       try { XpChap.tick(+a.chapter); } catch (__e) { __h('70-plan-23-discord:131', __e); }
       if (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V) {
         let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:133', __e); }
@@ -11156,6 +11172,7 @@ const Plan = (() => {
       const hrs = (Date.now() - g.fromAt) / 3_600_000;
       const money = hrs > 0.05 ? ` · ~₽${Math.round((have - g.from) / hrs).toLocaleString()}/h so far` : '';
       const cd = candyNow() - (g.candy0 || 0), candy = g.spot === 'candy' && hrs > 0.05 ? ` · ${cd} Exp. Candies so far` : '';
+      if (g.spot === 'zcell') { const c = +safe(() => E.read('Game.itemCount', 0, 'zygarde-cell'), 0) || 0; if (g.cell0 == null) { g.cell0 = c; Plan.save(); } const per = hrs > 0.1 ? ` · ~${Math.round((c - g.cell0) / hrs)}/h` : ''; return `farming Zygarde Cells in ${sp.where} · ${c}/100${per} · restarting after the last wild route`; }
       return `farming ${sp.where}${money}${candy}${berry}`;
     },
     finish(g) {
