@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.108
+// @version      3.0.0-beta.109
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.108';
+const VERSION = '3.0.0-beta.109';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3198,6 +3198,11 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'raid') {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
+  } else if (ui.addType === 'mdrop') {
+    const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing));
+    h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates).</div>`;
+    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${esc(x.spot.route)} (${esc(x.spot.chName)}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ~${x.spot.laps} laps${have ? ' · you have it' : ''}</span></label>`; }
+    h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop" ${Plan.hasType('mdrop') ? 'disabled' : ''}>${Plan.hasType('mdrop') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'mraid') {
     const H = MegaRaidHunt, pick = ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]);
     h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
@@ -3690,6 +3695,7 @@ const Tasks = (() => {
     { k: 'd-axsiom', cat: 'col', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
     { k: 'd-mix', cat: 'col', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
     { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
+    { k: 'mdrop', cat: 'col', ic: 'candy', name: 'Farm Mega Wild Drops', t: 'mdrop', one: 1, hint: 'Pick the wild-drop Mega Stones you want; Mega farms whichever can drop right now (day, night, rain).' },
     { k: 'd-zcell', cat: 'col', ic: 'candy', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
     { k: 'd-berry-gr', cat: 'col', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
     { k: 'd-berry-lpc', cat: 'col', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
@@ -4373,6 +4379,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:344', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
     if (act === 'n-new') { Notify.newTopic(); renderBody(true); }
     if (act === 'plan-add-money') { const sel = root?.querySelector('select[data-act="add-money"]'); Plan.add('money', { target: planUi.addMoney || +sel?.value || 1e7 }); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'mdrop-pick') { const all = MegaDrops.dropSpots(); const p = planUi.mdropPick || (planUi.mdropPick = Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k))); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
+    if (act === 'plan-add-mdrop') { if (!Plan.hasType('mdrop')) { const all = MegaDrops.dropSpots(); Plan.add('mdrop', { keys: [...(planUi.mdropPick || Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k)))] }); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'mraid-pick') { const p = planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT]); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
@@ -11004,6 +11012,7 @@ const Plan = (() => {
   Object.assign(GoalTypes, { train });
 })();
 
+var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the Add task panel
 // goal module: discord (takes shared helpers from GoalKit, registers itself in GoalTypes)
 (() => {
   const { E, S, name, setChapterTeam, safe } = GoalKit;
@@ -11399,6 +11408,73 @@ const Plan = (() => {
   const MEMO = 'mega-discord-carrier';
   function carrierMemo() { try { return JSON.parse(localStorage.getItem(MEMO) || '{}') || {}; } catch { return {}; } }
   function setCarrier(g, uid) { g.carrier = uid || null; if (g.job) g.job.carriersFor = null; const m = carrierMemo(); if (g.carrier) m[g.spot] = g.carrier; else delete m[g.spot]; try { localStorage.setItem(MEMO, JSON.stringify(m)); } catch (__e) { __h('70-plan-23-discord:368', __e); } Plan.save(); }
+  // ---- mdrop (3.0.0-beta.109, Jimmy 2026-12-10 "Do we have a plan for mega wild drops?"): Farm Mega Wild Drops.
+  // Mega.DROPS (the game's table): a wild Pokémon of the family, beaten or caught in a story chapter at that place, at
+  // that time/weather, drops the stone at its rate (after the Kalos League). For each stone you tick: the route where
+  // the family shows up most (E.pool), the expected laps; Mega farms the quickest one possible right now (day/night
+  // from DAYTIME, rain/storm from WEATHER at that route), loops its chapter with the 6 fastest clearers and restarts
+  // right after that route; moves on when the stone drops (the normal one; the game keeps dropping the shiny after).
+  const MD = () => E.get('Mega');
+  const dropSpots = () => {
+    const out = {};
+    for (const d of safe(() => MD().DROPS, []) || []) {
+      let best = null;
+      (safe(() => ST().CHAPTERS, []) || []).forEach((c, ch) => (c.steps || []).forEach((s) => {
+        if (s.kind !== 'route' || !s.areas?.length) return;
+        const reg = c.reg || 'kanto'; if (d.at && !d.at.includes(reg + ':' + s.name)) return;
+        let p = 0; for (const x of safe(() => E.pool(s, ch), []) || []) if (d.fam.includes(+x.id)) p += +x.pct || 0;
+        const v = p * (+s.wild || 1); if (p > 0 && (!best || v > best.v)) best = { ch, chName: c.name, reg, route: s.name, step: s, wild: +s.wild || 1, p, v, laps: Math.round(1 / (d.rate * v)) };
+      }));
+      for (const k of [].concat(d.gem)) out[k] = { key: k, drop: d, spot: best };
+    }
+    return out;
+  };
+  const WHEN_TXT = { night: 'at night', day: 'by day', rain: 'in rain', storm: 'in a thunderstorm', fog: 'in fog', snow: 'in snow', sun: 'in harsh sunlight' };
+  const whenOk = (x) => {
+    const w = x.drop.when; if (!w) return true;
+    if (w === 'day' || w === 'night') return safe(() => E.get('DAYTIME').phase().key, null) === w;
+    return safe(() => E.get('WEATHER').current({ ...x.spot.step, ch: x.spot.ch, type: 'wild' }), null) === w;
+  };
+  const dtitle = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
+  const dmissing = (k) => !safe(() => MD().found(k, false), true);
+  const mdrop = {
+    uses: 'screen',
+    finishOnPause: true,
+    label: (g) => `Farm Mega Wild Drops (${(g.keys || []).filter(dmissing).map(dtitle).join(', ') || 'all found'})`,
+    sprite: () => null,
+    check(g) {
+      if (!safe(() => E.read('Game.regionCleared', false, 'kalos'), false)) return { state: 'wait', why: 'wild stones drop once the Kalos League is beaten' };
+      const all = dropSpots(), left = (g.keys || []).filter(dmissing).map((k) => all[k]).filter((x) => x?.spot && x.spot.ch <= +(S().adv?.unlocked ?? 0));
+      if (!left.length) return { state: 'done', why: 'every picked stone found' };
+      const now = left.filter(whenOk).sort((a, b) => a.spot.laps - b.spot.laps);
+      if (!now.length) { g.cur = null; return { state: 'wait', why: `none can drop right now: ${left.map((x) => `${dtitle(x.key)} ${WHEN_TXT[x.drop.when] || ''}`).join(', ')}` }; }
+      if (!g.cur || !now.some((x) => x.key === g.cur)) { const was = g.cur; g.cur = now[0].key; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: ${was ? `${dtitle(was)} can't drop right now - ` : ''}farming ${dtitle(g.cur)} at ${now[0].spot.route} (${now[0].spot.chName}) - about ${now[0].spot.laps} laps on average`); }
+      return { state: 'ready', why: null };
+    },
+    async step(g) {
+      const x = dropSpots()[g.cur]; if (!x?.spot) return 'waiting';
+      const sp = x.spot, s = S(), a = s.adv || {};
+      if (!g.restore) { g.restore = { team: [...(s.team || [])], chapter: a.chapter, loops: [...(a.loops || [])] }; Plan.save(); }
+      if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-23-discord:md1', __e); } return 'leaving the zone…'; }
+      if (+a.chapter !== sp.ch) { if (fighting()) return 'waiting for this fight to end before moving…'; if (E.call('Adventure.setChapter', sp.ch) === false) return `waiting: the game would not open ${sp.chName}`; return `moving to ${sp.chName}…`; }
+      soloLoop(sp.ch);
+      if (g.carriersFor !== sp.ch) {
+        let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:md2', __e); }
+        g.carriersFor = sp.ch; Plan.save();
+        if (picks.length && setChapterTeam(picks.map((p) => p.m.uid))) Log.add(`Mega Wild Drops: team ${picks.map((p) => name(p.m.id)).join(', ')} (fastest to clear ${sp.chName})`);
+      }
+      // past the route with the family: start the lap again
+      if (Array.isArray(a.nodes) && a.nodes.length && !fighting()) {
+        let lr = -1; for (let i = a.nodes.length - 1; i >= 0; i--) if (a.nodes[i]?.type === 'wild' && a.nodes[i]?.name === sp.route) { lr = i; break; }
+        if (lr >= 0 && +a.node > lr) { try { GoalKit.rebuild(sp.ch); } catch (__e) { __h('70-plan-23-discord:md3', __e); } }
+      }
+      const tries = +(safe(() => S().mega?.n?.[x.drop.tag || x.key], 0) || 0);
+      return `farming ${dtitle(g.cur)} at ${sp.route} (${sp.chName}) · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average`;
+    },
+    finish(g) { GoalTypes.discord.finish(g); },
+  };
+  MegaDrops = { dropSpots, dtitle, dmissing, whenOk, WHEN_TXT };
+  Object.assign(GoalTypes, { mdrop });
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, candyPlan, CANDY_RULE, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
 })();
 
