@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.104
+// @version      3.0.0-beta.105
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.104';
+const VERSION = '3.0.0-beta.105';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6300,10 +6300,10 @@ var MegaStones;
   };
   const FIXED = {
     kangaskhanite: 'get a Kangaskhan egg: board a Kangaskhan at the Day Care (holding the egg is enough; a shiny egg gives the shiny stone)',
-    alakazite: 'Casino coin pusher: every 2,000 plays its prize stone drops onto the board - push it off',
-    aerodactylite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
-    steelixite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
-    sablenite: 'open a Mega Geode (Underground floor 150+, more often from 200): 5% each',
+    alakazite: 'Casino coin pusher: every 3,300 plays its prize stone drops onto the board - push it off', // v0.6.21
+    aerodactylite: 'open a Supreme Geode (Underground floor 150+, more often from 200): 10% each', // v0.6.21: renamed, 5% -> 10%
+    steelixite: 'open a Supreme Geode (Underground floor 150+, more often from 200): 10% each',
+    sablenite: 'open a Supreme Geode (Underground floor 150+, more often from 200): 10% each',
   };
   function sources(key) {
     const M = Mg(), out = [];
@@ -6352,7 +6352,7 @@ var MegaStones;
       h += `<div class="card"><h3>Mega Stones</h3>`;
       if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
       h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have ${have.length} of ${keys.length}</b> normal · ${shiny.length} of ${keys.length} shiny. ${leagueDone ? 'Kalos League beaten: every way is open.' : '<span class="warn">Kalos League not beaten yet: only the Kalos story stones drop, and a stone found in Kalos only works on Kalos Pokémon.</span>'}</div>`;
-      h += `<div class="dim" style="font-size:var(--t-s);margin:2px 0 6px">Only a Rank 0 Pokémon can Mega Evolve - rank one copy for a stone, keep another at Rank 0 to use it.</div>`;
+      h += `<div class="dim" style="font-size:var(--t-s);margin:2px 0 6px">Since game v0.6.2x any Pokémon can Mega Evolve, ranked or not, and keeps its rank; one Mega per species. "Take back the Mega Stone" on its card turns it back.</div>`;
       // up right now
       const now = [];
       for (const r of MC()?.RAIDS || []) if (safe(() => MC().active(r.key), false)) now.push(`Mega Raid up now: ${title(r.key)} at ${r.at.join(' / ')} (${r.chapter} chapter)`);
@@ -6393,7 +6393,7 @@ var MegaStones;
       for (const k of miss) { const src = sources(k); h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(title(k))}</b>${src.map((s) => `<div class="dim">· ${esc(s.t)}</div>`).join('') || '<div class="dim">· not in the game\'s tables</div>'}</div>`; }
       h += `</details>`;
       h += `<details><summary>Have (${have.length})</summary><div style="font-size:var(--t-s)">${have.map((k) => esc(title(k)) + (shiny.includes(k) ? ' ✨' : '') + (safe(() => M.state(k, false), '') === 'used' ? ' (in use)' : '')).join(', ') || 'none yet'}${shiny.filter((k) => !have.includes(k)).map((k) => ', ' + esc(title(k)) + ' ✨ only').join('')}</div></details>`;
-      h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own Mega tables (drop, spot and raid rates, places, weather); Kalos story, Kangaskhan egg, coin pusher and Mega Geodes from the Discord's Mega Stone Finder (v0.6.1).</div></div>`;
+      h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own Mega tables (drop, spot and raid rates, places, weather); Kalos story, Kangaskhan egg, coin pusher and Supreme Geodes from the Discord's Mega Stone Finder (v0.6.21).</div></div>`;
     } catch (e) { h = `<div class="card"><h3>Mega Stones</h3><div class="dim">Couldn't read the stones: ${esc(String(e?.message || e))}</div></div>`; }
     return gemsView(esc) + h;
   };
