@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.105
+// @version      3.0.0-beta.106
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.105';
+const VERSION = '3.0.0-beta.106';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -630,7 +630,10 @@ const Sim = (() => {
     // weekly forms (Deoxys): fight this week's form with its own stats and strength
     let form = null; if (!tier && Array.isArray(z.forms)) { try { form = +LZ.foe(z) || null; } catch (__e) { __h('35-sim:141', __e); } }
     const fk = form && form !== foeId ? (z.formKnobs || {})[form] : null;
-    const base = { id: foeId, foe: fk ? form : foeId, hp: fk?.hp ?? z.hp, power: fk?.power ?? z.power, weather: z.weather || null, burst: z.burst || null, counter: z.counter || null, level: z.level || 100, static: true, wb: !!z.wb };
+    // 3.0.0-beta.106: a Mega Raid zone (id 9xxxxxx) fights its Mega (MegaChapters.zone(id).boss) at the raid's own
+    // power/HP (MegaChapters.knobs) - the zone id isn't a Pokémon ("reading 'stats'" every 3 s, Jimmy 2026-12-10)
+    const mr = z.mch ? (() => { try { const MC = G().MegaChapters; return { boss: +MC.zone(+foeId)?.boss || null, kn: MC.knobs(z.mch) || {} }; } catch { return null; } })() : null;
+    const base = { id: foeId, foe: mr?.boss || (fk ? form : foeId), hp: mr?.kn?.hp ?? fk?.hp ?? z.hp, power: mr?.kn?.power ?? fk?.power ?? z.power, weather: z.weather || null, burst: z.burst || null, counter: z.counter || null, level: z.level || 100, static: true, wb: !!z.wb };
     // the strength the game really used the last time you fought it (Calib keeps it from the Recorder);
     // not for a new form - those fights were against a different form
     let obs = null; if (!fk) { try { obs = Calib.observed(foeId, tier); } catch (__e) { __h('35-sim:146', __e); } }
@@ -902,7 +905,7 @@ const Sim = (() => {
     // there. Its picks and the current team are re-scored in a sandboxed copy of the game, then refined.
     // 2.16.2: legendary zones too (tier 0, a zone of its own - not roamers, gyms or World Boss)
     // 2.20.33: the World Boss's catch too (tested: the game plays its zone in the sandbox like any other)
-    if ((tier > 0 || ((z?.static || z?.wb) && !z?.wild && !z?.roam && !zoneIn)) && !asMax && typeof GameSim !== 'undefined') {
+    if ((tier > 0 || ((z?.static || z?.wb || z?.mch) && !z?.wild && !z?.roam && !zoneIn)) && !asMax && typeof GameSim !== 'undefined') {
       try {
         // the Discord's "Arceus World Boss" guide (@destryyy, game v0.5.19 - Jimmy 2026-11-29): its winning catch teams
         // are tried as starting teams too (Ghosts take no damage from Arceus's Normal moves, Fighting hits it hard; ranks
