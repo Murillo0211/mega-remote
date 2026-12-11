@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.3
+// @version      4.0.0-beta.4
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.3';
+const VERSION = '4.0.0-beta.4';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3693,7 +3693,31 @@ const Sub = (() => {
     for (const n of groups[pick]) sec.appendChild(n);
     return (opt.pick ? '' : bar) + box.innerHTML + sec.innerHTML;
   }
-  return { apply, has, SUBS };
+  // 4.0.0-beta.4 (Jimmy: "easier to understand what's happening but not so much wording"): on every tab, an explanation
+  // longer than ~200 characters shows its first line only; tap it to read the rest (it stays open until tapped again).
+  const openFolds = new Set();
+  const hash = (t) => { let h = 0; for (let i = 0; i < Math.min(t.length, 80); i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'f' + (h >>> 0).toString(36); };
+  function fold(html) {
+    if (typeof html !== 'string' || typeof document === 'undefined' || html.length < 400) return html;
+    try {
+      const t = document.createElement('template'); t.innerHTML = html; let n = 0;
+      for (const el of [...t.content.querySelectorAll('.note, .dim')]) {
+        if (!el.isConnected && !t.content.contains(el)) continue;
+        if (el.closest('details, summary, button, label, select, h3')) continue;
+        if (el.querySelector('button, input, select, details, img, .card, .row, .note, .dim')) continue;
+        const txt = el.textContent.replace(/\s+/g, ' ').trim(); if (txt.length <= 200) continue;
+        const k = hash(txt), cut = txt.slice(0, 72).replace(/\s+\S*$/, '');
+        const d = document.createElement('details'); d.className = el.className; d.setAttribute('style', el.getAttribute('style') || ''); if (openFolds.has(k)) d.setAttribute('open', '');
+        const s = document.createElement('summary'); s.setAttribute('data-act', 'fold'); s.setAttribute('data-k', k); s.setAttribute('style', 'cursor:pointer;list-style:none'); s.textContent = openFolds.has(k) ? 'Hide ▴' : cut + '… ▾';
+        const body = document.createElement('div'); body.innerHTML = el.innerHTML;
+        d.appendChild(s); d.appendChild(body); el.replaceWith(d); n++;
+      }
+      return n ? t.innerHTML : html;
+    } catch { return html; }
+  }
+  const toggleFold = (k) => { if (openFolds.has(k)) openFolds.delete(k); else openFolds.add(k); };
+  const applyAll = (...a) => fold(apply(...a));
+  return { apply: applyAll, has, SUBS, toggleFold };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4326,8 +4350,6 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const fire = (ds) => onClick({ target: { closest: () => ({ dataset: ds, checked: false, value: '', tagName: 'BUTTON', classList: { contains: () => false }, closest: () => null }) }, preventDefault() {}, stopPropagation() {} });
       Tasks.go(World.build(), planUi, esc, t.dataset.now === '1', fire); if (view() !== 'tasks') goTab('tasks'); renderBody(true); return;
     }
-    if (act === 'tr-refresh') { Trades.refresh(true).then(() => renderBody(true)); setTimeout(() => renderBody(true), 50); }
-    if (act === 'tr-open') { Trades.openMsg = 'Opening in the game…'; renderBody(true); Trades.openInGame(+t.dataset.id, !!t.dataset.shiny, t.dataset.who || null, +t.dataset.want || 0).then((m) => { Trades.openMsg = m ? m[0].toUpperCase() + m.slice(1) + '.' : ''; renderBody(true); setTimeout(() => { Trades.openMsg = ''; }, 30_000); }); }
     if (act === 'gem-open') { EliteInfo.msg = 'Opening in the game…'; renderBody(true); EliteInfo.openMon(t.dataset.uid).then((m) => { EliteInfo.msg = m ? m[0].toUpperCase() + m.slice(1) + '.' : ''; renderBody(true); setTimeout(() => { EliteInfo.msg = ''; }, 30_000); }); }
     if (act === 'subtab' && t.dataset.tab) { prefs.sub = { ...(prefs.sub || {}), [t.dataset.tab]: t.dataset.k }; savePrefs(); renderBody(true); try { const b = root?.querySelector('.body'); if (b && !phoneSwap) b.scrollTop = 0; } catch (__e) { __h('60-ui:273', __e); } return; }
     if (act === 'elite-jump' && t.dataset.id) { legUi.elitePick = +t.dataset.id; prefs.elitePick = legUi.elitePick; savePrefs(); renderBody(true); return; }
@@ -4358,9 +4380,6 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-night') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set the End of Night plan?')) return; if (!Plan.hasType('night')) { Plan.add('night', {}); Log.add('End of Night set (your tap): waits for the Underground, then geodes, up to 5 rank-ups, Axsiom Plan'); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-bloc') { Plan.add('bloc', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
-    if (act === 'tr-pick') { Trades.pick = { id: +t.dataset.id, shiny: !!t.dataset.shiny }; Trades.openMsg = ''; renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
-    if (act === 'tr-back') { Trades.pick = null; Trades.openMsg = ''; renderBody(true); }
-    if (act === 'tr-shiny') { Trades.setShiny(t.checked); setTimeout(() => renderBody(true), 50); }
     const id = legUi.pick;
     if (act === 'asmax') { legUi.asMax = !!t.checked; prefs.asMax = legUi.asMax; savePrefs(); }
     if (act === 'sim' && id) runSim(id);
@@ -4377,6 +4396,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-story' && planUi.addStory) { const NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' }; Plan.add('story', { region: planUi.addStory, regionName: NM[planUi.addStory] || planUi.addStory }); planUi.addStory = null; planUi.addType = 'legend'; try { GoalTypes.storyPlace?.(); } catch (__e) { __h('60-ui:318', __e); } renderBody(true); return; }
     if (act === 'plan-add-league' && planUi.addLeague) { if (!Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === planUi.addLeague)) Plan.add('league', { reg: planUi.addLeague, upTo: 5 }); planUi.addLeague = null; planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-reg' && planUi.addReg) { Plan.add('region', { reg: planUi.addReg }); planUi.addReg = null; planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'fold') { e.preventDefault(); Sub.toggleFold(t.dataset.k); renderBody(true); return; }
     if (act === 'rows') { e.preventDefault(); planUi.openRows = planUi.openRows || {}; planUi.openRows[gid] = !planUi.openRows[gid]; renderBody(true); }
     if (act === 'dexinfo') { dexUi.dexOpen = +t.dataset.id; if (view() !== 'dex') { goTab('dex'); savePrefs(); render(); } else renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
     if (act === 'dexback') { dexUi.dexOpen = null; renderBody(true); }
@@ -4621,441 +4641,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
-/* ---------------------------------------------------------------------------------------------
- * Trades: reads the game's online trade board (read-only server calls the Trades screen itself
- * uses: Cloud.trades.species / offers / state / mine) and finds offers that GIVE a Pokémon you
- * don't own - or one that evolves on arrival into one you don't own - then checks what you could
- * give for each:
- *   spare   you have 2+ of the wanted Pokémon and one is free to give: your Pokédex keeps it
- *   last    your only one: trading it sends that entry back to "seen" (says if a Pokémon you keep lays its egg)
- *   busy    you have it, but in your team / Day Care / buddy, or it's too new to trade yet
- *   none    you don't have it (says where to get it)
- * Phone alert (kind "trade") once per offer when a missing Pokémon can be had for a spare.
- * Mega never trades on its own (Cloud.trades.accept / create / close stay FORBIDDEN, no goal trades).
- * Since 0.21: Jimmy can accept / post from Kinesis - only on his tap + confirm, through the game's own
- * Trades screen, after checking the game's confirmation matches what he approved (accept / post below).
- * Refreshes every 15 min (the game's own ONLINE_TRADE.REFRESH_MS), or with the Refresh button.
- * ------------------------------------------------------------------------------------------- */
-const Trades = (() => {
-  const E = Engine;
-  const SEEN = 'mega-trade-seen', PREF = 'mega-trades';
-  const G = () => E.get('Game'), S = () => E.get('Game.S') || {};
-  const D = () => E.get('Game.DEX') || {};
-  const name = (id) => D()[id]?.name || '#' + id;
-  let data = null, busy = false, err = null;
-  let prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { return {}; } })();
-  const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (__e) { __h('61-trades:24', __e); } };
-  let seen = (() => { try { return JSON.parse(localStorage.getItem(SEEN) || '{}'); } catch { return {}; } })();
-  const refreshMs = () => +E.get('CONFIG')?.ONLINE_TRADE?.REFRESH_MS || 900_000;
-
-  // The game's own board: it keeps the species list it last read in localStorage
-  // ("pokecatch-trades-sp-<account>" = {at, species}) and re-reads it every REFRESH_MS while its Trades
-  // screen is open. Mega follows that clock: when the game reads, Mega reads the offers right after;
-  // when the game isn't on Trades, Mega reads on the same 15-min schedule so the two stay together.
-  function gameBoard() {
-    try {
-      const uid = E.get('Cloud.user')?.id;
-      let key = uid ? 'pokecatch-trades-sp-' + uid : null;
-      if (!key || localStorage.getItem(key) == null) key = Object.keys(localStorage).find((k) => k.startsWith('pokecatch-trades-sp-')) || null;
-      const v = key ? JSON.parse(localStorage.getItem(key) || 'null') : null;
-      return v && +v.at ? { at: +v.at, species: Array.isArray(v.species) ? v.species : null } : null;
-    } catch { return null; }
-  }
-  const regs = () => [...new Set((E.get('STORY.REGIONS') || []).filter((r) => r.open && r.dex).map((r) => r.key))];
-  const owns = (id) => { try { return !!G().owns(+id); } catch { return false; } };
-
-  // family helpers (for "you can breed it back")
-  function preOf() {
-    const map = {}, EV = E.get('EVOLUTIONS') || {};
-    for (const [f, list] of Object.entries(EV)) for (const e of list || []) if (e && e.to != null && map[e.to] == null) map[e.to] = +f;
-    return map;
-  }
-  // trading away your last one: does a family member you keep lay the family's egg in the Day Care?
-  // (Game.canLay: any non-legendary family member lays the first form's egg; it then evolves back up)
-  function breedBack(id, st) {
-    const pre = preOf(), EV = E.get('EVOLUTIONS') || {};
-    const rootOf = (x) => { let r = +x; while (pre[r] != null) r = pre[r]; return r; };
-    const root = rootOf(id);
-    const fam = []; const walk = (x) => { if (fam.includes(+x)) return; fam.push(+x); for (const e of EV[x] || []) walk(e.to); }; walk(root);
-    for (const p of fam) {
-      if (p === +id || rootOf(p) !== root || !(st.get(p + '') || st.get(p + 's'))) continue; // (Mothim lays plain Burmy)
-      let ok = false; try { ok = !!G().canLay({ id: p }); } catch (__e) { __h('61-trades:59', __e); }
-      if (ok) return { parent: p, egg: root };
-    }
-    return null;
-  }
-
-  // everything you own, and which copies the game would let you give
-  function stock() {
-    const s = S(), g = G(), now = Date.now();
-    const wait = new Map((data?.state?.wait || []).map(([u, t]) => [u, +t]));
-    const all = E.read('Game.allMons', null) || [...(s.mons || []), ...((s.pension?.mons || []).map((x) => x.mon).filter(Boolean))];
-    const by = new Map();
-    for (const m of all) {
-      const k = m.id + (m.shiny ? 's' : '');
-      let blk = null;
-      try { blk = g.tradeBlock(m); } catch { blk = 'unknown'; }
-      if (!blk && s.buddy?.uid === m.uid) blk = 'your buddy';
-      if (!blk && (s.team || []).includes(m.uid)) blk = 'in your team';
-      if (!blk && wait.get(m.uid) > now) blk = `too new to trade until ${DexInfo.clock(wait.get(m.uid))}`;
-      if (blk && !(s.mons || []).includes(m)) blk = 'in the Day Care';
-      const o = by.get(k) || { total: 0, free: [], blocked: [] };
-      o.total++; (blk ? o.blocked : o.free).push(blk ? { m, why: String(blk) } : m);
-      by.set(k, o);
-    }
-    for (const o of by.values()) o.free.sort((a, b) => a.level - b.level);
-    return by;
-  }
-
-  // what you'd give for one offer
-  function judge(off, st) {
-    const shiny = !!off.give_shiny;
-    if (!+off.want_id) { // "any shiny of the same rarity they don't have"
-      const tier = (x) => { try { return G().tierIndex(x); } catch { return -1; } };
-      const t = tier(off.give_id), have = off.have || [];
-      const cands = [...st.entries()].filter(([k, o]) => k.endsWith('s') && o.free.length && !have.includes(parseInt(k, 10)) && tier(parseInt(k, 10)) === t);
-      const dup = cands.find(([, o]) => o.total >= 2);
-      if (dup) return { kind: 'spare', want: parseInt(dup[0], 10), shiny: true, give: dup[1].free[0], n: dup[1].total, any: true };
-      if (cands.length) return { kind: 'last', want: parseInt(cands[0][0], 10), shiny: true, give: cands[0][1].free[0], n: 1, any: true };
-      return { kind: 'none', want: 0, shiny: true, any: true };
-    }
-    const want = +off.want_id, o = st.get(want + (shiny ? 's' : ''));
-    if (!o) return { kind: 'none', want, shiny, where: whereTo(want) };
-    if (o.free.length && o.total >= 2) return { kind: 'spare', want, shiny, give: o.free[0], n: o.total };
-    if (o.free.length) {
-      return { kind: 'last', want, shiny, give: o.free[0], n: 1, back: breedBack(want, st) };
-    }
-    return { kind: 'busy', want, shiny, n: o.total, why: [...new Set(o.blocked.map((b) => b.why))].join(', ') };
-  }
-  const whereCache = new Map();
-  function whereTo(id) {
-    if (whereCache.has(id)) return whereCache.get(id);
-    let t = ''; try { t = DexInfo.route(id)?.text || ''; } catch (__e) { __h('61-trades:110', __e); }
-    whereCache.set(id, t);
-    return t;
-  }
-
-  // what you'd actually end up with (trade evolutions: Haunter -> Gengar...)
-  function arrives(id, shiny) {
-    try { return +G().tradePreview(+id, !!shiny, null, null)?.id || +id; } catch { return +id; }
-  }
-
-  async function refresh(force = false) {
-    if (busy) return;
-    const gb = gameBoard();
-    const due = () => {
-      if (!data) return true;
-      if (data.retryAt) return Date.now() >= data.retryAt; // the board didn't answer: try again in 2 min
-      if (gb && gb.at > (data.boardAt || 0) + 1000) return true; // the game just read its board
-      const last = Math.max(data.at || 0, gb?.at || 0);
-      return Date.now() >= last + refreshMs(); // its next read time
-    };
-    if (!force && !due()) return;
-    if (!E.ready() || !E.get('Cloud.trades')) return;
-    busy = true; err = null;
-    try {
-      whereCache.clear();
-      const R = regs(), st0 = stock();
-      const can = [], shy = [];
-      for (const [k, o] of st0) if (o.free.length) (k.endsWith('s') ? shy : can).push(parseInt(k, 10));
-      // the game's fresh list if it's newer than ours, else read it ourselves (same call the game makes)
-      const useGame = !force && gb?.species && gb.at > (data?.boardAt || 0) + 1000 && Date.now() - gb.at < refreshMs();
-      const [sp, state, mine] = await Promise.all([
-        useGame ? Promise.resolve({ data: gb.species }) : E.call('Cloud.trades.species', R, [...new Set(can)], [...new Set(shy)]),
-        E.call('Cloud.trades.state').catch(() => ({ data: null })),
-        E.call('Cloud.trades.mine').catch(() => ({ data: null })),
-      ]);
-      // the board's own rate limit answers "soon:47" (ask again in 47 s): not a failure, just a short wait (3.0 alpha)
-      { const soon = /^soon:(\d+)/.exec(String(sp?.error?.message ?? sp?.error ?? '')); if (soon) { const e = new Error(`the board asks to wait ${soon[1]} s`); e.soon = +soon[1]; throw e; } }
-      if (sp?.error) throw new Error(sp.error.message || sp.error || 'the trade board did not answer');
-      data = { ...(data || {}), state: state?.data || null };
-      const st = stock(); // again, now with the "too new" list
-      const rows = (sp.data || []).map(([id, shiny, offers, canDo]) => ({ id: +id, shiny: !!shiny, offers: +offers || 0, canDo: +canDo || 0 }));
-      const targets = [];
-      for (const r of rows) {
-        if (r.shiny && !prefs.shiny) continue;
-        const to = arrives(r.id, r.shiny);
-        const newGet = !owns(r.id), newTo = to !== r.id && !owns(to);
-        if (newGet || newTo) targets.push({ ...r, to, newGet, newTo });
-      }
-      for (const t of targets) {
-        const res = await E.call('Cloud.trades.offers', R, t.id, t.shiny).catch(() => ({ data: [] }));
-        t.list = (res?.data || []).map((off) => ({
-          tid: off.id, who: off.owner_name || '?', lv: off.give_mon?.level ?? null, egg: !!off.give_mon?.egg,
-          until: Date.parse(off.expires_at) || 0, want: +off.want_id || 0, j: judge(off, st),
-        }));
-        for (const x of t.list) { // accepting costs a fee (by rarity, more for shinies), paid from that region's wallet
-          const m = x.j.give || (x.j.want ? { id: x.j.want, shiny: x.j.shiny } : null);
-          try { x.fee = m ? +G().tradeFee(m) || 0 : 0; } catch { x.fee = 0; }
-        }
-        const rank = { spare: 0, last: 1, busy: 2, none: 3 };
-        t.list.sort((a, b) => rank[a.j.kind] - rank[b.j.kind] || a.until - b.until);
-        t.best = t.list[0]?.j.kind || 'none';
-        t.can = t.list.filter((x) => x.j.kind === 'spare' || x.j.kind === 'last').length; // you have a free one to give
-        t.canSpare = t.list.filter((x) => x.j.kind === 'spare').length;
-      }
-      const rk = { spare: 0, last: 1, busy: 2, none: 3 };
-      targets.sort((a, b) => rk[a.best] - rk[b.best] || (b.newGet + b.newTo) - (a.newGet + a.newTo) || name(a.id).localeCompare(name(b.id)));
-      data = { at: Date.now(), boardAt: useGame ? gb.at : Date.now(), fromGame: !!useGame, state: data.state, mine: mine?.data || null, targets, boardSize: rows.length };
-      alerts();
-    } catch (e) { err = e?.message || String(e); if (!data) data = { at: 0, targets: [], failed: true }; data.retryAt = Date.now() + (e?.soon ? (e.soon + 3) * 1000 : 120_000); if (!e?.soon) try { Problems.add({ key: 'trade-board', what: `The Trade Board didn't answer (${err})`, did: `tries again at ${DexInfo.clock(data.retryAt)}` }); } catch (__e) { __h('61-trades:178', __e); } }
-    finally { busy = false; }
-  }
-
-  function alerts() {
-    const now = Date.now();
-    for (const [k, u] of Object.entries(seen)) if (u < now) delete seen[k];
-    for (const t of data.targets) for (const o of t.list || []) {
-      if (o.j.kind !== 'spare' || seen[o.tid]) continue;
-      seen[o.tid] = o.until || now + 3 * 86_400_000;
-      const what = t.newGet ? name(t.id) : `${name(t.id)} (evolves into ${name(t.to)})`;
-      Notify.send('trade', `Trade for ${what}${t.shiny ? ' (shiny)' : ''}`, `${o.who} wants ${o.j.any ? 'a shiny ' : ''}${name(o.j.want)} - you have ${o.j.n}, give your Lv ${o.j.give.level}. Offer ends ${DexInfo.clock(o.until)}.`);
-      Log.add(`trade board: ${what} for a spare ${name(o.j.want)} (${o.who})`);
-    }
-    try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch (__e) { __h('61-trades:192', __e); }
-  }
-
-  // ---- open an offer on the game's own Trades screen ----
-  // Switches the game to Trades, picks Normal / Shiny, opens the Pokémon's offer list and highlights the
-  // offer. It stops there: tapping the offer starts the game's accept flow, and that stays Jimmy's tap.
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(150); } }
-  const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  let opening = null;
-  async function openInGame(id, shiny, who, want) {
-    if (opening) return opening;
-    opening = (async () => {
-      const scr = () => document.querySelector('#screen-trade');
-      if (!scr()?.classList.contains('active')) { try { E.call('App.show', 'trade'); } catch { return 'the game would not open its Trades screen'; } }
-      if (!await until(() => scr()?.classList.contains('active') && scr().querySelector('.ot-cell.ot-sp'))) return 'the Trades screen did not load';
-      // Normal / Shiny switch
-      const tog = [...scr().querySelectorAll('button')].find((b) => vis(b) && b.textContent.trim().toLowerCase() === (shiny ? 'shiny' : 'normal'));
-      if (tog && !tog.classList.contains('on')) { tog.click(); await sleep(600); }
-      const cell = await until(() => [...scr().querySelectorAll('.ot-cell.ot-sp')].find((c) => c.querySelector(`img[data-id="${+id}"]`)), 5000);
-      if (!cell) return `${name(id)} isn't on the board any more`;
-      const list = () => [...document.querySelectorAll('.ot-dr-list .ot-tile')].filter(vis);
-      const mine = () => list().filter((t) => t.querySelector('.ot-box.get img')?.dataset.id === String(+id));
-      if (!cell.classList.contains('on') || !mine().length) { cell.click(); await sleep(300); }
-      if (!await until(() => mine().length)) { cell.scrollIntoView({ block: 'center' }); return `opened ${name(id)} - its offers are still loading`; }
-      const key = (x) => String(x || '').replace(/\s+/g, '').toLowerCase();
-      const tile = who ? mine().find((t) => key(t.querySelector('.ot-who')?.textContent) === key(who) && (!+want || t.querySelector('.ot-box.give img')?.dataset.id === String(+want))) : null;
-      for (const t of document.querySelectorAll('.mega-pick')) { t.classList.remove('mega-pick'); t.querySelector('.mega-pick-tag')?.remove(); }
-      if (!document.getElementById('mega-pick-css')) {
-        const c = document.createElement('style'); c.id = 'mega-pick-css';
-        c.textContent = `.mega-pick{outline:4px solid var(--gold) !important;outline-offset:2px;box-shadow:0 0 0 8px color-mix(in srgb,var(--gold) 33%,transparent),0 0 24px var(--gold) !important;animation:megaPick 1.2s ease-in-out 6}
-          @keyframes megaPick{50%{box-shadow:0 0 0 14px color-mix(in srgb,var(--gold) 13%,transparent),0 0 34px var(--gold)}}
-          .mega-pick-tag{position:absolute;left:50%;top:-12px;transform:translateX(-50%);z-index:5;background:var(--gold);color:var(--on-gold);font:800 12px/1 Inter,system-ui,sans-serif;padding:4px 10px;border-radius:99px;white-space:nowrap;pointer-events:none}`;
-        document.head.appendChild(c);
-      }
-      if (!tile) { mine()[0]?.scrollIntoView({ block: 'center' }); return who ? `opened ${name(id)} - that offer is gone, here are the others` : `opened ${name(id)}`; }
-      tile.classList.add('mega-pick'); tile.style.position ||= 'relative';
-      const tag = document.createElement('div'); tag.className = 'mega-pick-tag'; tag.textContent = 'Mega: this one - tap to view'; tile.appendChild(tag);
-      tile.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      setTimeout(() => { tile.classList.remove('mega-pick'); tag.remove(); }, 60_000);
-      return 'opened - tap the highlighted offer in the game';
-    })();
-    try { return await opening; } finally { opening = null; }
-  }
-
-  // ---- trading from Kinesis: only when Jimmy taps it on his phone and confirms there ----------------
-  // Mega never trades on its own: no plan or goal calls these. Mega drives the game's own Trades screen
-  // (the taps Jimmy would make), so the game does its own checks, fee, cloud save and roll-back. Before
-  // the final tap it reads the game's confirmation and compares it with what Jimmy approved; if anything
-  // differs (another Pokémon, another level, another fee) it closes the dialog and nothing is traded.
-  const modal = () => { const ms = [...document.querySelectorAll('.modal')].filter(vis); return ms[ms.length - 1] || null; };
-  const txt = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
-  const money = (n) => (+n || 0).toLocaleString('en-US');
-  async function closeAll() { for (let i = 0; i < 5; i++) { const d = modal(); if (!d) break; (d.querySelector('.btn.ghost') && /cancel|back/i.test(txt(d.querySelector('.btn.ghost'))) && !d.classList.contains('ot-pickdlg') ? d.querySelector('.btn.ghost') : d.querySelector('.dc-x'))?.click(); await sleep(450); } const mvd = document.querySelector('.mvd'); if (vis(mvd)) { mvd.querySelector('.dc-x')?.click(); await sleep(300); } }
-  let tradeBusy = false;
-  function giveOptions(off) { // which of your Pokémon can pay for an offer (the game's rule: the species it wants, free to trade)
-    const S0 = E.get('Game.S') || {}, away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
-    return (S0.mons || []).filter((m) => +m.id === +off.want && !!m.shiny === !!off.shiny && !away.has(m.uid) && !(() => { try { return G().tradeBlock(m); } catch { return 'x'; } })()).sort((a, b) => a.level - b.level);
-  }
-  // the offers for one species, with what you'd give and pay
-  function offersFor(id, shiny) {
-    const t = (data?.targets || []).find((x) => +x.id === +id && !!x.shiny === !!shiny); if (!t) return null;
-    const S0 = E.get('Game.S') || {};
-    return { id: +id, shiny: !!shiny, to: t.to, newGet: t.newGet, newTo: t.newTo, list: (t.list || []).map((x) => {
-      const opts = giveOptions({ want: x.want, shiny: x.j?.shiny });
-      return { tid: x.tid, who: x.who, lv: x.lv, egg: x.egg, until: x.until, want: x.want, kind: x.j?.kind, fee: x.fee || 0,
-        give: opts.map((m) => ({ uid: m.uid, id: +m.id, lv: +m.level, shiny: !!m.shiny, rank: +(m.rank || 0), team: (S0.team || []).includes(m.uid) })) };
-    }) };
-  }
-  async function accept({ id, shiny, tid, who, want, give, fee, dry = false }) {
-    if (tradeBusy) return 'error: another trade is running';
-    tradeBusy = true;
-    const S0 = () => E.get('Game.S') || {}, prev = E.get('App')?.current || 'adventure';
-    const fail = async (why) => { await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:265', __e); } return 'not traded - ' + why; };
-    try {
-      if (S0().tradeIn) return 'not traded - a trade is already waiting in the game (finish it there first)';
-      const m = (S0().mons || []).find((x) => x.uid === give); if (!m) return 'not traded - that Pokémon is not in your PC any more';
-      const block = (() => { try { return G().tradeBlock(m); } catch { return null; } })(); if (block) return 'not traded - ' + block;
-      const giveName = name(m.id), lv = +m.level, money0 = +S0().money || 0;
-      const opened = await openInGame(id, shiny, who, want);
-      const tile = document.querySelector('.ot-tile.mega-pick');
-      if (!tile) return await fail(/here are the others/.test(opened) ? `the game's offer list hasn't caught up with ${who}'s offer yet (it refreshes about every 15 min) - try again in a few minutes, or pick another offer` : opened);
-      tile.querySelector('.mega-pick-tag')?.remove(); tile.classList.remove('mega-pick');
-      tile.click();
-      // the game's steps: maybe "which one to give", maybe a shiny check, then its confirmation
-      let confirmed = false;
-      for (let step = 0; step < 4 && !confirmed; step++) {
-        const d = await until(() => { const x = modal(); return x && !x.classList.contains('mvd') ? x : null; }, 8000);
-        if (!d) return await fail('the game did not show its trade dialog');
-        const t = txt(d);
-        if (d.classList.contains('ot-pickdlg')) { // choose the one you picked on the phone
-          const b = [...d.querySelectorAll('button.ot-cell')].find((x) => x.querySelector('img')?.dataset.id === String(m.id) && new RegExp(`Lv\\.?\\s*${lv}(?!\\d)`).test(txt(x)));
-          if (!b) return await fail(`the game did not offer your ${giveName} Lv ${lv} for this trade`);
-          b.click(); await sleep(900); continue;
-        }
-        const primary = d.querySelector('.btn.primary');
-        if (/trade fee|fee/i.test(t) && primary && /trade/i.test(txt(primary))) {
-          // the game's own confirmation: must match what Jimmy approved
-          if (!new RegExp(`give your ${giveName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} Lv\\. ${lv}(?!\\d)`, 'i').test(t)) return await fail(`the game wanted to give a different Pokémon (${(t.match(/give your ([^.]+Lv\. \d+)/i) || [])[1] || '?'})`);
-          const feeTxt = (t.match(/Trade fee\s*([\d,]+|None)/i) || [])[1] || '';
-          const gameFee = /none/i.test(feeTxt) ? 0 : +feeTxt.replace(/,/g, '');
-          if (gameFee !== +fee) return await fail(`the fee is ₽${money(gameFee)}, not ₽${money(fee)}`);
-          if (/you're missing|you are missing|missing/i.test(t)) return await fail('not enough money for the fee');
-          if (dry) { await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:295', __e); } return `dry run ok - the game's confirmation matched (give ${giveName} Lv ${lv}, fee ₽${money(gameFee)}); nothing was traded`; }
-          primary.click(); confirmed = true; break;
-        }
-        if (/shiny/i.test(t) && primary && m.shiny) { primary.click(); await sleep(900); continue; } // the game's "you're giving a shiny" check - approved on the phone
-        return await fail('the game showed an unexpected dialog: ' + t.slice(0, 80));
-      }
-      if (!confirmed) return await fail('the game did not get to its confirmation');
-      // did it go through? the game takes the fee and sends your Pokémon
-      const done = await until(() => { const s = S0(); return (+s.money < money0 || s.tradeIn || !(s.mons || []).some((x) => x.uid === give)) ? true : null; }, 20000);
-      await sleep(1500);
-      const msg = txt(modal());
-      await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:306', __e); }
-      try { E.call('Game.save'); } catch (__e) { __h('61-trades:307', __e); }
-      refresh(true);
-      if (!done) return `sent to the game - no result yet${msg ? ' (' + msg.slice(0, 80) + ')' : ''}; check the Trades screen on the PC`;
-      Log.add(`phone: traded your ${giveName} Lv ${lv} to ${who} for ${shiny ? 'a shiny ' : ''}${name(id)} (fee ₽${money(fee)})`);
-      return `traded: your ${giveName} Lv ${lv} for ${shiny ? 'a shiny ' : ''}${name(id)} from ${who}${S0().tradeIn ? ' - the game is finishing it' : ''}`;
-    } catch (e) { return await fail('error: ' + (e?.message || e)); }
-    finally { tradeBusy = false; }
-  }
-  // post your own offer: you want `want`, you give your Pokémon `give` (same rarity, the game's rule)
-  function postOptions(want) {
-    const tier = (id) => { try { return G().tierIndex(+id); } catch { return null; } };
-    const S0 = E.get('Game.S') || {}, away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid)), t = tier(want);
-    return (S0.mons || []).filter((m) => !m.shiny && tier(m.id) === t && !away.has(m.uid) && !(() => { try { return G().tradeBlock(m); } catch { return 'x'; } })())
-      .sort((a, b) => a.level - b.level).map((m) => ({ uid: m.uid, id: +m.id, lv: +m.level, rank: +(m.rank || 0), team: (S0.team || []).includes(m.uid) }));
-  }
-  async function post({ want, give, friends, dry = false }) {
-    if (tradeBusy) return 'error: another trade is running';
-    tradeBusy = true;
-    const S0 = () => E.get('Game.S') || {}, prev = E.get('App')?.current || 'adventure';
-    const fail = async (why) => { await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:326', __e); } return 'not posted - ' + why; };
-    try {
-      if (S0().tradeOut) return 'not posted - you already have an offer posted (one at a time)';
-      const m = (S0().mons || []).find((x) => x.uid === give); if (!m) return 'not posted - that Pokémon is not in your PC any more';
-      const giveName = name(m.id), lv = +m.level;
-      try { E.call('App.show', 'trade'); } catch { return 'not posted - the game would not open its Trades screen'; }
-      const add = await until(() => { const b = document.querySelector('#screen-trade .ot-box.get.add'); return vis(b) ? b : null; }, 6000);
-      if (!add) return await fail('the "create your trade offer" box is not there');
-      add.click();
-      // step 1: the wanted species
-      let d = await until(() => { const x = modal(); return x?.classList.contains('ot-pickdlg') ? x : null; }, 6000);
-      if (!d) return await fail('the species list did not open');
-      const findSp = () => [...modal().querySelectorAll('button.ot-cell')].find((b) => b.querySelector('img')?.dataset.id === String(+want));
-      let b = findSp();
-      if (!b) { const inp = d.querySelector('input'); if (inp) { inp.value = name(want); inp.dispatchEvent(new Event('input', { bubbles: true })); await sleep(600); b = findSp(); } }
-      if (!b) return await fail(`${name(want)} can't be asked for in a trade`);
-      b.click(); await sleep(900);
-      // step 2: your Pokémon (same rarity)
-      d = await until(() => { const x = modal(); return x?.classList.contains('ot-pickdlg') && /step 2/i.test(txt(x)) ? x : null; }, 6000);
-      if (!d) return await fail('the "your Pokémon" list did not open');
-      const mine = [...d.querySelectorAll('button.ot-cell')].find((x) => x.querySelector('img')?.dataset.id === String(m.id) && new RegExp(`Lv\\.?\\s*${lv}(?!\\d)`).test(txt(x)));
-      if (!mine) return await fail(`the game did not offer your ${giveName} Lv ${lv} (it must be the same rarity as ${name(want)})`);
-      mine.click(); await sleep(900);
-      // the game's confirmation: must name your Pokémon
-      d = await until(() => { const x = modal(); return x && !x.classList.contains('ot-pickdlg') && x.querySelector('.btn.primary') ? x : null; }, 6000);
-      if (!d) return await fail('the game did not show its confirmation');
-      const t = txt(d);
-      if (!new RegExp(`${giveName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} leaves your`, 'i').test(t)) return await fail('the game wanted to post a different Pokémon');
-      if (dry) { await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:354', __e); } return `dry run ok - the game's confirmation named your ${giveName} Lv ${lv}; nothing was posted`; }
-      if (friends) { const fo = [...d.querySelectorAll('label, button, input')].find((x) => /friends only/i.test(txt(x.closest('label') || x))); fo?.click(); await sleep(300); }
-      d.querySelector('.btn.primary').click();
-      const ok = await until(() => (S0().tradeOut ? true : null), 15000);
-      await sleep(800); await closeAll(); try { E.call('App.show', prev); } catch (__e) { __h('61-trades:358', __e); }
-      refresh(true);
-      if (!ok) return 'sent to the game - no result yet; check the Trades screen on the PC';
-      Log.add(`phone: posted a trade - your ${giveName} Lv ${lv} for ${name(want)}${friends ? ' (friends only)' : ''}`);
-      return `posted: your ${giveName} Lv ${lv} for ${name(want)} - it's out of your PC while the offer is live`;
-    } catch (e) { return await fail('error: ' + (e?.message || e)); }
-    finally { tradeBusy = false; }
-  }
-  function myOffer() { const S0 = E.get('Game.S') || {}; const o = S0.tradeOut; if (!o) return null; return { give: o.mon ? { id: +o.mon.id, lv: +o.mon.level, shiny: !!o.mon.shiny } : null, want: +(o.want || 0), until: +(o.expires || 0), live: !!o.id }; }
-
-  let timer = null;
-  function boot() { if (timer) return; setTimeout(() => refresh(), 20_000); timer = setInterval(() => refresh(), 5_000); } // cheap check; reads only when the game did or its time came
-
-  return {
-    boot, refresh,
-    get data() { return data; }, get busy() { return busy; }, get err() { return err; },
-    get prefs() { return prefs; },
-    openMsg: '', pick: null,
-    setShiny(v) { prefs.shiny = !!v; savePrefs(); refresh(true); },
-    name, refreshMs, openInGame, gameAt: () => gameBoard()?.at || 0,
-    offersFor, accept, postOptions, post, myOffer,
-  };
-})();
-
-Views.trades = (esc) => {
-  const d = Trades.data, nm = (id) => esc(Trades.name(id)), sp = (id) => `<img src="${Engine.sprite(id)}" width="56" height="56" style="image-rendering:pixelated;background:var(--well);border-radius:12px;flex:none">`;
-  const ago = (t) => { const m = Math.round((Date.now() - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
-  let o = `<div class="card"><h3>Trade Board</h3>
-    <div class="dim">Pokémon you don't own on the board. Tap one for its offers.</div>
-    <div style="margin-top:8px">${Trades.busy ? 'Reading the board…' : d?.retryAt ? `${d.at ? `Updated ${ago(d.at)} · ` : ''}<span class="bad">the board didn't answer${Trades.err ? ` (${esc(Trades.err)})` : ''}</span> · trying again ${DexInfo.clock(d.retryAt)}` : d?.at ? `Updated ${ago(d.at)}${d.fromGame ? ' with the game' : ''} · next with the game at ${DexInfo.clock(Math.max(d.boardAt || 0, Trades.gameAt() || 0) + Trades.refreshMs())}` : 'Not read yet'}</div>
-    ${Trades.openMsg ? `<div class="note" style="margin-top:8px">${esc(Trades.openMsg)}</div>` : ''}
-    <button class="btn" data-act="tr-refresh" ${Trades.busy ? 'disabled' : ''}>Refresh Now</button>
-    <label class="chk"><input type="checkbox" data-act="tr-shiny" ${Trades.prefs.shiny ? 'checked' : ''}> Include shiny offers</label></div>`;
-  if (!d || d.failed) return o;
-  const st = d.state, mine = d.mine;
-  if (mine && mine.give_id) o += `<div class="card"><h3>Your Offer</h3><div style="display:flex;gap:12px;align-items:center">${sp(mine.give_id)}<div>You give <b>${nm(mine.give_id)}</b>${mine.give_mon?.level ? ` Lv ${mine.give_mon.level}` : ''} for <b>${+mine.want_id ? nm(mine.want_id) : 'any shiny'}</b><div class="dim">${mine.status ? esc(mine.status) + ' · ' : ''}ends ${DexInfo.clock(Date.parse(mine.expires_at))}${mine.taker_name ? ` · taken by ${esc(mine.taker_name)}` : ''}</div></div></div></div>`;
-  const T = d.targets || [], c = (k) => T.filter((t) => t.best === k).length;
-  o += `<div class="card"><div><b>${T.length}</b> Pokémon you're missing are on the board${T.length ? `: <span class="ok">${c('spare')} with a spare</span> · <span class="warn">${c('last')} only with your last one</span> · ${c('busy')} in use · ${c('none')} you don't have what they want` : ''}.</div>
-    ${st?.wait?.length ? `<div class="dim" style="margin-top:4px">${st.wait.filter(([, t]) => t > Date.now()).length} of your Pokémon are too new to trade for now.</div>` : ''}</div>`;
-  const BADGE = {
-    spare: (j) => `<span class="ok">✓ Spare: you have ${j.n} ${j.any ? 'shiny ' : ''}${nm(j.want)}</span> · give your Lv ${j.give.level}`,
-    last: (j) => `<span class="warn">⚠ Your only ${j.any ? 'shiny ' : ''}${nm(j.want)}</span> - your Pokédex entry goes back to "seen"${j.back ? `<div class="dim">You could get it back: your ${nm(j.back.parent)} lays ${nm(j.back.egg)} eggs in the Day Care${j.back.egg !== j.want ? `, then evolve it to ${nm(j.want)}` : ''}.</div>` : ''}`,
-    busy: (j) => `<span class="warn">In use:</span> your ${nm(j.want)} ${esc(j.why)}`,
-    none: (j) => j.any ? `<span class="bad">✗</span> wants a shiny of the same rarity you don't have spare` : `<span class="bad">✗ You don't have ${nm(j.want)}</span>${j.where ? `<div class="dim">${esc(j.where)}</div>` : ''}`,
-  };
-  // the list: one tile per Pokémon (picture, offers, NEW, best deal) - tap one for its offers
-  const open = Trades.pick && T.find((t) => t.id === Trades.pick.id && t.shiny === Trades.pick.shiny);
-  if (!open) {
-    const TAG = { spare: ['ok', '✓ spare'], last: ['warn', 'your last'], busy: ['warn', 'in use'], none: ['dim', 'need it'] };
-    if (T.length) o += `<div class="grid">${T.map((t) => { const [cls, txt] = TAG[t.best] || TAG.none; return `<div class="mon" data-act="tr-pick" data-id="${t.id}" data-shiny="${t.shiny ? 1 : ''}" style="cursor:pointer;${t.best === 'spare' ? 'border-color:var(--ok)' : ''}">
-      <img src="${Engine.sprite(t.id)}" loading="lazy">${nm(t.id)}${t.shiny ? ' ✨' : ''}
-      <div style="font-size:var(--t-s)">${(t.list || []).length} offer${(t.list || []).length === 1 ? '' : 's'}</div>
-      <div style="font-size:var(--t-s)"><span class="${t.can ? 'ok' : 'dim'}">${t.can} can do</span> · <span class="dim">${(t.list || []).length - t.can} can't</span></div>
-      ${t.newGet ? '<div class="ok" style="font-size:var(--t-s);font-weight:800">NEW</div>' : t.newTo ? `<div class="ok" style="font-size:var(--t-s)">→ ${nm(t.to)} NEW</div>` : ''}
-      <div class="${cls}" style="font-size:var(--t-s)">${txt}</div></div>`; }).join('')}</div>`;
-    return o;
-  }
-  // one Pokémon: every offer
-  const t = open;
-  o = `<button class="btn sm" data-act="tr-back" style="margin:0 0 10px">‹ Back to all trades</button>
-    ${Trades.openMsg ? `<div class="note" style="margin-bottom:8px">${esc(Trades.openMsg)}</div>` : ''}
-    <div class="card"><div style="display:flex;gap:12px;align-items:center">${sp(t.id)}<div style="flex:1">
-    <div style="font-size:18px;font-weight:800">${nm(t.id)}${t.shiny ? ' ✨' : ''}</div>
-    <div>${t.newGet ? '<span class="ok">New for your Pokédex</span>' : ''}${t.newTo ? `${t.newGet ? ' · ' : ''}<span class="ok">evolves into ${nm(t.to)} when it arrives (new!)</span>` : ''}</div>
-    <div>${(t.list || []).length} offer${(t.list || []).length === 1 ? '' : 's'} · <span class="${t.can ? 'ok' : 'dim'}">${t.can} you can do</span>${t.can ? ` <span class="dim">(${t.canSpare} with a spare)</span>` : ''} · <span class="dim">${(t.list || []).length - t.can} you can't</span></div>
-    <div class="dim">checked ${ago(d.at)}</div></div></div>
-    <button class="btn" data-act="tr-open" data-id="${t.id}" data-shiny="${t.shiny ? 1 : ''}">Open All in Game</button>
-    <button class="btn" data-act="dexinfo" data-id="${t.newGet ? t.id : t.to}">Pokédex Page</button></div>`;
-  for (const x of t.list || []) {
-    o += `<div class="card" style="${x.j.kind === 'spare' ? 'border-color:var(--ok)' : ''}">
-      <div><b>${esc(x.who)}</b> wants <b>${x.want ? nm(x.want) : 'any shiny of the same rarity'}</b></div>
-      <div class="dim">Theirs is Lv ${x.lv ?? '?'}${x.egg ? ' (from an egg)' : ''} · ends ${DexInfo.clock(x.until)}${x.fee ? ` · ₽${x.fee.toLocaleString()} to accept` : ''}</div>
-      <div style="margin-top:4px">${BADGE[x.j.kind](x.j)}</div>
-      <button class="btn${x.j.kind === 'spare' ? ' gold' : ''}" data-act="tr-open" data-id="${t.id}" data-shiny="${t.shiny ? 1 : ''}" data-who="${esc(x.who)}" data-want="${x.want}">Open in Game</button></div>`;
-  }
-  if (!(t.list || []).length) o += `<div class="note">No offers left for ${nm(t.id)} - they may have been taken.</div>`;
-  return o;
-};
+/* 4.0.0-beta.4: the Trades section is gone (Jimmy 2026-12-10: "I don't use it at all"). This stub keeps the old phone
+ * commands answering politely; nothing reads the trade board any more. */
+const Trades = { data: null, busy: false, pick: null, openMsg: '', name: () => '', myOffer: () => null, offersFor: () => [], postOptions: () => ({ mine: [], give: [] }),
+  accept: () => 'the Trades section was removed in Mega 4.0', post: () => 'the Trades section was removed in Mega 4.0', refresh: async () => {}, openInGame: async () => 'removed', setShiny: () => {}, boot: () => {} };
+Views.trades = () => `<div class="note">The Trades section was removed in Mega 4.0.</div>`;
 
 // Trainer Count Event: regions, starter picker and suggestions (2.20.6 - shown in Tasks › Trainer Count Event)
   // ---- Trainer Count Event (2.20.0, Jimmy 2026-11-25): the game's 15,000 Trainers event - one shiny starter per region ----
