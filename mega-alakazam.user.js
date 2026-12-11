@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.6
+// @version      4.0.0-beta.7
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.6';
+const VERSION = '4.0.0-beta.7';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7695,7 +7695,9 @@ const XpChap = (() => {
 const Log = (() => {
   const KEY = 'mega-log';
   let lines = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+  for (const l of lines) if (/\bundefined\b|\bNaN\b/.test(l.text)) l.text = l.text.replace(/\bundefined\b|\bNaN\b/g, '?'); // old lines too (beta.7)
   function add(text) {
+    text = String(text).replace(/\bundefined\b|\bNaN\b/g, '?'); // 4.0.0-beta.7: a broken name never reaches the log
     // 4.0.0-beta.2: the very same line again within 10 minutes is skipped (the gym plan line printed every few seconds)
     const now = Date.now(); if (!/^plan (started|paused)/.test(text)) for (let i = lines.length - 1, n = 0; i >= 0 && n < 40; i--, n++) { if (now - lines[i].at > 600_000) break; if (lines[i].text === text) return; }
     lines.push({ at: now, text });
@@ -10827,7 +10829,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const back = (r.team || []).filter((u) => E.read('Game.getMon', null, u)); if (back.length) setChapterTeam(back);
       if (!S().adv?.zone && r.chapter != null && +S().adv?.chapter !== +r.chapter) { try { E.call('Adventure.setChapter', +r.chapter); } catch (__e) { __h('70-plan-23-discord:150', __e); } }
       g.restore = null; Plan.save();
-      Log.add(`${discord.label(g)}: stopped - your team, chapter and loops are back`);
+      Log.add(`${g.type === 'mdrop' ? 'Farm Mega Wild Drops' : discord.label(g)}: stopped - your team, chapter and loops are back`); // beta.7: mdrop shares this finish (it logged "undefined")
     },
   };
   // who can be the carrier (the goal's "Carrier" menu): your fully-leveled Pokémon, strongest first
