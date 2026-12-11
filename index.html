@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796968685">
+<meta name="kbuild" content="1796976988">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -858,21 +858,22 @@ function applyTheme() {
 /* ---- Game Mode (2.15, Jimmy 2026-11-23): the game's own screen, copied from the Mac (no battle arena); a tap here
    presses the same thing there. Mega steps aside while it's open and picks up again when you leave (or 45 s after
    the phone stops asking). "Two saves found", releasing and password / PIN boxes stay on the Mac. ---- */
-const GM = { on: false, f: 0, h: '', busy: false, css: null, at: 0, fast: 0, err: '', zoom: store.get('mr-gmzoom', 0.62) };
+// Mega 4.0: watch (Mega keeps playing, you look) until you take control; the fight window comes on its own channel (arena)
+const GM = { on: false, f: 0, h: '', ah: '', arena: null, bt: 0, watch: true, busy: false, css: null, at: 0, fast: 0, err: '', zoom: store.get('mr-gmzoom', 0.62) };
 // the game is laid out for a wide screen: stack its columns, keep its look
 // the game has its own phone layout (640 px and below): it shows here as it would on a phone; only these two extras
 const GM_CSS = `[data-gmx]{opacity:.35!important;filter:grayscale(1)!important}
 .gm-hit{outline:3px solid #79dcba!important;outline-offset:-2px!important}`;
 const SPEND = /\bbuy\b|acheter|purchase|fuse|fusionner|reroll|₽\s*[\d.,]+|[\d.,]+\s*₽|\$\s*\d|coins?\b|jetons?/i;
-function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
-function gmClose() { GM.on = false; document.body.classList.remove('gm'); applyZoom(); $('#gmwrap')?.remove(); cmd('gm.off', {}, 'Leave Game Mode', null, true); toast('Mega is back in charge'); render(); }
+function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
+function gmClose() { GM.on = false; document.body.classList.remove('gm'); applyZoom(); $('#gmwrap')?.remove(); if (!GM.watch) { cmd('gm.off', {}, 'Leave Game Mode', null, true); toast('Mega is back in charge'); } render(); }
 function gmShow() {
   $('#tabs').innerHTML = '';
   if ($('#gmwrap')) return;
   $('#main').className = '';
-  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><b>🎮 Game Mode</b><span class="dim" id="gmst">connecting to the game…</span></div><div id="gmsheet"></div><iframe id="gmf" title="The game"></iframe></div>`;
+  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><button class="zbtn" data-x="gmctl" id="gmctl">Take control</button><span class="dim" id="gmst">connecting to the game…</span></div><div id="gmsheet"></div><iframe id="gmf" title="The game"></iframe></div>`;
 }
-function gmCss() { cmd('gm.css', {}, 'Game Mode', (r, d) => { if (!d || !GM.on) return; GM.css = d; gmDoc(); GM.h = ''; gmPull(true); }, true); }
+function gmCss() { cmd('gm.css', { w: GM.watch ? 1 : 0 }, 'Game Mode', (r, d) => { if (!d || !GM.on) return; GM.css = d; gmDoc(); GM.h = ''; gmPull(true); }, true); }
 function gmDoc() {
   const f = $('#gmf'), c = GM.css; if (!f || !c) return;
   const d = f.contentDocument; d.open();
@@ -880,20 +881,22 @@ function gmDoc() {
   d.close();
   d.addEventListener('click', gmTap, true);
   d.addEventListener('change', gmChange, true);
+  d.addEventListener('input', gmInput, true);
   d.addEventListener('submit', (e) => e.preventDefault(), true);
 }
 function gmPull(now) {
   if (!GM.on || GM.busy || !GM.css) return;
   GM.busy = true; const t0 = Date.now();
-  cmd('gm.frame', { h: GM.h }, 'Game Mode', (r, d) => {
+  cmd('gm.frame', { h: GM.h, ah: GM.ah, w: GM.watch ? 1 : 0 }, 'Game Mode', (r, d) => {
     GM.busy = false; if (!GM.on) return;
     if (/^error/.test(r || '')) { GM.err = r; $('#gmst') && ($('#gmst').textContent = '⚠ ' + r); return; }
     GM.at = Date.now();
-    const st = $('#gmst'); if (st) st.textContent = `live from your Mac · ${((Date.now() - t0) / 1000).toFixed(1)} s · Mega is stepping aside`;
-    if (!d || d.same) { if (d?.f) GM.f = d.f; return; }
+    const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'watching · Mega is playing' : 'you control · Mega waits'} · ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+    const cb = $('#gmctl'); if (cb) cb.textContent = GM.watch ? 'Take control' : 'Give back to Mega';
+    if (d) GM.bt = d.bt || 0;
+    if (d && 'a' in d) { GM.arena = d.a; GM.ah = d.ah; }
+    if (!d || d.same) { if (d?.f) GM.f = d.f; if (d && 'a' in d) gmArena(); return; }
     const doc = $('#gmf')?.contentDocument; if (!doc?.body) return;
-    // don't wipe a box you're typing in
-    const ae = doc.activeElement; if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) { GM.pendingFrame = d; return; }
     gmApply(d);
   }, true);
   setTimeout(() => { if (GM.busy && Date.now() - t0 > 8000) GM.busy = false; }, 8500);
@@ -901,10 +904,22 @@ function gmPull(now) {
 function gmApply(d) {
   const f = $('#gmf'), doc = f?.contentDocument; if (!doc?.body) return;
   const y = doc.scrollingElement?.scrollTop || 0;
-  const t = doc.createElement('body'); t.innerHTML = d.html;
-  if (!doc.body.firstChild) doc.body.innerHTML = d.html; else gmMorph(doc.body, t);
+  const t = doc.createElement('body'); t.innerHTML = d.html; gmFillArena(t.querySelector('#arena'));
+  // a box you're typing in keeps its text and the cursor (the list under it updates as you type)
+  const ae = doc.activeElement, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? { id: ae.id, ph: ae.getAttribute('placeholder') || '', v: ae.value, s: ae.selectionStart } : null;
+  if (!doc.body.firstChild) doc.body.innerHTML = t.innerHTML; else gmMorph(doc.body, t);
+  if (typing && doc.activeElement?.tagName !== 'INPUT' && doc.activeElement?.tagName !== 'TEXTAREA') {
+    const again = (typing.id && doc.getElementById(typing.id)) || [...doc.querySelectorAll('input,textarea')].find((x) => (x.getAttribute('placeholder') || '') === typing.ph && !/^(checkbox|radio|button|submit|file)$/i.test(x.type || ''));
+    if (again) { again.value = typing.v; try { again.focus({ preventScroll: true }); again.setSelectionRange(typing.s ?? typing.v.length, typing.s ?? typing.v.length); } catch (e) {} }
+  }
   GM.f = d.f; GM.h = d.h; GM.pendingFrame = null;
   if (doc.scrollingElement) doc.scrollingElement.scrollTop = y;
+}
+// the fight window: Mega sends it apart from the page (it changes every moment); it goes into the game's own #arena
+function gmFillArena(el) { if (!el) return; const a = GM.arena; if (!a) { el.innerHTML = ''; return; } el.className = a.cls || ''; if (a.style) el.setAttribute('style', a.style); else el.removeAttribute('style'); el.innerHTML = a.html || ''; }
+function gmArena() {
+  const doc = $('#gmf')?.contentDocument, cur = doc?.getElementById('arena'); if (!cur) return;
+  const t = doc.createElement('div'); t.id = 'arena'; gmFillArena(t); gmMorph(cur, t);
 }
 // change only what changed, so pictures and the game's animations don't restart (that was the flicker)
 function gmMorph(a, b) {
@@ -937,6 +952,7 @@ function gmPress(i, label) {
 function gmTap(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el) return;
   const tag = el.tagName;
+  if (GM.watch) { e.preventDefault(); e.stopPropagation(); toast('Watching - tap "Take control" to play'); return; }
   if (el.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); toast('That one stays on the Mac (save choice, release or a password)'); return; }
   if (/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(tag) && !/^(checkbox|radio|button|submit)$/i.test(el.type || '')) return; // typed / picked: sent on change
   e.preventDefault(); e.stopPropagation();
@@ -944,17 +960,27 @@ function gmTap(e) {
   const box = el.closest('button,[role=button],[data-gmp]') || el, label = (box.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   const go = () => {
     box.classList.add('gm-hit'); setTimeout(() => box.classList.remove('gm-hit'), 400);
-    cmd('gm.tap', { f: GM.f, i: +el.dataset.gm }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
+    const gi = /^a/.test(el.dataset.gm) ? el.dataset.gm : +el.dataset.gm;
+    cmd('gm.tap', { f: GM.f, i: gi }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
   };
   if (SPEND.test(label) && label.length < 60) askConfirm(`${label} - on your game?`).then((ok) => { if (ok) go(); }); else go();
 }
+// typing (Mega 4.0): sent as you type (0.3 s after the last key), so the game's list narrows without pressing Enter
+let gmTypeT = 0;
+function gmInput(e) {
+  const el = e.target.closest?.('[data-gm]'); if (!el || el.closest('[data-gmx]') || GM.watch) return;
+  if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(checkbox|radio|button|submit|file|range)$/i.test(el.type || '')) return;
+  clearTimeout(gmTypeT);
+  gmTypeT = setTimeout(() => { cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v: el.value }, 'Type', () => { GM.h = ''; GM.fast = Date.now() + 3000; gmPull(true); }, true); }, 300);
+}
 function gmChange(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el || el.closest('[data-gmx]')) return;
+  if (GM.watch) return;
   const v = /^(checkbox|radio)$/i.test(el.type || '') ? el.checked : el.value;
-  cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v }, 'Type', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; gmPull(true); if (GM.pendingFrame) gmApply(GM.pendingFrame); }, true);
+  cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v }, 'Type', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; gmPull(true); }, true);
 }
 // a frame every ~1.2 s (every ~0.6 s just after a tap); the CSS again if it never came
-setInterval(() => { if (!GM.on || document.hidden) return; if (!GM.css) { if (Date.now() - (GM.cssAt || 0) > 6000) { GM.cssAt = Date.now(); gmCss(); } return; } const gap = Date.now() < GM.fast ? 600 : 1200; if (Date.now() - (GM.last || 0) >= gap) { GM.last = Date.now(); gmPull(); } }, 200);
+setInterval(() => { if (!GM.on || document.hidden) return; if (!GM.css) { if (Date.now() - (GM.cssAt || 0) > 6000) { GM.cssAt = Date.now(); gmCss(); } return; } const gap = Date.now() < GM.fast ? 600 : GM.bt ? 800 : 1200; if (Date.now() - (GM.last || 0) >= gap) { GM.last = Date.now(); gmPull(); } }, 200);
 
 function render() {
   applyTheme();
@@ -1009,6 +1035,7 @@ document.addEventListener('click', async (e) => {
   const x = t.dataset.x;
   if (x === 'gm') { if (GM.on) gmClose(); else gmOpen(); return; }
   if (x === 'gmx') { gmClose(); return; }
+  if (x === 'gmctl') { GM.watch = !GM.watch; if (GM.watch) cmd('gm.off', {}, 'Give back to Mega', null, true); toast(GM.watch ? 'Mega is back in charge - you\'re watching' : 'You control the game - Mega waits'); GM.h = ''; GM.fast = Date.now() + 3000; gmPull(true); return; }
   if (x === 'corner') { localStorage.setItem('k-corner', cornerOn() ? '0' : '1'); cornerApply(); render?.(); return; }
   if (x === 'gmgo') { $('#gmsheet').innerHTML = ''; gmPress(t.dataset.i); return; }
   if (x === 'gmsheetx') { $('#gmsheet').innerHTML = ''; return; }
