@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.9
+// @version      4.0.0-beta.10
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.9';
+const VERSION = '4.0.0-beta.10';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2850,6 +2850,7 @@ const DayCare = (() => {
   // Belue (Jimmy: a Belue before each egg), or out of berries. A berry is never fed into a full incubator (the game
   // would take it for nothing).
   const ORDER = ['berry-oran', 'berry-pecha', 'berry-sitrus'], BELUE = 'belue-berry';
+  const shinyLayer = () => { try { return (E.read('Game.pensionLayers', []) || []).some((x) => (x.mon || x).shiny); } catch { return false; } };
   let filling = false;
   async function fill() {
     if (filling) return { ok: false, why: 'already filling' };
@@ -2861,8 +2862,9 @@ const DayCare = (() => {
       for (let n = 0; n < 3000; n++) {
         const p = P(), cap = +(p.open?.eggs ?? 0) || +(E.get('CONFIG')?.PENSION?.INCUBATOR) || 4;
         if ((p.eggs || []).length >= cap) { why = 'the incubator is full'; break; }
-        if (!(+p.bx > 0)) {
-          if (!(+items()[BELUE] > 0)) { why = 'out of Belue Berries'; break; }
+        // 4.0.0-beta.10 (Jimmy "Yes"): a Belue only when a shiny parent can lay (1/16 -> 1/8). On a normal parent's egg it
+        // is 1/512 -> 1/256: about 256 Belue per shiny, so those eggs are made without one. No Belue left = eggs without one.
+        if (!(+p.bx > 0) && shinyLayer() && +items()[BELUE] > 0) {
           if (!E.call('Game.feedDittoBerry')) { why = 'the game would not take a Belue Berry'; break; }
           used[BELUE] = (used[BELUE] || 0) + 1;
         }
@@ -2915,7 +2917,7 @@ Views.daycare = (w, esc) => {
   // Fill the incubator (2.20.30): Jimmy's tap only - Oran, then Pecha, then Sitrus, a Belue for Ditto before each egg
   { const it = S.items || {}, cnt = (k) => +it[k] || 0, cap = dc.max || +C.INCUBATOR || 4, room = Math.max(0, cap - dc.used);
     h += `<div style="margin:8px 0"><button class="btn gold" data-act="egg-fill" ${room && !DayCare.filling() ? '' : 'disabled'} style="width:100%;margin:0">${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button>
-      <div class="dim" style="font-size:var(--t-s);margin-top:4px">Feeds Oran ${cnt('berry-oran')} → Pecha ${cnt('berry-pecha')} → Sitrus ${cnt('berry-sitrus')}, and Ditto a Belue Berry (${cnt('belue-berry')}) before each egg. Stops when it's full.</div></div>`; }
+      <div class="dim" style="font-size:var(--t-s);margin-top:4px">Feeds Oran ${cnt('berry-oran')} → Pecha ${cnt('berry-pecha')} → Sitrus ${cnt('berry-sitrus')}. ${layers.some((m) => m.shiny) ? `A shiny parent is boarded: a Belue Berry (${cnt('belue-berry')}) before each egg.` : `No shiny parent boarded: no Belue used (${cnt('belue-berry')} kept).`}</div></div>`; }
   if (!dc.eggs.length) h += `<div class="dcs">No eggs in the incubator.</div>`;
   for (const e of dc.eggs) {
     const sh = mine.find((x) => x.uid === e.uid)?.shiny, pct = e.ready ? 1 : 1 - e.left / Math.max(1, e.hatchAt - e.laidAt);
