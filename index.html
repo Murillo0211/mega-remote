@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796976988">
+<meta name="kbuild" content="1796977350">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -257,6 +257,7 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
   header .logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:900;background:#00000030;border:1px solid #ffffff30}
   header .t{flex:1;min-width:0} header .t b{display:block;font-size:var(--t-m);font-weight:800} header .t span{font-size:var(--t-s);color:var(--mute)}
   body.gm{padding:env(safe-area-inset-top) 0 0!important;zoom:1!important;overflow:hidden} body.gm header,body.gm .tabs,body.gm #slowbar{display:none!important} body.gm #main{margin:0;padding:0}
+  #gmaw{flex:none!important;overflow:hidden;background:#000;border-bottom:1px solid var(--line-2)} #gma{display:block!important;flex:none!important;border:0!important;transform-origin:0 0;max-width:none!important}
   #gmwrap{display:flex;flex-direction:column;height:calc(100dvh - env(safe-area-inset-top))} .gmbar{flex:none;display:flex;align-items:center;gap:8px;padding:4px 10px;background:#152132;border-bottom:1px solid var(--line-2);font-size:var(--t-s)} .gmbar b{white-space:nowrap} .gmbar .dim{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .gmbar .zbtn{padding:4px 12px} #gmf{flex:1;display:block;width:100%;border:0;background:#0f1522}
   .gmsheet{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 90px);z-index:50;background:var(--card);border:1px solid var(--line-2);border-radius:14px;padding:10px;box-shadow:0 10px 40px #000a} .gmsheet b{display:block;margin:0 4px 8px} .gmsheet button{display:block;width:100%;margin:0 0 6px} .gmb{white-space:nowrap}
   .tabs{display:flex;gap:0;margin-bottom:12px;padding:0 4px;border-radius:0 0 14px 14px;background:#152132;border:1px solid var(--line-2);overflow-x:auto;scrollbar-width:none}
@@ -865,19 +866,19 @@ const GM = { on: false, f: 0, h: '', ah: '', arena: null, bt: 0, watch: true, bu
 const GM_CSS = `[data-gmx]{opacity:.35!important;filter:grayscale(1)!important}
 .gm-hit{outline:3px solid #79dcba!important;outline-offset:-2px!important}`;
 const SPEND = /\bbuy\b|acheter|purchase|fuse|fusionner|reroll|₽\s*[\d.,]+|[\d.,]+\s*₽|\$\s*\d|coins?\b|jetons?/i;
-function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
+function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.akey = ''; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
 function gmClose() { GM.on = false; document.body.classList.remove('gm'); applyZoom(); $('#gmwrap')?.remove(); if (!GM.watch) { cmd('gm.off', {}, 'Leave Game Mode', null, true); toast('Mega is back in charge'); } render(); }
 function gmShow() {
   $('#tabs').innerHTML = '';
   if ($('#gmwrap')) return;
   $('#main').className = '';
-  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><button class="zbtn" data-x="gmctl" id="gmctl">Take control</button><span class="dim" id="gmst">connecting to the game…</span></div><div id="gmsheet"></div><iframe id="gmf" title="The game"></iframe></div>`;
+  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><button class="zbtn" data-x="gmctl" id="gmctl">Take control</button><span class="dim" id="gmst">connecting to the game…</span></div><div id="gmsheet"></div><div id="gmaw" style="display:none"><iframe id="gma" title="The fight"></iframe></div><iframe id="gmf" title="The game"></iframe></div>`;
 }
 function gmCss() { cmd('gm.css', { w: GM.watch ? 1 : 0 }, 'Game Mode', (r, d) => { if (!d || !GM.on) return; GM.css = d; gmDoc(); GM.h = ''; gmPull(true); }, true); }
 function gmDoc() {
   const f = $('#gmf'), c = GM.css; if (!f || !c) return;
   const d = f.contentDocument; d.open();
-  d.write(`<!DOCTYPE html><html class="${c.html}" style="${c.hstyle}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="https://pokecatch-online.app/">${(c.order || [...c.links.map((href) => ({ href })), { text: c.text }]).map((o) => (o.href ? `<link rel="stylesheet" href="${o.href.replace(/"/g, '&quot;')}">` : `<style>${(o.text || '').replace(/<\/style/gi, '')}</style>`)).join('')}<style>${GM_CSS}</style></head><body class="${c.body}"></body></html>`);
+  d.write(`<!DOCTYPE html><html class="${c.html}" style="${c.hstyle}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="https://pokecatch-online.app/">${(c.order || [...c.links.map((href) => ({ href })), { text: c.text }]).map((o) => (o.href ? `<link rel="stylesheet" href="${o.href.replace(/"/g, '&quot;')}">` : `<style>${(o.text || '').replace(/<\/style/gi, '')}</style>`)).join('')}<style>${GM_CSS}#arena{display:none!important}</style></head><body class="${c.body}"></body></html>`);
   d.close();
   d.addEventListener('click', gmTap, true);
   d.addEventListener('change', gmChange, true);
@@ -894,8 +895,8 @@ function gmPull(now) {
     const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'watching · Mega is playing' : 'you control · Mega waits'} · ${((Date.now() - t0) / 1000).toFixed(1)} s`;
     const cb = $('#gmctl'); if (cb) cb.textContent = GM.watch ? 'Take control' : 'Give back to Mega';
     if (d) GM.bt = d.bt || 0;
-    if (d && 'a' in d) { GM.arena = d.a; GM.ah = d.ah; }
-    if (!d || d.same) { if (d?.f) GM.f = d.f; if (d && 'a' in d) gmArena(); return; }
+    if (d && 'a' in d) { GM.arena = d.a; GM.ah = d.ah; gmArena(); }
+    if (!d || d.same) { if (d?.f) GM.f = d.f; return; }
     const doc = $('#gmf')?.contentDocument; if (!doc?.body) return;
     gmApply(d);
   }, true);
@@ -904,7 +905,7 @@ function gmPull(now) {
 function gmApply(d) {
   const f = $('#gmf'), doc = f?.contentDocument; if (!doc?.body) return;
   const y = doc.scrollingElement?.scrollTop || 0;
-  const t = doc.createElement('body'); t.innerHTML = d.html; gmFillArena(t.querySelector('#arena'));
+  const t = doc.createElement('body'); t.innerHTML = d.html;
   // a box you're typing in keeps its text and the cursor (the list under it updates as you type)
   const ae = doc.activeElement, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? { id: ae.id, ph: ae.getAttribute('placeholder') || '', v: ae.value, s: ae.selectionStart } : null;
   if (!doc.body.firstChild) doc.body.innerHTML = t.innerHTML; else gmMorph(doc.body, t);
@@ -917,9 +918,26 @@ function gmApply(d) {
 }
 // the fight window: Mega sends it apart from the page (it changes every moment); it goes into the game's own #arena
 function gmFillArena(el) { if (!el) return; const a = GM.arena; if (!a) { el.innerHTML = ''; return; } el.className = a.cls || ''; if (a.style) el.setAttribute('style', a.style); else el.removeAttribute('style'); el.innerHTML = a.html || ''; }
+// It is drawn at the size it has on the Mac (so the game's own layout holds) and the whole picture is shrunk to fit.
 function gmArena() {
-  const doc = $('#gmf')?.contentDocument, cur = doc?.getElementById('arena'); if (!cur) return;
-  const t = doc.createElement('div'); t.id = 'arena'; gmFillArena(t); gmMorph(cur, t);
+  const w = $('#gmaw'), f = $('#gma'), a = GM.arena, c = GM.css; if (!w || !f || !c) return;
+  if (!a) { w.style.display = 'none'; return; }
+  const aw = a.w || 1224, ah = a.h || 689, W = $('#gmwrap')?.clientWidth || innerWidth, sc = Math.min(1, W / aw, (innerHeight * 0.62) / ah);
+  w.style.display = ''; w.style.height = Math.round(ah * sc) + 'px';
+  f.style.width = aw + 'px'; f.style.height = ah + 'px'; f.style.transform = `scale(${sc})`; f.style.marginLeft = Math.max(0, Math.round((W - aw * sc) / 2)) + 'px';
+  const key = JSON.stringify(a.chain || []);
+  let d = f.contentDocument;
+  if (GM.akey !== key || !d.getElementById('arena')) {
+    const q = (x) => String(x || '').replace(/"/g, '&quot;'), flat = 'display:block!important;position:static!important;margin:0!important;padding:0!important;border:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-height:0!important;transform:none!important;overflow:visible!important;background:none!important;box-shadow:none!important';
+    const ch = a.chain || [];
+    d.open();
+    d.write(`<!DOCTYPE html><html class="${c.html}" style="${c.hstyle}"><head><meta charset="utf-8"><base href="https://pokecatch-online.app/">${(c.order || [...c.links.map((href) => ({ href })), { text: c.text }]).map((o) => (o.href ? `<link rel="stylesheet" href="${o.href.replace(/"/g, '&quot;')}">` : `<style>${(o.text || '').replace(/<\/style/gi, '')}</style>`)).join('')}<style>${GM_CSS}html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:100%!important;height:100%!important;zoom:1!important}#arena{margin:0!important;width:100%!important;height:100%!important;aspect-ratio:auto!important;border-radius:0!important;box-sizing:border-box!important}</style></head><body class="${c.body}">${ch.map((x) => `<div${x.id ? ` id="${q(x.id)}"` : ''} class="${q(x.cls)}" style="${flat}">`).join('')}<div id="arena"></div>${ch.map(() => '</div>').join('')}</body></html>`);
+    d.close();
+    d.addEventListener('click', gmTap, true);
+    GM.akey = key; d = f.contentDocument;
+  }
+  const cur = d.getElementById('arena'); if (!cur) return;
+  const t = d.createElement('div'); t.id = 'arena'; gmFillArena(t); gmMorph(cur, t);
 }
 // change only what changed, so pictures and the game's animations don't restart (that was the flicker)
 function gmMorph(a, b) {
