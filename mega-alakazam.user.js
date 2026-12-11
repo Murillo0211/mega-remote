@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.13
+// @version      4.0.0-beta.14
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.13';
+const VERSION = '4.0.0-beta.14';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -12662,8 +12662,8 @@ const Remote = (() => {
       return v ? `New Update ${v} is ready${Updater.downloaded === v ? ' - downloaded, tap Reload Game to run it' : ''}` : `you're up to date (${VERSION})`;
     },
     // Game Mode (2.15): the game's screen on the phone, a tap there presses it here; Mega steps aside meanwhile
-    'gm.css': (a, rid) => { GameMode.hold(); replies[rid] = { at: Date.now(), once: 1, data: GameMode.css() }; return 'ok'; },
-    'gm.frame': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.get(String(a.h || '')) }; return 'ok'; },
+    'gm.css': (a, rid) => { if (!a?.w) GameMode.hold(); replies[rid] = { at: Date.now(), once: 1, data: GameMode.css() }; return 'ok'; },
+    'gm.frame': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.get(String(a.h || ''), String(a.ah || ''), !!a.w) }; return 'ok'; },
     'gm.tap': (a) => GameMode.tap(a.f, a.i),
     'gm.set': (a) => GameMode.set(a.f, a.i, a.v),
     'gm.off': () => { GameMode.off(); return 'Mega is back in charge'; },
@@ -12903,7 +12903,11 @@ const GameMode = (() => {
   const hold = () => { const was = on(); until = Date.now() + 45_000; if (!was) Log.add('Game Mode on the phone - Mega steps aside'); };
   const off = () => { if (on()) Log.add('Game Mode closed - Mega picks up again'); until = 0; maps.clear(); };
   const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'VIDEO', 'AUDIO', 'META']);
-  const SKIP_ID = new Set(['mega-alakazam', 'arena', 'mega-topline']);
+  // 4.0.0-beta.14 (Jimmy: "a representation of the fight window", so he can stop remoting in): the fight (#arena: sprites,
+  // HP bars, the team rail, the battle text - ~130 elements, ~11 KB) is copied too, on its own channel so a fight in
+  // motion doesn't resend the whole page; its two scenery canvases stay out. And Watch: with w=1 Mega does NOT step
+  // aside - you see the game while Mega keeps playing; taps only count once you take control.
+  const SKIP_ID = new Set(['mega-alakazam', 'mega-topline']);
   const BLOCK = /two saves|deux sauvegardes|release|relâcher|relacher|libérer|liberer|relâch|delete save|supprimer/i;
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LIST_MAX = 2500; // elements in one long list (the Pokédex screen is ~3,000 in all and fine)
@@ -12925,12 +12929,19 @@ const GameMode = (() => {
   }
   // one copy of the screen; every element gets data-gm=<n> so a tap can be pressed on the real one
   function snap() {
-    const els = []; let canvasBytes = 0;
+    const els = [], elsA = []; let canvasBytes = 0, inA = false, arena = null;
+    const idx = (n) => (inA ? 'a' + (elsA.push(n) - 1) : els.push(n) - 1);
     const blockedBox = (el) => { const m = el.closest?.('#modal-root, .modal, [role=dialog]'); return !!(m && BLOCK.test(m.textContent || '') && /two saves|deux sauvegardes/i.test(m.textContent || '')); };
     function ser(n) {
       if (n.nodeType === 3) return esc(n.nodeValue);
       if (n.nodeType !== 1) return '';
       const tag = n.tagName; if (SKIP.has(tag) || SKIP_ID.has(n.id)) return '';
+      if (n.id === 'arena' && !inA) { // the fight: its own piece (see above); a fixed placeholder stays in the page copy
+        let csA; try { csA = getComputedStyle(n); } catch { csA = null; }
+        if (csA && csA.display !== 'none') { inA = true; let inner = ''; try { for (const c of n.childNodes) inner += ser(c); } finally { inA = false; } arena = { cls: n.className || '', style: n.getAttribute('style') || '', html: inner }; }
+        return '<div id="arena"></div>';
+      }
+      if (inA && tag === 'CANVAS') return '';
       // a canvas (2.20.16 - the Underground's geode you tap to break is drawn on one): sent as a picture of what it shows
       // now, at its size on the page; tapping the picture taps the canvas. Big ones (the battle scenery) are left out.
       if (tag === 'CANVAS') {
@@ -12938,14 +12949,14 @@ const GameMode = (() => {
         if (cs0.display === 'none' || cs0.visibility === 'hidden' || !n.width || !n.height || n.width * n.height > 360_000 || canvasBytes > 400_000) return '';
         let url = ''; try { url = n.toDataURL('image/png'); } catch { return ''; }
         canvasBytes += url.length;
-        const r = n.getBoundingClientRect(), i = els.push(n) - 1;
+        const r = n.getBoundingClientRect(), i = idx(n);
         return `<img data-gm="${i}" data-gmp="1" class="${attr(n.className || '')}" src="${url}" style="width:${Math.round(r.width) || n.width}px;height:${Math.round(r.height) || n.height}px;image-rendering:pixelated;${attr(n.getAttribute('style') || '').replace(/width:[^;]*;?|height:[^;]*;?/g, '')}">`;
       }
       let cs; try { cs = getComputedStyle(n); } catch { return ''; }
       // the game has its own phone layout (at 640 px and below), so parts the wide screen hides stay in: only the
       // pages that aren't open (and anything marked hidden) are left out
       if (n.hidden || (cs.display === 'none' && (n.matches('#app main > .screen, #modal-root, .modal, [role=dialog], .tooltip, .tip') || n.querySelectorAll('*').length > 150))) return '';
-      const i = els.push(n) - 1, t = tag.toLowerCase();
+      const i = idx(n), t = tag.toLowerCase();
       let a = ` data-gm="${i}"`;
       for (const k of KEEP) { const v = n.getAttribute(k); if (v != null && v !== '') a += ` ${k}="${attr(v)}"`; }
       // the game's data-* attributes too: its CSS shows a page by them (2.15.16: the Underground's open tab is
@@ -12978,17 +12989,19 @@ const GameMode = (() => {
     const parts = [];
     for (const c of document.body.children) parts.push(ser(c));
     const html = parts.join('');
-    frame += 1; maps.set(frame, els); for (const k of [...maps.keys()]) if (k < frame - 3) maps.delete(k);
-    return { f: frame, html };
+    frame += 1; maps.set(frame, { els, elsA }); for (const k of [...maps.keys()]) if (k < frame - 6) maps.delete(k);
+    return { f: frame, html, arena };
   }
   // the phone asks for the screen: the same hash back means nothing changed
-  function get(h) {
-    hold();
-    const s = snap(), hh = hash(s.html);
-    if (hh === h) { maps.delete(s.f); frame -= 1; return { same: 1, f: frame }; }
-    return { f: s.f, h: hh, html: s.html };
+  function get(h, ah = '', watch = false) {
+    if (!watch) hold();
+    const s = snap(), hh = hash(s.html), aj = s.arena ? JSON.stringify(s.arena) : '', ahh = aj ? hash(aj) : '0';
+    const out = { f: s.f, bt: s.arena ? 1 : 0, ctl: on() ? 1 : 0 };
+    if (ahh !== ah) { out.a = s.arena; out.ah = ahh; }
+    if (hh === h) { out.same = 1; if (!('a' in out)) { maps.delete(s.f); frame -= 1; out.f = frame; } return out; }
+    out.h = hh; out.html = s.html; return out;
   }
-  function find(f, i) { const els = maps.get(+f); const el = els?.[+i]; if (!el || !el.isConnected) throw new Error('the screen changed - tap again'); return el; }
+  function find(f, i) { const m = maps.get(+f), isA = typeof i === 'string' && i[0] === 'a'; const el = isA ? m?.elsA?.[+i.slice(1)] : m?.els?.[+i]; if (!el || !el.isConnected) throw new Error('the screen changed - tap again'); return el; }
   function guard(el) {
     const label = (el.textContent || '').trim();
     if (el.tagName === 'INPUT' && /password/i.test(el.type || '')) throw new Error('passwords and PINs stay on the Mac');
