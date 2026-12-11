@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.14
+// @version      4.0.0-beta.15
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.14';
+const VERSION = '4.0.0-beta.15';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -12938,7 +12938,11 @@ const GameMode = (() => {
       const tag = n.tagName; if (SKIP.has(tag) || SKIP_ID.has(n.id)) return '';
       if (n.id === 'arena' && !inA) { // the fight: its own piece (see above); a fixed placeholder stays in the page copy
         let csA; try { csA = getComputedStyle(n); } catch { csA = null; }
-        if (csA && csA.display !== 'none') { inA = true; let inner = ''; try { for (const c of n.childNodes) inner += ser(c); } finally { inA = false; } arena = { cls: n.className || '', style: n.getAttribute('style') || '', html: inner }; }
+        if (csA && csA.display !== 'none') { inA = true; let inner = ''; try { for (const c of n.childNodes) inner += ser(c); } finally { inA = false; } // 4.0.0-beta.15 (Jimmy's screenshot: on the phone the game's small-screen layout made the fight a huge square with
+          // the team on top of the trainer): the fight's real size and its parents go along, so the phone draws it at
+          // this size and shrinks the whole picture to fit.
+          const rA = n.getBoundingClientRect(), chain = []; for (let q = n.parentElement; q && q !== document.body; q = q.parentElement) chain.unshift({ id: q.id || '', cls: typeof q.className === 'string' ? q.className : '' });
+          arena = { cls: n.className || '', style: n.getAttribute('style') || '', html: inner, w: Math.round(rA.width), h: Math.round(rA.height), chain }; }
         return '<div id="arena"></div>';
       }
       if (inA && tag === 'CANVAS') return '';
