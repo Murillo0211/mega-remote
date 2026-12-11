@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.112
+// @version      3.0.0-beta.113
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.112';
+const VERSION = '3.0.0-beta.113';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -381,8 +381,23 @@ const Engine = (() => {
     // {w} (or {w, off} when switched off), and time / weather ones that aren't active come as a summary
     // {pct, on:false, when}. Both end up as {pct, on}: pct = its share (if active), on = can appear now.
     const tot = raw.filter((x) => x.w != null && !x.off && x.on !== false).reduce((t, x) => t + (x.w || 0), 0) || 1;
+    // 3.0.0-beta.113 (Jimmy: "why isn't it trying to catch Darmanitan or Cherrim?"): for a time / weather Pokémon the game's
+    // table answers for where you stand now, not for that stop - Darmanitan (Zen Mode) read "off" in a sandstorm at the
+    // Desert Resort because you weren't there, so the catch waited forever. Its weather / time of day is checked at that
+    // stop instead (WEATHER.current of the stop, DAYTIME's phase); any other condition keeps the game's answer.
+    const W = get('WEATHER'), DT = get('DAYTIME'), WT = get('CONFIG.WEATHER.TYPES') || {}, PH = (DT?.PHASES || []).map((p) => p.key);
+    const atStop = (when) => {
+      try {
+        const ws = [].concat(when || []); if (!ws.length) return null;
+        const wNow = W?.current?.({ ...stop, ch, type: 'wild' }) ?? null, ph = DT?.phase?.()?.key ?? null;
+        const known = ws.every((k) => k in WT || PH.includes(k)); if (!known) return null;
+        const wx = ws.filter((k) => k in WT), tm = ws.filter((k) => PH.includes(k));
+        return (!wx.length || wx.includes(wNow)) && (!tm.length || tm.includes(ph));
+      } catch { return null; }
+    };
     return raw.map((x) => {
-      const has = x.w != null, on = !x.off && x.on !== false;
+      const has = x.w != null; let on = !x.off && x.on !== false;
+      if (!on && !x.off && x.when) { const here = atStop(x.when); if (here === true) on = true; }
       const pct = has ? (x.w || 0) / (on ? tot : tot + (x.w || 0)) : +x.pct || 0;
       return { id: x.id, pct, w: has ? x.w || 0 : 0, on, when: x.when || null, min: x.min, max: x.max };
     });
