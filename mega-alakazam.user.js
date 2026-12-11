@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.113
+// @version      4.0.0-beta.1
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.113';
+const VERSION = '4.0.0-beta.1';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3515,7 +3515,7 @@ const TradePick = (() => {
     }
   }
   setInterval(() => { try { if (Engine.ready()) scanCare(); } catch (e) { console.warn('[Mega Alakazam] day care demand tags', e); } }, 1500);
-  setTimeout(() => crawl(), 60_000); setInterval(() => crawl(), 30 * 60_000);
+  // 4.0.0-beta.1: no trade-board crawl any more (the Trades section is gone)
   setInterval(() => { try { if (Engine.ready()) scan(); } catch (e) { console.warn('[Mega Alakazam] trade picker tags', e); } }, 700);
   return { scan, crawl, get demand() { return demand; }, hot };
 })();
@@ -3649,7 +3649,8 @@ const Sub = (() => {
     now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand/], ['candy', 'Candy Up', /^candy up/], ['taste', 'Tastes', /^tastes/], ['mstone', 'Mega Stones', /^mega stones/], ['picks', 'Discord Picks', /discord picks/], ['shop', 'Shop', /gem shop/], ['all', 'Gems', null], ['none', 'Not Held', /^\0$/]],
+    // 4.0.0-beta.1: five sections (were eight) - Discord Picks sit with Rank Up, the shop with the gem stock
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     engine: [['phone', 'Phone', /phone alerts|kinesis|popups|connection/], ['plan', 'Plan', /leveling chapters|goal chains|when the plan is idle|berries|moves/], ['look', 'Look', /top bar|text size/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
@@ -3826,7 +3827,7 @@ const UI = (() => {
   const PREFS_KEY = 'mega-alakazam-ui';
   const prefs = (() => { try { return { tab: 'tasks', open: true, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { tab: 'tasks', open: true }; } })();
   // 2.13: seven tabs; some hold several of Mega's screens, switched by a row under the status card
-  const GROUPS = { home: [['now', 'Now'], ['tasks', 'Tasks'], ['fights', 'Fights'], ['act', 'Log']], dexg: [['dex', 'Pokédex'], ['box', 'PC'], ['trades', 'Trades']], rank: [['gems', 'Gems'], ['blocs', 'Pokéblocks']] };
+  const GROUPS = { home: [['now', 'Now'], ['tasks', 'Tasks'], ['fights', 'Fights'], ['act', 'Log']], dexg: [['dex', 'Pokédex'], ['box', 'PC']], rank: [['gems', 'Gems'], ['blocs', 'Pokéblocks']] };
   const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].some(([x]) => x === k)) || null;
   function goTab(k) { // any screen key (old or new) -> the tab that shows it
     const g = groupOf(k);
@@ -4276,7 +4277,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     Notify.boot();
     try { Dailies.boot(); } catch (__e) { __h('60-ui:227', __e); }
     Cards.boot();
-    Trades.boot();
+    // 4.0.0-beta.1: the Trades section is gone (Jimmy: "I don't use it at all") - no board reads, no tab, no log lines
+    try { for (const k of ['mega-trade-seen', 'mega-trades', 'mega-trade-demand']) localStorage.removeItem(k); } catch (__e) { __h('60-ui:trades-off', __e); }
     DayCare.boot();
     History.boot();
     Guard.boot();
@@ -4307,7 +4309,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       prefs.width = Math.max(W_MIN, Math.min(W_MAX, Math.round(width() * scale() / old), Math.round(innerWidth * 0.42)));
       savePrefs(); render();
     }
-    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); if (view() === 'trades') Trades.refresh().then(() => renderBody(true)); }
+    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); }
     if (act === 'grp' && GROUPS[prefs.tab]) { prefs.grp = { ...(prefs.grp || {}), [prefs.tab]: t.dataset.k }; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); if (t.dataset.k === 'trades') Trades.refresh().then(() => renderBody(true)); return; }
     if (act === 'task-cat') { Tasks.ui.cat = t.dataset.k; Tasks.ui.pick = (Tasks.LIST.find((x) => x.cat === t.dataset.k && x.k === Tasks.ui.pick) || null)?.k || null; Tasks.save(); renderBody(true); return; }
     if (act === 'task-open') { const T = Tasks.task(t.dataset.k); if (T) { Tasks.ui.cat = T.cat; Tasks.ui.pick = T.k; Tasks.ui.msg = ''; Tasks.save(); } goTab('tasks'); renderBody(true); return; }
@@ -5435,8 +5437,8 @@ Views.now = (w, esc, fmtIn) => {
 
   // ---- 4. up next: removed (Jimmy 2026-12-01) - the Queue tab has the order ----
 
-  // ---- 7. trades ----
-  const td = Trades.data;
+  // ---- 7. trades ---- (gone in 4.0)
+  const td = null;
   if (td && !td.failed) {
     const T = td.targets || [], spare = T.filter((t) => t.best === 'spare');
     h += `<div class="card"><h3>Trades</h3><div>${T.length ? `${T.length} Pokémon you're missing are on the board${spare.length ? ` · <span class="ok">${spare.length} for a spare: ${spare.slice(0, 4).map((t) => nm(t.id)).join(', ')}</span>` : ' · none for a spare right now'}` : 'Nothing you\'re missing on the board right now.'}</div>
@@ -6384,7 +6386,7 @@ var MegaStones;
       if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
       h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have ${have.length} of ${keys.length}</b> normal · ${shiny.length} of ${keys.length} shiny. ${leagueDone ? 'Kalos League beaten: every way is open.' : '<span class="warn">Kalos League not beaten yet: only the Kalos story stones drop, and a stone found in Kalos only works on Kalos Pokémon.</span>'}</div>`;
       h += `<div style="margin:4px 0"><button class="btn sm${shinyAll() ? ' gold' : ''}" data-act="mstone-shinyall" style="width:auto;margin:0">Hunt every shiny stone: ${shinyAll() ? 'on' : 'off'}</button> <span class="dim" style="font-size:var(--t-s)">${shinyAll() ? 'Raids and wild drops keep going for the shiny stone of each one you picked, even without a shiny of that Pokémon yet.' : 'The shiny stone is hunted only when you own a shiny of that family.'}</span></div>`;
-      h += `<div class="dim" style="font-size:var(--t-s);margin:2px 0 6px">Since game v0.6.2x any Pokémon can Mega Evolve, ranked or not, and keeps its rank; one Mega per species. "Take back the Mega Stone" on its card turns it back.</div>`;
+      h += `<details style="margin:2px 0 6px"><summary class="dim" style="font-size:var(--t-s)">How Mega Evolving works</summary><div class="dim" style="font-size:var(--t-s)">Since game v0.6.2x any Pokémon can Mega Evolve, ranked or not, and keeps its rank; one Mega per species. "Take back the Mega Stone" on its card turns it back.</div></details>`;
       // up right now
       const now = [];
       for (const r of MC()?.RAIDS || []) if (safe(() => MC().active(r.key), false)) now.push(`Mega Raid up now: ${title(r.key)} at ${r.at.join(' / ')} (${r.chapter} chapter)`);
@@ -6510,7 +6512,7 @@ var MegaStones;
         const away = safe(() => G.S.link?.side === 'to' && G.S.link?.stash?.items, null);
         if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>Your Pokéblocks:</b> ${bag}${away ? ` <span class="warn">· you're on the ${esc(G.S.link.to)} side - your blocks are in the other side's bag until you go back</span>` : ''}</div>`;
-        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin:4px 0">How it works: a Pokémon <b>likes</b> up to 2 stats (feed a color: up to +20% after 25 blocks) and <b>hates</b> 1 stat (-20%). Best (the Discord's guide): 1) Rainbows until it hates the attack stat it never uses, 2) feed the color of the one it hits with (Red = Attack, Blue = Sp. Atk) until maxed. Each Rainbow picks a new hate at random (never the same one twice in a row); what it likes after a Rainbow doesn't matter.</div>`;
+        h += `<details style="margin:4px 0"><summary class="dim" style="font-size:var(--t-s)">How tastes work</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">How it works: a Pokémon <b>likes</b> up to 2 stats (feed a color: up to +20% after 25 blocks) and <b>hates</b> 1 stat (-20%). Best (the Discord's guide): 1) Rainbows until it hates the attack stat it never uses, 2) feed the color of the one it hits with (Red = Attack, Blue = Sp. Atk) until maxed. Each Rainbow picks a new hate at random (never the same one twice in a row); what it likes after a Rainbow doesn't matter.</div></details>`;
         const rows = (safe(() => GemFocus.watchRows(), []) || []).map(rowOf);
         for (const x of rows.slice(0, 40)) {
           const D = E.get('Game.DEX') || {}, nm = esc(D[x.m.id]?.name || '?') + (x.m.shiny ? ' ✨' : '');
@@ -12725,7 +12727,7 @@ const Remote = (() => {
     const D = E.get('Game.DEX') || {};
     const prog = (g) => { try { const p = GoalTypes[g.type]?.progress?.(g); return p ? [p.have, p.need, p.unit || '', p.money ? 1 : 0] : null; } catch { return null; } };
     const goals = Plan.goals.filter((g) => !g.done).map((g) => { const L = Plan.live(g.id) || {}; let sp = null; try { sp = GoalTypes[g.type]?.sprite?.(g) || null; } catch (__e) { __h('80-remote:84', __e); } return { id: g.id, t: g.type, l: Casing.names(Plan.label(g)), s: g.paused ? 'paused' : L.state || 'wait', y: Casing.names(L.why || ''), n: Casing.names(L.line || ''), sp, p: prog(g), bg: GoalTypes[g.type]?.uses === 'background' ? 1 : 0, cr: g.type === 'discord' && ['xp', 'mix', 'axsiom'].includes(g.spot) ? (g.carrier || '') : undefined, tk: g.type === 'discord' && ['axsiom', 'mix'].includes(g.spot) ? (() => { try { const T = GoalTypes.runTake(g); return T ? [T.since, Math.round(T.money), T.berries.map((b) => [b.name, b.n])] : undefined; } catch { return undefined; } })() : undefined, tr: g.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(g.spot) ? (() => { try { return GoalTypes.trainRows(g).map((r) => [r.id, r.level, Math.round(r.pct * 1000) / 1000, r.eta == null ? null : Math.round(r.eta / 60e3), r.shiny ? 1 : 0, r.rank]); } catch { return undefined; } })() : undefined, ug: g.type === 'under' ? [g.from ?? 1, g.aim || 'deep', g.preview && !g.preview.busy && !g.preview.error ? `Preview: ${g.preview.team.join(', ')} from floor ${g.preview.from}, about floor ${g.preview.floors}${g.preview.low != null && g.preview.low !== g.preview.floors ? ` (${g.preview.low} on a bad run)` : ''} (${g.preview.cleared} cleared)` : g.lastSend ? `Last sent from floor ${g.lastSend.from}: about floor ${g.lastSend.floors}${g.lastSend.low != null && g.lastSend.low !== g.lastSend.floors ? ` (${g.lastSend.low} on a bad run)` : ''}, ${g.lastSend.cleared} floors cleared` : ''] : undefined, d: GoalTypes[g.type]?.daily ? 1 : 0, tm: L.team ? [(L.team.uids || []).map((u) => { const m = E.read('Game.getMon', null, u); return m ? [m.id, m.level] : null; }).filter(Boolean), L.team.win, L.team.how || ''] : null }; });
-    const td = Trades.data;
+    const td = null; // 4.0: no Trades
     const trades = td && !td.failed ? { at: td.at, t: (td.targets || []).map((t) => [t.id, t.shiny ? 1 : 0, (t.list || []).length, t.can || 0, t.newGet ? 1 : 0, t.newTo ? t.to : 0, t.best]) } : null;
     const idle = Plan.idle ? { l: Casing.names(Plan.idle.line || ''), u: (Plan.idle.goal?.uids || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean).map((m) => [m.id, m.level, m.rank || 0, m.shiny ? 1 : 0]) } : null;
     for (const [k, r] of Object.entries(replies)) if (Date.now() - r.at > 10 * 60_000) delete replies[k];
@@ -12868,7 +12870,7 @@ const Remote = (() => {
       replies[rid] = { at: Date.now(), data: LeagueInfo.league().map((r) => [r.key, Casing.names(r.name), r.best, r.next, r.frame ? 1 : 0, r.types, r.pending, r.members.map((m) => Casing.names(m.leader) + (m.champion ? ' (Champion)' : '')), Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === r.key) ? 1 : 0]) };
       return 'ok';
     },
-    'trades.refresh': () => { Trades.refresh(true); return 'refreshing'; },
+    'trades.refresh': () => 'the Trades section was removed in Mega 4.0',
     // ---- trading: only ever from a tap on the phone + its confirmation (the phone sends ok:true) ----
     'trade.offers': (a, rid) => { // one species' offers: who, what they want, which of yours can pay, the fee
       const o = Trades.offersFor(+a.id, !!a.shiny);
