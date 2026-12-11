@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.10
+// @version      4.0.0-beta.11
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.10';
+const VERSION = '4.0.0-beta.11';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2715,6 +2715,11 @@ const DexInfo = (() => {
     // a Mega / Primal form (game v0.6.0): not caught anywhere - it comes from Mega-Evolving the base Pokémon with its gem
     const fm = (() => { try { return (E.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))) || null; } catch { return null; } })();
     if (fm) return [{ kind: 'mega', base: fm.base, text: `${/primal/.test(fm.slug || '') ? 'Primal Reversion' : 'Mega Evolution'} of ${Casing.names(D()[fm.base]?.name || '#' + fm.base)} - needs its Mega Gem (Mega can't do Mega Evolution yet)` }];
+    // 4.0.0-beta.11 (Jimmy: "the Vivillon I need comes from a different region"): Vivillon's pattern follows the part of the
+    // world the game puts you in (FORMS.vivillonZone - his is the Americas: High Plains, Sun, Icy Snow). Spewpa can only
+    // become one of those, so any other pattern (and the plain "Vivillon" entry) is not something Mega can get.
+    { const F = E.get('FORMS'); let viv = false, pool = []; try { viv = +id === 666 || (F.LIST || []).some((x) => +x.id === +id && +x.base === 666); pool = (F.vivillonPool?.() || []).map(Number); } catch (__e) { __h('56-dexinfo:viv', __e); }
+      if (viv && pool.length && !pool.includes(+id)) return [{ kind: 'elsewhere', text: `this pattern isn't found in your part of the world - your Spewpa only become ${pool.map((x) => Casing.names(D()[x]?.name || '').replace(/^Vivillon \(|\)$/g, '')).join(', ')}. It needs a trade.` }]; }
     const h = howTo(id), out = [];
     if (h.eggs.length) { const e = h.eggs.sort((a, b) => a.hatchAt - b.hatchAt)[0]; out.push({ kind: 'egg', text: e.ready ? 'egg in the Day Care - ready to hatch' : `egg in the Day Care - hatches ${clock(e.hatchAt)}` }); }
     if (h.legend) out.push({ kind: 'legend', text: `legendary zone (${h.legend.state === 'locked' ? 'locked: ' + (h.legend.progress?.text || '') : h.legend.when || 'open'})` });
