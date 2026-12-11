@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.7
+// @version      4.0.0-beta.8
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.7';
+const VERSION = '4.0.0-beta.8';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1296,7 +1296,14 @@ const GameSim = (() => {
   // a short breather between bursts so the game keeps drawing (2.16.5)
   const rest = () => new Promise((r) => setTimeout(r, 30));
   // one try of Elite `tier` against legendary `foe` with `uids`: { win, left } (left = boss HP share at the end)
+  // 4.0.0-beta.8 (Jimmy: "do the sims also use mega in them?"): yes - a Mega is a Pokémon like any other in the pool. But
+  // the game allows one Mega per team, and the searches didn't know: 6 saved teams had two (the game drops one when the
+  // team is set, so the real fight was not the one simulated). A team with two Megas now simply loses in the simulator,
+  // so no search picks one.
+  let megaSet = null;
+  const megaOver = (uids, base) => { try { if (!megaSet) megaSet = new Set((E.get('FORMS')?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)); const by = new Map((base || E.get('Game').S).mons.map((m) => [m.uid, +m.id])); let n = 0; for (const u of uids) if (megaSet.has(by.get(u))) n++; return n > 1; } catch { return false; } };
   function eliteOnce(foe, tier, uids, base) {
+    if (megaOver(uids, base)) return { win: false, left: 1, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
     x.elite = x.elite || {}; x.elite[foe] = { ...(x.elite[foe] || {}), t: tier - 1 }; // the game only starts best+1
@@ -1334,6 +1341,7 @@ const GameSim = (() => {
   // caught so the zone opens like the first time; a try ends with a KO (the game throws a Ball: 'capture')
   // or a wipe ('zoneLoop' / 'defeat').
   function zoneOnce(foe, uids, base) {
+    if (megaOver(uids, base)) return { win: false, left: 1, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
     if (x.dex) delete x.dex[foe];
@@ -1449,6 +1457,7 @@ const GameSim = (() => {
   // ---- Elite League (2.16.3): one try = the League run of `reg` at `tier` until a wipe (the game then starts
   // over from the first leader) or the run is won. Returns how many leaders fell and whether it was won.
   function leagueOnce(reg, tier, uids, base) {
+    if (megaOver(uids, base)) return { won: false, beat: 0, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
     x.eliteLeague = x.eliteLeague || {}; x.eliteLeague[reg] = { ...(x.eliteLeague[reg] || {}), t: tier - 1 };
@@ -1515,6 +1524,7 @@ const GameSim = (() => {
   // gym in the game's own engine - from the Pokémon Center before it (the trainers in between wear the team down,
   // as in the real run) to the leader. A win is the chapter ending ('chapterEnd'), a loss the game's 'defeat'.
   function gymOnce(ch, uids, base) {
+    if (megaOver(uids, base)) return { win: false, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
     x.team = uids.slice(0, 6); x.road = null;
@@ -11561,6 +11571,13 @@ var Priorities;
     async step() { return 'watching the Elite tiers'; },
   };
   Object.assign(GoalTypes, { eliteall });
+  // beta.8: saved Elite teams with two Megas are thrown out once (the game allows one per team) - they get simulated again
+  setTimeout(() => { try {
+    const ms = new Set((E.get('FORMS')?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)), by = new Map((E.get('Game.S')?.mons || []).map((m) => [m.uid, +m.id]));
+    const all = JSON.parse(localStorage.getItem('mega-elite-sims') || '{}'); let n = 0;
+    for (const [k, v] of Object.entries(all)) if ((v.uids || []).filter((u) => ms.has(by.get(u))).length > 1) { EliteSim.drop(k); n++; }
+    if (n) Log.add(`threw out ${n} saved Elite team${n === 1 ? '' : 's'} that had two Megas (the game allows one per team) - simulating them again`);
+  } catch (__e) { __h('80-v4:mega2', __e); } }, 45_000);
 }
 
 /* ===================================================================================================
