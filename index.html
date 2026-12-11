@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796977669">
+<meta name="kbuild" content="1796977860">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -971,9 +971,22 @@ function gmGroup(grp) {
 function gmPress(i, label) {
   cmd('gm.tap', { f: GM.f, i: +i }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
 }
+// a berry in Consumables: first what it does (the game's own tooltip, read on the Mac), then a Use button
+function gmBerry(bc) {
+  const box = $('#gmsheet'); if (!box) return;
+  bc.classList.add('gm-hit'); setTimeout(() => bc.classList.remove('gm-hit'), 400);
+  const label = (bc.getAttribute('aria-label') || 'Berry');
+  box.innerHTML = `<div class="gmsheet"><b>${esc(label)}</b><div class="dim">Reading it from your Mac…</div><button class="btn" data-x="gmsheetx">Close</button></div>`;
+  cmd('gm.tip', { f: GM.f, i: +bc.dataset.gm }, 'Berry', (r, d) => {
+    if (!$('#gmsheet')) return;
+    if (!d || !d.k) { box.innerHTML = `<div class="gmsheet"><b>${esc(label)}</b><div class="dim">${esc(/^error/.test(r || '') ? r.replace(/^error:?\s*/, '') : 'No answer from Mega - try again.')}</div><button class="btn" data-x="gmsheetx">Close</button></div>`; return; }
+    box.innerHTML = `<div class="gmsheet"><b>${esc(d.name)} ${esc(d.qty || '')}</b>${d.on ? `<div style="color:var(--good,#5ad68a)">Active now${d.left ? ' · ' + esc(d.left) + ' left' : ''}</div>` : ''}${(d.lines || []).map((l) => `<div style="margin:4px 0">${esc(l)}</div>`).join('') || '<div class="dim">The game gave no description.</div>'}${d.off ? '<div class="dim">The game has this berry switched off right now.</div>' : `<button class="btn gold" data-x="gmuse" data-k="${esc(d.k)}" data-n="${esc(d.name)}">Use ${esc(d.name)}</button>`}<button class="btn" data-x="gmsheetx">Close</button></div>`;
+  }, true);
+}
 function gmTap(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el) return;
   const tag = el.tagName;
+  { const bc = el.closest('.bag-cell'); if (bc && !bc.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); gmBerry(bc); return; } }
   if (GM.watch) { e.preventDefault(); e.stopPropagation(); toast('Watching - tap "Take control" to play'); return; }
   if (el.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); toast('That one stays on the Mac (save choice, release or a password)'); return; }
   if (/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(tag) && !/^(checkbox|radio|button|submit)$/i.test(el.type || '')) return; // typed / picked: sent on change
@@ -1062,6 +1075,7 @@ document.addEventListener('click', async (e) => {
   if (x === 'corner') { localStorage.setItem('k-corner', cornerOn() ? '0' : '1'); cornerApply(); render?.(); return; }
   if (x === 'gmgo') { $('#gmsheet').innerHTML = ''; gmPress(t.dataset.i); return; }
   if (x === 'gmsheetx') { $('#gmsheet').innerHTML = ''; return; }
+  if (x === 'gmuse') { const n = t.dataset.n || 'berry'; $('#gmsheet').innerHTML = ''; cmd('gm.use', { k: t.dataset.k }, 'Use ' + n, (r) => { toast(/^error/.test(r || '') ? '⚠ ' + r.replace(/^error:?\s*/, '') : 'Used ' + n); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true); return; }
   if (x === 'gmz') { GM.zoom = Math.max(0.35, Math.min(1.2, +(GM.zoom + 0.08 * +t.dataset.v).toFixed(2))); store.set('mr-gmzoom', GM.zoom); const d = $('#gmf')?.contentDocument; if (d) { d.documentElement.style.setProperty('--gmz', GM.zoom); setTimeout(() => { const f = $('#gmf'); if (f) f.style.height = Math.max(400, d.documentElement.scrollHeight) + 'px'; }, 100); } return; }
   if (x === 'grp') { grp = { ...grp, [tab]: t.dataset.v }; store.set('mr-grp', grp); window.scrollTo(0, 0); render(); return; }
   if (x === 'sub') { ui.sub = { ...(ui.sub || {}), [t.dataset.t]: t.dataset.v }; store.set('mr-sub', ui.sub); render(); window.scrollTo(0, 0); return; }
