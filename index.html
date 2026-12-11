@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796977860">
+<meta name="kbuild" content="1796978147">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -987,7 +987,9 @@ function gmTap(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el) return;
   const tag = el.tagName;
   { const bc = el.closest('.bag-cell'); if (bc && !bc.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); gmBerry(bc); return; } }
-  if (GM.watch) { e.preventDefault(); e.stopPropagation(); toast('Watching - tap "Take control" to play'); return; }
+  // looking only: a Pokémon under "Found here" opens its Pokédex card, and the card's own buttons work - also while watching
+  const look = !!el.closest('#zone-panel .zone-cell, .dexcard-modal') && !el.closest('.dc-mine');
+  if (GM.watch && !look) { e.preventDefault(); e.stopPropagation(); toast(el.closest('.dc-mine') ? 'That opens your PC - tap "Take control" first' : 'Watching - tap "Take control" to play'); return; }
   if (el.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); toast('That one stays on the Mac (save choice, release or a password)'); return; }
   if (/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(tag) && !/^(checkbox|radio|button|submit)$/i.test(el.type || '')) return; // typed / picked: sent on change
   e.preventDefault(); e.stopPropagation();
@@ -996,7 +998,8 @@ function gmTap(e) {
   const go = () => {
     box.classList.add('gm-hit'); setTimeout(() => box.classList.remove('gm-hit'), 400);
     const gi = /^a/.test(el.dataset.gm) ? el.dataset.gm : +el.dataset.gm;
-    cmd('gm.tap', { f: GM.f, i: gi }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
+    const shut = GM.watch && !!el.closest('.dc-x');
+    cmd('gm.tap', { f: GM.f, i: gi }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); if (shut) cmd('gm.off', {}, 'Back to Mega', null, true); /* card closed: Mega carries on at once */ GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
   };
   if (SPEND.test(label) && label.length < 60) askConfirm(`${label} - on your game?`).then((ok) => { if (ok) go(); }); else go();
 }
