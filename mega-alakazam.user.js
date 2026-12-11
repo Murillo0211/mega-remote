@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.5
+// @version      4.0.0-beta.6
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.5';
+const VERSION = '4.0.0-beta.6';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3183,6 +3183,8 @@ function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
  * The options for one kind of goal (what used to sit under "Add a goal" on the Plan tab); the Tasks
  * tab shows it under the task you picked. Ends with one extra </div> (it closed the old card).
  * ------------------------------------------------------------------------------------------- */
+// which copies of a Mega Stone you have (read from the game)
+const stoneHave = (k) => { let n = false, sh = false; try { const M = Engine.get('Mega'); n = !!M.found(k, false); sh = !!M.found(k, true); } catch (__e) { __h('60-ui:stonehave', __e); } const b = (ok, t) => `<span class="${ok ? 'ok' : 'warn'}">${t} ${ok ? '✓' : '✗'}</span>`; return `${b(n, 'Normal')} · ${b(sh, 'Shiny ✨')}${n && sh ? ' <span class="dim">· both found</span>' : ''}`; };
 Views.planAdd = (w, ui, esc) => {
   let h = '';
   const legends = Legends.list().filter((z) => z.state !== 'done' && !Plan.has(z.id));
@@ -3214,15 +3216,19 @@ Views.planAdd = (w, ui, esc) => {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In your queue' : 'Add to plan'}</button>
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
   } else if (ui.addType === 'mdrop') {
-    const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing));
+    // 4.0.0-beta.6 (Jimmy: "show me if I have the Normal version, shiny version or both"): each stone says which copies
+    // you have; and once the task is in your queue the checkmarks edit it (they were locked before)
+    const mdG = Plan.goals.find((g) => !g.done && g.type === 'mdrop');
+    const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = mdG ? (mdG.keys || []) : (ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing)));
     h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates).</div>`;
-    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${esc(x.spot.route)} (${esc(x.spot.chName)}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ~${x.spot.laps} laps${have ? ' · you have it' : ''}</span></label>`; }
-    h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop" ${Plan.hasType('mdrop') ? 'disabled' : ''}>${Plan.hasType('mdrop') ? 'In your queue' : 'Add to plan'}</button>`;
+    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${esc(x.spot.route)} (${esc(x.spot.chName)}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ~${x.spot.laps} laps</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
+    h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to plan</button>`;
   } else if (ui.addType === 'mraid') {
-    const H = MegaRaidHunt, pick = ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]);
+    const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
+    const H = MegaRaidHunt, pick = mrG ? (mrG.keys || []) : (ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]));
     h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
-    for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${have ? ' · you have it' : ''}${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span></label>`; }
-    h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid" ${Plan.hasType('mraid') ? 'disabled' : ''}>${Plan.hasType('mraid') ? 'In your queue' : 'Add to plan'}</button>`;
+    for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(r.key)}</div></label>`; }
+    h += mrG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid">Add to plan</button>`;
   } else if (ui.addType === 'eliteall') {
     h += `<div class="note dim">Mega keeps every Elite Legendary's next tier simulated in the game's engine. This task adds the easiest tier at or above the bar to your queue, one at a time, and looks again after each win. Tiers under the bar wait until ranks or levels lift them.</div>
       <div class="row" style="gap:8px;margin-top:6px"><span>Fight tiers at</span><select class="sel" data-act="eliteall-min" style="width:auto">${[10, 25, 50, 75].map((n) => `<option value="${n}" ${(ui.eliteAllMin || 10) === n ? 'selected' : ''}>${n}% or better</option>`).join('')}</select></div>
@@ -4429,9 +4435,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'n-week') { try { Notify.weekly(true); } catch (__e) { __h('60-ui:344', __e); } } // the weekly summary (Sunday 6 PM) so far, without starting a new week
     if (act === 'n-new') { Notify.newTopic(); renderBody(true); }
     if (act === 'plan-add-money') { const sel = root?.querySelector('select[data-act="add-money"]'); Plan.add('money', { target: planUi.addMoney || +sel?.value || 1e7 }); planUi.addType = 'legend'; renderBody(true); }
-    if (act === 'mdrop-pick') { const all = MegaDrops.dropSpots(); const p = planUi.mdropPick || (planUi.mdropPick = Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k))); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
+    if (act === 'mdrop-pick') { const all = MegaDrops.dropSpots(); const gq = Plan.goals.find((g) => !g.done && g.type === 'mdrop'); const p = gq ? (gq.keys = gq.keys || []) : planUi.mdropPick || (planUi.mdropPick = Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k))); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); if (gq) { gq.cur = null; Plan.save(); } renderBody(true); return; }
     if (act === 'plan-add-mdrop') { if (!Plan.hasType('mdrop')) { const all = MegaDrops.dropSpots(); Plan.add('mdrop', { keys: [...(planUi.mdropPick || Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k)))] }); } planUi.addType = 'legend'; renderBody(true); return; }
-    if (act === 'mraid-pick') { const p = planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT]); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
+    if (act === 'mraid-pick') { const gq = Plan.goals.find((g) => !g.done && g.type === 'mraid'); const p = gq ? (gq.keys = gq.keys || [...MegaRaidHunt.DEFAULT]) : (planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT])); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); if (gq) Plan.save(); renderBody(true); return; }
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-eliteall') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: (planUi.eliteAllMin || 10) / 100 }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-lmraid') { if (!Plan.hasType('lmraid')) Plan.add('lmraid', {}); planUi.addType = 'legend'; renderBody(true); return; }
