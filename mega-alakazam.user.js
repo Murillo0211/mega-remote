@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.1
+// @version      4.0.0-beta.2
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.1';
+const VERSION = '4.0.0-beta.2';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3306,24 +3306,26 @@ Views.queue = (w, ui, esc) => {
   let h = `<div class="qhead"><div><h2>Task queue</h2><p>${open.length} to do · ${done.length} finished</p></div><button class="qbtn" data-act="tab" data-tab="tasks">New task</button></div>`;
   const notice = !Plan.running ? 'Mega is stopped - press Start Mega to run the queue.' : Plan.oldOn() ? 'Alakazam 4.x is switched on, so the queue can\'t act.' : nextUp ? `Next · ${Plan.label(nextUp)}` : '';
   if (notice) h += `<p class="qnote">${esc(notice)}${Plan.oldOn() ? ' <button class="qbtn" data-act="oldoff">Switch 4.x off</button>' : ''}</p>`;
-  // the next few hours (3.0 beta): in order - what runs now, then each task with when it can start and why
-  if (Plan.running && open.length) {
-    const rows = [];
-    for (const g of open) {
-      const L = Plan.live(g.id) || {}, bg = GoalTypes[g.type]?.uses === 'background';
-      let when = '', why = '';
-      if (g.paused) { when = 'paused'; why = 'you paused it'; }
-      else if (L.state === 'running') { when = 'now'; why = bg ? 'runs alongside' : (L.line || ''); }
-      else if (L.state === 'queued') { when = 'after the task above'; why = L.why || ''; }
-      else if (L.need?.away?.length) { const t = Math.max(...L.need.away.map((x) => +x.back || 0)); when = t ? `~${DexInfo.clock(t)}` : 'when they are back'; why = `waits for ${L.need.away.map((x) => x.name || 'a Pokémon').join(', ')}`; }
-      else { when = 'waiting'; why = L.why || ''; }
-      rows.push(`<div class="row"><span class="k"><b>${esc(Plan.label(g))}</b><div class="dim" style="font-size:var(--t-s)">${esc(why)}</div></span><span class="v">${esc(when)}</span></div>`);
-    }
-    h += `<div class="card"><h3>Next few hours</h3>${rows.join('')}</div>`;
-  }
+  // 4.0.0-beta.2: the "Next few hours" card is gone - it listed every task a second time; the list below says the same
   h += `<ol class="qlist">`;
   if (!open.length) h += `<li class="qempty">Nothing in the queue. Pick a task on the Tasks tab, then Start Now or Add to Queue.</li>`;
-  open.forEach((g, i) => {
+  // 4.0.0-beta.2: the catch / evolve jobs a Pokédex task adds fold into one line (they made the queue 27 lines long)
+  const isJob = (g) => g.type === 'wild' || (g.type === 'level' && g.forDex != null);
+  const jobs = open.filter(isJob), fold = jobs.length >= 4;
+  let foldOpen = false;
+  const jobsHead = () => {
+    const st = (g) => (g.paused ? 'paused' : Plan.live(g.id)?.state || 'wait');
+    const run = jobs.find((g) => st(g) === 'running'), nW = jobs.filter((g) => st(g) === 'wait').length, nP = jobs.filter((g) => st(g) === 'paused').length, nQ = jobs.length - nW - nP - (run ? 1 : 0);
+    const bits = [run ? `now: ${Plan.label(run)}` : '', nQ ? `${nQ} in line` : '', nW ? `${nW} waiting (time or weather)` : '', nP ? `${nP} paused` : ''].filter(Boolean).join(' · ');
+    return `<li class="qjob${run ? ' on' : ''}"><div class="qjh"><span class="qpos">☰</span><strong>Pokédex catches & evolutions · ${jobs.length}</strong><span class="qst ${run ? 'run' : 'wait'}">${run ? 'Running' : 'Waiting'}</span></div><p class="qd">${esc(bits)}</p><details class="qd" ${ui.openRows?.dexjobs ? 'open' : ''}><summary data-act="rows" data-id="dexjobs" style="cursor:pointer;color:var(--acc)">${ui.openRows?.dexjobs ? 'Hide' : 'Show'} the ${jobs.length} jobs</summary><ol class="qlist" style="margin-top:8px">`;
+  };
+  // the jobs are drawn together, at the place of the first one
+  const fj = open.findIndex(isJob), seq = fold ? [...open.slice(0, fj), ...jobs, ...open.slice(fj).filter((g) => !isJob(g))] : open;
+  seq.forEach((g) => {
+    const i = open.indexOf(g);
+    if (fold && isJob(g) && !foldOpen) { h += jobsHead(); foldOpen = true; }
+    if (fold && !isJob(g) && foldOpen) { h += `</ol></details></li>`; foldOpen = false; }
+    if (fold && isJob(g) && !ui.openRows?.dexjobs) return; // folded: not drawn
     const L = Plan.live(g.id) || { state: g.paused ? 'paused' : 'wait', why: 'checking…' };
     const [cc, word] = g.paused ? CHIP.paused : CHIP[L.state] || CHIP.wait;
     const bg = GoalTypes[g.type]?.uses === 'background';
@@ -3337,6 +3339,7 @@ Views.queue = (w, ui, esc) => {
       <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview pick</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
       ${g.type === 'under' && g.preview && !g.preview.busy ? `<p class="qd ${g.preview.error ? 'warn' : ''}">${g.preview.error ? esc(g.preview.error) : `Would send ${esc(g.preview.team.join(', '))} from floor ${g.preview.from}: about floor ${g.preview.floors}, ₽${(g.preview.value || 0).toLocaleString()} of loot`}</p>` : ''}</li>`;
   });
+  if (foldOpen) h += `</ol></details></li>`;
   for (const g of done.slice(0, 10)) h += `<li class="qjob"><div class="qjh"><span class="qpos">✔</span><strong>${esc(Plan.label(g))}</strong><span class="qst run">Done</span></div><p class="qd">${new Date(g.done).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p></li>`;
   h += `</ol>`;
   if (done.length) h += `<button class="qbtn" style="margin-top:8px" data-act="plan-clear">Clear ${done.length} finished</button>`;
@@ -5170,7 +5173,8 @@ Views.now = (w, esc, fmtIn) => {
   try { const ug0 = w.dailies.underground; if (ug0?.finished) problems.push(`Underground: ${ug0.finished} expedition${ug0.finished === 1 ? '' : 's'} back - collect ${ug0.finished === 1 ? 'it' : 'them'}.`); } catch (__e) { __h('62-nowview:86', __e); }
   try { const rdy = (DayCare.info().eggs || []).filter((e) => e.ready).length; if (rdy) problems.push(`Day Care: ${rdy} egg${rdy === 1 ? '' : 's'} ready to hatch.`); } catch (__e) { __h('62-nowview:87', __e); }
   const status = `<span style="float:right;font-size:var(--t-s);font-weight:700" class="${Plan.running ? 'ok' : 'warn'}">${Plan.running ? '● running' : '❚❚ paused'} · ${open.length} goal${open.length === 1 ? '' : 's'}</span>`;
-  if (!Plan.running) h += `<button class="btn gold" data-act="plan-run" style="margin-bottom:10px">▶ Start Plan</button>`;
+  // 4.0.0-beta.2: a banner you can't miss (the plan sat paused for hours twice, with the game replaying a chapter)
+  if (!Plan.running) { const pl = [...Log.lines].reverse().find((l) => l.text === 'plan paused' || /plan paused$/.test(l.text)); h += `<div class="card" style="border-color:var(--warn, #e8b339);border-width:2px"><h3>❚❚ Mega is paused</h3><div>Nothing in your queue is running${pl ? ` · since ${new Date(pl.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div><button class="btn gold" data-act="plan-run" style="margin-top:8px">▶ Start Plan</button></div>`; }
   if (problems.length) h += `<div class="card" style="border-color:var(--bad)"><h3>⚠️ Needs You</h3>${problems.map((p) => `<div class="warn" style="margin:4px 0">${p}</div>`).join('')}</div>`;
 
   // ---- 2. today: what it's working on + the dailies ----
@@ -8083,7 +8087,9 @@ const Log = (() => {
   const KEY = 'mega-log';
   let lines = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
   function add(text) {
-    lines.push({ at: Date.now(), text });
+    // 4.0.0-beta.2: the very same line again within 10 minutes is skipped (the gym plan line printed every few seconds)
+    const now = Date.now(); if (!/^plan (started|paused)/.test(text)) for (let i = lines.length - 1, n = 0; i >= 0 && n < 40; i--, n++) { if (now - lines[i].at > 600_000) break; if (lines[i].text === text) return; }
+    lines.push({ at: now, text });
     if (lines.length > 1000) lines = lines.slice(-1000);
     try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch { lines = lines.slice(-300); try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch (__e) { __h('70-plan-00-core:12', __e); } }
     console.log('[Mega Alakazam] ' + text);
@@ -10708,7 +10714,7 @@ const Plan = (() => {
     try { ok = E.call('Adventure.startZone', +id) !== false; } catch (e) { Log.add(`${E.get('Game.DEX')?.[id]?.name}: the game refused to enter (${e.message})`); }
     try { E.call('App.refresh'); } catch (__e) { __h('70-plan-20-engine:132', __e); }
     await new Promise((r) => setTimeout(r, 800));
-    if (ok && +(E.get('Game.S')?.adv?.zone?.id) === +id) { fails = 0; Log.add(`entered ${E.get('Game.DEX')?.[id]?.name}'s zone`); return true; }
+    if (ok && +(E.get('Game.S')?.adv?.zone?.id) === +id) { fails = 0; const zn = E.get('Game.DEX')?.[id]?.name; if (zn) Log.add(`entered ${zn}'s zone`); return true; } // a Mega Raid zone has no Pokémon name - its own task logs it
     if (failsFor !== id) { failsFor = id; fails = 0; }
     fails++;
     Log.add(`${E.get('Game.DEX')?.[id]?.name}: entering did not work (${fails}/3)`);
@@ -11463,7 +11469,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   const mdrop = {
     uses: 'screen',
     finishOnPause: true,
-    label: (g) => `Farm Mega Wild Drops (${(g.keys || []).filter(dmissing).map(dtitle).join(', ') || 'all found'})`,
+    label: (g) => { const n = (g.keys || []).filter(dmissing).length; return `Farm Mega Wild Drops · ${n ? `${n} stone${n === 1 ? '' : 's'} left` : 'all found'}`; },
     sprite: () => null,
     check(g) {
       if (!safe(() => E.read('Game.regionCleared', false, 'kalos'), false)) return { state: 'wait', why: 'wild stones drop once the Kalos League is beaten' };
@@ -11788,7 +11794,7 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
   const where = (k) => { const r = raidOf(k); return r ? `${r.at.join(' / ')} (${r.chapter})` : k; };
   const mraid = {
     uses: 'screen',
-    label: (g) => `Hunt Mega Raids (${(g.keys || DEFAULT).map(title).join(', ')})`,
+    label: (g) => { const n = (g.keys || DEFAULT).filter(missing).length; return `Hunt Mega Raids · ${n ? `${n} raid${n === 1 ? '' : 's'} left` : 'all found'}`; },
     sprite: (g) => raidOf(g.cur || (g.keys || DEFAULT)[0])?.mega || null,
     check(g) {
       const keys = g.keys || DEFAULT;
