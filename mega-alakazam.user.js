@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.110
+// @version      3.0.0-beta.111
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.110';
+const VERSION = '3.0.0-beta.111';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11438,7 +11438,9 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     return safe(() => E.get('WEATHER').current({ ...x.spot.step, ch: x.spot.ch, type: 'wild' }), null) === w;
   };
   const dtitle = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
-  const dmissing = (k) => !safe(() => MD().found(k, false), true);
+  const dShinyFam = (k) => (safe(() => MD().bases(k, true), []) || []).some((x) => x.mon?.shiny);
+  // the game drops the normal stone first (or the shiny 10% of the time), then the one you're missing (beta.111)
+  const dmissing = (k) => !safe(() => MD().found(k, false), true) || (dShinyFam(k) && !safe(() => MD().found(k, true), true));
   const mdrop = {
     uses: 'screen',
     finishOnPause: true,
@@ -11752,7 +11754,12 @@ var MegaRaidHunt;
   const raidOf = (k) => raids().find((r) => r.key === k);
   // what's still wanted from a raid: the shiny stone for an always-shiny raid, else the normal one
   const wantShiny = (k) => !!raidOf(k)?.shiny;
-  const missing = (k) => !t(() => MG().found(k, wantShiny(k)), true);
+  // 3.0.0-beta.111 (Jimmy: "make sure it gets both the normal and the shiny"): the shiny stone is hunted too when you
+  // own a shiny of that family (it only works on a shiny one). Only a shiny raid Mega (10% of fights) can drop it.
+  const ownsShinyFam = (k) => (t(() => MG().bases(k, true), []) || []).some((x) => x.mon?.shiny);
+  const needNormal = (k) => !wantShiny(k) && !t(() => MG().found(k, false), true);
+  const needShiny = (k) => (wantShiny(k) || ownsShinyFam(k)) && !t(() => MG().found(k, true), true);
+  const missing = (k) => needNormal(k) || needShiny(k);
   const zid = (k) => t(() => MC().zoneId(k), null);
   const isOn = (k) => !!t(() => MC().active(k), false);
   const wins = (k) => +(t(() => S().mega?.r?.[k], 0) || 0);
@@ -11767,7 +11774,7 @@ var MegaRaidHunt;
       const left = keys.filter(missing);
       if (!left.length) return { state: 'done', why: 'every picked stone found' };
       const on = left.filter(isOn);
-      if (!on.length) { g.cur = null; return { state: 'wait', why: `no picked raid is on right now (each raid is on about 1 hour in 14) · still missing: ${left.map((k) => `${title(k)}${wantShiny(k) ? ' ✨' : ''} (${wins(k)} wins so far)`).join(', ')}` }; }
+      if (!on.length) { g.cur = null; return { state: 'wait', why: `no picked raid is on right now (each raid is on about 1 hour in 14) · still missing: ${left.map((k) => `${title(k)}${needNormal(k) && needShiny(k) ? ' + ✨' : needShiny(k) ? ' ✨ only' : ''} (${wins(k)} wins so far)`).join(', ')}` }; }
       // stay on the one you're in; else Lucarionite (one win) first, then the fewest wins so far
       const inZ = +(S().adv?.zone?.id) || 0;
       g.cur = on.find((k) => zid(k) === inZ) || on.sort((a, b) => wantShiny(b) - wantShiny(a) || wins(a) - wins(b))[0];
@@ -11787,7 +11794,7 @@ var MegaRaidHunt;
         if (!g.told || g.told !== k + ':' + new Date().getHours()) { g.told = k + ':' + new Date().getHours(); Log.add(`Mega Raid: the ${title(k)} raid is on at ${where(k)} - going in (${wins(k)} wins so far, ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win)`); }
         return (await ctx.enter(id)) ? `entered the ${title(k)} raid` : `entering the ${title(k)} raid…`;
       }
-      return `${title(k)} raid at ${where(k)} · ${wins(k)} wins so far${wantShiny(k) ? ' · always shiny: the first win drops the shiny stone' : ` · ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win`}`;
+      return `${title(k)} raid at ${where(k)} · ${wins(k)} wins so far${wantShiny(k) ? ' · always shiny: the first win drops the shiny stone' : needNormal(k) ? ` · ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win${needShiny(k) ? ', then the shiny stone (you have a shiny one)' : ''}` : ' · normal stone found - now the shiny one (only a shiny Mega drops it, ~0.3% a win)'}`;
     },
   };
   // a stone drop shows up in the Log (watched, as the game gives it inside the fight)
@@ -11797,7 +11804,7 @@ var MegaRaidHunt;
     if (had) for (const [k, v] of Object.entries(now)) { if (v[0] && !had[k]?.[0]) Log.add(`Mega Raid: got ${title(k)}! (after ${wins(k)} wins)`); if (v[1] && !had[k]?.[1]) Log.add(`Mega Raid: got ${title(k)} ✨ (shiny)! (after ${wins(k)} wins)`); }
     had = now;
   } catch (__e) { __h('70-plan-27-mraid:watch', __e); } }, 20_000);
-  MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn };
+  MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn, needNormal, needShiny };
   Object.assign(GoalTypes, { mraid });
 })();
 
