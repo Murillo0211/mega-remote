@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.8
+// @version      4.0.0-beta.9
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.8';
+const VERSION = '4.0.0-beta.9';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2909,9 +2909,9 @@ Views.daycare = (w, esc) => {
   const rateTxt = (r) => { const n = Math.round(1 / r); return `1/${n}`; };
 
   // ---- incubator ----
-  let h = `<div class="dcbox"><div class="dch"><h2>Incubator</h2><span class="dcok">Exact · the game's own egg math</span></div>
+  let h = `<div class="dcbox"><div class="dch"><h2>Incubator</h2></div>
     <div class="dim dcs">Taken ${dc.used}/${dc.max || +C.INCUBATOR || 4}${dc.full ? ' · full - hatch one to make room' : ''}</div>
-    <div class="mets dcm"><div><b>${shinyHeld}</b><span>Shiny eggs held</span></div><div><b>${ready}</b><span>Ready to claim</span></div><div><b>${hatched.toLocaleString()}</b><span>Total hatched</span></div></div>`;
+    <div class="mets dcm"><div><b>${+P.bx || 0}/${+C.SHINY_BERRY_MAX || 4}</b><span>Belue charges</span></div><div><b>${ready}</b><span>Ready to claim</span></div><div><b>${hatched.toLocaleString()}</b><span>Total hatched</span></div></div>`;
   // Fill the incubator (2.20.30): Jimmy's tap only - Oran, then Pecha, then Sitrus, a Belue for Ditto before each egg
   { const it = S.items || {}, cnt = (k) => +it[k] || 0, cap = dc.max || +C.INCUBATOR || 4, room = Math.max(0, cap - dc.used);
     h += `<div style="margin:8px 0"><button class="btn gold" data-act="egg-fill" ${room && !DayCare.filling() ? '' : 'disabled'} style="width:100%;margin:0">${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button>
@@ -2919,7 +2919,7 @@ Views.daycare = (w, esc) => {
   if (!dc.eggs.length) h += `<div class="dcs">No eggs in the incubator.</div>`;
   for (const e of dc.eggs) {
     const sh = mine.find((x) => x.uid === e.uid)?.shiny, pct = e.ready ? 1 : 1 - e.left / Math.max(1, e.hatchAt - e.laidAt);
-    h += `<div class="dcegg"><img src="${E.sprite(e.id)}" width="40" height="40" style="${e.ready ? '' : 'filter:grayscale(1);opacity:.55'}"><div class="grow"><b>${nm(e.id)}</b> ${sh ? '<span class="dcsh">✦ Shiny</span>' : '<span class="dim">Normal</span>'}
+    h += `<div class="dcegg"><img src="${E.sprite(e.id)}" width="40" height="40" style="${e.ready ? '' : 'filter:grayscale(1);opacity:.55'}"><div class="grow"><b>${nm(e.id)}</b> ${sh ? '<span class="dcsh">✦ Shiny</span>' : sh === false ? '<span class="dim">Normal</span>' : (() => { const m = mine.find((x) => x.uid === e.uid); return m ? `<span class="${m.sp || m.bx ? 'dcsh' : 'dim'}">shiny odds ${rateTxt(m.odds)}${m.sp ? ' · shiny parent' : ''}${m.bx ? ' · Belue' : ''}</span>` : ''; })()}
       <div class="dim">${e.ready ? '<span class="ok">Ready to hatch</span>' : `${DayCare.left(e.left)} left · hatches ${at(e.hatchAt)}`}</div>${e.ready ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
       ${e.ready ? `<button class="qbtn" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
   }
@@ -2938,35 +2938,12 @@ Views.daycare = (w, esc) => {
     h += `<div class="dcs"><div class="dch"><span>Natural egg progress</span><b>${dc.full ? 'waiting for a free slot' : dc.nextEgg != null ? `next egg in ${DayCare.left(dc.nextEgg)}` : ''}</b></div><div class="bar"><i style="width:${Math.min(100, Math.round(prog / goal * 100))}%"></i></div></div>`;
   }
 
-  // ---- forecast ----
-  let U = null; try { U = EggPredict.upcoming(400); } catch (__e) { __h('57-dcview:52', __e); }
-  h += `<div class="dch" style="margin-top:14px"><h3>Shiny egg forecast</h3>${U ? '<span class="dcok">Exact for these parents</span>' : ''}</div>`;
-  if (!U || !U.layers.length) { h += `<div class="dcs dim">Nobody in the Day Care can lay an egg right now.</div></div>`; return h; }
-  const when = (a) => (dc.nextEgg != null ? at(Date.now() + dc.nextEgg + a * per) : '');
-  // the next egg itself
-  const nextPar = U.layers.length ? U.layers[Math.floor(EggPredict.roll(U.next, 1) * U.layers.length)] : null;
-  const nextRow = U.rows.find((r) => r.k === U.next);
-  const nextShiny = !!nextRow?.now;
-  const firstNat = U.rows.find((r) => r.now), firstBerry = U.rows.find((r) => r.berry && !r.now);
-  h += `<div class="dcnext"><b>Next natural egg #${U.next} · ${nextPar ? nm(eggOf(nextPar.id)) : '?'} · ${nextShiny ? '<span class="dcsh">✦ shiny</span>' : 'normal'}${nextPar ? ` · parent slot ${slotOf(nextPar.id, nextPar.shiny) || '?'}` : ''}</b>
-    <div class="dim">${U.berryOn ? 'A Belue Berry is active for it. ' : ''}${firstNat ? `Natural egg ${firstNat.ahead === 0 ? 'next' : firstNat.ahead + 1} is shiny (${nm(eggOf(firstNat.parent))}, #${firstNat.k})` : 'No natural shiny in the next 400 eggs'}</div></div>
-    <div class="dcpair"><div><span class="dim">Next natural shiny egg</span><b>${firstNat ? `Egg ${firstNat.ahead + 1} · ${nm(eggOf(firstNat.parent))} (#${firstNat.k})` : '—'}</b>${firstNat && when(firstNat.ahead) ? `<span class="dim">about ${when(firstNat.ahead)}</span>` : ''}</div>
-      <div><span class="dim">Next shiny-with-berry egg</span><b>${firstBerry ? `Egg ${firstBerry.ahead + 1} · ${nm(eggOf(firstBerry.parent))} (#${firstBerry.k})` : '—'}</b>${firstBerry && when(firstBerry.ahead) ? `<span class="dim">about ${when(firstBerry.ahead)}</span>` : ''}</div></div>`;
-
-  // ---- shiny egg list, grouped by the parent drawn and whether it needs the berry ----
-  const base = EggPredict.rate(0, 0), par = EggPredict.rate(2, 0);
-  const groups = [
-    ['Shiny parent · natural shiny', rateTxt(par), (r) => r.parentShiny && r.now],
-    ['Shiny parent · shiny only with a berry', `${rateTxt(par)} → ${rateTxt(par * 2)}`, (r) => r.parentShiny && r.berry && !r.now],
-    ['Normal parent · natural shiny', rateTxt(base), (r) => !r.parentShiny && r.now],
-    ['Normal parent · shiny only with a berry', `${rateTxt(base)} → ${rateTxt(base * 2)}`, (r) => !r.parentShiny && r.berry && !r.now],
-  ];
-  h += `<details class="dclist" open><summary>Shiny egg list</summary><div class="dim dcs">Grouped by the parent actually drawn. A berry-only shiny egg needs a Belue Berry fed before that egg is laid.</div>`;
-  for (const [t, rt, f] of groups) {
-    const rows = U.rows.filter(f).slice(0, 4); if (!rows.length) continue;
-    h += `<div class="dcg"><div class="dcgh"><b>${t}</b><span class="dim">${rt}</span></div>${rows.map((r) => `<div class="dcr"><b>${r.ahead === 0 ? 'next egg' : r.ahead + ' eggs from now'}</b><span>slot ${slotOf(r.parent, r.parentShiny) || '?'} ${nm(r.parent)} → ${nm(eggOf(r.parent))}</span><span class="dcok">#${r.k}</span></div>`).join('')}</div>`;
-  }
-  h += `</details><div class="dim dcs">Distance counts natural eggs laid${dc.nextEgg != null ? `; one about every ${Math.round(per / 3_600_000)} h` : ''}. Changing or reordering parents, using a Belue Berry or gift eggs taking numbers will recalculate it.</div></div>`;
+  // ---- shiny odds (4.0.0-beta.9: the forecast is gone - the game rolls each egg on its server when it hatches) ----
+  { const base = EggPredict.rate(0, 0), par = EggPredict.rate(2, 0), mult = +C.SHINY_BERRY_MULT || 2, shPar = layers.filter((m) => m.shiny).length;
+    h += `<div class="dch" style="margin-top:14px"><h3>Shiny odds</h3><span class="dim">decided when the egg hatches</span></div>
+      <div class="dcs">Normal parent <b>${rateTxt(base)}</b> · with a Belue <b>${rateTxt(base * mult)}</b></div>
+      <div class="dcs">Shiny parent <b>${rateTxt(par)}</b> · with a Belue <b>${rateTxt(par * mult)}</b></div>
+      <div class="dcs dim">${shPar ? `${shPar} of your ${layers.length} laying parents ${shPar === 1 ? 'is' : 'are'} shiny.` : `None of your ${layers.length} laying parents is shiny - a shiny parent is the big lever (${Math.round(par / base)}× the odds).`} A Belue works on any egg: one charge per egg, up to ${+C.SHINY_BERRY_MAX || 4} held.</div></div>`; }
   return h;
 };
 
@@ -2999,10 +2976,15 @@ const EggPredict = (() => {
     const par = sp ? (+sp === 2 ? +p.SHINY_PARENT_RATE : +p.SHINY_PARENT_RATE_OLD) || 0 : 0;
     return (par ? Math.max(par, base) : base) * (bx ? +p.SHINY_BERRY_MULT || 2 : 1);
   }
-  const shinyOf = (e) => ('shiny' in e ? !!e.shiny : Number.isInteger(e.k) ? roll(e.k) < rate(e.sp, e.bx) : null);
+  // 4.0.0-beta.9 (Jimmy: "does the shiny forecast actually still work?"): no. Since the game rolls eggs on its server
+  // (Cloud.eggServer, eggOpen at hatch) the local math stopped matching: of his hatched eggs, the 5 shinies from before
+  // the change were all predicted, the 5 since (#362, #383, #400, #405, #421) were all predicted "normal". So an egg's
+  // shiny is unknown until it hatches; only its odds are known (rate()).
+  const server = () => { try { return !!E.get('Cloud')?.eggServer; } catch { return false; } };
+  const shinyOf = (e) => ('shiny' in e ? !!e.shiny : server() ? null : Number.isInteger(e.k) ? roll(e.k) < rate(e.sp, e.bx) : null);
   // the eggs in the incubator: number, and whether it hatches shiny (known for sure)
   function eggs() {
-    return (S().pension?.eggs || []).map((e) => ({ uid: e.uid, id: +e.id, k: e.k, shiny: shinyOf(e), sp: !!e.sp, bx: !!e.bx }));
+    return (S().pension?.eggs || []).map((e) => ({ uid: e.uid, id: +e.id, k: e.k, shiny: shinyOf(e), sp: !!e.sp, bx: !!e.bx, odds: rate(e.sp, e.bx) }));
   }
   // the next eggs: for each number, the parent it would come from with today's Day Care, and whether it's
   // shiny as things are, with a Belue Berry used before it, or never with these parents
@@ -3016,9 +2998,9 @@ const EggPredict = (() => {
       const anyParent = v < rate(2, 1);
       if (now || berry || anyParent) out.push({ k, ahead: k - laid, parent: par ? +par.id : null, parentShiny: !!sp, now, berry, needShinyParent: !berry && anyParent });
     }
-    return { laid, next: laid, layers: layers.map((m) => ({ id: +m.id, shiny: !!m.shiny })), berryOn: !!P.bx, rows: out };
+    return { laid, next: laid, layers: layers.map((m) => ({ id: +m.id, shiny: !!m.shiny })), berryOn: !!P.bx, rows: server() ? [] : out };
   }
-  return { hash, roll, rate, eggs, upcoming, shinyOf };
+  return { hash, roll, rate, eggs, upcoming, shinyOf, server };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4712,6 +4694,7 @@ Views.feteBlock = (esc) => {
 // shiny eggs coming (EggPredict, the game's own egg math): the next few with when they'd be laid
 function eggForecast(dc, nm, at2) {
   try {
+    if (EggPredict.server()) return ''; // 4.0.0-beta.9: the server rolls each egg at hatch - nothing to forecast
     const U = EggPredict.upcoming(400), per = (+Engine.get('CONFIG')?.PENSION?.EGG_MIN || 240) * 60_000;
     const when = (a) => (dc.nextEgg != null ? at2(Date.now() + dc.nextEgg + a * per) : null);
     const line = (r, what) => `<div style="margin:4px 0">Egg <b>#${r.k}</b> <span class="dim">(${r.ahead === 0 ? 'the next one' : r.ahead + ' after the next'}${when(r.ahead) ? ', about ' + when(r.ahead) : ''})</span>: ${what}</div>`;
