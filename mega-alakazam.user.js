@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.16
+// @version      4.0.0-beta.17
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.16';
+const VERSION = '4.0.0-beta.17';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -12663,7 +12663,7 @@ const Remote = (() => {
     },
     // Game Mode (2.15): the game's screen on the phone, a tap there presses it here; Mega steps aside meanwhile
     'gm.css': (a, rid) => { if (!a?.w) GameMode.hold(); replies[rid] = { at: Date.now(), once: 1, data: GameMode.css() }; return 'ok'; },
-    'gm.frame': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.get(String(a.h || ''), String(a.ah || ''), !!a.w) }; return 'ok'; },
+    'gm.frame': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.get(String(a.h || ''), String(a.ah || ''), !!a.w, !!a.d) }; return 'ok'; },
     'gm.tap': (a) => GameMode.tap(a.f, a.i),
     'gm.tip': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.tip(a.f, a.i) }; return 'ok'; },
     'gm.use': (a) => GameMode.useBag(a.k),
@@ -12770,6 +12770,13 @@ const Remote = (() => {
     { const quiet = ['ping', 'watch'].includes(c.cmd) || /^ui\.html|^ui\.act$|^gm\.(frame|tap|get|hold|set)|^dex\.|^log\.|^hist|^shiny\.ways|^trade\.(offers|postopts)|^box\.(list|info)|^team\.get|^sim\.list|^elite\.list|^league\.list|^item\.list/.test(c.cmd), plain = /^ui\.act$|^gm\./.test(c.cmd); // screen taps and Game Mode frames only when they fail
       if (!quiet || (plain && res !== 'ok' && res != null && typeof res === 'string')) Log.add(`phone: ${c.cmd.replace('.', ' ')} → ${res}`); }
     watchedAt = Date.now();
+    // 4.0.0-beta.17 (Jimmy: "make all the response faster between game mode and Mac ... almost instant"): a Game Mode
+    // answer goes back by itself (the frame and nothing else) instead of riding on a full update of everything Mega
+    // knows - only when the phone says it understands that (lean), so an older Kinesis keeps working.
+    if (c.args?.lean && /^gm\./.test(c.cmd) && relay()) {
+      const r = replies[c.id]; if (r?.once) delete replies[c.id];
+      try { await send(cfg.status, { k: 're', at: Date.now(), acks: [[c.id, String(res)]], re: r ? { [c.id]: r } : {} }, true); return; } catch (__e) { __h('80-remote:lean', __e); if (r) replies[c.id] = r; }
+    }
     push(true);
   }
   // Updates go out: right after each phone command; about once a minute while the phone app is open
@@ -12999,13 +13006,23 @@ const GameMode = (() => {
     return { f: frame, html, arena };
   }
   // the phone asks for the screen: the same hash back means nothing changed
-  function get(h, ah = '', watch = false) {
+  // 4.0.0-beta.17: the page in pieces (diff): the clock, money and timers change every second, the rest doesn't - only
+  // the pieces that changed since the copy the phone has (it names it: h) are sent, ~2-5 KB instead of ~45 KB.
+  const pieces = (html) => { const out = []; let cur = ''; for (const t of html.split(/(?=<div )/)) { cur += t; if (cur.length >= 1200) { out.push(cur); cur = ''; } } if (cur) out.push(cur); return out; };
+  let sent = { h: '', cs: [] };
+  function get(h, ah = '', watch = false, diff = false) {
     if (!watch) hold();
     const s = snap(), hh = hash(s.html), aj = s.arena ? JSON.stringify(s.arena) : '', ahh = aj ? hash(aj) : '0';
     const out = { f: s.f, bt: s.arena ? 1 : 0, ctl: on() ? 1 : 0 };
     if (ahh !== ah) { out.a = s.arena; out.ah = ahh; }
     if (hh === h) { out.same = 1; if (!('a' in out)) { maps.delete(s.f); frame -= 1; out.f = frame; } return out; }
-    out.h = hh; out.html = s.html; return out;
+    out.h = hh;
+    if (!diff) { out.html = s.html; return out; }
+    const cs = pieces(s.html);
+    if (h && sent.h === h) { const ch = {}; for (let i = 0; i < cs.length; i += 1) if (cs[i] !== sent.cs[i]) ch[i] = cs[i]; out.n = cs.length; out.ch = ch; }
+    else out.cs = cs;
+    sent = { h: hh, cs };
+    return out;
   }
   function find(f, i) { const m = maps.get(+f), isA = typeof i === 'string' && i[0] === 'a'; const el = isA ? m?.elsA?.[+i.slice(1)] : m?.els?.[+i]; if (!el || !el.isConnected) throw new Error('the screen changed - tap again'); return el; }
   function guard(el) {
