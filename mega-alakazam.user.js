@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.15
+// @version      4.0.0-beta.16
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.15';
+const VERSION = '4.0.0-beta.16';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -12665,6 +12665,8 @@ const Remote = (() => {
     'gm.css': (a, rid) => { if (!a?.w) GameMode.hold(); replies[rid] = { at: Date.now(), once: 1, data: GameMode.css() }; return 'ok'; },
     'gm.frame': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.get(String(a.h || ''), String(a.ah || ''), !!a.w) }; return 'ok'; },
     'gm.tap': (a) => GameMode.tap(a.f, a.i),
+    'gm.tip': (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: GameMode.tip(a.f, a.i) }; return 'ok'; },
+    'gm.use': (a) => GameMode.useBag(a.k),
     'gm.set': (a) => GameMode.set(a.f, a.i, a.v),
     'gm.off': () => { GameMode.off(); return 'Mega is back in charge'; },
     'game.reload': () => { Updater.reloadNow('phone: reloading the game'); return 'reloading the game - back in a few seconds'; },
@@ -13013,6 +13015,28 @@ const GameMode = (() => {
     if (label.length < 40 && BLOCK.test(label)) throw new Error('releasing Pokémon stays on the Mac');
   }
   // press it the way a mouse would (some of the game's buttons listen for the press, not the click)
+  // 4.0.0-beta.16 (Jimmy: "pressing the berries in the consumables gives me the tooltip on them, then a use button"):
+  // tip() reads the game's own tooltip of a Consumables berry (the game fills it on hover - nothing is eaten) and
+  // useBag() eats that berry, by its key, so the Use button still works after the screen copy has moved on.
+  function tip(f, i) {
+    const el = find(f, i), cell = el?.closest?.('.bag-cell'); if (!cell) throw new Error('that is not a berry in Consumables');
+    const r = cell.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + 5, clientY: r.top + 5, pointerType: 'mouse' };
+    const name = cell.getAttribute('aria-label') || cell.dataset.k || 'Berry';
+    let lines = []; const qty = (cell.querySelector('.bag-qty')?.textContent || '').trim();
+    try {
+      cell.dispatchEvent(new PointerEvent('pointerover', o));
+      const t = [...document.querySelectorAll('.bag-tip:not(.info-tip-box)')].find((x) => (x.querySelector('b')?.textContent || '').trim() === name) || null;
+      if (t) lines = [...t.querySelectorAll('p')].map((p) => (p.textContent || '').trim()).filter(Boolean);
+      cell.dispatchEvent(new PointerEvent('pointerout', o));
+    } catch (__e) { __h('82-gamemode:tip', __e); }
+    return { k: cell.dataset.k || '', name, qty, lines, on: cell.classList.contains('on') ? 1 : 0, left: (cell.querySelector('.bag-timer')?.textContent || '').trim(), off: cell.disabled ? 1 : 0 };
+  }
+  function useBag(k) {
+    const el = [...document.querySelectorAll('.bag-cell')].find((c) => c.dataset.k === String(k)); if (!el) throw new Error('that berry is not in Consumables right now');
+    if (el.disabled) throw new Error('the game has that berry switched off right now');
+    hold(); guard(el); el.click();
+    return 'ok';
+  }
   function tap(f, i) {
     hold();
     const el = find(f, i); guard(el);
@@ -13032,7 +13056,7 @@ const GameMode = (() => {
     el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     return 'ok';
   }
-  return { on, hold, off, css, get, tap, set };
+  return { on, hold, off, css, get, tap, set, tip, useBag };
 })();
 
 /* ---------------------------------------------------------------------------------------------
