@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796978147">
+<meta name="kbuild" content="1796978310">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -446,7 +446,7 @@ function relayPoll() {
         fails = 0; relayErr = null; relayWhy = ''; mode = 'poll'; setSub();
       } catch (e) { if (++fails >= 2) { relayErr = Date.now(); relayWhy = `can't reach your PC (${e.message || e}) - is Mega Relay running and Tailscale on?`; setSub(); } }
     }
-    if (!stopped) timer = setTimeout(once, 1000);
+    if (!stopped) { let quick = false; try { quick = GM.on; } catch {} timer = setTimeout(once, quick ? 250 : 1000); } // Game Mode: ask 4 times a second
   }
   once();
   return { close() { stopped = true; clearTimeout(timer); } };
@@ -459,6 +459,7 @@ async function onPart(text) {
     try {
       const s = await open(p.join(''));
       if (s.k === 'tick') { mergeTick(s); return; }
+      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(`${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`); p.cb?.(res, s.re?.[id]?.data); } return; }
       if (!snap || s.at >= snap.at) { const live = snap?.live; snap = s; if (live && Date.now() - live.at < 15000) snap.live = live; /* keep the battle: full updates do not carry it */ store.set('mr-snap', s); onSnap(); }
     } catch {}
   }
@@ -478,6 +479,7 @@ async function cmd(name, args = {}, label = '', cb = null, quiet = false) {
   if (!quiet || cb) pending.set(id, { label: label || name, at: Date.now(), cb, quiet });
   if (!quiet) toast(`Sending: ${label || name}…`);
   try {
+    if (/^gm\./.test(name)) args = { ...args, lean: 1 }; // Game Mode answers come back alone, not inside a full update (Mega 4.0.0-beta.17)
     const body = await seal({ id, ts: Date.now(), cmd: name, args });
     const size = fast() ? 50000 : 3000, n = Math.ceil(body.length / size), mid = rid().slice(0, 6);
     for (let i = 0; i < n; i++) {
@@ -867,7 +869,7 @@ const GM = { on: false, f: 0, h: '', ah: '', arena: null, bt: 0, watch: true, bu
 const GM_CSS = `[data-gmx]{opacity:.35!important;filter:grayscale(1)!important}
 .gm-hit{outline:3px solid #79dcba!important;outline-offset:-2px!important}`;
 const SPEND = /\bbuy\b|acheter|purchase|fuse|fusionner|reroll|₽\s*[\d.,]+|[\d.,]+\s*₽|\$\s*\d|coins?\b|jetons?/i;
-function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.akey = ''; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
+function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.akey = ''; GM.cs = null; GM.busy = false; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
 function gmClose() { GM.on = false; document.body.classList.remove('gm'); applyZoom(); $('#gmwrap')?.remove(); if (!GM.watch) { cmd('gm.off', {}, 'Leave Game Mode', null, true); toast('Mega is back in charge'); } render(); }
 function gmShow() {
   $('#tabs').innerHTML = '';
@@ -889,8 +891,10 @@ function gmDoc() {
 function gmPull(now) {
   if (!GM.on || GM.busy || !GM.css) return;
   GM.busy = true; const t0 = Date.now();
-  cmd('gm.frame', { h: GM.h, ah: GM.ah, w: GM.watch ? 1 : 0 }, 'Game Mode', (r, d) => {
-    GM.busy = false; if (!GM.on) return;
+  cmd('gm.frame', { h: GM.h, ah: GM.ah, w: GM.watch ? 1 : 0, d: 1 }, 'Game Mode', (r, d) => {
+    GM.busy = false; GM.doneAt = Date.now(); if (!GM.on) return;
+    // the page comes in pieces: all of them the first time, then only the ones that changed
+    if (d && d.cs) { GM.cs = d.cs; d.html = d.cs.join(''); } else if (d && d.ch) { const cs = (GM.cs || []).slice(0, d.n); for (const [i, v] of Object.entries(d.ch)) cs[+i] = v; if (cs.length !== d.n || cs.includes(undefined)) { GM.h = ''; GM.cs = null; return; } GM.cs = cs; d.html = cs.join(''); }
     if (/^error/.test(r || '')) { GM.err = r; $('#gmst') && ($('#gmst').textContent = '⚠ ' + r); return; }
     GM.at = Date.now();
     const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'watching · Mega is playing' : 'you control · Mega waits'} · ${((Date.now() - t0) / 1000).toFixed(1)} s`;
@@ -1018,7 +1022,7 @@ function gmChange(e) {
   cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v }, 'Type', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; gmPull(true); }, true);
 }
 // a frame every ~1.2 s (every ~0.6 s just after a tap); the CSS again if it never came
-setInterval(() => { if (!GM.on || document.hidden) return; if (!GM.css) { if (Date.now() - (GM.cssAt || 0) > 6000) { GM.cssAt = Date.now(); gmCss(); } return; } const gap = Date.now() < GM.fast ? 600 : GM.bt ? 800 : 1200; if (Date.now() - (GM.last || 0) >= gap) { GM.last = Date.now(); gmPull(); } }, 200);
+setInterval(() => { if (!GM.on || document.hidden) return; if (!GM.css) { if (Date.now() - (GM.cssAt || 0) > 6000) { GM.cssAt = Date.now(); gmCss(); } return; } /* the next look starts right after the last answer: 80 ms while you play or just tapped, 200 ms in a fight, 400 ms otherwise */ const gap = Date.now() < GM.fast || !GM.watch ? 80 : GM.bt ? 200 : 400; if (!GM.busy && Date.now() - (GM.doneAt || 0) >= gap) gmPull(); }, 40);
 
 function render() {
   applyTheme();
