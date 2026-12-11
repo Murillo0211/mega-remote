@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1796761465">
+<meta name="kbuild" content="1796968685">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -527,7 +527,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity
 const MEGA_TAB = { legends: 'sim', engine: 'set' };
 const tabList = () => TABS; // one fixed order (Mega's tab reorder is gone)
 const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['sim', 'Sim'], ['set', 'Settings']];
-const GROUPS = { home: [['now', 'Now'], ['tasks', 'Tasks'], ['fights', 'Fights'], ['act', 'Log']], dexg: [['dex', 'Pokédex'], ['box', 'PC'], ['trades', 'Trades']], rank: [['gems', 'Gems'], ['blocs', 'Pokéblocks']] };
+const GROUPS = { home: [['now', 'Now'], ['tasks', 'Tasks'], ['fights', 'Fights'], ['act', 'Log']], dexg: [['dex', 'Pokédex'], ['box', 'PC']], rank: [['gems', 'Gems'], ['blocs', 'Pokéblocks']] };
 const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].some(([x]) => x === k)) || null;
 let grp = store.get('mr-grp', {});
 // any screen key (Mega's or Kinesis's, old or new) -> its tab and section
