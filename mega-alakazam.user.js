@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.2
+// @version      4.0.0-beta.3
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.2';
+const VERSION = '4.0.0-beta.3';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3223,6 +3223,9 @@ Views.planAdd = (w, ui, esc) => {
     h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
     for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${have ? ' · you have it' : ''}${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span></label>`; }
     h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid" ${Plan.hasType('mraid') ? 'disabled' : ''}>${Plan.hasType('mraid') ? 'In your queue' : 'Add to plan'}</button>`;
+  } else if (ui.addType === 'lmraid') {
+    h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. You beat it tier by tier like an Elite: tier 1 catches the Mega, tiers 2, 4 and 5 give a Supreme Gem, tier 3 a frame. This task watches for the raid each week and adds its Elite run to your queue.</div>
+      <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'noel') {
     const n = Engine.get('Noel'), pend = (() => { try { return n.pending(); } catch { return []; } })() || [], got = (() => { try { return Engine.get('Game.S').noel?.got || {}; } catch { return {}; } })();
     h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In your queue' : 'Add to plan'}</button>
@@ -3723,6 +3726,7 @@ const Tasks = (() => {
     { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
+    { k: 'lmraid', cat: 'evt', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
     { k: 'mraid', cat: 'evt', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
     { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
     { k: 'tower', cat: 'evt', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
@@ -4403,6 +4407,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-mdrop') { if (!Plan.hasType('mdrop')) { const all = MegaDrops.dropSpots(); Plan.add('mdrop', { keys: [...(planUi.mdropPick || Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k)))] }); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'mraid-pick') { const p = planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT]); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
+    if (act === 'plan-add-lmraid') { if (!Plan.hasType('lmraid')) Plan.add('lmraid', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'fete-pick') { const reg = t.dataset.reg, id = +t.dataset.id; Views.__rwAsk = null; Views.__feteMsg = 'picking…'; renderBody(true); GoalTypes.fetePick(reg, id).then((m) => { Views.__feteMsg = m; renderBody(true); }); return; }
@@ -5441,7 +5446,8 @@ Views.now = (w, esc, fmtIn) => {
 
   // ---- 4. up next: removed (Jimmy 2026-12-01) - the Queue tab has the order ----
 
-  // ---- 7. trades ---- (gone in 4.0)
+  // ---- 7. Priorities (4.0.0-beta.3) ----
+  try { h += Priorities.card(esc); } catch (__e) { __h('62-nowview:prio', __e); }
   const td = null;
   if (td && !td.failed) {
     const T = td.targets || [], spare = T.filter((t) => t.best === 'spare');
@@ -11835,6 +11841,92 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
   MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn, needNormal, needShiny };
   Object.assign(GoalTypes, { mraid });
 })();
+
+/* ---------------------------------------------------------------------------------------------
+ * 4.0.0-beta.3 (Jimmy 2026-12-10): three additions.
+ * 1) Stuck detector - a task that says it's in between things ("finding the best team…", "rebuilding…", "moving…")
+ *    for 20 minutes with the same line, or that waits while saying "possible now", goes on the Problems card and
+ *    alerts the phone once. It would have caught the 215 Whipped Dream restarts, the raid team crash and the
+ *    Darmanitan wait without Jimmy asking.
+ * 2) Priorities - a card on Now: the open goals that are closest, with their numbers (read from the game).
+ * 3) Legendary Mega Raid - a task that, each week the raid is open (from Tue Dec 15), adds the game's Elite run
+ *    for that week's Mega (it is a legendary zone with Elite tiers: MegaRaid.zone / nextStep / best).
+ * --------------------------------------------------------------------------------------------- */
+var Priorities;
+{
+  const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
+  // ---- 1) stuck detector
+  const seen = new Map(); // goal id -> { sig, at }
+  const BETWEEN = /finding|simulating|rebuilding|moving to|entering|leaving|making room|waiting for this fight|checking…|picking/i;
+  const strip = (s) => String(s || '').replace(/\d+/g, '#');
+  setInterval(() => { try {
+    if (!Plan.running) { seen.clear(); return; }
+    for (const g of Plan.goals) {
+      if (g.done || g.paused) { seen.delete(g.id); continue; }
+      const L = Plan.live(g.id) || {}, line = L.line || L.why || '';
+      const stuckLine = (L.state === 'running' && BETWEEN.test(line)) || (L.state === 'wait' && /possible now/i.test(line));
+      if (!stuckLine) { seen.delete(g.id); continue; }
+      const sig = L.state + '|' + strip(line), was = seen.get(g.id);
+      if (!was || was.sig !== sig) { seen.set(g.id, { sig, at: Date.now() }); continue; }
+      const mins = Math.round((Date.now() - was.at) / 60000);
+      if (mins >= 20 && !was.told) {
+        was.told = true;
+        Problems.add({ key: 'stuck:' + g.id, what: `"${Plan.label(g)}" hasn't moved for ${mins} min: ${line.slice(0, 140)}`, did: 'still trying - tell Claude if it stays like this', you: true });
+        Log.add(`stuck: "${Plan.label(g)}" hasn't moved for ${mins} min (${line.slice(0, 100)})`);
+      }
+    }
+  } catch (__e) { __h('80-v4:stuck', __e); } }, 60_000);
+
+  // ---- 2) Priorities card
+  function rows() {
+    const out = [], G = E.get('Game'), LZ = E.get('LegendZones'), D = E.get('Game.DEX') || {};
+    // the Legendary Mega Raid, when open
+    safe(() => { const R = E.get('MegaRaid'), b = R?.boss?.(); if (b && R.open(b)) out.push({ w: 0, t: `Legendary Mega Raid open: ${D[b]?.name || 'this week\'s Mega'} · tier ${R.best(b)} of 5 beaten` }); else if (b && R.why(b) === 'base') out.push({ w: 1, t: `Legendary Mega Raid: you need ${R.needs(b).filter((n) => !n.ok).map((n) => n.text).join(', ')}` }); });
+    // locked legendaries: the closest condition first
+    for (const id of [716, 717, 718, 720, 721]) safe(() => {
+      if (E.read('Game.owns', false, id)) return; const z = LZ.get(id); if (!z) return; const st = LZ.state(z);
+      if (st === 'open') { out.push({ w: 0.5, t: `${D[id].name}'s zone is open - add Catch ${D[id].name}` }); return; }
+      const p = LZ.progress(z); const l = (p?.lines || []).filter((x) => x.have < x.need).sort((a, b) => b.have / b.need - a.have / a.need)[0];
+      if (l) out.push({ w: 2 - l.have / l.need, t: `${D[id].name}: ${l.text} · ${(+l.have).toLocaleString()} of ${(+l.need).toLocaleString()}` });
+    });
+    // Mega stones one step away
+    safe(() => { for (const x of MegaStones.goals().filter((x) => x.left <= 1)) out.push({ w: 1.2, t: x.t }); });
+    // ready to rank up
+    safe(() => { const n = GemFocus.readyRows().filter((r) => r.state === 'ready').length; if (n) out.push({ w: 1.5, t: `${n} Pokémon ready to rank up (Rank Up tab)` }); });
+    // eggs toward Audinite
+    safe(() => { const M = E.get('Mega'); if (!M.found('audinite', false)) { const n = M.nurseCount(); if (n) out.push({ w: 2 - n.n / n.need, t: `Audinite: ${n.n} of ${n.need} eggs hatched with Audino boarded` }); } });
+    return out.sort((a, b) => a.w - b.w).slice(0, 5);
+  }
+  const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => `<div style="margin:3px 0"><b>${i + 1}.</b> ${esc(x.t)}</div>`).join('')}</div>` : ''; };
+  Priorities = { rows, card };
+
+  // ---- 3) Legendary Mega Raid task
+  const lmraid = {
+    uses: 'background',
+    label: () => 'Legendary Mega Raid (every week)',
+    sprite: () => safe(() => E.get('MegaRaid').boss(), null),
+    check(g) {
+      const R = E.get('MegaRaid'), D = E.get('Game.DEX') || {};
+      if (!R || !safe(() => R.unlocked(), false)) return { state: 'wait', why: 'opens once the Kalos League is beaten' };
+      const b = safe(() => R.boss(), null);
+      if (!b) return { state: 'wait', why: 'no Legendary Mega Raid this week yet - the first opens Tuesday, Dec 15' };
+      const why = safe(() => R.why(b), 'locked'), nm = D[b]?.name || 'this week\'s Mega';
+      if (why === 'base') return { state: 'wait', why: `${nm}: ${R.needs(b).filter((n) => !n.ok).map((n) => n.text).join(', ')} first` };
+      if (why === 'done') return { state: 'wait', why: `${nm} finished this week - next raid on Tuesday` };
+      if (why) return { state: 'wait', why: `${nm}: closed right now (${why})` };
+      const has = Plan.goals.some((x) => !x.done && x.type === 'elite' && +x.foe === +b);
+      if (!has && g.addedFor !== b + ':' + safe(() => R.weekKey(), '')) {
+        g.addedFor = b + ':' + safe(() => R.weekKey(), ''); Plan.save();
+        Plan.add('elite', { foe: +b, upTo: 5 });
+        Log.add(`Legendary Mega Raid: ${nm} is open - added "Elite ${nm} up to tier 5" to your queue (tier ${R.best(b)} beaten so far)`);
+        safe(() => Notify.send('daily', 'Legendary Mega Raid open', `${nm} - Mega added its Elite run to your queue`));
+      }
+      return { state: 'wait', why: `${nm}: tier ${R.best(b)} of 5 beaten · its Elite task does the fights` };
+    },
+    async step() { return 'watching for the weekly raid'; },
+  };
+  Object.assign(GoalTypes, { lmraid });
+}
 
 /* ===================================================================================================
  * Chains - goals that plan themselves. A legendary that's locked gets the goals it needs added for it.
