@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.12
+// @version      4.0.0-beta.13
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.12';
+const VERSION = '4.0.0-beta.13';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3671,6 +3671,8 @@ const Sub = (() => {
     gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
+    // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
+    legends: [['el', 'Elite Legendaries', /^\0$/], ['lg', 'Elite League', /^\0$/], ['all', 'All', null]],
     engine: [['plan', 'Plan', /when the plan is idle|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
   };
@@ -4442,6 +4444,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-mdrop') { if (!Plan.hasType('mdrop')) { const all = MegaDrops.dropSpots(); Plan.add('mdrop', { keys: [...(planUi.mdropPick || Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k)))] }); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'mraid-pick') { const gq = Plan.goals.find((g) => !g.done && g.type === 'mraid'); const p = gq ? (gq.keys = gq.keys || [...MegaRaidHunt.DEFAULT]) : (planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT])); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); if (gq) Plan.save(); renderBody(true); return; }
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
+    if (act === 'eliteall-quick') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: 0.1 }); renderBody(true); return; }
     if (act === 'plan-add-eliteall') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: (planUi.eliteAllMin || 10) / 100 }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-lmraid') { if (!Plan.hasType('lmraid')) Plan.add('lmraid', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
@@ -5355,6 +5358,7 @@ Views.elite = (esc, ui = {}) => {
   const beaten = d.rows.reduce((t, r) => t + r.best, 0), total = d.rows.length * d.tiers.length;
   let h = `<div class="card"><h3>Elite Legendaries</h3>
     <div>${d.rows.length} legendaries · <b>${beaten}</b> of ${total} tiers beaten</div>
+    <div style="margin-top:6px"><button class="btn sm${Plan.hasType('eliteall') ? '' : ' gold'}" data-act="eliteall-quick" ${Plan.hasType('eliteall') ? 'disabled' : ''} style="width:auto;margin:0">${Plan.hasType('eliteall') ? 'All Elites task is in your queue' : 'Add: All Elites at 10%+'}</button></div>
     <div class="dim" style="margin-top:6px">You must knock it out - no catching. Tiers unlock one after another and get harder: more HP and power, your status moves land less often, and its poison / burn hits harder. Tiers 1, 2 and 4 give a Legendary gem of its type (to rank up your legendaries of that type), 3 and 5 a frame. A lost fight is retried by the game itself, as often as it takes.</div>
     <div class="note dim" style="margin-top:8px">Odds come from the game's own battle engine (real tries played in a throwaway copy of your save). "Add: Beat Its Tiers" - Mega fights tier after tier, simulating each new tier first; a tier under 10% waits, and one not beaten in 15 min is set aside for 2 h so the next Elite goal can run. Your phone hears when one falls.</div></div>`;
   // Easiest Next Tier (Jimmy 2026-11-23, like the League screen): every legendary's next tier simulated in the
@@ -5441,7 +5445,7 @@ Views.gems = (esc) => {
     if (!w.ok) return bar + '<div class="note">Waiting for the game engine.</div>';
     // Sim › Elite (2.16.9, Jimmy 2026-11-25): everything Elite, as two cards - Elite Legendaries and Elite League,
     // each one card with its parts as sections. Sim › Gym / League keeps the story gyms only.
-    const oneCard = (html, cls) => html.trim() ? `<div class="card ${cls}">${html.replace(/<div class="card"( data-sec="[^"]*")?( style="[^"]*")?>/g, '<div class="csec">')}</div>` : '';
+    const oneCard = (html, cls) => html.trim() ? `<div class="card ${cls}" data-sec="${cls === 'elite-lg' ? 'lg' : 'el'}">${html.replace(/<div class="card"( data-sec="[^"]*")?( style="[^"]*")?>/g, '<div class="csec">')}</div>` : '';
     if (mode === 'elite') return bar + oneCard(Views.elite(esc, ui), 'elite-leg') + oneCard((() => { try { return Views.eliteLeague(esc); } catch { return ''; } })(), 'elite-lg');
     return bar + (mode === 'league' ? Views.league(esc) : legendary(w, ui, esc));
   };
@@ -6293,9 +6297,7 @@ Views.league = (esc) => {
     }
     h += `</div>`;
   }
-  // the recorder for the simulator rebuild: every real gym / League fight, as the game ran it
-  { const n = (() => { try { return BossLog.count; } catch { return null; } })(), c = (() => { try { return BossLog.current; } catch { return null; } })();
-    h += `<div class="card"><h3>Fight Recorder</h3><div>${c ? `<b class="ok">● Recording now:</b> ${esc(Casing.names(String(c.trainer || 'a boss')))}${c.replay ? ' (a replay)' : ''}` : 'Waiting for the next gym or League fight.'}</div><div class="dim" style="margin-top:4px">${n == null ? 'Counting…' : `${n} real fight${n === 1 ? '' : 's'} recorded so far`} - the leader's real team, levels and HP, your team, and the result. The new simulator has to match these before it's used.</div></div>`; }
+  // 4.0.0-beta.13: the Fight Recorder card is gone from Sim (a developer read-out); BossLog keeps recording
   return h || `<div class="note">Nothing here yet.</div>`;
 };
 
