@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.4
+// @version      4.0.0-beta.5
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.4';
+const VERSION = '4.0.0-beta.5';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3223,6 +3223,10 @@ Views.planAdd = (w, ui, esc) => {
     h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
     for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${have ? ' · you have it' : ''}${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span></label>`; }
     h += `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid" ${Plan.hasType('mraid') ? 'disabled' : ''}>${Plan.hasType('mraid') ? 'In your queue' : 'Add to plan'}</button>`;
+  } else if (ui.addType === 'eliteall') {
+    h += `<div class="note dim">Mega keeps every Elite Legendary's next tier simulated in the game's engine. This task adds the easiest tier at or above the bar to your queue, one at a time, and looks again after each win. Tiers under the bar wait until ranks or levels lift them.</div>
+      <div class="row" style="gap:8px;margin-top:6px"><span>Fight tiers at</span><select class="sel" data-act="eliteall-min" style="width:auto">${[10, 25, 50, 75].map((n) => `<option value="${n}" ${(ui.eliteAllMin || 10) === n ? 'selected' : ''}>${n}% or better</option>`).join('')}</select></div>
+      <button class="btn" style="margin-top:8px" data-act="plan-add-eliteall" ${Plan.hasType('eliteall') ? 'disabled' : ''}>${Plan.hasType('eliteall') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'lmraid') {
     h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. You beat it tier by tier like an Elite: tier 1 catches the Mega, tiers 2, 4 and 5 give a Supreme Gem, tier 3 a frame. This task watches for the raid each week and adds its Elite run to your queue.</div>
       <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In your queue' : 'Add to plan'}</button>`;
@@ -3750,6 +3754,7 @@ const Tasks = (() => {
     { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
+    { k: 'eliteall', cat: 'evt', ic: 'gift', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
     { k: 'lmraid', cat: 'evt', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
     { k: 'mraid', cat: 'evt', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
     { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
@@ -4264,6 +4269,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     layout();
     root.addEventListener('click', onClick);
     root.addEventListener('change', changeH = (e) => {
+      if (e.target.dataset?.act === 'eliteall-min') { planUi.eliteAllMin = +e.target.value || 10; return; }
       if (e.target.matches('input[data-act="restore-file"]')) {
         const f = e.target.files?.[0]; if (!f) return;
         f.text().then((txt) => {
@@ -4427,6 +4433,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-mdrop') { if (!Plan.hasType('mdrop')) { const all = MegaDrops.dropSpots(); Plan.add('mdrop', { keys: [...(planUi.mdropPick || Object.keys(all).filter((k) => all[k].spot && MegaDrops.dmissing(k)))] }); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'mraid-pick') { const p = planUi.mraidPick || (planUi.mraidPick = [...MegaRaidHunt.DEFAULT]); const k = t.dataset.k, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); renderBody(true); return; }
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
+    if (act === 'plan-add-eliteall') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: (planUi.eliteAllMin || 10) / 100 }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-lmraid') { if (!Plan.hasType('lmraid')) Plan.add('lmraid', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
@@ -11516,6 +11523,36 @@ var Priorities;
     async step() { return 'watching for the weekly raid'; },
   };
   Object.assign(GoalTypes, { lmraid });
+
+  // ---- 4) All Elites (4.0.0-beta.5, Jimmy 2026-12-10: "a task that does all elites above 10% - so I don't have to add 1 by 1")
+  // Watches every Elite Legendary's next tier (the Elite screen's own numbers: the game's engine, kept 3 h). Whenever
+  // none of its Elite tasks is in the queue, it adds the easiest one at or above the bar - one tier at a time, so the
+  // odds are looked at again after every win. Tiers under the bar are left alone until ranks / levels lift them.
+  const eliteall = {
+    uses: 'background',
+    label: (g) => `All Elites at ${Math.round((g.min ?? 0.1) * 100)}% or better`,
+    sprite: () => null,
+    check(g) {
+      const min = g.min ?? 0.1, d = safe(() => EliteInfo.elite(), null), D = E.get('Game.DEX') || {};
+      if (!d?.on) return { state: 'wait', why: 'Elite fights aren\'t open yet' };
+      const nx = d.rows.filter((r) => r.next); if (!nx.length) return { state: 'done', why: 'every Elite tier is beaten' };
+      for (const r of nx) if (!EliteSim.legendFresh(r.id, r.next)) safe(() => EliteSim.legendQueue(r.id, r.next, () => {}));
+      const rows = nx.map((r) => ({ r, s: EliteSim.legendFresh(r.id, r.next) }));
+      const sims = rows.filter((x) => !x.s).length, ok = rows.filter((x) => x.s && x.s.ko >= min).sort((a, b) => b.s.ko - a.s.ko), low = rows.filter((x) => x.s && x.s.ko < min).length;
+      const mine = Plan.goals.find((x) => !x.done && x.type === 'elite' && x.byAll);
+      const tail = `${ok.length} at ${Math.round(min * 100)}%+ · ${low} too strong for now${sims ? ` · ${sims} still simulating` : ''}`;
+      if (mine) return { state: 'wait', why: `on ${D[mine.foe]?.name || 'an Elite'} tier ${mine.upTo} · ${tail}` };
+      const pick = ok.find((x) => x.r.open && x.r.can && !Plan.goals.some((y) => !y.done && y.type === 'elite' && +y.foe === +x.r.id));
+      if (pick && Date.now() - (g.lastAdd || 0) > 20_000) {
+        g.lastAdd = Date.now(); Plan.save();
+        Plan.add('elite', { foe: +pick.r.id, upTo: +pick.r.next, byAll: true });
+        Log.add(`All Elites: added ${D[pick.r.foe]?.name || D[pick.r.id]?.name} tier ${pick.r.next} (${Math.round(pick.s.ko * 100)}% a try in the game's engine) · ${tail}`);
+      }
+      return { state: 'wait', why: pick ? `next: ${D[pick.r.foe]?.name || D[pick.r.id]?.name} tier ${pick.r.next} · ${tail}` : ok.length ? `the beatable ones are closed or locked right now · ${tail}` : tail };
+    },
+    async step() { return 'watching the Elite tiers'; },
+  };
+  Object.assign(GoalTypes, { eliteall });
 }
 
 /* ===================================================================================================
