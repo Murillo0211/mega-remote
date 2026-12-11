@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      3.0.0-beta.111
+// @version      3.0.0-beta.112
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '3.0.0-beta.111';
+const VERSION = '3.0.0-beta.112';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4430,6 +4430,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (!t.dataset.sure && !window.confirm(`Recall Underground bay ${t.dataset.bay} now?\n\n${f && fs ? `It's on floor ${f} of ${fs}: you keep the loot and XP of the ${f} floors it cleared, and give up the other ${fs - f}.` : 'You keep what it cleared so far and give up the rest of the run.'} This can't be undone.`)) return;
       const r = NeedCard.recall(t.dataset.slot); if (r !== 'ok') Log.add('recall: ' + r); renderBody(true); return;
     }
+    if (act === 'mstone-shinyall') { try { localStorage.setItem('mega-shiny-stones-all', shinyAll() ? '0' : '1'); } catch (__e) { __h('60-ui:shinyall', __e); } Log.add(`Mega Stones: hunt every shiny stone ${shinyAll() ? 'on' : 'off'}`); renderBody(true); return; }
     if (act === 'mstone-evolve') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Mega Evolve it?')) return; MegaStones.setLast(MegaStones.evolve(t.dataset.key, t.dataset.sh === '1', t.dataset.uid)); renderBody(true); return; }
     if (act === 'mstone-board') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Board it at the Day Care?')) return; MegaStones.setLast(MegaStones.board(+t.dataset.id)); renderBody(true); return; }
     if (act === 'taste-rainbow') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed Rainbows?')) return; Tastes.rainbow(t.dataset.uid, t.dataset.want, +t.dataset.n || 0); renderBody(true); return; }
@@ -6367,6 +6368,7 @@ var MegaStones;
       h += `<div class="card"><h3>Mega Stones</h3>`;
       if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
       h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have ${have.length} of ${keys.length}</b> normal · ${shiny.length} of ${keys.length} shiny. ${leagueDone ? 'Kalos League beaten: every way is open.' : '<span class="warn">Kalos League not beaten yet: only the Kalos story stones drop, and a stone found in Kalos only works on Kalos Pokémon.</span>'}</div>`;
+      h += `<div style="margin:4px 0"><button class="btn sm${shinyAll() ? ' gold' : ''}" data-act="mstone-shinyall" style="width:auto;margin:0">Hunt every shiny stone: ${shinyAll() ? 'on' : 'off'}</button> <span class="dim" style="font-size:var(--t-s)">${shinyAll() ? 'Raids and wild drops keep going for the shiny stone of each one you picked, even without a shiny of that Pokémon yet.' : 'The shiny stone is hunted only when you own a shiny of that family.'}</span></div>`;
       h += `<div class="dim" style="font-size:var(--t-s);margin:2px 0 6px">Since game v0.6.2x any Pokémon can Mega Evolve, ranked or not, and keeps its rank; one Mega per species. "Take back the Mega Stone" on its card turns it back.</div>`;
       // up right now
       const now = [];
@@ -11440,7 +11442,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   const dtitle = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
   const dShinyFam = (k) => (safe(() => MD().bases(k, true), []) || []).some((x) => x.mon?.shiny);
   // the game drops the normal stone first (or the shiny 10% of the time), then the one you're missing (beta.111)
-  const dmissing = (k) => !safe(() => MD().found(k, false), true) || (dShinyFam(k) && !safe(() => MD().found(k, true), true));
+  const dmissing = (k) => !safe(() => MD().found(k, false), true) || ((shinyAll() || dShinyFam(k)) && !safe(() => MD().found(k, true), true));
   const mdrop = {
     uses: 'screen',
     finishOnPause: true,
@@ -11744,6 +11746,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
 // fighting until the hour ends or the stone drops; then the task waits for the next one.
  * =================================================================================================== */
 var MegaRaidHunt;
+const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-all') !== '0'; } catch { return true; } };
 (() => {
   const { E, S, pending, setTeam, autoTeam } = GoalKit;
   const MC = () => E.get('MegaChapters'), MG = () => E.get('Mega');
@@ -11758,7 +11761,9 @@ var MegaRaidHunt;
   // own a shiny of that family (it only works on a shiny one). Only a shiny raid Mega (10% of fights) can drop it.
   const ownsShinyFam = (k) => (t(() => MG().bases(k, true), []) || []).some((x) => x.mon?.shiny);
   const needNormal = (k) => !wantShiny(k) && !t(() => MG().found(k, false), true);
-  const needShiny = (k) => (wantShiny(k) || ownsShinyFam(k)) && !t(() => MG().found(k, true), true);
+  // beta.112 (Jimmy: "I rather it try to get it right away and get it over with"): every shiny stone, shiny Pokémon or not
+  // - the switch is in Rank Up > Mega Stones (on by default)
+  const needShiny = (k) => (wantShiny(k) || shinyAll() || ownsShinyFam(k)) && !t(() => MG().found(k, true), true);
   const missing = (k) => needNormal(k) || needShiny(k);
   const zid = (k) => t(() => MC().zoneId(k), null);
   const isOn = (k) => !!t(() => MC().active(k), false);
