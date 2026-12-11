@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.11
+// @version      4.0.0-beta.12
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.11';
+const VERSION = '4.0.0-beta.12';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2191,7 +2191,10 @@ const Views = (() => {
     return h;
   }
 
-  return { dex, engine, fights };
+  // 4.0.0-beta.12: Settings titles without emojis and with plainer names (the cards themselves are unchanged)
+  const RENAME = { 'Phone alerts': 'Phone Alerts', 'Text size': 'Text Size', 'Popups that stop the game': 'Game Popups', 'Never called (safety rules)': 'Safety Rules', 'Kinesis (Phone App)': 'Kinesis' };
+  const engineClean = (w, esc) => String(engine(w, esc)).replace(/<h3>\s*[^\p{L}\p{N}<]+/gu, '<h3>').replace(/<h3>([^<]+)/g, (m, t) => `<h3>${RENAME[t.trim()] ? RENAME[t.trim()] + (/\s$/.test(t) ? ' ' : '') : t}`);
+  return { dex, engine: engineClean, fights };
 })();
 
 // 3.0.0-beta.87 (Jimmy 2026-12-08, the Discord's Berry Farming Guide v0.6.01): where each berry comes from best, and
@@ -2244,7 +2247,7 @@ function berryRows(esc) {
   return `<div style="margin-top:10px">${L.map((b) => `<div class="row" style="align-items:center;gap:8px">
     <label class="chk" style="flex:1;margin:0"><input type="checkbox" data-act="berry-on" data-k="${esc(b.key)}" ${b.off ? '' : 'checked'}> <b>${esc(nm(b.key))}</b> <span class="dim">· ${esc(FAM[b.family] || b.family)} ×${b.mult} · you have ${b.have}${b.active ? ' · <span class="ok">active</span>' : ''}</span></label>
     <span class="dim" style="font-size:var(--t-s)">keep</span><input type="number" min="0" max="9999" inputmode="numeric" data-act="berry-keep" data-k="${esc(b.key)}" value="${b.keep}" style="width:64px"></div>
-    <div class="dim" style="font-size:var(--t-s);margin:-2px 0 4px 24px">${esc(BerryStock.line(b.key, b.have))}</div>`).join('')}
+    ${(() => { const L = BerryStock.lasts(b.key, b.have); return b.have < 100 || (L && !L.up && L.days < 14) ? `<div class="dim" style="font-size:var(--t-s);margin:-2px 0 4px 24px">${esc(BerryStock.line(b.key, b.have))}</div>` : ''; })()}`).join('')}
     ${(() => { const have = +(() => { try { return Engine.read('Game.itemCount', 0, 'belue-berry'); } catch { return 0; } })() || 0; return `<div class="row" style="gap:8px"><b>Belue Berry</b> <span class="dim">· shiny eggs ×2 (Day Care, a Belue before each egg) · you have ${have}</span></div><div class="dim" style="font-size:var(--t-s);margin:-2px 0 4px 24px">${esc(BerryStock.line('belue-berry', have))}</div>`; })()}
     <div class="dim" style="font-size:var(--t-s);margin-top:4px">Unchecked: Mega never uses that berry (it uses a weaker one of the same kind if it has one). Keep: Mega stops when you're down to that many.</div></div>`;
 }
@@ -3667,7 +3670,8 @@ const Sub = (() => {
     // 4.0.0-beta.1: five sections (were eight) - Discord Picks sit with Rank Up, the shop with the gem stock
     gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
-    engine: [['phone', 'Phone', /phone alerts|kinesis|popups|connection/], ['plan', 'Plan', /leveling chapters|goal chains|when the plan is idle|berries|moves/], ['look', 'Look', /top bar|text size/], ['health', 'Health', null]],
+    // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
+    engine: [['plan', 'Plan', /when the plan is idle|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
   };
   const title = (card) => {
@@ -11658,7 +11662,7 @@ const Chains = (() => {
 const Notify = (() => {
   const E = Engine;
   const KEY = 'mega-notify', MS = 'mega-ms';
-  const KINDS = { win: 'Big wins (legendaries, shinies, goals done)', dex: 'New Pokédex entries and Lv 100s', daily: 'Daily results (raid, factory, tower, Underground)', ready: 'Dailies ready (one alert each when it is up for the day)', problem: 'Problems (Mega is stuck and needs you)', egg: 'Day Care: an egg is ready to hatch', trade: 'Trades: a Pokémon you\'re missing, for a spare you have' };
+  const KINDS = { win: 'Big wins (legendaries, shinies, goals done)', dex: 'New Pokédex entries and Lv 100s', daily: 'Daily results (raid, factory, tower, Underground)', ready: 'Dailies ready (one alert each when it is up for the day)', problem: 'Problems (Mega is stuck and needs you)', egg: 'Day Care: an egg is ready to hatch' };
   const newTopic = () => 'mega-alakazam-' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map((n) => 'abcdefghijkmnpqrstuvwxyz23456789'[n % 32]).join('');
   let cfg = (() => {
     let c = null; try { c = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (__e) { __h('75-notify:16', __e); }
