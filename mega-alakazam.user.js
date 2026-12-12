@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.17
+// @version      4.0.0-beta.18
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.17';
+const VERSION = '4.0.0-beta.18';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11094,7 +11094,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (!left.length) return { state: 'done', why: 'every picked stone found' };
       const now = left.filter(whenOk).sort((a, b) => a.spot.laps - b.spot.laps);
       if (!now.length) { g.cur = null; return { state: 'wait', why: `none can drop right now: ${left.map((x) => `${dtitle(x.key)} ${WHEN_TXT[x.drop.when] || ''}`).join(', ')}` }; }
-      if (!g.cur || !now.some((x) => x.key === g.cur)) { const was = g.cur; g.cur = now[0].key; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: ${was ? `${dtitle(was)} can't drop right now - ` : ''}farming ${dtitle(g.cur)} at ${now[0].spot.route} (${now[0].spot.chName}) - about ${now[0].spot.laps} laps on average`); }
+      if (!g.cur || !now.some((x) => x.key === g.cur)) { const was = g.cur; g.cur = now[0].key; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: ${was ? `${dtitle(was)} can't drop right now - ` : ''}farming ${dtitle(g.cur)} at ${now[0].spot.route}${now[0].spot.chName && now[0].spot.chName !== now[0].spot.route ? ` (${now[0].spot.chName})` : ''} - about ${now[0].spot.laps} laps on average`); }
       return { state: 'ready', why: null };
     },
     async step(g) {
@@ -11115,7 +11115,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
         if (lr >= 0 && +a.node > lr) { try { GoalKit.rebuild(sp.ch); } catch (__e) { __h('70-plan-23-discord:md3', __e); } }
       }
       const tries = +(safe(() => S().mega?.n?.[x.drop.tag || x.key], 0) || 0);
-      return `farming ${dtitle(g.cur)} at ${sp.route} (${sp.chName}) · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average`;
+      return `farming ${dtitle(g.cur)} at ${sp.route}${sp.chName && sp.chName !== sp.route ? ` (${sp.chName})` : ''} · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average`;
     },
     finish(g) { GoalTypes.discord.finish(g); },
   };
@@ -11599,14 +11599,25 @@ const Chains = (() => {
   const zoneOf = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id || (z.forms || []).includes(+id));
 
   // what one condition still needs, as steps
-  function steps(cond, z, out = []) {
+  // 4.0.0-beta.18 (Jimmy 2026-12-11: "needs you: Trouve {n} Cellules Zygarde" / "needs you: eggs"): what is left for
+  // you is said in the game's own English progress line with the count - "Hatch 50 Eggs after the League (28/50)" -
+  // never the game's raw French template or a bare keyword; a requirement that is already met is not listed.
+  const fillN = (t, c) => String(t || '').replace(/\{n\}/g, c?.need != null ? (+c.need).toLocaleString('en-US') : '');
+  function steps(cond, z, out = [], line = null) {
     if (!cond) return out;
-    if (cond.kind === 'all') { for (const c of cond.list || []) steps(c, z, out); return out; }
+    if (cond.kind === 'all') {
+      let lines = []; try { lines = LZ().progress(z)?.lines || []; } catch { lines = []; }
+      const list = cond.list || [], par = lines.length === list.length; // the game lists one line per requirement, in order
+      list.forEach((c, i) => steps(c, z, out, par ? lines[i] : null)); return out;
+    }
     if (cond.kind === 'owns') { for (const id of cond.ids || []) if (!own(id)) out.push({ kind: 'own', id: +id }); return out; }
-    if (cond.kind === 'item') { if (!(+E.read('Game.itemCount', 0, cond.item) > 0) && !E.get('Game.S')?.adv?.gifts?.[cond.item]) out.push({ kind: 'item', item: cond.item, text: cond.text }); return out; }
+    if (cond.kind === 'item') { if (!(+E.read('Game.itemCount', 0, cond.item) > 0) && !E.get('Game.S')?.adv?.gifts?.[cond.item]) out.push({ kind: 'item', item: cond.item, text: line?.text || fillN(cond.text, cond) }); return out; }
     if (cond.kind === 'dex') { const reg = z?.region; if (reg && !dexDone(z)) out.push({ kind: 'dex', region: reg }); return out; }
     if (cond.kind === 'league') { if (!E.read('Game.regionCleared', false, cond.region)) out.push({ kind: 'league', region: cond.region }); return out; }
-    out.push({ kind: 'manual', text: cond.text || cond.kind }); return out;
+    if (line && line.need != null && +line.have >= +line.need) return out; // done already
+    const count = line && line.need != null && (line.counter || +line.need > 1) ? ` (${(+line.have || 0).toLocaleString('en-US')}/${(+line.need).toLocaleString('en-US')})` : '';
+    const what = line?.text || fillN(cond.text, cond) || ({ eggs: `hatch ${cond.need || 'more'} eggs`, stat: `reach ${cond.need || ''} ${cond.field || ''}` }[cond.kind] || `a "${cond.kind}" requirement the game gives no text for`);
+    out.push({ kind: 'manual', text: what + count }); return out;
   }
   // the game's own count for that zone (Shaymin: 101 of 102 Sinnoh entries)
   function dexDone(z) {
