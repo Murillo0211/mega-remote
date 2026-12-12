@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.20
+// @version      4.0.0-beta.21
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.20';
+const VERSION = '4.0.0-beta.21';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8569,7 +8569,13 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (g.type === 'roam') { for (const u of Legends.sims()[g.foe]?.uids || []) out.add(u); }
       // the World Boss capture team: expeditions take Pokémon out for hours, and the capture window comes once an edition
       if (g.type === 'wboss') { const z = GoalKit.wbZone(); if (z) { for (const u of E.read('Game.zoneTeam', [], z.id) || []) out.add(u); for (const u of Legends.sims()[z.id]?.uids || []) out.add(u); } }
+      // 4.0.0-beta.21 (Jimmy 2026-12-12: "the underground took pokemon from the mega raid"): Hunt Mega Raids was missing
+      // here - the team of a raid that is on now stays home, and so does the Mega Wild Drops carry + trainees
+      if (g.type === 'mraid') { try { const MC = E.get('MegaChapters'), inZ = +(S().adv?.zone?.id) || 0; for (const k of (g.keys || MegaRaidHunt?.DEFAULT || [])) { const id = MC.zoneId(k); if (!id || !(id === inZ || MC.active(k))) continue; for (const u of E.read('Game.zoneTeam', [], id) || []) out.add(u); for (const u of Legends.sims()[id]?.uids || []) out.add(u); } } catch (__e) { __h('70-plan-04-underground:mr', __e); } }
+      if (g.type === 'mdrop') { for (const u of [...(g.carry || []), ...(g.drTrain || [])]) out.add(u); }
     }
+    // ...and whatever zone the game is in right now keeps its team, whichever task put it there
+    try { const inZ = +(S().adv?.zone?.id) || 0; if (inZ) for (const u of E.read('Game.zoneTeam', [], inZ) || []) out.add(u); } catch (__e) { __h('70-plan-04-underground:zone', __e); }
     return out;
   }
   function eligible(noTeam, booked) {
@@ -11133,7 +11139,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (!picks.length) return ' · no fully leveled Pokémon can carry here';
       const two = (+picks[0].kill || 0) < 0.6 && picks[1];
       g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.drTrain = null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
-      Log.add(`Mega Wild Drops: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${sp.chName} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
+      Log.add(`Mega Wild Drops: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
     const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
     const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
@@ -11463,7 +11469,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
 var MegaRaidHunt;
 const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-all') !== '0'; } catch { return true; } };
 (() => {
-  const { E, S, pending, setTeam, autoTeam } = GoalKit;
+  const { E, S, name, pending, setTeam, autoTeam } = GoalKit;
   const MC = () => E.get('MegaChapters'), MG = () => E.get('Mega');
   const t = (f, d = null) => { try { return f(); } catch { return d; } };
   const title = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
@@ -11507,8 +11513,21 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
       if (pending.has(id)) return `finding the best team for the ${title(k)} raid…`;
       // beta.107: teams saved before raid wins counted in the simulator all read 0% - find them again once
       { const sv = Legends.sims()[id]; if (sv && !sv.raidV && !inZone) { Legends.dropSim(id); autoTeam(id); return `finding the best team for the ${title(k)} raid again…`; } }
+      // 4.0.0-beta.21 (Jimmy 2026-12-12: the Underground took Pokémon from the raid team): a raid Pokémon that is away
+      // (Underground) doesn't make the raid wait or fight short - the simulator finds a full team from who is home
+      // (Game.allMons leaves out the ones away) and it goes in between fights, inside the raid too.
+      const home = new Set((E.read('Game.allMons', []) || []).map((m) => m.uid)), nmU = (u) => name(E.read('Game.getMon', {}, u)?.id);
+      const midFight = () => { const b = S().adv?.battle; return !!b && !b.over && !b.done; };
+      if (inZone) {
+        const sim = Legends.sims()[id], zt = E.read('Game.zoneTeam', [], id) || [], here = zt.filter((u) => home.has(u));
+        if (here.length < 6 && !midFight()) {
+          if (sim && sim.uids.length >= 6 && sim.uids.every((u) => home.has(u))) { if (!(zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u))) { const r = setTeam(id, sim.uids); if (r.ok) Log.add(`Mega Raid: the ${title(k)} raid team is full again (${sim.uids.map(nmU).join(', ')})`); } }
+          else { const gone = (sim?.uids || zt).filter((u) => !home.has(u)).map(nmU); Legends.dropSim(id); autoTeam(id); Log.add(`Mega Raid: ${gone.length ? gone.join(', ') + (gone.length > 1 ? ' are' : ' is') + ' away (Underground)' : `only ${here.length} of 6 on the team`} - finding a full ${title(k)} raid team from who is home`); return `filling the ${title(k)} raid team…`; }
+        }
+      }
       if (!inZone) {
         const sim = Legends.sims()[id], zt = E.read('Game.zoneTeam', [], id) || [];
+        if (sim && sim.uids.some((u) => !home.has(u))) { const gone = sim.uids.filter((u) => !home.has(u)).map(nmU); Legends.dropSim(id); autoTeam(id); Log.add(`Mega Raid: ${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} away (Underground) - finding a ${title(k)} raid team from who is home instead of waiting`); return `finding a ${title(k)} raid team from who is home…`; }
         if (sim) { const same = zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u); if (!same) { const r = setTeam(id, sim.uids); if (!r.ok) return 'waiting: ' + r.why; } }
         else if (zt.length < 6) { autoTeam(id); return `finding the best team for the ${title(k)} raid in the game's engine…`; }
         if (!g.told || g.told !== k + ':' + new Date().getHours()) { g.told = k + ':' + new Date().getHours(); Log.add(`Mega Raid: the ${title(k)} raid is on at ${where(k)} - going in (${wins(k)} wins so far, ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win)`); }
