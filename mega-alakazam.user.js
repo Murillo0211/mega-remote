@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.21
+// @version      4.0.0-beta.22
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.21';
+const VERSION = '4.0.0-beta.22';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -13199,5 +13199,9 @@ window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, EliteSim, EliteIn
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
-if (window.__MEGA_HOT === VERSION) { window.__MEGA_HOT_OK = VERSION; setTimeout(() => { try { localStorage.setItem('mega-next-try', '0'); } catch (__e) { __h('90-main:19', __e); } }, 60_000); }
+// 4.0.0-beta.22 (Jimmy restarted his Mac 2026-12-12): Chrome reopened the game and Mega reloaded for an update - three
+// loads inside a minute counted as three failed tries, the downloaded version was marked bad, and the old Tampermonkey
+// copy (2.20.15) took over and dropped the goals it doesn't know (Hunt Mega Raids, Farm Mega Wild Drops). A try now
+// counts as good as soon as the game is up and Mega has run 10 s, not after a full minute.
+if (window.__MEGA_HOT === VERSION) { window.__MEGA_HOT_OK = VERSION; const okSoon = () => { try { if (!Engine.ready()) { setTimeout(okSoon, 3000); return; } } catch { /* engine not up yet */ } setTimeout(() => { try { localStorage.setItem('mega-next-try', '0'); if (localStorage.getItem('mega-next-bad') === VERSION) localStorage.removeItem('mega-next-bad'); } catch (__e) { __h('90-main:19', __e); } }, 10_000); }; setTimeout(okSoon, 3000); }
 })();
