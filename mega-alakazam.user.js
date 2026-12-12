@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.19
+// @version      4.0.0-beta.20
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.19';
+const VERSION = '4.0.0-beta.20';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10851,6 +10851,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const r = g.restore; if (!r) { Plan.save(); return; }
       if (r.loops) loopsBack(r.loops);
       const back = (r.team || []).filter((u) => E.read('Game.getMon', null, u)); if (back.length) setChapterTeam(back);
+      if (r.autoSwitch !== undefined && S().autoSwitch === false) { S().autoSwitch = r.autoSwitch; try { E.call('Game.save'); } catch (__e) { __h('70-plan-23-discord:as', __e); } } // 4.0.0-beta.20: Mega Wild Drops turned it off
       if (!S().adv?.zone && r.chapter != null && +S().adv?.chapter !== +r.chapter) { try { E.call('Adventure.setChapter', +r.chapter); } catch (__e) { __h('70-plan-23-discord:150', __e); } }
       g.restore = null; Plan.save();
       Log.add(`${g.type === 'mdrop' ? 'Farm Mega Wild Drops' : discord.label(g)}: stopped - your team, chapter and loops are back`); // beta.7: mdrop shares this finish (it logged "undefined")
@@ -11115,6 +11116,50 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       return opts.length && base > 0 && opts[0][1] > base * 1.02 ? { key: opts[0][0], from: base, to: opts[0][1] } : null;
     } catch { return null; }
   }
+  // 4.0.0-beta.20 (Jimmy 2026-12-12: "follow the same pokemon rule as axiom ... 1 carry and 5 trainees. Same preference
+  // set for the trainees. Carry can be whoever you think is the best for the area"): the carrier is the fully leveled
+  // Pokémon that clears this chapter best in the game's engine (Sim.carriers - the strongest on near-ties); it leads
+  // every fight (auto-switch off - the game's switch goes by type, not strength - and back on when the task stops).
+  // The 5 other slots level in the Axsiom Plan's order (steadyPick: the Axsiom / Battle XP party first, then Mega's
+  // trainee order, one per species, under their level cap, not in the Underground). Safety: when that one carrier
+  // knocks out under 60% of the chapter in one hit, a 2nd carrier joins (4 level) - a fainted carrier means a trainee
+  // fights. Picked again when the chapter changes or the carrier leaves; trainees checked each minute.
+  function dropTeam(g, sp) {
+    const mon = (u) => E.read('Game.getMon', null, u), sp_ = (m) => safe(() => Sim.species(m), m?.id);
+    const away = awaySet(), refused = new Set(g.drRefused || []);
+    const carryOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level >= capFor(m); };
+    if (g.carriersFor !== sp.ch || !(g.carry || []).length || !g.carry.every(carryOk)) {
+      let picks = []; try { picks = Sim.carriers(sp.ch, { n: 4 }).picks.filter((p) => p.m.level >= capFor(p.m) && !refused.has(p.m.uid)); } catch (__e) { __h('70-plan-23-discord:md2', __e); }
+      if (!picks.length) return ' · no fully leveled Pokémon can carry here';
+      const two = (+picks[0].kill || 0) < 0.6 && picks[1];
+      g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.drTrain = null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
+      Log.add(`Mega Wild Drops: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${sp.chName} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
+    }
+    const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
+    const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
+    if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
+      const base = (g.drTrain || []).filter(trainOk);
+      let pick = []; try { pick = steadyPick({ carrier: g.carry[0], job: base.length ? { uids: base } : null }); } catch (__e) { __h('70-plan-23-discord:md4', __e); }
+      const tr = [...base, ...pick.filter((u) => !base.includes(u))].filter(trainOk).slice(0, nT);
+      const was = (g.drTrain || []).join(); g.drTrain = tr; g.drTrainAt = Date.now(); Plan.save();
+      if (tr.join() !== was) Log.add(`Mega Wild Drops: leveling ${tr.length ? tr.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ') : 'nobody (everyone is at their level cap or away)'}`);
+    }
+    // a full team always: free slots go to the next best carriers
+    const want = [...g.carry, ...g.drTrain];
+    for (const u of g.drSpare || []) { if (want.length >= 6) break; if (carryOk(u) && !want.includes(u) && !refused.has(u)) want.push(u); }
+    const S0 = S();
+    if (S0.autoSwitch !== false) { if (g.restore.autoSwitch === undefined) g.restore.autoSwitch = S0.autoSwitch ?? true; S0.autoSwitch = false; try { E.call('Game.save'); } catch (__e) { __h('70-plan-23-discord:md5', __e); } Plan.save(); Log.add(`Mega Wild Drops: the game's auto-switch is off so ${name(mon(g.carry[0])?.id)} leads every fight (it picks by type, not strength) - it comes back on when the task stops`); }
+    const cur = (E.read('Game.teamMons', []) || []).map((m) => m.uid);
+    if (!fighting() && (!want.every((u) => cur.includes(u)) || cur[0] !== g.carry[0])) {
+      if (!setChapterTeam(want)) {
+        const took = (E.read('Game.teamMons', []) || []).map((m) => m.uid), no = want.filter((u) => !took.includes(u));
+        if (no.length) { g.drRefused = [...refused, ...no]; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: the game did not allow ${no.map((u) => name(mon(u)?.id)).join(', ')} on this chapter's team - picking others`); }
+        return ' · setting the team…';
+      }
+      Log.add(`Mega Wild Drops team: ${want.map((u, i) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}${i < g.carry.length ? ' (carry)' : ''}`).join(', ')}`);
+    }
+    return ` · ${name(mon(g.carry[0])?.id)}${g.carry.length > 1 ? ` + ${name(mon(g.carry[1])?.id)}` : ''} carr${g.carry.length > 1 ? 'y' : 'ies'}, ${g.drTrain.length} leveling`;
+  }
   const mdrop = {
     uses: 'screen',
     finishOnPause: true,
@@ -11136,11 +11181,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-23-discord:md1', __e); } return 'leaving the zone…'; }
       if (+a.chapter !== sp.ch) { if (fighting()) return 'waiting for this fight to end before moving…'; if (E.call('Adventure.setChapter', sp.ch) === false) return `waiting: the game would not open ${sp.chName}`; return `moving to ${sp.chName}…`; }
       soloLoop(sp.ch);
-      if (g.carriersFor !== sp.ch) {
-        let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:md2', __e); }
-        g.carriersFor = sp.ch; Plan.save();
-        if (picks.length && setChapterTeam(picks.map((p) => p.m.uid))) Log.add(`Mega Wild Drops: team ${picks.map((p) => name(p.m.id)).join(', ')} (fastest to clear ${sp.chName})`);
-      }
+      const teamTxt = dropTeam(g, sp);
       // past the route with the family: start the lap again
       if (Array.isArray(a.nodes) && a.nodes.length && !fighting()) {
         let lr = -1; for (let i = a.nodes.length - 1; i >= 0; i--) if (a.nodes[i]?.type === 'wild' && a.nodes[i]?.name === sp.route) { lr = i; break; }
@@ -11149,7 +11190,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const tries = +(safe(() => S().mega?.n?.[x.drop.tag || x.key], 0) || 0);
       const db = +a.chapter === sp.ch ? dropBerry(x) : null, pc = (v) => `${Math.round(v * 1000) / 10}%`;
       const bt = db ? Berries.keepKey(db.key, `Mega Wild Drops: its family goes from ${pc(db.from)} to ${pc(db.to)} of the fights on ${sp.route}`) : '';
-      return `farming ${dtitle(g.cur)} at ${sp.route}${sp.chName && sp.chName !== sp.route ? ` (${sp.chName})` : ''} · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average${bt}`;
+      return `farming ${dtitle(g.cur)} at ${sp.route}${sp.chName && sp.chName !== sp.route ? ` (${sp.chName})` : ''} · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average${teamTxt}${bt}`;
     },
     finish(g) { GoalTypes.discord.finish(g); },
   };
