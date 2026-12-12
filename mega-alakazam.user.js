@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.18
+// @version      4.0.0-beta.19
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.18';
+const VERSION = '4.0.0-beta.19';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6580,7 +6580,25 @@ const Berries = (() => {
     }
     return '';
   }
-  return { keep, active, list, setPref, pref, usable, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
+  // 4.0.0-beta.19 (Jimmy: Nanab or Bluk for the wild Mega drops, "depending on the pokemon"): keep ONE named berry
+  // going (Cheri, Bluk and Nanab share a slot, so the family alone doesn't say which). A different berry of the same
+  // slot is replaced. Same limits as keep(): the berry's own switch and the number you keep (Settings > Berries).
+  function keepKey(key, why) {
+    if (!on) return '';
+    const v = all()[key]; if (!v) return '';
+    const a = active(v.family), nice = Casing.title(label(key));
+    if (a && a.key === key && a.left > 120_000) return ` · ${nice} ${Math.ceil(a.left / 60_000)} min left`;
+    const have = +E.read('Game.itemCount', 0, key) || 0, p = pref(key);
+    if (!(have > 0) || p.off || have <= p.keep) {
+      if (!out.has('key:' + key)) { out.add('key:' + key); Log.add(have > 0 ? `not using ${nice} for ${why}: switched off or down to the number you keep (Settings › Berries)` : `no ${nice} left for ${why}`); }
+      return '';
+    }
+    try { E.call('Game.useBuffBerry', key); } catch (__e) { __h('66-berries:key', __e); }
+    const now = active(v.family);
+    if (now && now.key === key && now.left > 120_000) { out.delete('key:' + key); Log.add(`used ${/^[aeiou]/i.test(nice) ? 'an' : 'a'} ${nice} (${why})${a && a.key !== key ? ` - it replaced the ${Casing.title(label(a.key))} that was running` : ''} - ${have - 1} left`); return ` · ${nice.replace(/ Berry$/, '')} ${Math.ceil(now.left / 60_000)} min`; }
+    return '';
+  }
+  return { keep, keepKey, active, list, setPref, pref, usable, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
 })();
 
 /* ===================================================================================================
@@ -11083,6 +11101,20 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   const dShinyFam = (k) => (safe(() => MD().bases(k, true), []) || []).some((x) => x.mon?.shiny);
   // the game drops the normal stone first (or the shiny 10% of the time), then the one you're missing (beta.111)
   const dmissing = (k) => !safe(() => MD().found(k, false), true) || ((shinyAll() || dShinyFam(k)) && !safe(() => MD().found(k, true), true));
+  // 4.0.0-beta.19: the berry that puts the stone's family in front of the team most often on its route. Nanab doubles
+  // the rare Pokémon of a route, Bluk the uncommon ones; the family's share of the route is worked out for both from
+  // the game's own pool and rarity, and the better one is used - none when neither moves it (a family of commons).
+  function dropBerry(x) {
+    try {
+      const sp = x.spot, st = (E.get('STORY.CHAPTERS')?.[sp.ch]?.steps || []).find((q) => q.name === sp.route && +q.wild > 0);
+      const pool = st ? (E.pool(st, sp.ch) || []).filter((q) => q.on !== false && q.pct > 0) : [];
+      if (!pool.length) return null;
+      const B = E.get('CONFIG')?.BUFF_BERRIES || {}, fam = new Set(x.drop.fam), tier = (id) => safe(() => E.get('Game').tierOf(id)?.key, null);
+      const share = (key) => { const T = key ? B[key]?.tier : null, m = key ? +B[key]?.mult || 1 : 1; let f = 0, t = 0; for (const q of pool) { const w = q.pct * (T && tier(q.id) === T ? m : 1); t += w; if (fam.has(q.id)) f += w; } return t ? f / t : 0; };
+      const base = share(null), opts = ['nanab-berry', 'bluk-berry'].filter((k) => B[k]?.tier).map((k) => [k, share(k)]).sort((p, q) => q[1] - p[1]);
+      return opts.length && base > 0 && opts[0][1] > base * 1.02 ? { key: opts[0][0], from: base, to: opts[0][1] } : null;
+    } catch { return null; }
+  }
   const mdrop = {
     uses: 'screen',
     finishOnPause: true,
@@ -11115,7 +11147,9 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
         if (lr >= 0 && +a.node > lr) { try { GoalKit.rebuild(sp.ch); } catch (__e) { __h('70-plan-23-discord:md3', __e); } }
       }
       const tries = +(safe(() => S().mega?.n?.[x.drop.tag || x.key], 0) || 0);
-      return `farming ${dtitle(g.cur)} at ${sp.route}${sp.chName && sp.chName !== sp.route ? ` (${sp.chName})` : ''} · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average`;
+      const db = +a.chapter === sp.ch ? dropBerry(x) : null, pc = (v) => `${Math.round(v * 1000) / 10}%`;
+      const bt = db ? Berries.keepKey(db.key, `Mega Wild Drops: its family goes from ${pc(db.from)} to ${pc(db.to)} of the fights on ${sp.route}`) : '';
+      return `farming ${dtitle(g.cur)} at ${sp.route}${sp.chName && sp.chName !== sp.route ? ` (${sp.chName})` : ''} · ${tries} family wins rolled so far · ${Math.round(x.drop.rate * 100)}% each · about ${sp.laps} laps on average${bt}`;
     },
     finish(g) { GoalTypes.discord.finish(g); },
   };
