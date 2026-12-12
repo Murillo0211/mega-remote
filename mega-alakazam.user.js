@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.22
+// @version      4.0.0-beta.23
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.22';
+const VERSION = '4.0.0-beta.23';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11516,7 +11516,7 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
       // 4.0.0-beta.21 (Jimmy 2026-12-12: the Underground took Pokémon from the raid team): a raid Pokémon that is away
       // (Underground) doesn't make the raid wait or fight short - the simulator finds a full team from who is home
       // (Game.allMons leaves out the ones away) and it goes in between fights, inside the raid too.
-      const home = new Set((E.read('Game.allMons', []) || []).map((m) => m.uid)), nmU = (u) => name(E.read('Game.getMon', {}, u)?.id);
+      const home = new Set((E.read('Game.allMons', []) || []).map((m) => m.uid)), nmU = (u) => { const m = E.read('Game.getMon', null, u) || (E.read('Game.underMons', []) || []).find((x) => x.uid === u); return m ? name(m.id) : 'a Pokémon'; }; // beta.23: the ones in the Underground read '#'
       const midFight = () => { const b = S().adv?.battle; return !!b && !b.over && !b.done; };
       if (inZone) {
         const sim = Legends.sims()[id], zt = E.read('Game.zoneTeam', [], id) || [], here = zt.filter((u) => home.has(u));
