@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.25
+// @version      4.0.0-beta.26
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.25';
+const VERSION = '4.0.0-beta.26';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -481,7 +481,9 @@ const World = (() => {
   // ownership, straight from the game
   const dex = {
     owns: (id) => !!E.read('Game.owns', false, +id),
-    registered: (id) => !!E.read('Game.inDex', false, +id),
+    // 4.0.0-beta.26 (game v0.6.231: "a species you own only in another form - a Vivillon of another pattern - now counts
+    // everywhere"): registered = the game's own dexAny (any form of the species), the old inDex when the game lacks it
+    registered: (id) => !!(E.read('Game.dexAny', null, +id) || E.read('Game.inDex', false, +id)),
     state: (id) => E.read('Game.dexState', null, +id),
     name: (id) => (last?.species?.get(+id)?.name) || ('#' + id),
   };
@@ -2700,7 +2702,7 @@ const DexInfo = (() => {
     const z = safe(() => Legends.get(id));
     return {
       id, name: name(id), types: d.types || [], legendary: !!d.legendary, mythical: !!d.mythical,
-      state: E.read('Game.dexState', null, id), registered: !!E.read('Game.inDex', false, id), owned: owned.length,
+      state: E.read('Game.dexState', null, id), registered: !!(E.read('Game.dexAny', null, id) || E.read('Game.inDex', false, id)), owned: owned.length,
       wild: wild(id), special: special(id),
       evolve: evo ? { ...evo, fromName: name(evo.from), how: evoText(evo), pre: pre ? { uid: pre.uid, level: pre.level } : null } : null,
       legend: z ? { state: z.state, when: z.when, progress: z.progress } : null,
