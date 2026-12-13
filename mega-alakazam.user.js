@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.24
+// @version      4.0.0-beta.25
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.24';
+const VERSION = '4.0.0-beta.25';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4519,7 +4519,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (+t.dataset.rank !== (+m.rank || 0) || !(() => { try { return U.rankSplit(m, split); } catch { return null; } })()) { Log.add('gem: its rank or your gems changed - check Rank Up and tap again'); renderBody(true); return; }
       const nm = Engine.get('Game.DEX')?.[m.id]?.name || 'it', txt = Object.entries(split).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
       if (!t.dataset.sure && !window.confirm(`Rank up ${nm} (Lv ${m.level}) to rank ${ro.next} with ${txt}?\n\nIt goes back to Lv 5 and has to level up again. This can't be undone.`)) return;
-      const r = U.rankUp(m.uid, split); if (r) Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); else Log.add(`gem: the game said no to ranking up ${nm}`);
+      const r = U.rankUp(m.uid, split); if (r) { Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); freshRanked(m.uid); } else Log.add(`gem: the game said no to ranking up ${nm}`);
       renderBody(true); return;
     }
     if (act === 'gymplan-run') { let r = null; try { r = GymPlan.run(+t.dataset.ch, { force: true }); } catch (__e) { __h('60-ui:417', __e); } setTimeout(() => renderBody(true), 300); Promise.resolve(r).catch(() => {}).finally(() => renderBody(true)); return; }
@@ -11149,7 +11149,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     if (fresh?.uids?.length && +fresh.at > +(g.drSeedAt || 0)) {
       const seed = fresh.uids.filter(trainOk), seen = new Set(seed.map((u) => sp_(mon(u))));
       g.drSeedAt = +fresh.at;
-      if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`Mega Wild Drops: End of Night's rank-ups join the training party, like the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
+      if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`Mega Wild Drops: the newest rank-ups join the training party, like End of Night's do for the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
       else Plan.save();
     }
     if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
@@ -11480,6 +11480,15 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
 // fighting until the hour ends or the stone drops; then the task waits for the next one.
  * =================================================================================================== */
 var MegaRaidHunt;
+// 4.0.0-beta.25: a Pokémon ranked up (by End of Night or your tap in Rank Up, PC or phone) is back at Lv 5 - it joins
+// the Farm Mega Wild Drops training party like End of Night's five join the Axsiom Plan. Keeps the newest 5 of the last 20 h.
+function freshRanked(uid) {
+  try {
+    const f = JSON.parse(localStorage.getItem('mega-fresh-party') || 'null');
+    const keep = f && Date.now() - +f.at < 20 * 3_600_000 ? (f.uids || []).filter((u) => u !== uid) : [];
+    localStorage.setItem('mega-fresh-party', JSON.stringify({ uids: [uid, ...keep].slice(0, 5), at: Date.now() }));
+  } catch (__e) { __h('70-plan-mdrop:fresh', __e); }
+}
 const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-all') !== '0'; } catch { return true; } };
 (() => {
   const { E, S, name, pending, setTeam, autoTeam } = GoalKit;
@@ -12770,7 +12779,7 @@ const Remote = (() => {
       if (!pay || !U.rankSplit(m, pay)) throw new Error('your gems changed - refresh and try again');
       const r = U.rankUp(m.uid, pay); if (!r) throw new Error('the game said no');
       const txt = Object.entries(pay).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
-      Log.add(`phone: ranked up ${D()[m.id]?.name} to rank ${r.rank} with ${txt} (back to Lv 5)`); try { push(true); } catch (__e) { __h('80-remote:264', __e); }
+      Log.add(`phone: ranked up ${D()[m.id]?.name} to rank ${r.rank} with ${txt} (back to Lv 5)`); freshRanked(m.uid); try { push(true); } catch (__e) { __h('80-remote:264', __e); }
       return `${D()[m.id]?.name} is rank ${r.rank} now (back to Lv 5)`;
     },
     'update.check': async () => {
