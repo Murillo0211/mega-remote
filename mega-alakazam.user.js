@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.27
+// @version      4.0.0-beta.28
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.27';
+const VERSION = '4.0.0-beta.28';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1220,20 +1220,24 @@ const Sim = (() => {
     if (L) { try { chSide = G().STORY.regionOf(ch)?.key === L.to ? 'to' : 'from'; } catch (__e) { __h('35-sim:708', __e); } }
     const fits = (m) => !L || !chSide || ((() => { try { return Gm().groupOf(m.reg) === 'to'; } catch { return false; } })() ? 'to' : 'from') === chSide;
     const seen = new Set(), cands = [];
-    for (const m of [...(Gm().ownedMons?.() || [])].sort((a, b) => b.level - a.level)) {
+    // 4.0.0-beta.28 (Jimmy 2026-12-13: "wouldn't my rank 5 shiny Metagross do better?"): the best copy of a species is the
+    // one with the highest real stats (level AND rank) - before, the first Lv 100 copy in the PC stood in for all of them
+    const statSum = (m) => { try { const t = Gm().statsOf(m); return t.hp + t.atk + t.def + t.spa + t.spd + t.spe; } catch { return 0; } };
+    for (const m of [...(Gm().ownedMons?.() || [])].sort((a, b) => (b.level - a.level) || (statSum(b) - statSum(a)))) {
       if (m.level < minLevel || exclude.includes(m.uid) || away.has(m.uid) || !fits(m)) continue;
       const k = species(m); if (seen.has(k)) continue; seen.add(k); // best copy of each species (forms count as one)
       cands.push({ m, ...clearScore(m, pool) });
     }
     // near-ties (within 5% of the best - every Lv 100 one-shots easy chapters, and the gap is just
     // move accuracy) go to the strongest: highest base stats, then level. The strong get stronger.
-    cands.forEach((c) => { c.bst = bstOf(c.m.id); });
+    // beta.28: "strongest" = real stats (rank counts), not base stats
+    cands.forEach((c) => { c.bst = statSum(c.m) || bstOf(c.m.id); });
     const top = Math.max(...cands.map((c) => c.score), 0), tie = (c) => c.score >= top * 0.95;
     cands.sort((a, b) => (tie(b) - tie(a)) || (tie(a) && tie(b) ? (b.bst - a.bst) || (b.m.level - a.m.level) : b.score - a.score));
     return { pool, picks: cands.slice(0, n), ranked: cands };
   }
 
-  return { CARRIER_V: 4, gymNow, isNight, roamZone, coverage, gymEval, gymChain, bandOf, staticZone, sidePool, zoneOf, setup, run, evaluate, trace, search, mulberry, chapterPool, chapterFoes, clearScore, carriers, species, dupFree };
+  return { CARRIER_V: 5, gymNow, isNight, roamZone, coverage, gymEval, gymChain, bandOf, staticZone, sidePool, zoneOf, setup, run, evaluate, trace, search, mulberry, chapterPool, chapterFoes, clearScore, carriers, species, dupFree };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -11141,11 +11145,12 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     const mon = (u) => E.read('Game.getMon', null, u), sp_ = (m) => safe(() => Sim.species(m), m?.id);
     const away = awaySet(), refused = new Set(g.drRefused || []);
     const carryOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level >= capFor(m); };
-    if (g.carriersFor !== sp.ch || !(g.carry || []).length || !g.carry.every(carryOk)) {
+    if (g.carriersFor !== sp.ch || g.carryV !== Sim.CARRIER_V || !(g.carry || []).length || !g.carry.every(carryOk)) {
       let picks = []; try { picks = Sim.carriers(sp.ch, { n: 4 }).picks.filter((p) => p.m.level >= capFor(p.m) && !refused.has(p.m.uid)); } catch (__e) { __h('70-plan-23-discord:md2', __e); }
       if (!picks.length) return ' · no fully leveled Pokémon can carry here';
       const two = (+picks[0].kill || 0) < 0.6 && picks[1];
-      g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.drTrain = null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
+      const sameCh = g.carriersFor === sp.ch; // a new carrier in the same area keeps the trainees (beta.28)
+      g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.carryV = Sim.CARRIER_V; g.drTrain = sameCh && g.drTrain ? g.drTrain.filter((u) => !g.carry.includes(u)) : null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
       Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
     const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
