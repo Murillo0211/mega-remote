@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.23
+// @version      4.0.0-beta.24
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.23';
+const VERSION = '4.0.0-beta.24';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11143,6 +11143,15 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     }
     const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
     const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
+    // 4.0.0-beta.24: the Axsiom Plan's party rule - End of Night's freshly ranked five take the trainee slots (they're
+    // back at Lv 5), then whoever was training keeps their slot until Lv 100, then the trainee order fills the rest
+    let fresh = null; try { fresh = JSON.parse(localStorage.getItem('mega-fresh-party') || 'null'); } catch { fresh = null; }
+    if (fresh?.uids?.length && +fresh.at > +(g.drSeedAt || 0)) {
+      const seed = fresh.uids.filter(trainOk), seen = new Set(seed.map((u) => sp_(mon(u))));
+      g.drSeedAt = +fresh.at;
+      if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`Mega Wild Drops: End of Night's rank-ups join the training party, like the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
+      else Plan.save();
+    }
     if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
       const base = (g.drTrain || []).filter(trainOk);
       let pick = []; try { pick = steadyPick({ carrier: g.carry[0], job: base.length ? { uids: base } : null }); } catch (__e) { __h('70-plan-23-discord:md4', __e); }
@@ -11397,6 +11406,10 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       lines.push(ranked.length ? `ranked up ${ranked.length}: ${ranked.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')}` : 'nobody on the lists had the gems for a rank-up');
       // 3) the Axsiom Plan with those in the party (open slots filled by the usual order), at the front of the queue
       const ax = Plan.goals.find((x) => !x.done && x.type === 'discord' && x.spot === 'axsiom');
+      // 4.0.0-beta.24 (Jimmy 2026-12-13: Farm Mega Wild Drops "isn't doing the axsiom carry/trainee rules" - last night's
+      // five rank-ups sat at Lv 5 while it kept training others): the five go to the Farm Mega Wild Drops party too
+      if (ranked.length) { try { localStorage.setItem('mega-fresh-party', JSON.stringify({ uids: ranked.slice(0, 5), at: Date.now() })); } catch (__e) { __h('70-plan-25-night:fresh', __e); } }
+      if (ranked.length && Plan.goals.some((x) => !x.done && x.type === 'mdrop')) lines.push('they also train in Farm Mega Wild Drops (its 5 trainee slots)');
       if (!ax) lines.push('no Axsiom Plan in your queue - add it and it will train them');
       else {
         if (ranked.length) { if (ax.job) { ax.job.uids = ranked.slice(0, 5); ax.job.carriersFor = null; } else ax.seedUids = ranked.slice(0, 5); }
