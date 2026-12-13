@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.26
+// @version      4.0.0-beta.27
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.26';
+const VERSION = '4.0.0-beta.27';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10840,7 +10840,12 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
         if (lw >= 0 && +a.node > lw) { try { GoalKit.rebuild(+a.chapter); } catch (__e) { __h('70-plan-23-discord:zc', __e); } }
       }
       try { XpChap.tick(+a.chapter); } catch (__e) { __h('70-plan-23-discord:131', __e); }
-      if (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V) {
+      // 4.0.0-beta.27 (Jimmy 2026-12-13: "for the zygarde cell farm ... the rule we have for axsiom ... the best carry for the
+      // route who can 1 shot everything and then 5 trainees"): the same team rule as Farm Mega Wild Drops - one carrier that
+      // knocks out the most of the chapter in one hit (game's engine; a 2nd only under 60%), auto-switch off so it leads,
+      // and 5 trainees in the Axsiom Plan's party order (newest rank-ups first)
+      const zTeam = g.spot === 'zcell' ? dropTeam(g, { ch: sp.ch, chName: sp.where }, 'Zygarde Cells') : '';
+      if (g.spot !== 'zcell' && (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V)) {
         let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:133', __e); }
         g.carriersFor = sp.ch; g.carriersV = Sim.CARRIER_V; g.carriers = picks.map((p) => p.m.uid); Plan.save();
         if (picks.length && setChapterTeam(g.carriers)) Log.add(`${discord.label(g)}: team ${picks.map((p) => name(p.m.id)).join(', ')} (fastest to clear it)`);
@@ -10851,7 +10856,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const hrs = (Date.now() - g.fromAt) / 3_600_000;
       const money = hrs > 0.05 ? ` · ~₽${Math.round((have - g.from) / hrs).toLocaleString()}/h so far` : '';
       const cd = candyNow() - (g.candy0 || 0), candy = g.spot === 'candy' && hrs > 0.05 ? ` · ${cd} Exp. Candies so far` : '';
-      if (g.spot === 'zcell') { const c = +safe(() => E.read('Game.itemCount', 0, 'zygarde-cell'), 0) || 0; if (g.cell0 == null) { g.cell0 = c; Plan.save(); } const per = hrs > 0.1 ? ` · ~${Math.round((c - g.cell0) / hrs)}/h` : ''; return `farming Zygarde Cells in ${sp.where} · ${c}/100${per} · restarting after the last wild route`; }
+      if (g.spot === 'zcell') { const c = +safe(() => E.read('Game.itemCount', 0, 'zygarde-cell'), 0) || 0; if (g.cell0 == null) { g.cell0 = c; Plan.save(); } const per = hrs > 0.1 ? ` · ~${Math.round((c - g.cell0) / hrs)}/h` : ''; return `farming Zygarde Cells in ${sp.where} · ${c}/100${per} · restarting after the last wild route${zTeam}`; }
       return `farming ${sp.where}${money}${candy}${berry}`;
     },
     finish(g) {
@@ -11132,7 +11137,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   // trainee order, one per species, under their level cap, not in the Underground). Safety: when that one carrier
   // knocks out under 60% of the chapter in one hit, a 2nd carrier joins (4 level) - a fainted carrier means a trainee
   // fights. Picked again when the chapter changes or the carrier leaves; trainees checked each minute.
-  function dropTeam(g, sp) {
+  function dropTeam(g, sp, tag = 'Mega Wild Drops') { // 4.0.0-beta.27: also Farm Zygarde Cells (tag = whose log line it is)
     const mon = (u) => E.read('Game.getMon', null, u), sp_ = (m) => safe(() => Sim.species(m), m?.id);
     const away = awaySet(), refused = new Set(g.drRefused || []);
     const carryOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level >= capFor(m); };
@@ -11141,7 +11146,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (!picks.length) return ' · no fully leveled Pokémon can carry here';
       const two = (+picks[0].kill || 0) < 0.6 && picks[1];
       g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.drTrain = null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
-      Log.add(`Mega Wild Drops: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
+      Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
     const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
     const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
@@ -11151,7 +11156,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     if (fresh?.uids?.length && +fresh.at > +(g.drSeedAt || 0)) {
       const seed = fresh.uids.filter(trainOk), seen = new Set(seed.map((u) => sp_(mon(u))));
       g.drSeedAt = +fresh.at;
-      if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`Mega Wild Drops: the newest rank-ups join the training party, like End of Night's do for the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
+      if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`${tag}: the newest rank-ups join the training party, like End of Night's do for the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
       else Plan.save();
     }
     if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
@@ -11159,21 +11164,21 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       let pick = []; try { pick = steadyPick({ carrier: g.carry[0], job: base.length ? { uids: base } : null }); } catch (__e) { __h('70-plan-23-discord:md4', __e); }
       const tr = [...base, ...pick.filter((u) => !base.includes(u))].filter(trainOk).slice(0, nT);
       const was = (g.drTrain || []).join(); g.drTrain = tr; g.drTrainAt = Date.now(); Plan.save();
-      if (tr.join() !== was) Log.add(`Mega Wild Drops: leveling ${tr.length ? tr.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ') : 'nobody (everyone is at their level cap or away)'}`);
+      if (tr.join() !== was) Log.add(`${tag}: leveling ${tr.length ? tr.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ') : 'nobody (everyone is at their level cap or away)'}`);
     }
     // a full team always: free slots go to the next best carriers
     const want = [...g.carry, ...g.drTrain];
     for (const u of g.drSpare || []) { if (want.length >= 6) break; if (carryOk(u) && !want.includes(u) && !refused.has(u)) want.push(u); }
     const S0 = S();
-    if (S0.autoSwitch !== false) { if (g.restore.autoSwitch === undefined) g.restore.autoSwitch = S0.autoSwitch ?? true; S0.autoSwitch = false; try { E.call('Game.save'); } catch (__e) { __h('70-plan-23-discord:md5', __e); } Plan.save(); Log.add(`Mega Wild Drops: the game's auto-switch is off so ${name(mon(g.carry[0])?.id)} leads every fight (it picks by type, not strength) - it comes back on when the task stops`); }
+    if (S0.autoSwitch !== false) { if (g.restore.autoSwitch === undefined) g.restore.autoSwitch = S0.autoSwitch ?? true; S0.autoSwitch = false; try { E.call('Game.save'); } catch (__e) { __h('70-plan-23-discord:md5', __e); } Plan.save(); Log.add(`${tag}: the game's auto-switch is off so ${name(mon(g.carry[0])?.id)} leads every fight (it picks by type, not strength) - it comes back on when the task stops`); }
     const cur = (E.read('Game.teamMons', []) || []).map((m) => m.uid);
     if (!fighting() && (!want.every((u) => cur.includes(u)) || cur[0] !== g.carry[0])) {
       if (!setChapterTeam(want)) {
         const took = (E.read('Game.teamMons', []) || []).map((m) => m.uid), no = want.filter((u) => !took.includes(u));
-        if (no.length) { g.drRefused = [...refused, ...no]; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: the game did not allow ${no.map((u) => name(mon(u)?.id)).join(', ')} on this chapter's team - picking others`); }
+        if (no.length) { g.drRefused = [...refused, ...no]; g.carriersFor = null; Plan.save(); Log.add(`${tag}: the game did not allow ${no.map((u) => name(mon(u)?.id)).join(', ')} on this chapter's team - picking others`); }
         return ' · setting the team…';
       }
-      Log.add(`Mega Wild Drops team: ${want.map((u, i) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}${i < g.carry.length ? ' (carry)' : ''}`).join(', ')}`);
+      Log.add(`${tag} team: ${want.map((u, i) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}${i < g.carry.length ? ' (carry)' : ''}`).join(', ')}`);
     }
     return ` · ${name(mon(g.carry[0])?.id)}${g.carry.length > 1 ? ` + ${name(mon(g.carry[1])?.id)}` : ''} carr${g.carry.length > 1 ? 'y' : 'ies'}, ${g.drTrain.length} leveling`;
   }
