@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.36
+// @version      4.0.0-beta.37
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.36';
+const VERSION = '4.0.0-beta.37';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10045,7 +10045,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // after REST, simulated again (rank-ups and levels since then count).
   const SKIP = 0.10, CAP = 15 * 60_000, REST = 2 * 3600_000, RESIM = 6 * 3600_000;
   const eliteBusy = new Set();
-  const zoneObj = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id) || null;
+  // 4.0.0-beta.37 (Jimmy 2026-12-14: the Legendary Mega Raid's Elite task said "not in the game data"): the weekly Mega's
+  // zone (Primal Kyogre…) is in LegendZones.MEGA_ZONES, not ZONES - LegendZones.get() knows both
+  const zoneObj = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id) || (() => { try { return LZ()?.get?.(+id) || null; } catch { return null; } })();
   // 4.0.0-beta.35 (game v0.6.24 shiny raids, Jimmy: "all of them"): "tier 6" = a legendary's shiny raid ("raid chroma"),
   // the game's Adventure.startZone(id, 6) - open once its Elite V is beaten (LegendZones.chromaStage 1, won 2, caught 3).
   // A form's own shiny raid (Deoxys's form of the week, Genesect's Drives - zones with chromaOf) opens at stage 2 and has
@@ -11943,7 +11945,7 @@ const Chains = (() => {
   let removed = {}; try { removed = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (__e) { __h('71-chains:18', __e); }
   const on = () => { try { return JSON.parse(localStorage.getItem('mega-chains') ?? 'true') !== false; } catch { return true; } };
   function setOn(v) { try { localStorage.setItem('mega-chains', JSON.stringify(!!v)); } catch (__e) { __h('71-chains:20', __e); } }
-  const zoneOf = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id || (z.forms || []).includes(+id));
+  const zoneOf = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id || (z.forms || []).includes(+id)) || (() => { try { return LZ()?.get?.(+id) || undefined; } catch { return undefined; } })();
 
   // what one condition still needs, as steps
   // 4.0.0-beta.18 (Jimmy 2026-12-11: "needs you: Trouve {n} Cellules Zygarde" / "needs you: eggs"): what is left for
