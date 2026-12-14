@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.37
+// @version      4.0.0-beta.38
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.37';
+const VERSION = '4.0.0-beta.38';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -884,7 +884,10 @@ const Sim = (() => {
     // (2026-11-21: Mega sent 6 Legendaries to Elite Genesect - only Reshiram fought, alone). Teams obey that here.
     const legCap = tier > 0 || z?.elite ? (+(C().ELITE?.LEGENDS) || 1) : 99;
     const isLeg = (m) => { const d = Gm().DEX?.[m.id] || {}; return !!(d.legendary || d.mythical); };
-    const legOk = (t) => t.filter(isLeg).length <= legCap;
+    // 4.0.0-beta.38 (2026-12-14, Primal Kyogre's raid: the search picked 3 Megas - "best team 0%"): the game allows one
+    // Mega (or Primal) per team, and the engine check loses a team with more - so the search only builds legal teams
+    const megaIds = (() => { try { return new Set((Engine.get('FORMS')?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)); } catch { return new Set(); } })();
+    const legOk = (t) => t.filter(isLeg).length <= legCap && t.filter((m) => megaIds.has(+m.id)).length <= 1;
     const info = cands.map((m) => { const a = setup([m], foeId, z).allies[0]; return { m, v: (a.atk.base * (a.atk.recharge ? 0.5 : 1) * a.hp) / Math.max(1, a.bossHit.base + a.burst.base * 0.4), sm: a.sm, para: (a.atk.fx && a.atk.fx[0] === 'paralysis') || (a.sm && a.sm.st === 'paralysis') }; });
     const byV = [...info].sort((x, y) => y.v - x.v);
     const statusUsers = byV.filter((x) => x.sm && x.sm.st !== 'paralysis').slice(0, 6);
@@ -6419,7 +6422,7 @@ const EliteSim = (() => {
   function sigNow() {
     const g = G(), away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
     const bits = (g.S.mons || []).filter((m) => m.level >= 90).map((m) => `${m.uid}.${m.level}.${m.rank || 0}.${away.has(m.uid) ? 'a' : ''}.${(m.ban || []).join('+')}`).sort();
-    let h = 0; const str = bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
+    let h = 0; const str = 'one-mega|' + bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return h.toString(36);
   }
