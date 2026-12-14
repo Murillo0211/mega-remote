@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.31
+// @version      4.0.0-beta.32
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.31';
+const VERSION = '4.0.0-beta.32';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2073,7 +2073,7 @@ const Views = (() => {
       h += `</div>`;
     }
     h += `<div class="note"><span class="ok">Green frame</span> = can be caught right now (wild under the current time and weather, a special encounter whose conditions are met, or an open legendary zone).</div>`;
-    h += `<div class="note dim">Counts are the game's: a region's species, any form of one counting for it. Forms (Arceus plates, Vivillon patterns, Megas…) are listed as extras under Missing Forms. Event-only Pokémon the game gives no way to catch (Pikachu with a cap, Pikachu Illustrator, Spiky-eared Pichu) are left out. Tap any Pokémon to see where it lives, what it needs and when it can appear.</div>`;
+    h += `<div class="note dim">Counts are the game's: a region's species, any form of one counting for it. Forms (Arceus plates, Vivillon patterns, Megas…) are listed as extras under Missing Forms. The game's two special Pikachu with no way to catch them (Pika'Squette with its cap, Pikachu Illustrator) are left out. Tap any Pokémon to see where it lives, what it needs and when it can appear.</div>`;
     return h;
   }
 
@@ -2663,6 +2663,9 @@ const DexInfo = (() => {
   // ---- breeding: who lays this species' egg (CONFIG.PENSION.LAYS: parent -> egg) ----
   function breedFrom(id) {
     const LAYS = E.get('CONFIG')?.PENSION?.LAYS || {};
+    // beta.32: Spiky-eared Pichu - a Pikachu or Raichu egg hatches it at CONFIG.PENSION.SPIKY_PICHU.rate (1%), one only
+    const SP = E.get('CONFIG')?.PENSION?.SPIKY_PICHU;
+    if (SP && +id === +SP.form) { const parents = (SP.parents || []).map(Number); return { parents, owned: parents.filter((p) => E.read('Game.owns', false, p)), ditto: !!E.read('Game.pensionHasDitto', false), rate: +SP.rate || null }; }
     const parents = Object.entries(LAYS).filter(([p, e]) => +e === +id && +p !== +id).map(([p]) => +p);
     return parents.length ? { parents, owned: parents.filter((p) => E.read('Game.owns', false, p)), ditto: !!E.read('Game.pensionHasDitto', false) } : null;
   }
@@ -2753,7 +2756,7 @@ const DexInfo = (() => {
     if (!wild && h.wild.length) out.push({ kind: 'manual', text: `wild in ${h.wild[0].chapter} - not unlocked yet` });
     const lt = h.loot.find((x) => !x.blockers.some((b) => /already found|not unlocked|no longer/.test(b)));
     if (lt) out.push({ kind: 'loot', item: 'egg:' + id, ch: lt.ch, place: lt.place, text: `${itemName('egg:' + id)}: rare find at ${lt.place} (${lt.chapter}) · ${pct(lt.chance)} at each item stop${lt.blockers.length ? ' · needs ' + lt.blockers.join(', ') : ''}` });
-    if (h.breed) out.push(h.breed.owned.length ? { kind: 'breed', parent: h.breed.owned[0], text: `breed your ${name(h.breed.owned[0])} in the Day Care${h.breed.ditto ? ' (Ditto is there)' : ' with Ditto'}` } : { kind: 'manual', text: `bred from ${h.breed.parents.map(name).join(' or ')} - catch one first` });
+    if (h.breed) out.push(h.breed.owned.length ? { kind: 'breed', parent: h.breed.owned[0], text: `breed your ${name(h.breed.owned[0])} in the Day Care${h.breed.ditto ? ' (Ditto is there)' : ' with Ditto'}${h.breed.rate ? ` - ${pct(h.breed.rate)} of its eggs hatch ${name(id)} (you can only have one)` : ''}` } : { kind: 'manual', text: `bred from ${h.breed.parents.map(name).join(' or ')} - catch one first` });
     if (!out.length) out.push(h.mythical || h.legendary ? { kind: 'soon', text: 'special event' } : { kind: 'soon', text: 'no automatic way yet' });
     return out;
   }
@@ -2765,8 +2768,12 @@ const DexInfo = (() => {
     // 3.0.0-beta.75 (game v0.6.0): the game's own region for each entry - its Mega and Primal forms are Kalos entries
     // (Mega Charizard X is in the Kalos Pokédex, not Kanto's); the number range only when the game gives none
     const regOf = (d) => { try { const k = E.get('Game').regionOfDex(d.id); if (k) return k; } catch (__e) { /* older game */ } const n = d.num ?? d.id; return n >= r.dex[0] && n <= r.dex[1] ? key : null; };
-    return Object.values(D()).filter((d) => regOf(d) === key && !d.unique).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
+    return Object.values(D()).filter((d) => regOf(d) === key && !isSpecial(d.id)).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
   }
+  // 4.0.0-beta.32 (Jimmy: "Spiky-eared Pichu you get from breeding Pikachu, a 1% chance"): "unique" in the game's data
+  // means one-only (CONFIG.PENSION.ONE_ONLY - Spiky-eared Pichu, bred from Pikachu or Raichu at 1%), not uncatchable. The
+  // left-out ones are the game's SPECIALS list only: Pika'Squette (Pikachu with a cap) and Pikachu Illustrator.
+  function isSpecial(id) { try { return !!E.get('SPECIALS')?.has?.(+id); } catch { return false; } }
   // 4.0.0-beta.31 (Jimmy 2026-12-14: "compare it to the actual game - I don't think we can capture Pikachu Illustrator or
   // the one with a hat, but the game's Pokédex shows I'm not missing them"): the game counts a region's Pokédex as its
   // species numbers only (Game.regionDexIds: Kanto 1-151 - any form of a species counts for it). Forms (Arceus plates,
@@ -2776,7 +2783,7 @@ const DexInfo = (() => {
     const r = (E.get('STORY.REGIONS') || []).find((x) => x && x.key === key); if (!r?.dex) return [];
     let ids = null; try { ids = E.get('Game').regionDexIds(r); } catch (__e) { /* older game */ }
     if (!Array.isArray(ids) || !ids.length) ids = Object.values(D()).filter((d) => d.id >= r.dex[0] && d.id <= r.dex[1]).map((d) => d.id);
-    return ids.filter((id) => D()[id] && !D()[id].unique);
+    return ids.filter((id) => D()[id] && !isSpecial(id));
   }
   function formIds(key) { const sp = new Set(speciesIds(key)); return regionIds(key).filter((id) => !sp.has(id)); }
 
