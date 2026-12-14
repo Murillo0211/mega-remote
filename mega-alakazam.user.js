@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.32
+// @version      4.0.0-beta.33
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.32';
+const VERSION = '4.0.0-beta.33';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11594,6 +11594,10 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
   const DEFAULT = ['lucarionite', 'slowbronite', 'gyaradosite', 'abomasite', 'altarianite']; // Lucario + the Best Megas with a raid
   const raids = () => t(() => MC().RAIDS, []) || [];
   const raidOf = (k) => raids().find((r) => r.key === k);
+  // 4.0.0-beta.33 (game v0.6.24): once the normal stone is found the raid's Mega is always shiny, and the stone chance
+  // climbs after wins without it (MegaChapters.gemChance / pityUp - "▲ Mega Gem chance rising"); read the game's own
+  // number instead of the old flat 3% / "only a shiny Mega, ~0.3%"
+  const chanceTxt = (k) => { const sh = !!t(() => MG().found(k, false)) && !t(() => MG().found(k, true)); const c = t(() => MC().gemChance(k, sh), null); const up = t(() => MC().pityUp(k), false); return c == null ? '' : `${c >= 1 ? '100' : c < 0.1 ? (c * 100).toFixed(1).replace(/\.0$/, '') : Math.round(c * 100)}% a win for the ${sh ? 'shiny' : 'normal'} stone${up ? ' (▲ rising after wins without it)' : ''}`; };
   // what's still wanted from a raid: the shiny stone for an always-shiny raid, else the normal one
   const wantShiny = (k) => !!raidOf(k)?.shiny;
   // 3.0.0-beta.111 (Jimmy: "make sure it gets both the normal and the shiny"): the shiny stone is hunted too when you
@@ -11648,10 +11652,10 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
         if (sim && sim.uids.some((u) => !home.has(u))) { const gone = sim.uids.filter((u) => !home.has(u)).map(nmU); Legends.dropSim(id); autoTeam(id); Log.add(`Mega Raid: ${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} away (Underground) - finding a ${title(k)} raid team from who is home instead of waiting`); return `finding a ${title(k)} raid team from who is home…`; }
         if (sim) { const same = zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u); if (!same) { const r = setTeam(id, sim.uids); if (!r.ok) return 'waiting: ' + r.why; } }
         else if (zt.length < 6) { autoTeam(id); return `finding the best team for the ${title(k)} raid in the game's engine…`; }
-        if (!g.told || g.told !== k + ':' + new Date().getHours()) { g.told = k + ':' + new Date().getHours(); Log.add(`Mega Raid: the ${title(k)} raid is on at ${where(k)} - going in (${wins(k)} wins so far, ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win)`); }
+        if (!g.told || g.told !== k + ':' + new Date().getHours()) { g.told = k + ':' + new Date().getHours(); Log.add(`Mega Raid: the ${title(k)} raid is on at ${where(k)} - going in (${wins(k)} wins so far, ${chanceTxt(k) || 'chance unknown'})`); }
         return (await ctx.enter(id)) ? `entered the ${title(k)} raid` : `entering the ${title(k)} raid…`;
       }
-      return `${title(k)} raid at ${where(k)} · ${wins(k)} wins so far${wantShiny(k) ? ' · always shiny: the first win drops the shiny stone' : needNormal(k) ? ` · ${Math.round((+E.get('CONFIG')?.MEGA_CHAPTER?.GEM || 0.03) * 100)}% a win${needShiny(k) ? ', then the shiny stone (you have a shiny one)' : ''}` : ' · normal stone found - now the shiny one (only a shiny Mega drops it, ~0.3% a win)'}`;
+      return `${title(k)} raid at ${where(k)} · ${wins(k)} wins so far${wantShiny(k) ? ' · always shiny: the first win drops the shiny stone' : needNormal(k) ? ` · ${chanceTxt(k)}${needShiny(k) ? ', then the shiny stone' : ''}` : ` · normal stone found - its Mega is always shiny now · ${chanceTxt(k)}`}`;
     },
   };
   // a stone drop shows up in the Log (watched, as the game gives it inside the fight)
