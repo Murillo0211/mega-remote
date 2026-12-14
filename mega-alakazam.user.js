@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.28
+// @version      4.0.0-beta.29
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.28';
+const VERSION = '4.0.0-beta.29';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5500,11 +5500,12 @@ const GemFocus = (() => {
     ['Vanilluxe', 'Uncommon', 5, 61, 'League #5'], ['Weavile', 'Uncommon', 6, 58, 'League #4'], ['Skuntank', 'Uncommon', 7, 57, 'Elite #16'], ['Exeggutor', 'Uncommon', 8, 56, 'Elite #4'],
     ['Magnezone', 'Uncommon', 9, 55, 'League #12'], ['Toxicroak', 'Uncommon', 10, 52, 'League #21'],
   ];
-  // 3.0.0-beta.79: the Discord's Best Megas Top 20 (game v0.6.01, Dec 8 2026). A Mega ranks up with Opals of its types
-  // (3 Legendary gems of a type fuse into 1 Opal in the Underground); it starts from a rank-0 Pokémon and stays Mega.
-  // They show here once you have that Mega.
-  const MEGA = [['Mega Venusaur', 'Mega', 1, null, 'best Mega in Elite legendary fights'], ['Mega Tyranitar', 'Mega', 2, null, 'best Mega in Elite Leagues'], ['Mega Garchomp', 'Mega', 3, null, ''], ['Mega Swampert', 'Mega', 4, null, ''], ['Mega Salamence', 'Mega', 5, null, ''], ['Mega Camerupt', 'Mega', 6, null, ''], ['Mega Blastoise', 'Mega', 7, null, ''], ['Mega Ampharos', 'Mega', 8, null, ''], ['Mega Slowbro', 'Mega', 9, null, ''], ['Mega Abomasnow', 'Mega', 10, null, ''], ['Mega Metagross', 'Mega', 11, null, ''], ['Mega Gallade', 'Mega', 12, null, ''], ['Mega Heracross', 'Mega', 13, null, ''], ['Mega Gardevoir', 'Mega', 14, null, ''], ['Mega Gyarados', 'Mega', 15, null, ''], ['Mega Altaria', 'Mega', 16, null, ''], ['Mega Charizard Y', 'Mega', 17, null, ''], ['Mega Scizor', 'Mega', 18, null, ''], ['Mega Aerodactyl', 'Mega', 19, null, ''], ['Mega Kangaskhan', 'Mega', 20, null, '']];
-  const tagOf = (r) => r[1] === 'Mega' ? `Best Megas #${r[2]}${r[4] ? ` · ${r[4]}` : ''} · ranks up with Opals` : (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
+  // 4.0.0-beta.29: the Discord's Best Megas Top 20 (@destryyy), re-scored Dec 13 2026 with the Elite Leagues left out (only
+  // the Elite legendary fights and the Underground count now): Gyarados and Heracross on top, Tyranitar down to #8.
+  // Since v0.6.2 a Mega ranks up with gems of its types at its species' rarity (rare from 600 base stats); a legendary's
+  // Mega (Primal Kyogre) with Supreme Gems (the former Opals). r[5] = that rarity. They show here once you have that Mega.
+  const MEGA = [['Mega Gyarados', 'Mega', 1, null, 'best Mega: strong in Elite legendary fights and the Underground', 'rare'], ['Mega Heracross', 'Mega', 2, null, 'strong in Elite legendary fights and the Underground', 'rare'], ['Mega Abomasnow', 'Mega', 3, null, '', 'uncommon'], ['Mega Venusaur', 'Mega', 4, null, 'best Mega in Elite legendary fights', 'rare'], ['Mega Metagross', 'Mega', 5, null, '', 'rare'], ['Mega Garchomp', 'Mega', 6, null, '', 'rare'], ['Mega Swampert', 'Mega', 7, null, '', 'rare'], ['Mega Tyranitar', 'Mega', 8, null, 'most of its edge was in the Elite Leagues', 'rare'], ['Mega Altaria', 'Mega', 9, null, '', 'uncommon'], ['Mega Gallade', 'Mega', 10, null, '', 'rare'], ['Mega Slowbro', 'Mega', 11, null, '', 'uncommon'], ['Mega Salamence', 'Mega', 12, null, '', 'rare'], ['Mega Ampharos', 'Mega', 13, null, '', 'rare'], ['Mega Aggron', 'Mega', 14, null, '', 'rare'], ['Mega Scizor', 'Mega', 15, null, '', 'rare'], ['Mega Steelix', 'Mega', 16, null, '', 'rare'], ['Mega Charizard Y', 'Mega', 17, null, '', 'rare'], ['Mega Lucario', 'Mega', 18, null, '', 'rare'], ['Primal Kyogre', 'Mega', 19, null, 'best in the Underground, takes the Elite legendary slot', 'Supreme'], ['Mega Lopunny', 'Mega', 20, null, '', 'uncommon']];
+  const tagOf = (r) => r[1] === 'Mega' ? `Best Megas #${r[2]}${r[4] ? ` · ${r[4]}` : ''} · ranks up with ${r[5] === 'Supreme' ? 'Supreme Gems' : `${r[5] || 'its'} gems of its types`}` : (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
   // the Discord's top player (has cleared everything and every Elite tier) - his rank-5 picks, Jimmy 2026-11-23:
   // a tag on the ones the lists have, and listed last (after the lists) for the ones they don't
   const TOP = ['Skuntank', 'Venomoth', 'White Kyurem', 'Dialga', 'Metagross', 'Magcargo', 'Gardevoir'];
@@ -8620,29 +8621,40 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // the Pokémon worth trying for this bay: the strongest, plus the best against the theme's types and the guards of
   // the floors the run starts at (a guard every GUARD_EVERY floors, x GUARD_MULT strength - the start floor's
   // guard is the first wall: a plain Lv 100 team lost to it on floor 100)
-  // the Discord guide "Underground Expedition Picks" (@destryyy) - 3.0.0-beta.89: the v0.6.01 rerun (Dec 8 2026), Rank 5
-  // trios from floor 1 (at Rank 0 every trio stalls near floor 100, where ranked foes start): the best 8 per theme, then
-  // the best 8 non-legendaries. The ones you own always get tried by the simulator, and the guide's top trio you own
-  // is a starting team. The game's own expedition simulation still decides (your levels, ranks, start floor and
-  // today's guards differ from the guide's). Game theme keys: dark = Shadowy, galleries = Tunnels.
+  // the Discord guide "Underground Expedition Picks" (@destryyy) - 4.0.0-beta.29: the v0.6.233 rerun (build b2c3cb2405, Dec 13
+  // 2026), Rank 5 trios from floor 1 (at Rank 0 every trio stalls near floor 100, where the ranked foes start): the best 8
+  // per theme, then the best 8 non-legendaries, then the best 8 Megas - each Mega tried as the 3rd beside the guide's two
+  // named legendaries (MEGA_WITH). The ones you own always get tried by the simulator, and the guide's top trio you own -
+  // and its two legendaries + your best Mega of the list - are starting teams. The game's own expedition simulation still
+  // decides (your levels, ranks, start floor and today's guards differ from the guide's). The game sets no Mega limit on
+  // an expedition team. Game theme keys: dark = Shadowy, galleries = Tunnels.
   const GUIDE = {
-    flooded: ['Reshiram', 'Dialga', 'Black Kyurem', 'Arceus (Psychic)', 'Giratina (Origin Forme)', 'Palkia', 'Regigigas', 'Ho-Oh',
-      'Slaking', 'Ferrothorn', 'Heracross', 'Venusaur', 'Vileplume', 'Roserade', 'Metagross', 'Goodra'],
-    volcanic: ['Kyogre', 'Palkia', 'Suicune', 'Groudon', 'Giratina', 'Volcanion', 'Arceus (Water)', 'Dialga',
-      'Slaking', 'Vaporeon', 'Feraligatr', 'Kingdra', 'Octillery', 'Walrein', 'Garchomp', 'Gyarados'],
-    crystal: ['Reshiram', 'Ho-Oh', 'Entei', 'Arceus (Ghost)', 'Palkia', 'Kyogre', 'Groudon', 'Yveltal',
-      'Slaking', 'Chandelure', 'Metagross', 'Delphox', 'Dusknoir', 'Darmanitan', 'Emboar', 'Gallade'],
-    dark: ['Ho-Oh', 'Dialga', 'White Kyurem', 'Reshiram', 'Entei', 'Yveltal', 'Arceus (Steel)', 'Heatran',
-      'Slaking', 'Darmanitan', 'Arcanine', 'Magnezone', 'Rampardos', 'Nidoqueen', 'Skuntank', 'Mamoswine'],
-    ancient: ['Yveltal', 'Groudon', 'Zekrom', 'Rayquaza', 'Arceus (Psychic)', 'Landorus (Therian Forme)', 'Giratina (Origin Forme)', 'Mewtwo',
-      'Gyarados', 'Garchomp', 'Salamence', 'Dragonite', 'Slaking', 'Musharna', 'Braviary', 'Hippowdon'],
-    galleries: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Kyogre', 'Regigigas', 'Dialga', 'Xerneas', 'Slaking',
-      'Chandelure', 'Glaceon', 'Skuntank', 'Armaldo', 'Muk', 'Beartic', 'Tyrantrum'],
+    flooded: ['Reshiram', 'Dialga', 'Black Kyurem', 'Palkia', 'Arceus (Psychic)', 'Regigigas', 'Ho-Oh', 'Giratina',
+      'Slaking', 'Darmanitan (Zen Mode)', 'Ferrothorn', 'Venusaur', 'Heracross', 'Vileplume', 'Metagross', 'Salamence',
+      'Mega Rayquaza', 'Mega Ampharos', 'Primal Kyogre', 'Mega Garchomp', 'Mega Mewtwo X', 'Mega Sceptile', 'Primal Groudon', 'Mega Gyarados'],
+    volcanic: ['Kyogre', 'Palkia', 'Suicune', 'Groudon', 'Volcanion', 'Giratina (Origin Forme)', 'Arceus (Psychic)', 'White Kyurem',
+      'Slaking', 'Vaporeon', 'Feraligatr', 'Kingdra', 'Octillery', 'Walrein', 'Clawitzer', 'Garchomp',
+      'Primal Kyogre', 'Primal Groudon', 'Mega Garchomp', 'Mega Heracross', 'Mega Abomasnow', 'Mega Venusaur', 'Mega Salamence', 'Mega Rayquaza'],
+    crystal: ['Ho-Oh', 'Reshiram', 'Entei', 'Arceus (Ghost)', 'Palkia', 'Darmanitan (Zen Mode)', 'Kyogre', 'Yveltal',
+      'Slaking', 'Chandelure', 'Delphox', 'Metagross', 'Dusknoir', 'Emboar', 'Gallade',
+      'Primal Groudon', 'Mega Tyranitar', 'Mega Mewtwo X', 'Mega Gallade', 'Mega Garchomp', 'Mega Lopunny', 'Mega Mewtwo Y', 'Mega Aggron'],
+    dark: ['Ho-Oh', 'Entei', 'Dialga', 'Reshiram', 'White Kyurem', 'Yveltal', 'Arceus (Steel)', 'Heatran',
+      'Slaking', 'Darmanitan (Zen Mode)', 'Arcanine', 'Magnezone', 'Excadrill', 'Rampardos', 'Mamoswine', 'Emboar',
+      'Mega Metagross', 'Mega Gallade', 'Mega Mewtwo X', 'Mega Lucario', 'Mega Slowbro', 'Mega Tyranitar', 'Mega Lopunny', 'Mega Pinsir'],
+    ancient: ['Yveltal', 'Groudon', 'Arceus (Psychic)', 'Zekrom', 'Rayquaza', 'Landorus (Therian Forme)', 'Giratina (Origin Forme)', 'Mewtwo',
+      'Gyarados', 'Garchomp', 'Salamence', 'Dragonite', 'Musharna', 'Slaking', 'Braviary', 'Exeggutor',
+      'Primal Kyogre', 'Mega Abomasnow', 'Mega Slowbro', 'Mega Audino', 'Mega Latias', 'Mega Mewtwo X', 'Mega Salamence', 'Primal Groudon'],
+    galleries: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Regigigas', 'Dialga', 'Kyogre', 'Slaking', 'Xerneas',
+      'Darmanitan (Zen Mode)', 'Chandelure', 'Glaceon', 'Armaldo', 'Tyrantrum', 'Beartic', 'Delphox',
+      'Mega Mewtwo X', 'Mega Metagross', 'Mega Steelix', 'Mega Manectric', 'Mega Aggron', 'Mega Tyranitar', 'Mega Ampharos', 'Mega Lucario'],
   };
+  // the two legendaries each theme's Best Mega list was played beside (the guide: "one a team, sent with Reshiram + Dialga")
+  const MEGA_WITH = { flooded: ['Reshiram', 'Dialga'], volcanic: ['Kyogre', 'Palkia'], crystal: ['Ho-Oh', 'Reshiram'], dark: ['Ho-Oh', 'Entei'], ancient: ['Yveltal', 'Groudon'], galleries: ['White Kyurem', 'Ho-Oh'] };
   // the themes in English, as the Discord guide names them (the game's own names are French: Inondés, Volcaniques…)
   const THEME_EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
   const themeName = (t) => THEME_EN[t?.key] || t?.name || t?.key || '?';
   const norm = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+  const safe0 = (f) => { try { return f(); } catch { return ''; } };
   // your best copy (highest level, then rank) of each guide pick for this theme, in the guide's order
   function guidePicks(pool, theme) {
     const list = GUIDE[theme?.key] || []; if (!list.length) return [];
@@ -8679,12 +8691,15 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     let team = []; for (const m of short.slice().sort((a, b) => cov(b) - cov(a))) { if (team.length >= size) break; if (!team.some((t) => Sim.species(t) === Sim.species(m))) team.push(m); }
     // the guide's top trio you own: start there when it does better (the search then tries swaps from the better one)
     const gTeam = []; for (const m of guide) { if (gTeam.length >= size) break; if (!gTeam.some((t) => Sim.species(t) === Sim.species(m))) gTeam.push(m); }
+    // beta.29: ...and the guide's Mega trio - its two named legendaries + your best Mega of that theme's list
+    const mTeam = (() => { const w = (MEGA_WITH[theme?.key] || []).map((n) => guide.find((m) => norm(safe0(() => GemFocus.nameOf(m.id))) === norm(n))).filter(Boolean); const mg = guide.find((m) => /^(mega|primal) /i.test(safe0(() => GemFocus.nameOf(m.id)) || '') && !w.some((x) => Sim.species(x) === Sim.species(m))); return w.length === 2 && mg ? [...w, mg] : []; })();
     // the search keeps the best few teams it saw, then re-runs each FINAL_RUNS times and keeps the one that does best
     // on a bad run - one lucky pair of runs no longer decides
     const seen = new Map(), key = (t) => t.map((m) => m.uid).sort().join(',');
     const note = (t, d) => { const k = key(t), v = scoreOf(d, aim); if (!seen.has(k) || seen.get(k).v < v) seen.set(k, { t, v }); };
     let bestD = await depth(team, theme, from), best = scoreOf(bestD, aim); note(team, bestD);
     if (gTeam.length === size && key(gTeam) !== key(team)) { const d = await depth(gTeam, theme, from), v = scoreOf(d, aim); note(gTeam, d); if (v > best) { team = gTeam; bestD = d; best = v; } }
+    if (mTeam.length === size && key(mTeam) !== key(team) && key(mTeam) !== key(gTeam)) { const d = await depth(mTeam, theme, from), v = scoreOf(d, aim); note(mTeam, d); if (v > best) { team = mTeam; bestD = d; best = v; } }
     for (let pass = 0; pass < 2; pass++) {
       let better = false;
       for (let slot = 0; slot < size; slot++) {
