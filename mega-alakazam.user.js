@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.34
+// @version      4.0.0-beta.35
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.34';
+const VERSION = '4.0.0-beta.35';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3267,6 +3267,9 @@ Views.planAdd = (w, ui, esc) => {
     h += `<div class="note dim">Mega keeps every Elite Legendary's next tier simulated in the game's engine. This task adds the easiest tier at or above the bar to your queue, one at a time, and looks again after each win. Tiers under the bar wait until ranks or levels lift them.</div>
       <div class="row" style="gap:8px;margin-top:6px"><span>Fight tiers at</span><select class="sel" data-act="eliteall-min" style="width:auto">${[10, 25, 50, 75].map((n) => `<option value="${n}" ${(ui.eliteAllMin || 10) === n ? 'selected' : ''}>${n}% or better</option>`).join('')}</select></div>
       <button class="btn" style="margin-top:8px" data-act="plan-add-eliteall" ${Plan.hasType('eliteall') ? 'disabled' : ''}>${Plan.hasType('eliteall') ? 'In your queue' : 'Add to plan'}</button>`;
+  } else if (ui.addType === 'chroma') {
+    h += `<div class="note dim">Since game v0.6.24 every legendary has a shiny raid: it opens once you beat its Elite V and is fought at Elite tier 5 against its shiny form - win to catch it. Deoxys: after its Elite V, each week opens the shiny raid of that week's form. Genesect: once you have shiny Genesect and a Drive form, that Drive's shiny raid opens. This task watches for open ones and adds each to your queue as an Elite task (it finishes the tiers first if needed).</div>
+      <button class="btn" style="margin-top:8px" data-act="plan-add-chroma" ${Plan.hasType('chroma') ? 'disabled' : ''}>${Plan.hasType('chroma') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'lmraid') {
     h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. You beat it tier by tier like an Elite: tier 1 catches the Mega, tiers 2, 4 and 5 give a Supreme Gem, tier 3 a frame. This task watches for the raid each week and adds its Elite run to your queue.</div>
       <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In your queue' : 'Add to plan'}</button>`;
@@ -3798,6 +3801,7 @@ const Tasks = (() => {
     { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
     { k: 'eliteall', cat: 'evt', ic: 'gift', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
+    { k: 'chroma', cat: 'evt', ic: 'shiny', name: 'Elite Shiny Raids', t: 'chroma', one: 1, hint: 'A legendary\'s shiny raid opens after its Elite V (Deoxys: the week\'s form; Genesect: each Drive). Adds each open one to your queue.' },
     { k: 'lmraid', cat: 'evt', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
     { k: 'mraid', cat: 'evt', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
     { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
@@ -4478,6 +4482,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-mraid') { if (!Plan.hasType('mraid')) Plan.add('mraid', { keys: [...(planUi.mraidPick || MegaRaidHunt.DEFAULT)] }); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'eliteall-quick') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: 0.1 }); renderBody(true); return; }
     if (act === 'plan-add-eliteall') { if (!Plan.hasType('eliteall')) Plan.add('eliteall', { min: (planUi.eliteAllMin || 10) / 100 }); planUi.addType = 'legend'; renderBody(true); return; }
+    if (act === 'plan-add-chroma') { if (!Plan.hasType('chroma')) Plan.add('chroma', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-lmraid') { if (!Plan.hasType('lmraid')) Plan.add('lmraid', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-noel') { if (!Plan.hasType('noel')) Plan.add('noel', {}); planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-fete15') { if (!Plan.hasType('fete15')) Plan.add('fete15', {}); planUi.addType = 'legend'; renderBody(true); }
@@ -10041,45 +10046,59 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   const SKIP = 0.10, CAP = 15 * 60_000, REST = 2 * 3600_000, RESIM = 6 * 3600_000;
   const eliteBusy = new Set();
   const zoneObj = (id) => (LZ()?.ZONES || []).find((z) => +z.id === +id) || null;
+  // 4.0.0-beta.35 (game v0.6.24 shiny raids, Jimmy: "all of them"): "tier 6" = a legendary's shiny raid ("raid chroma"),
+  // the game's Adventure.startZone(id, 6) - open once its Elite V is beaten (LegendZones.chromaStage 1, won 2, caught 3).
+  // A form's own shiny raid (Deoxys's form of the week, Genesect's Drives - zones with chromaOf) opens at stage 2 and has
+  // no tiers. It's fought at Elite tier 5 (the game's M = 5), so its team is the tier-5 one.
+  const chromaSt = (foe) => { try { return LZ()?.chromaOn?.() ? +LZ().chromaStage(+foe) || 0 : 0; } catch { return 0; } };
+  const nextOf = (g, lz) => {
+    const z = zoneObj(g.foe);
+    if (z?.chromaOf) { const st = chromaSt(g.foe); return st === 1 || st === 2 ? 6 : 0; }
+    const best = +lz.eliteBest(g.foe) || 0;
+    if ((g.upTo || 5) >= 6 && best >= 5) { const st = chromaSt(g.foe); return st === 1 || st === 2 ? 6 : 0; }
+    return +lz.eliteNext(g.foe) || 0;
+  };
+  const safe0 = (f) => { try { return f(); } catch { return null; } };
+  const inTier = (a, foe, next) => +(a.zone?.id) === +foe && (next === 6 ? !!a.zone?.chroma : +(a.zone?.elite) === next && !a.zone?.chroma);
   const elite = {
     uses: 'screen',
-    label: (g) => `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`,
+    label: (g) => zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`,
     sprite: (g) => g.foe,
-    progress: (g) => ({ have: Math.min(g.upTo || 5, +(LZ()?.eliteBest(g.foe)) || 0), need: g.upTo || 5, unit: 'tiers' }),
+    progress: (g) => ({ have: Math.min(g.upTo || 5, (+(LZ()?.eliteBest(g.foe)) || 0) + ((g.upTo || 5) >= 6 && chromaSt(g.foe) >= 3 ? 1 : 0)), need: g.upTo || 5, unit: 'tiers' }),
     check(g) {
       const lz = LZ(), z = zoneObj(g.foe); if (!lz || !z) return { state: 'wait', why: 'not in the game data' };
-      const best = +lz.eliteBest(g.foe) || 0, next = +lz.eliteNext(g.foe) || 0;
-      if (best >= (g.upTo || 5) || !next) return { state: 'done', why: `tier ${best} beaten` };
-      if (!lz.eliteShown(z)) return { state: 'wait', why: 'catch it first (and unlock the Underground)' };
-      const inIt = +(S().adv?.zone?.id) === +g.foe && +(S().adv?.zone?.elite) === next;
-      if (!inIt && !lz.eliteOpen(z)) return { state: 'wait', why: 'its zone is closed right now' };
-      if (!inIt && !lz.eliteCan(g.foe, next)) return { state: 'wait', why: `tier ${next} is locked for a while after a loss` };
-      if (eliteBusy.has(`L${g.foe}:${next}`)) return { state: 'wait', why: `simulating tier ${next}…` };
+      const best = +lz.eliteBest(g.foe) || 0, next = nextOf(g, lz), simT = Math.min(next, 5);
+      if (!next || (next < 6 && best >= Math.min(g.upTo || 5, 5) && (g.upTo || 5) < 6)) return { state: 'done', why: chromaSt(g.foe) >= 3 ? 'shiny caught' : `tier ${best} beaten` };
+      if (next < 6 && !lz.eliteShown(z)) return { state: 'wait', why: 'catch it first (and unlock the Underground)' };
+      const inIt = inTier(S().adv || {}, g.foe, next);
+      if (!inIt && !(z.chromaOf && next === 6) && !lz.eliteOpen(z)) return { state: 'wait', why: 'its zone is closed right now' };
+      if (!inIt && next < 6 && !lz.eliteCan(g.foe, next)) return { state: 'wait', why: `tier ${next} is locked for a while after a loss` };
+      if (eliteBusy.has(`L${g.foe}:${simT}`)) return { state: 'wait', why: `simulating ${next === 6 ? 'its shiny raid (tier 5 team)' : `tier ${next}`}…` };
       if (!inIt && g.rest && g.rest.tier === next && Date.now() < g.rest.until) return { state: 'wait', why: `tier ${next} set aside after ${g.rest.why} - back ${new Date(g.rest.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` };
       // an old result is simulated again (ranks and levels change)
-      { const o = EliteSim.get(`L${g.foe}:${next}`); if (o && !inIt && Date.now() - (o.at || 0) > RESIM) EliteSim.drop(`L${g.foe}:${next}`); }
-      const sim = EliteSim.get(`L${g.foe}:${next}`);
-      if (!sim) { eliteBusy.add(`L${g.foe}:${next}`); EliteSim.legend(g.foe, next).then((r) => r && Log.add(`${name(g.foe)} elite tier ${next}: best team ${Math.round(r.ko * 100)}%`)).catch((e) => Log.add(`elite sim failed: ${e?.message || e}`)).finally(() => eliteBusy.delete(`L${g.foe}:${next}`)); return { state: 'wait', why: `simulating tier ${next}…` }; }
+      { const o = EliteSim.get(`L${g.foe}:${simT}`); if (o && !inIt && Date.now() - (o.at || 0) > RESIM) EliteSim.drop(`L${g.foe}:${simT}`); }
+      const sim = EliteSim.get(`L${g.foe}:${simT}`);
+      if (!sim) { eliteBusy.add(`L${g.foe}:${simT}`); EliteSim.legend(g.foe, simT).then((r) => r && Log.add(`${name(g.foe)} elite tier ${simT}: best team ${Math.round(r.ko * 100)}%`)).catch((e) => Log.add(`elite sim failed: ${e?.message || e}`)).finally(() => eliteBusy.delete(`L${g.foe}:${simT}`)); return { state: 'wait', why: `simulating tier ${next}…` }; }
       if (sim.ko < SKIP && !g.force && !inIt) return { state: 'wait', why: `tier ${next} looks too strong for now (best team ${Math.round(sim.ko * 100)}% a try in the game's engine) - rank up / level, or press ▶ to try anyway` };
       return { state: 'ready', why: null };
     },
     async step(g) {
-      const lz = LZ(), next = +lz.eliteNext(g.foe) || 0, a = S().adv || {};
+      const lz = LZ(), next = nextOf(g, lz), simT = Math.min(next, 5), a = S().adv || {};
       if ((g.lastBest ?? null) !== null && (+lz.eliteBest(g.foe) || 0) > g.lastBest) {
         const b = +lz.eliteBest(g.foe), rw = E.get('CONFIG')?.ELITE?.REWARDS?.[b];
         Log.add(`${name(g.foe)}: elite tier ${b} beaten!`); Notify.send('win', `Elite ${name(g.foe)} tier ${b} beaten!`, rw === 'gem' ? `You earned a ${EliteInfo.gemLabel(lz.eliteGem(g.foe))} gem` : 'You earned its frame');
       }
       g.lastBest = +lz.eliteBest(g.foe) || 0; Plan.save();
-      const inIt = +(a.zone?.id) === +g.foe && +(a.zone?.elite) === next;
-      let sim = EliteSim.get(`L${g.foe}:${next}`);
+      const inIt = inTier(a, g.foe, next);
+      let sim = EliteSim.get(`L${g.foe}:${simT}`);
       // only CONFIG.ELITE.LEGENDS (1) Legendary/Mythical per Elite team - the game drops the others, so a team of 6
       // Legendaries fights 1v1 (2026-11-21, Elite Genesect). Drop such a saved sim and simulate a legal team.
       const cap = +(E.get('CONFIG')?.ELITE?.LEGENDS) || 1, DX = E.get('Game.DEX') || {};
       const legs = (uids) => (uids || []).filter((u) => { const m = E.read('Game.getMon', null, u); const d = m && DX[m.id]; return d && (d.legendary || d.mythical); }).length;
-      if (sim && legs(sim.uids) > cap) { try { EliteSim.drop(`L${g.foe}:${next}`); } catch (__e) { __h('70-plan-16-elite:48', __e); } sim = null; }
+      if (sim && legs(sim.uids) > cap) { try { EliteSim.drop(`L${g.foe}:${simT}`); } catch (__e) { __h('70-plan-16-elite:48', __e); } sim = null; }
       const zt0 = E.read('Game.zoneTeam', [], g.foe) || [];
       if (!sim && legs(zt0) > cap) {
-        if (!g.simming) { g.simming = Date.now(); Log.add(`${name(g.foe)} elite: the team had ${legs(zt0)} Legendaries but Elite allows ${cap} - simulating a legal team`); EliteSim.legend(g.foe, next, { force: true }).catch(() => {}).finally(() => { g.simming = 0; Plan.save(); }); }
+        if (!g.simming) { g.simming = Date.now(); Log.add(`${name(g.foe)} elite: the team had ${legs(zt0)} Legendaries but Elite allows ${cap} - simulating a legal team`); EliteSim.legend(g.foe, simT, { force: true }).catch(() => {}).finally(() => { g.simming = 0; Plan.save(); }); }
         if (inIt && !(a.battle && !a.battle.over)) { try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:52', __e); } }
         return `simulating an Elite team with at most ${cap} Legendary…`;
       }
@@ -10088,27 +10107,28 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         if (a.zone) { try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:57', __e); } return 'leaving the current zone…'; }
         if (sim?.uids?.length) { const zt = E.read('Game.zoneTeam', [], g.foe) || []; if (!(zt.length === sim.uids.length && sim.uids.every((u, i) => zt[i] === u))) { const r = setTeam(g.foe, sim.uids); if (!r.ok) return 'waiting: ' + r.why; } }
         if (Date.now() - (g.enterAt || 0) < 15_000) return 'entering…';
-        { const mt = await MoveTune.ensure(g.foe, E.read('Game.zoneTeam', [], g.foe) || [], Sim.zoneOf(g.foe, next), `${name(g.foe)} elite tier ${next}`); if (mt) return mt; } // which status moves to use (v0.5.12)
+        { const mt = await MoveTune.ensure(g.foe, E.read('Game.zoneTeam', [], g.foe) || [], Sim.zoneOf(g.foe, simT), `${name(g.foe)} ${next === 6 ? 'shiny raid' : `elite tier ${next}`}`); if (mt) return mt; } // which status moves to use (v0.5.12)
         g.enterAt = Date.now();
         { const zt = E.read('Game.zoneTeam', [], g.foe) || []; const why = Guard.team(zt, { need: Math.min(6, sim?.uids?.length || 1), want: sim?.uids || null, minLevel: 50 }); if (why) return Guard.stop(`${name(g.foe)} elite tier ${next}`, why); }
         let ok = false; try { ok = E.call('Adventure.startZone', g.foe, next) !== false; } catch (__e) { __h('70-plan-16-elite:63', __e); }
         try { E.call('App.refresh'); } catch (__e) { __h('70-plan-16-elite:64', __e); }
-        if (ok) Log.add(`${name(g.foe)}: started elite tier ${next}${sim ? ` (sim ${Math.round(sim.ko * 100)}%)` : ''}`);
-        return ok ? `started elite tier ${next}` : `the game would not start tier ${next}`;
+        const what = next === 6 ? 'its shiny raid' : `elite tier ${next}`;
+        if (ok) { Log.add(`${name(g.foe)}: started ${what}${sim ? ` (sim ${Math.round(sim.ko * 100)}% at tier 5)` : ''}`); if (next === 6) safe0(() => Notify.send('daily', `Shiny raid: ${name(g.foe)}`, 'Mega went into its shiny raid')); }
+        return ok ? `started ${what}` : `the game would not start ${what}`;
       }
       // the 15-minute cap: counted from the first try of this tier; leave only between tries
       if (!g.tierAt || g.tierAt.tier !== next) { g.tierAt = { tier: next, at: Date.now() }; Plan.save(); }
       if (!g.force && Date.now() - g.tierAt.at > CAP && !(a.battle && !a.battle.over)) {
         g.rest = { tier: next, until: Date.now() + REST, why: `${Math.round(CAP / 60000)} min without a win` }; g.tierAt = null; Plan.save();
-        try { EliteSim.drop(`L${g.foe}:${next}`); } catch (__e) { __h('70-plan-16-elite:72', __e); }
+        try { EliteSim.drop(`L${g.foe}:${simT}`); } catch (__e) { __h('70-plan-16-elite:72', __e); }
         Log.add(`${name(g.foe)} elite tier ${next}: no win in ${Math.round(CAP / 60000)} min (${+(a.zone?.tries || 1)} tries) - moving on, back in ${Math.round(REST / 3600000)} h`);
         try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:74', __e); }
         return `tier ${next}: 15 min without a win - moving on to the next Elite goal`;
       }
       const tries = +(a.zone?.tries || 1);
-      return `elite tier ${next} vs ${name(a.zone?.foe || g.foe)} · try ${tries}${sim ? ` · sim ${Math.round(sim.ko * 100)}%` : ''}`;
+      return `${next === 6 ? 'shiny raid' : `elite tier ${next}`} vs ${name(a.zone?.foe || g.foe)} · try ${tries}${sim ? ` · sim ${Math.round(sim.ko * 100)}%` : ''}`;
     },
-    finish(g) { const a = S().adv || {}; if (+(a.zone?.id) === +g.foe && a.zone?.elite) { try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:80', __e); } } },
+    finish(g) { const a = S().adv || {}; if (+(a.zone?.id) === +g.foe && (a.zone?.elite || a.zone?.chroma)) { try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-16-elite:80', __e); } } },
   };
   Object.assign(GoalTypes, { elite });
 })();
@@ -11796,6 +11816,33 @@ var Priorities;
     async step() { return 'watching for the weekly raid'; },
   };
   Object.assign(GoalTypes, { lmraid });
+
+  // ---- 3b) Elite Shiny Raids (4.0.0-beta.35, game v0.6.24): a legendary's shiny raid opens after its Elite V; Deoxys's
+  // opens the week's form, Genesect's one per Drive once you have shiny Genesect + that Drive form. This task watches
+  // for open ones and adds each as an Elite task (tiers to 5, then its shiny raid) - one at a time, the easiest first.
+  const chroma = {
+    uses: 'background',
+    label: () => 'Elite Shiny Raids (when they open)',
+    sprite: () => null,
+    check(g) {
+      const LZ = E.get('LegendZones'), D = E.get('Game.DEX') || {};
+      if (!LZ || !safe(() => LZ.chromaOn(), false)) return { state: 'wait', why: 'shiny raids are not in this game version' };
+      const zs = LZ.ZONES || [], st = (z) => +safe(() => LZ.chromaStage(+z.id), 0) || 0;
+      const open = zs.filter((z) => { const s0 = st(z); return z.chromaOf ? s0 === 2 : s0 === 1 || s0 === 2; });
+      const caught = zs.filter((z) => st(z) >= 3).length, v = zs.filter((z) => !z.chromaOf && (+safe(() => LZ.eliteBest(+z.id), 0) || 0) >= 5).length;
+      const queued = Plan.goals.find((x) => !x.done && x.type === 'elite' && (x.upTo || 5) >= 6);
+      const nm = (id) => D[+id]?.name || '#' + id;
+      if (open.length && !queued) {
+        const z = open[0]; Plan.add('elite', { foe: +z.id, upTo: 6 });
+        Log.add(`Elite Shiny Raids: ${nm(z.id)}'s shiny raid is open - added it to your queue${open.length > 1 ? ` (${open.length - 1} more open after it)` : ''}`);
+        safe(() => Notify.send('daily', 'Shiny raid open', `${nm(z.id)} - Mega added it to your queue`));
+      }
+      if (!open.length) return { state: 'wait', why: `none open · a legendary's shiny raid opens after its Elite V (you have ${v} at Elite V)${caught ? ` · ${caught} shiny caught` : ''}` };
+      return { state: 'wait', why: `${open.length} open (${open.slice(0, 4).map((z) => nm(z.id)).join(', ')}${open.length > 4 ? '…' : ''}) · ${queued ? `fighting: ${Plan.label(queued)}` : 'adding the next'}${caught ? ` · ${caught} shiny caught` : ''}` };
+    },
+    async step() { return 'watching for open shiny raids'; },
+  };
+  Object.assign(GoalTypes, { chroma });
 
   // ---- 4) All Elites (4.0.0-beta.5, Jimmy 2026-12-10: "a task that does all elites above 10% - so I don't have to add 1 by 1")
   // Watches every Elite Legendary's next tier (the Elite screen's own numbers: the game's engine, kept 3 h). Whenever
