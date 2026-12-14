@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.38
+// @version      4.0.0-beta.39
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.38';
+const VERSION = '4.0.0-beta.39';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10076,7 +10076,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!next || (next < 6 && best >= Math.min(g.upTo || 5, 5) && (g.upTo || 5) < 6)) return { state: 'done', why: chromaSt(g.foe) >= 3 ? 'shiny caught' : `tier ${best} beaten` };
       if (next < 6 && !lz.eliteShown(z)) return { state: 'wait', why: 'catch it first (and unlock the Underground)' };
       const inIt = inTier(S().adv || {}, g.foe, next);
-      if (!inIt && !(z.chromaOf && next === 6) && !lz.eliteOpen(z)) return { state: 'wait', why: 'its zone is closed right now' };
+      if (z.mega && !inIt) { try { const pr = E.get('MegaRaid')?.loadWeek?.(); if (pr?.catch) pr.catch(() => {}); } catch (__e) { __h('70-plan-16-elite:week', __e); } }
+      if (!inIt && !(z.chromaOf && next === 6) && !lz.eliteOpen(z)) return { state: 'wait', why: z.mega ? (E.get('MegaRaid')?.boss?.() ? 'not this week\'s Legendary Mega Raid (or already finished this week)' : 'asking the game which Mega this week\'s raid has…') : 'its zone is closed right now' };
       if (!inIt && next < 6 && !lz.eliteCan(g.foe, next)) return { state: 'wait', why: `tier ${next} is locked for a while after a loss` };
       if (eliteBusy.has(`L${g.foe}:${simT}`)) return { state: 'wait', why: `simulating ${next === 6 ? 'its shiny raid (tier 5 team)' : `tier ${next}`}…` };
       if (!inIt && g.rest && g.rest.tier === next && Date.now() < g.rest.until) return { state: 'wait', why: `tier ${next} set aside after ${g.rest.why} - back ${new Date(g.rest.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` };
@@ -11807,8 +11808,11 @@ var Priorities;
     check(g) {
       const R = E.get('MegaRaid'), D = E.get('Game.DEX') || {};
       if (!R || !safe(() => R.unlocked(), false)) return { state: 'wait', why: 'opens once the Kalos League is beaten' };
+      // 4.0.0-beta.39: the week's boss comes from the game's server and is only fetched when the Raids screen is opened -
+      // after a reload Mega said "no raid this week yet". Mega asks for it itself (the game spaces the asks 5 min apart).
+      safe(() => { const pr = R.loadWeek(); if (pr?.catch) pr.catch(() => {}); });
       const b = safe(() => R.boss(), null);
-      if (!b) return { state: 'wait', why: 'no Legendary Mega Raid this week yet - the first opens Tuesday, Dec 15' };
+      if (!b) return { state: 'wait', why: safe(() => R.weekFailed(), false) ? 'the game\'s server did not answer which Mega this week\'s raid has - asking again within 5 minutes' : 'asking the game which Mega this week\'s raid has…' };
       const why = safe(() => R.why(b), 'locked'), nm = D[b]?.name || 'this week\'s Mega';
       if (why === 'base') return { state: 'wait', why: `${nm}: ${R.needs(b).filter((n) => !n.ok).map((n) => n.text).join(', ')} first` };
       if (why === 'done') return { state: 'wait', why: `${nm} finished this week - next raid on Tuesday` };
