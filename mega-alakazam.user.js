@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.35
+// @version      4.0.0-beta.36
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.35';
+const VERSION = '4.0.0-beta.36';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11607,6 +11607,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
 // fighting until the hour ends or the stone drops; then the task waits for the next one.
  * =================================================================================================== */
 var MegaRaidHunt;
+var TradeWishes = null; // 4.0.0-beta.36: see 'Trade Wishes' in the Mega Raid module
 // 4.0.0-beta.34 (Jimmy 2026-12-14: "i no longer own some pokemon ... for example i no longer own a Lickitung"): own one
 // now = a Pokémon of that species (any form) in your PC, team, Underground or Day Care. A Pokédex job made for one you
 // no longer own (own: true) ends when you own one again, not when it's registered (it already is).
@@ -11784,6 +11785,9 @@ var Priorities;
       if (!f('audinite', true)) you.push(`Audinite ✨ (${ownsShiny(531) ? 'board your shiny Audino and hatch 25 eggs' : 'needs a shiny Audino first'})`);
       for (const [id, k] of Object.entries(M.RANK_GEMS || {})) if (!f(k, true)) you.push(`${ttl(k)} ✨ (${ownsShiny(+id) ? `your shiny ${D[+id]?.name} to Rank 5` : `needs a shiny ${D[+id]?.name} first`})`);
       if (you.length) out.push({ w: 2.8, t: `Mega stones that need you: ${you.join(' · ')}` });
+      // beta.36: the trades worth looking at (your Wishes ♥ bring them up in 1 offer of 4) - accepting stays your tap
+      const tw = safe(() => TradeWishes.needs(), []) || [];
+      if (tw.length) { const wl = (E.get('Game.S')?.tradeWish || []).map((w) => `${D[w.id]?.name || '#' + w.id}${w.shiny ? ' ✨' : ''}`); out.push({ w: 2.85, t: `Trades to watch for: ${tw.slice(0, 5).map((n) => `${n.shiny ? '✨ ' : ''}${D[n.id]?.name} - ${n.why}`).join(' · ')}${wl.length ? ` · your Wishes ♥: ${wl.join(', ')}` : ''}` }); }
     });
     return out.sort((a, b) => a.w - b.w).slice(0, 7);
   }
@@ -11843,6 +11847,43 @@ var Priorities;
     async step() { return 'watching for open shiny raids'; },
   };
   Object.assign(GoalTypes, { chroma });
+
+  // ---- 3c) Trade Wishes (4.0.0-beta.36, game v0.6.24 world trades; Jimmy: "all of them"). Offers come from the game's
+  // world trainers; a Wish (♥, up to CONFIG.WORLD_TRADE.WISH_MAX = 5) shows up in WISH_RATE (1 in 4) of them. The board
+  // itself is built inside the game's Trades screen (not readable from outside without opening it), so Mega doesn't
+  // watch it - it keeps your free Wish slots on what only a trade can give: Vivillon (trades come in all 18 patterns),
+  // the shinies that unlock a Mega stone, and species you no longer own. It never removes a Wish you set; one it set
+  // goes once it's no longer needed. Accepting a trade gives a Pokémon away, so that stays your tap (Game Mode › Trades).
+  const WISH_MINE = 'mega-wish-mine';
+  const wishNeeds = () => {
+    const M = E.get('Mega'), F = E.get('FORMS'), D = E.get('Game.DEX') || {}, mons = E.get('Game.S')?.mons || [];
+    const found = (k, sh) => safe(() => M.found(k, sh), true), base = (id) => +safe(() => F.baseOf(+id), +id) || +id;
+    const ownsShiny = (id) => mons.some((m) => base(m.id) === +id && m.shiny), out = [];
+    const viv = (safe(() => F.vivillonAll(), []) || []).filter((id) => !World.dex.registered(id));
+    if (viv.length) out.push({ id: 666, shiny: false, why: `${viv.length} Vivillon pattern${viv.length === 1 ? '' : 's'} missing (trades come in any pattern)` });
+    const stone = [[115, 'kangaskhanite', 'Kangaskhanite ✨ (breed it for a shiny egg)'], [531, 'audinite', 'Audinite ✨ (board it, 25 eggs)'], [282, 'gardevoirite', 'Gardevoirite ✨ (Rank 5)'], [373, 'salamencite', 'Salamencite ✨ (Rank 5)'], [445, 'garchompite', 'Garchompite ✨ (Rank 5)']];
+    for (const [id, k, why] of stone) if (D[id] && !found(k, true) && !ownsShiny(id)) out.push({ id, shiny: true, why });
+    for (const r of (E.get('STORY.REGIONS') || []).filter((x) => x?.dex && x.open)) for (const id of safe(() => GoalTypes.notOwned(r.key), []) || []) out.push({ id, shiny: false, why: 'you no longer own one' });
+    return out;
+  };
+  const wishTick = () => {
+    const S = E.get('Game.S'); if (!S || !E.get('CONFIG')?.WORLD_TRADE?.ON) return;
+    const max = +E.get('CONFIG').WORLD_TRADE.WISH_MAX || 5, need = wishNeeds();
+    let mine = []; try { mine = JSON.parse(localStorage.getItem(WISH_MINE) || '[]'); } catch { mine = []; }
+    const key = (w) => `${+w.id}:${w.shiny ? 1 : 0}`, needK = new Set(need.map(key));
+    let list = Array.isArray(S.tradeWish) ? S.tradeWish.slice() : [], changed = [];
+    // a Wish Mega set that isn't needed any more goes (yours stay)
+    list = list.filter((w) => { const drop = mine.includes(key(w)) && !needK.has(key(w)); if (drop) changed.push(`-${(E.get('Game.DEX') || {})[w.id]?.name}${w.shiny ? ' ✨' : ''}`); return !drop; });
+    mine = mine.filter((k) => list.some((w) => key(w) === k));
+    for (const n of need) { if (list.length >= max) break; if (list.some((w) => key(w) === key(n))) continue; list.push({ id: +n.id, shiny: !!n.shiny }); mine.push(key(n)); changed.push(`+${(E.get('Game.DEX') || {})[n.id]?.name}${n.shiny ? ' ✨' : ''}`); }
+    if (!changed.length) return;
+    if (list.length) S.tradeWish = list; else delete S.tradeWish;
+    try { localStorage.setItem(WISH_MINE, JSON.stringify(mine)); E.call('Game.save'); } catch (__e) { __h('70-plan-27-mraid:wish', __e); }
+    Log.add(`Trade Wishes ♥: ${changed.join(', ')} (Mega keeps your free Wish slots on what only a trade gives)`);
+  };
+  setInterval(() => { try { wishTick(); } catch (__e) { __h('70-plan-27-mraid:wishtick', __e); } }, 10 * 60_000);
+  setTimeout(() => { try { wishTick(); } catch (__e) { __h('70-plan-27-mraid:wish0', __e); } }, 90_000);
+  TradeWishes = { needs: wishNeeds, tick: wishTick, mine: () => { try { return JSON.parse(localStorage.getItem(WISH_MINE) || '[]'); } catch { return []; } } };
 
   // ---- 4) All Elites (4.0.0-beta.5, Jimmy 2026-12-10: "a task that does all elites above 10% - so I don't have to add 1 by 1")
   // Watches every Elite Legendary's next tier (the Elite screen's own numbers: the game's engine, kept 3 h). Whenever
