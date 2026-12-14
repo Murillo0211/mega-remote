@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.33
+// @version      4.0.0-beta.34
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.33';
+const VERSION = '4.0.0-beta.34';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -888,10 +888,17 @@ const Sim = (() => {
     const info = cands.map((m) => { const a = setup([m], foeId, z).allies[0]; return { m, v: (a.atk.base * (a.atk.recharge ? 0.5 : 1) * a.hp) / Math.max(1, a.bossHit.base + a.burst.base * 0.4), sm: a.sm, para: (a.atk.fx && a.atk.fx[0] === 'paralysis') || (a.sm && a.sm.st === 'paralysis') }; });
     const byV = [...info].sort((x, y) => y.v - x.v);
     const statusUsers = byV.filter((x) => x.sm && x.sm.st !== 'paralysis').slice(0, 6);
-    const pool = [...new Set([...byV.slice(0, 22), ...statusUsers, ...byV.filter((x) => x.sm).slice(0, 8)].map((x) => x.m))];
+    // 4.0.0-beta.34 (game v0.6.24 "Pokémon conseillés", Jimmy: use the game's recommended Pokémon): the species the game
+    // recommends against this boss - its Elite tips table (LegendZones.eliteTips) or a Legendary Mega Raid's own tips -
+    // join the shortlist (your best copy of each), and a team built from them is one more starting point
+    const tipSet = new Set((() => { try { let ids = Engine.get('LegendZones')?.eliteTips?.(+foeId, +foeId) || []; if (!ids.length) { const MR = Engine.get('MegaRaid'); const b = (MR?.BOSSES || []).find((x) => +x.id === +foeId); if (b) ids = MR.tips(b) || []; } return ids.map(Number); } catch { return []; } })());
+    const baseOf = (id) => { try { return +(Engine.get('FORMS')?.baseOf?.(+id) ?? id) || +id; } catch { return +id; } };
+    const tipMons = tipSet.size ? byV.filter((x) => tipSet.has(+x.m.id) || tipSet.has(baseOf(x.m.id))).map((x) => x.m) : [];
+    const pool = [...new Set([...byV.slice(0, 22), ...statusUsers, ...byV.filter((x) => x.sm).slice(0, 8)].map((x) => x.m).concat(tipMons))];
     const fill = (start, avoidPara) => { const t = [...start]; for (const x of byV) { if (t.length >= 6) break; if (t.some((y) => species(y) === species(x.m)) || (avoidPara && x.para) || !legOk([...t, x.m])) continue; t.push(x.m); } return t; };
     const cur = (Gm().zoneTeam?.(foeId) || []).map((u) => Gm().getMon(u)).filter(Boolean);
-    const starts = [cur.length === 6 && dupFree(cur) && legOk(cur) ? cur.map(lift) : null, fill([], false), fill([], true), ...statusUsers.slice(0, 3).map((x) => fill([x.m], true))].filter(Boolean);
+    const tipStart = (() => { const t = []; for (const m of tipMons) { if (t.length >= 6) break; if (t.some((y) => species(y) === species(m)) || !legOk([...t, m])) continue; t.push(m); } return t.length ? fill(t, false) : null; })();
+    const starts = [cur.length === 6 && dupFree(cur) && legOk(cur) ? cur.map(lift) : null, fill([], false), fill([], true), tipStart, ...statusUsers.slice(0, 3).map((x) => fill([x.m], true))].filter(Boolean);
     const total = starts.length * 6 * pool.length;
     let evals = 0, best = null, slice = performance.now();
     const tops = [];
@@ -3312,8 +3319,8 @@ Views.planAdd = (w, ui, esc) => {
     <div class="note dim">That region's Elite Four + Champion again, at Lv 100 and ranked to the tier (tier 1 = rank 1 … tier 5 = rank 5), with a Pokémon Center before each one. Win all five in a row to win the tier. <b>Every tier pays once: 1 Legendary gem</b> of one of that League's types (you pick it in the game), and tiers 3 and 5 also give a frame. Mega simulates each tier to pick your best 6 (any region's Pokémon can join), shows the odds, and steps back after 10 losses at one tier.</div></div>`;
   } else if (ui.addType === 'region') {
     const isMegaF = (id) => { try { return !!(Engine.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))); } catch { return false; } };
-    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key), f = GoalTypes.formsMissing(r.key); return { ...r, miss: m.length, forms: f.length, megaMiss: f.filter(isMegaF).length }; }).filter((r) => r.miss || r.forms);
-    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss ? `${r.miss} species missing` : 'every species in'}${r.forms ? ` · ${r.forms} extra form${r.forms === 1 ? '' : 's'}${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}` : ''}</option>`).join('')}</select>
+    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key), f = GoalTypes.formsMissing(r.key), o = GoalTypes.notOwned(r.key); return { ...r, miss: m.length, gone: o.length, forms: f.length, megaMiss: f.filter(isMegaF).length }; }).filter((r) => r.miss || r.gone || r.forms);
+    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss ? `${r.miss} species missing` : 'every species in'}${r.gone ? ` · ${r.gone} no longer owned` : ''}${r.forms ? ` · ${r.forms} extra form${r.forms === 1 ? '' : 's'}${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}` : ''}</option>`).join('')}</select>
     <button class="btn" data-act="plan-add-reg" ${ui.addReg ? '' : 'disabled'}>Add to plan</button>
     <div class="note dim">Finds a way to get each missing Pokémon and adds those jobs to your plan right below it: catch in the wild (restarting the chapter when it can't show up any more), level to evolve, or catch the legendary. What it can't do yet is listed with the reason.</div></div>`;
   } else
@@ -7145,10 +7152,10 @@ const Mirror = (() => {
     const ids = DexInfo.regionIds(R.key), reg = (id) => World.dex.registered(id);
     // beta.31: counts as the game counts them (species), forms on their own
     const spIds = DexInfo.speciesIds(R.key), spSet = new Set(spIds), fIds = ids.filter((id) => !spSet.has(id));
-    const list = ids.filter((id) => ui.dex.f === 'all' || (ui.dex.f === 'missing' && !reg(id) && spSet.has(id)) || (ui.dex.f === 'formmiss' && !reg(id) && !spSet.has(id)) || (ui.dex.f === 'noshiny' && !shiny.has(+id)) || (ui.dex.f === 'shiny' && shiny.has(+id)) || (ui.dex.f === 'hunt' && hunts.has(+id)));
+    const list = ids.filter((id) => ui.dex.f === 'all' || (ui.dex.f === 'missing' && !reg(id) && spSet.has(id)) || (ui.dex.f === 'formmiss' && !reg(id) && !spSet.has(id)) || (ui.dex.f === 'notown' && reg(id) && spSet.has(id) && !ownsNow(id)) || (ui.dex.f === 'noshiny' && !shiny.has(+id)) || (ui.dex.f === 'shiny' && shiny.has(+id)) || (ui.dex.f === 'hunt' && hunts.has(+id)));
     return `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:6px">${regs.map((r) => { const l = DexInfo.speciesIds(r.key); return `<button class="btn sm" style="width:auto;padding:8px 12px;${r.key === R.key ? 'background:linear-gradient(90deg,var(--acc),var(--acc))' : ''}" data-act="m-dex-reg" data-v="${r.key}">${esc(r.name)} ${l.filter(reg).length}/${l.length}</button>`; }).join('')}</div>
       <div class="dim" style="margin-top:8px">${esc(R.name)}: ${spIds.filter(reg).length} of ${spIds.length} species, as the game counts them${fIds.length ? ` · forms ${fIds.filter(reg).length} of ${fIds.length} (extra - the game doesn't count them)` : ''} · ✨ ${ids.filter((id) => shiny.has(+id)).length} shiny</div>
-      ${chips([['all', 'All'], ['missing', 'Missing'], ['formmiss', 'Missing Forms'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']], ui.dex.f, 'm-dex-f')}
+      ${chips([['all', 'All'], ['missing', 'Missing'], ['notown', 'Not Owned'], ['formmiss', 'Missing Forms'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']], ui.dex.f, 'm-dex-f')}
       <div class="grid">${list.slice(0, ui.dex.show).map((id) => `<div class="mon" data-act="dexinfo" data-id="${id}" style="cursor:pointer;position:relative">${shiny.has(+id) ? '<span style="position:absolute;top:3px;right:5px">✨</span>' : hunts.has(+id) ? '<span style="position:absolute;top:3px;right:5px">🎯</span>' : ''}<img src="${E.sprite(id)}" loading="lazy" style="${reg(id) ? '' : 'filter:brightness(0);opacity:.45'}"><span class="${reg(id) ? '' : 'dim'}">${esc(nmRaw(id))}</span><div class="dim">#${id % 10000}</div></div>`).join('') || '<div class="dim">Nothing here.</div>'}</div>
       ${list.length > ui.dex.show ? `<button class="btn" data-act="m-dex-more">Show More (${list.length - ui.dex.show})</button>` : ''}
       <div class="dim" style="margin-top:8px">Dark = not registered yet · ✨ = you have a shiny · 🎯 = Mega is hunting its shiny. Click one for how to get it and to hunt a shiny.</div></div>`;
@@ -8409,7 +8416,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     label: (g) => `Level ${g.forDex && g.fromId ? name(g.fromId) : g.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')} to ${g.target || 100}${g.forFoe ? ` (for ${name(g.forFoe)})` : g.forDex ? ` (evolves into ${name(g.forDex)})` : ''}`,
     sprite: (g) => E.read('Game.getMon', {}, g.uids[0])?.id,
     check(g) {
-      if (g.forDex && E.read('Game.inDex', false, g.forDex)) return { state: 'done', why: `${name(g.forDex)} registered` };
+      if (g.forDex && gotDex(g, g.forDex)) return { state: 'done', why: g.own ? `you own a ${name(g.forDex)} again` : `${name(g.forDex)} registered` };
       if (g.forDex) {
         // the species it has to evolve FROM (Deino for Zweilous) - names the goal, even after the Pokémon changed
         if (!g.fromId) { for (const [f, l] of Object.entries(E.get('EVOLUTIONS') || {})) if ((l || []).some((e) => +e.to === +g.forDex)) { g.fromId = +f; Plan.save(); break; } }
@@ -9107,7 +9114,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     label: (g) => `Catch ${name(g.foe)} (${E.get('STORY')?.CHAPTERS?.[g.ch]?.name || 'chapter ' + g.ch})`,
     sprite: (g) => g.foe,
     check(g) {
-      if (g.side ? sideHas(g.foe) : E.read('Game.inDex', false, g.foe)) return { state: 'done', why: 'caught' };
+      if (g.side ? sideHas(g.foe) : gotDex(g, g.foe)) return { state: 'done', why: 'caught' };
       if (g.ch > +(S().adv?.unlocked ?? 0)) return { state: 'wait', why: 'that chapter is not unlocked yet' };
       const spots = wildSpots(g.foe, g.ch);
       if (!spots.length) return { state: 'wait', why: 'not found in that chapter any more' };
@@ -9246,7 +9253,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     label: (g) => `Find ${name(g.foe)} (${g.place || 'special encounter'})`,
     sprite: (g) => g.foe,
     check(g) {
-      if (E.read('Game.inDex', false, g.foe)) return { state: 'done', why: 'caught' };
+      if (gotDex(g, g.foe)) return { state: 'done', why: 'caught' };
       const sp = DexInfo.special(g.foe).find((x) => x.ch === +g.ch) || DexInfo.special(g.foe)[0];
       if (!sp) return { state: 'wait', why: 'no special encounter for it in the game data' };
       if (sp.blockers.length) return { state: 'wait', why: 'needs ' + sp.blockers.join(' · ') };
@@ -9373,7 +9380,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     label: (g) => `Find ${g.need > 1 ? g.need + ' × ' : 'the '}${DexInfo.itemName(g.item)} (${g.place})`,
     sprite: (g) => (g.item.startsWith('egg:') ? +g.item.slice(4) : null),
     check(g) {
-      const got = S().adv?.gifts?.[g.item] || (g.item.startsWith('egg:') ? DexInfo.eggs(+g.item.slice(4)).length || E.read('Game.inDex', false, +g.item.slice(4)) : (+E.read('Game.itemCount', 0, g.item) || 0) >= (g.need || 1));
+      const got = S().adv?.gifts?.[g.item] || (g.item.startsWith('egg:') ? DexInfo.eggs(+g.item.slice(4)).length || gotDex(g, +g.item.slice(4)) : (+E.read('Game.itemCount', 0, g.item) || 0) >= (g.need || 1));
       if (got) return { state: 'done', why: 'found!' };
       const L = DexInfo.loot(g.item).find((x) => x.ch === +g.ch) || DexInfo.loot(g.item)[0];
       if (!L) return { state: 'wait', why: 'not in the game data' };
@@ -9428,7 +9435,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     label: (g) => `Breed ${name(g.foe)} from ${name(g.from)}`,
     sprite: (g) => g.foe,
     check(g) {
-      if (E.read('Game.inDex', false, g.foe)) return { state: 'done', why: 'registered' };
+      if (gotDex(g, g.foe)) return { state: 'done', why: g.own ? 'you own one again' : 'registered' };
       if (DexInfo.eggs(g.foe).length) return { state: 'wait', why: `egg on the way - hatches ${DexInfo.clock(DexInfo.eggs(g.foe)[0].hatchAt)} (Mega hatches it)` };
       if (!E.read('Game.owns', false, g.from)) return { state: 'wait', why: `get ${name(g.from)} first` };
       return { state: 'ready', why: null };
@@ -9972,13 +9979,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // beta.31: missing = the game's species (any form counts), like its own Pokédex; formsMissing = the extras
   function regionMissing(key) { return DexInfo.speciesIds(key).filter((id) => !World.dex.registered(id)); }
   function formsMissing(key) { return DexInfo.formIds(key).filter((id) => !World.dex.registered(id)); }
+  // beta.34: registered once but none left now (released, traded, evolved away) - caught again, the game's auto-catch
+  // takes a species you don't own ("new"), so the wild job works for these too
+  function notOwned(key) { return DexInfo.speciesIds(key).filter((id) => World.dex.registered(id) && !ownsNow(id)); }
   const region = {
     uses: 'background',
     progress: (g) => { const ids = DexInfo.speciesIds(g.reg) || []; return ids.length ? { have: ids.length - regionMissing(g.reg).length, need: ids.length, unit: 'species' } : null; },
     label: (g) => `Complete the ${(E.get('STORY.REGIONS') || []).find((x) => x?.key === g.reg)?.name || g.reg} Pokédex`,
     sprite: () => null,
     check(g) {
-      if (regionMissing(g.reg).length) return { state: 'ready', why: null };
+      if (regionMissing(g.reg).length || notOwned(g.reg).length) return { state: 'ready', why: null };
       // every species in: forms keep it going only while one has a job (wild, evolve, breed…) - never for Megas or trades
       const fm = new Set(formsMissing(g.reg));
       if (fm.size && (!Array.isArray(g.rows) || g.rows.some((r) => fm.has(r.id) && r.job))) return { state: 'ready', why: null };
@@ -9986,7 +9996,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     },
     async step(g) {
       hatchMissing();
-      const spMiss = regionMissing(g.reg), fMiss = formsMissing(g.reg), miss = [...spMiss, ...fMiss], rows = [];
+      const spMiss = regionMissing(g.reg), gone = notOwned(g.reg), fMiss = formsMissing(g.reg), miss = [...spMiss, ...gone, ...fMiss], rows = [], goneSet = new Set(gone);
       // a full scan reads every chapter's wild Pokémon: once a minute, or when something got registered
       const sig = miss.join(',') + '|' + Plan.goals.filter((x) => !x.done).length;
       if (g.scanSig === sig && Date.now() - (g.scanAt || 0) < 60_000 && g.line) return g.line;
@@ -9996,15 +10006,15 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         const r = DexInfo.route(id);
         const have = Plan.goals.find((x) => !x.done && ((['legend', 'roam', 'wild', 'special', 'breed'].includes(x.type)) && +x.foe === +id || (x.type === 'level' && x.forDex === id) || (x.type === 'loot' && x.item === 'egg:' + id)));
         if (!have) {
-          if (r.kind === 'legend') { const roamer = !!Legends.get(id)?.roam; Plan.insertAfter(g.id, roamer ? 'roam' : 'legend', { foe: id, parent: g.id }); added++; }
-          if (r.kind === 'wild') { Plan.insertAfter(g.id, 'wild', { foe: id, ch: r.ch, parent: g.id }); added++; }
-          if (r.kind === 'evolve' && !Plan.goals.some((x) => x.type === 'level' && +x.forDex === +id && x.done && Date.now() - x.done < 60 * 60_000 && (x.uids || [])[0] === r.uid)) { const pm = E.read('Game.getMon', null, r.uid); Plan.insertAfter(g.id, 'level', { uids: [r.uid], target: Math.max(r.level, (pm?.level || 0) + 1), forDex: id, fromId: pm ? +pm.id : null, parent: g.id }); added++; }
-          if (r.kind === 'loot') { Plan.insertAfter(g.id, 'loot', { item: r.item, ch: r.ch, place: r.place, foe: id, parent: g.id }); added++; }
-          if (r.kind === 'breed') { Plan.insertAfter(g.id, 'breed', { foe: id, from: r.parent, parent: g.id }); added++; }
+          if (r.kind === 'legend') { const roamer = !!Legends.get(id)?.roam; Plan.insertAfter(g.id, roamer ? 'roam' : 'legend', { foe: id, parent: g.id, own: goneSet.has(id) || undefined }); added++; }
+          if (r.kind === 'wild') { Plan.insertAfter(g.id, 'wild', { foe: id, ch: r.ch, parent: g.id, own: goneSet.has(id) || undefined }); added++; }
+          if (r.kind === 'evolve' && !Plan.goals.some((x) => x.type === 'level' && +x.forDex === +id && x.done && Date.now() - x.done < 60 * 60_000 && (x.uids || [])[0] === r.uid)) { const pm = E.read('Game.getMon', null, r.uid); Plan.insertAfter(g.id, 'level', { uids: [r.uid], target: Math.max(r.level, (pm?.level || 0) + 1), forDex: id, fromId: pm ? +pm.id : null, parent: g.id, own: goneSet.has(id) || undefined }); added++; }
+          if (r.kind === 'loot') { Plan.insertAfter(g.id, 'loot', { item: r.item, ch: r.ch, place: r.place, foe: id, parent: g.id, own: goneSet.has(id) || undefined }); added++; }
+          if (r.kind === 'breed') { Plan.insertAfter(g.id, 'breed', { foe: id, from: r.parent, parent: g.id, own: goneSet.has(id) || undefined }); added++; }
           if (r.kind === 'special') {
             // an item it needs first (Spiritomb's souls): one farming job per item, ahead of the encounter
             if (r.soul && !Plan.goals.some((x) => !x.done && x.type === 'souls' && x.item === r.soul.item)) { Plan.insertAfter(g.id, 'souls', { item: r.soul.item, need: r.soul.need, forDex: id, parent: g.id }); added++; }
-            Plan.insertAfter(g.id, 'special', { foe: id, ch: r.ch, place: r.place, parent: g.id }); added++;
+            Plan.insertAfter(g.id, 'special', { foe: id, ch: r.ch, place: r.place, parent: g.id, own: goneSet.has(id) || undefined }); added++;
           }
         }
         rows.push({ id, kind: r.kind, text: r.text, job: !!have || ['legend', 'wild', 'evolve', 'special', 'loot', 'breed', 'egg'].includes(r.kind) });
@@ -10012,10 +10022,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       g.rows = rows; Plan.save();
       const jobs = rows.filter((x) => x.job).length;
       const megaN = rows.filter((x) => x.kind === 'mega').length, other = miss.length - jobs - megaN;
-      return g.line = `${spMiss.length ? `${spMiss.length} species missing` : 'every species registered'} (the game's count)${fMiss.length ? ` · ${fMiss.length} extra form${fMiss.length === 1 ? '' : 's'}` : ''} · ${jobs} being worked on${megaN ? ` · ${megaN} Mega/Primal form${megaN === 1 ? '' : 's'} (need their Mega Gem)` : ''}${other > 0 ? ` · ${other} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
+      const nm = (id) => (E.get('Game.DEX') || {})[id]?.name || '#' + id;
+      return g.line = `${spMiss.length ? `${spMiss.length} species missing` : 'every species registered'} (the game's count)${gone.length ? ` · ${gone.length} you no longer own (${gone.slice(0, 4).map(nm).join(', ')}${gone.length > 4 ? '…' : ''})` : ''}${fMiss.length ? ` · ${fMiss.length} extra form${fMiss.length === 1 ? '' : 's'}` : ''} · ${jobs} being worked on${megaN ? ` · ${megaN} Mega/Primal form${megaN === 1 ? '' : 's'} (need their Mega Gem)` : ''}${other > 0 ? ` · ${other} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
     },
   };
-  Object.assign(GoalTypes, { region, regionMissing, formsMissing });
+  Object.assign(GoalTypes, { region, regionMissing, formsMissing, notOwned });
 })();
 
 // goal module: elite (takes shared helpers from GoalKit, registers itself in GoalTypes)
@@ -11576,6 +11587,18 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
 // fighting until the hour ends or the stone drops; then the task waits for the next one.
  * =================================================================================================== */
 var MegaRaidHunt;
+// 4.0.0-beta.34 (Jimmy 2026-12-14: "i no longer own some pokemon ... for example i no longer own a Lickitung"): own one
+// now = a Pokémon of that species (any form) in your PC, team, Underground or Day Care. A Pokédex job made for one you
+// no longer own (own: true) ends when you own one again, not when it's registered (it already is).
+function ownsNow(id) {
+  try {
+    if (Engine.read('Game.owns', false, +id)) return true;
+    const S = Engine.get('Game.S') || {}, F = Engine.get('FORMS'), base = (x) => +(F?.baseOf ? F.baseOf(+x) : x) || +x;
+    const all = [...(S.mons || []), ...((S.pension?.mons || []).map((x) => x?.mon || x))];
+    return all.some((m) => m && (+m.id === +id || base(m.id) === +id));
+  } catch { return false; }
+}
+const gotDex = (g, id) => (g?.own ? ownsNow(id) : !!Engine.read('Game.inDex', false, +id));
 // 4.0.0-beta.25: a Pokémon ranked up (by End of Night or your tap in Rank Up, PC or phone) is back at Lv 5 - it joins
 // the Farm Mega Wild Drops training party like End of Night's five join the Axsiom Plan. Keeps the newest 5 of the last 20 h.
 function freshRanked(uid) {
