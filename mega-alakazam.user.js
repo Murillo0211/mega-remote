@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.30
+// @version      4.0.0-beta.31
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.30';
+const VERSION = '4.0.0-beta.31';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2073,7 +2073,7 @@ const Views = (() => {
       h += `</div>`;
     }
     h += `<div class="note"><span class="ok">Green frame</span> = can be caught right now (wild under the current time and weather, a special encounter whose conditions are met, or an open legendary zone).</div>`;
-    h += `<div class="note dim">Forms count too (Rotom's appliance forms, Deoxys formes…). Tap any Pokémon to see where it lives, what it needs and when it can appear.</div>`;
+    h += `<div class="note dim">Counts are the game's: a region's species, any form of one counting for it. Forms (Arceus plates, Vivillon patterns, Megas…) are listed as extras under Missing Forms. Event-only Pokémon the game gives no way to catch (Pikachu with a cap, Pikachu Illustrator, Spiky-eared Pichu) are left out. Tap any Pokémon to see where it lives, what it needs and when it can appear.</div>`;
     return h;
   }
 
@@ -2765,8 +2765,20 @@ const DexInfo = (() => {
     // 3.0.0-beta.75 (game v0.6.0): the game's own region for each entry - its Mega and Primal forms are Kalos entries
     // (Mega Charizard X is in the Kalos Pokédex, not Kanto's); the number range only when the game gives none
     const regOf = (d) => { try { const k = E.get('Game').regionOfDex(d.id); if (k) return k; } catch (__e) { /* older game */ } const n = d.num ?? d.id; return n >= r.dex[0] && n <= r.dex[1] ? key : null; };
-    return Object.values(D()).filter((d) => regOf(d) === key).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
+    return Object.values(D()).filter((d) => regOf(d) === key && !d.unique).map((d) => d.id).sort((a, b) => (num(a) - num(b)) || (a - b));
   }
+  // 4.0.0-beta.31 (Jimmy 2026-12-14: "compare it to the actual game - I don't think we can capture Pikachu Illustrator or
+  // the one with a hat, but the game's Pokédex shows I'm not missing them"): the game counts a region's Pokédex as its
+  // species numbers only (Game.regionDexIds: Kanto 1-151 - any form of a species counts for it). Forms (Arceus plates,
+  // Vivillon patterns, Megas, Pyroar female…) are extra, and the game's event-only entries (unique: Pikachu with a cap,
+  // Pikachu Illustrator, Spiky-eared Pichu) can't be caught at all - they're left out everywhere (regionIds above).
+  function speciesIds(key) {
+    const r = (E.get('STORY.REGIONS') || []).find((x) => x && x.key === key); if (!r?.dex) return [];
+    let ids = null; try { ids = E.get('Game').regionDexIds(r); } catch (__e) { /* older game */ }
+    if (!Array.isArray(ids) || !ids.length) ids = Object.values(D()).filter((d) => d.id >= r.dex[0] && d.id <= r.dex[1]).map((d) => d.id);
+    return ids.filter((id) => D()[id] && !D()[id].unique);
+  }
+  function formIds(key) { const sp = new Set(speciesIds(key)); return regionIds(key).filter((id) => !sp.has(id)); }
 
   // can it be caught right now? (wild under today's time/weather, a special encounter whose
   // conditions are met, an open legendary zone). Cached a minute per Pokémon: weather is hourly.
@@ -2786,7 +2798,7 @@ const DexInfo = (() => {
     return v;
   }
 
-  return { phaseAt, nextPhase, timeOf, nextWhen, whenLine, nextSeason, itemFor, howTo, route, routes, whenText, rareItems, availableNow, eggs, eggSlots, loot, itemName, breedFrom, special, wild, forms, regionIds, conditionText, windowText, wxName, clock, pct, evoText };
+  return { phaseAt, nextPhase, timeOf, nextWhen, whenLine, nextSeason, itemFor, howTo, route, routes, whenText, rareItems, availableNow, eggs, eggSlots, loot, itemName, breedFrom, special, wild, forms, regionIds, speciesIds, formIds, conditionText, windowText, wxName, clock, pct, evoText };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -3293,8 +3305,8 @@ Views.planAdd = (w, ui, esc) => {
     <div class="note dim">That region's Elite Four + Champion again, at Lv 100 and ranked to the tier (tier 1 = rank 1 … tier 5 = rank 5), with a Pokémon Center before each one. Win all five in a row to win the tier. <b>Every tier pays once: 1 Legendary gem</b> of one of that League's types (you pick it in the game), and tiers 3 and 5 also give a frame. Mega simulates each tier to pick your best 6 (any region's Pokémon can join), shows the odds, and steps back after 10 losses at one tier.</div></div>`;
   } else if (ui.addType === 'region') {
     const isMegaF = (id) => { try { return !!(Engine.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))); } catch { return false; } };
-    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key); return { ...r, miss: m.length, megaMiss: m.filter(isMegaF).length }; }).filter((r) => r.miss);
-    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss} missing${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}</option>`).join('')}</select>
+    const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key), f = GoalTypes.formsMissing(r.key); return { ...r, miss: m.length, forms: f.length, megaMiss: f.filter(isMegaF).length }; }).filter((r) => r.miss || r.forms);
+    h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss ? `${r.miss} species missing` : 'every species in'}${r.forms ? ` · ${r.forms} extra form${r.forms === 1 ? '' : 's'}${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}` : ''}</option>`).join('')}</select>
     <button class="btn" data-act="plan-add-reg" ${ui.addReg ? '' : 'disabled'}>Add to plan</button>
     <div class="note dim">Finds a way to get each missing Pokémon and adds those jobs to your plan right below it: catch in the wild (restarting the chapter when it can't show up any more), level to evolve, or catch the legendary. What it can't do yet is listed with the reason.</div></div>`;
   } else
@@ -5074,7 +5086,7 @@ Views.now = (w, esc, fmtIn) => {
   // ---- 8. Pokédex + team ----
   const cache = Views.__nowDex && Date.now() - Views.__nowDex.at < 30_000 ? Views.__nowDex : (Views.__nowDex = {
     at: Date.now(),
-    regs: w.regions.filter((r) => r.open && r.dex).map((r) => { const ids = DexInfo.regionIds(r.key); return { name: r.name || r.key, have: ids.filter((id) => World.dex.registered(id)).length, total: ids.length }; }),
+    regs: w.regions.filter((r) => r.open && r.dex).map((r) => { const ids = DexInfo.speciesIds(r.key); return { name: r.name || r.key, have: ids.filter((id) => World.dex.registered(id)).length, total: ids.length }; }),
   });
   if (cache.regs.length) {
     h += `<div class="card"><h3>Pokédex</h3>${cache.regs.map((r) => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between"><b>${esc(r.name)}</b><span>${r.have} / ${r.total}${r.have >= r.total ? ' <span class="ok">✔</span>' : ''}</span></div>${bar(r.have / Math.max(1, r.total))}</div>`).join('')}</div>`;
@@ -7124,10 +7136,12 @@ const Mirror = (() => {
     const owned = E.read('Game.ownedMons', []) || [], shiny = new Set(owned.filter((m) => m.shiny).map((m) => +m.id));
     const hunts = new Set(Plan.goals.filter((g) => !g.done && ['shinyWild', 'shinyBreed'].includes(g.type)).map((g) => +(g.target || g.foe)));
     const ids = DexInfo.regionIds(R.key), reg = (id) => World.dex.registered(id);
-    const list = ids.filter((id) => ui.dex.f === 'all' || (ui.dex.f === 'missing' && !reg(id)) || (ui.dex.f === 'noshiny' && !shiny.has(+id)) || (ui.dex.f === 'shiny' && shiny.has(+id)) || (ui.dex.f === 'hunt' && hunts.has(+id)));
-    return `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:6px">${regs.map((r) => { const l = DexInfo.regionIds(r.key); return `<button class="btn sm" style="width:auto;padding:8px 12px;${r.key === R.key ? 'background:linear-gradient(90deg,var(--acc),var(--acc))' : ''}" data-act="m-dex-reg" data-v="${r.key}">${esc(r.name)} ${l.filter(reg).length}/${l.length}</button>`; }).join('')}</div>
-      <div class="dim" style="margin-top:8px">${esc(R.name)}: ${ids.filter(reg).length} of ${ids.length} registered · ✨ ${ids.filter((id) => shiny.has(+id)).length} shiny</div>
-      ${chips([['all', 'All'], ['missing', 'Missing'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']], ui.dex.f, 'm-dex-f')}
+    // beta.31: counts as the game counts them (species), forms on their own
+    const spIds = DexInfo.speciesIds(R.key), spSet = new Set(spIds), fIds = ids.filter((id) => !spSet.has(id));
+    const list = ids.filter((id) => ui.dex.f === 'all' || (ui.dex.f === 'missing' && !reg(id) && spSet.has(id)) || (ui.dex.f === 'formmiss' && !reg(id) && !spSet.has(id)) || (ui.dex.f === 'noshiny' && !shiny.has(+id)) || (ui.dex.f === 'shiny' && shiny.has(+id)) || (ui.dex.f === 'hunt' && hunts.has(+id)));
+    return `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:6px">${regs.map((r) => { const l = DexInfo.speciesIds(r.key); return `<button class="btn sm" style="width:auto;padding:8px 12px;${r.key === R.key ? 'background:linear-gradient(90deg,var(--acc),var(--acc))' : ''}" data-act="m-dex-reg" data-v="${r.key}">${esc(r.name)} ${l.filter(reg).length}/${l.length}</button>`; }).join('')}</div>
+      <div class="dim" style="margin-top:8px">${esc(R.name)}: ${spIds.filter(reg).length} of ${spIds.length} species, as the game counts them${fIds.length ? ` · forms ${fIds.filter(reg).length} of ${fIds.length} (extra - the game doesn't count them)` : ''} · ✨ ${ids.filter((id) => shiny.has(+id)).length} shiny</div>
+      ${chips([['all', 'All'], ['missing', 'Missing'], ['formmiss', 'Missing Forms'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']], ui.dex.f, 'm-dex-f')}
       <div class="grid">${list.slice(0, ui.dex.show).map((id) => `<div class="mon" data-act="dexinfo" data-id="${id}" style="cursor:pointer;position:relative">${shiny.has(+id) ? '<span style="position:absolute;top:3px;right:5px">✨</span>' : hunts.has(+id) ? '<span style="position:absolute;top:3px;right:5px">🎯</span>' : ''}<img src="${E.sprite(id)}" loading="lazy" style="${reg(id) ? '' : 'filter:brightness(0);opacity:.45'}"><span class="${reg(id) ? '' : 'dim'}">${esc(nmRaw(id))}</span><div class="dim">#${id % 10000}</div></div>`).join('') || '<div class="dim">Nothing here.</div>'}</div>
       ${list.length > ui.dex.show ? `<button class="btn" data-act="m-dex-more">Show More (${list.length - ui.dex.show})</button>` : ''}
       <div class="dim" style="margin-top:8px">Dark = not registered yet · ✨ = you have a shiny · 🎯 = Mega is hunting its shiny. Click one for how to get it and to hunt a shiny.</div></div>`;
@@ -9948,16 +9962,24 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // ---- complete a region's Pokédex ------------------------------------------------------------------
   // A planner: for each missing species it finds a way in (wild / evolve by level / legendary zone)
   // and adds that job to the plan right after itself. What it can't do yet is listed with the reason.
-  function regionMissing(key) { return DexInfo.regionIds(key).filter((id) => !E.read('Game.inDex', false, id)); }
+  // beta.31: missing = the game's species (any form counts), like its own Pokédex; formsMissing = the extras
+  function regionMissing(key) { return DexInfo.speciesIds(key).filter((id) => !World.dex.registered(id)); }
+  function formsMissing(key) { return DexInfo.formIds(key).filter((id) => !World.dex.registered(id)); }
   const region = {
     uses: 'background',
-    progress: (g) => { const ids = DexInfo.regionIds(g.reg) || []; return ids.length ? { have: ids.length - regionMissing(g.reg).length, need: ids.length, unit: 'registered' } : null; },
+    progress: (g) => { const ids = DexInfo.speciesIds(g.reg) || []; return ids.length ? { have: ids.length - regionMissing(g.reg).length, need: ids.length, unit: 'species' } : null; },
     label: (g) => `Complete the ${(E.get('STORY.REGIONS') || []).find((x) => x?.key === g.reg)?.name || g.reg} Pokédex`,
     sprite: () => null,
-    check(g) { return regionMissing(g.reg).length ? { state: 'ready', why: null } : { state: 'done', why: 'all registered' }; },
+    check(g) {
+      if (regionMissing(g.reg).length) return { state: 'ready', why: null };
+      // every species in: forms keep it going only while one has a job (wild, evolve, breed…) - never for Megas or trades
+      const fm = new Set(formsMissing(g.reg));
+      if (fm.size && (!Array.isArray(g.rows) || g.rows.some((r) => fm.has(r.id) && r.job))) return { state: 'ready', why: null };
+      return { state: 'done', why: `every species registered, as the game counts it${fm.size ? ` (${fm.size} extra form${fm.size === 1 ? '' : 's'} with no automatic way)` : ''}` };
+    },
     async step(g) {
       hatchMissing();
-      const miss = regionMissing(g.reg), rows = [];
+      const spMiss = regionMissing(g.reg), fMiss = formsMissing(g.reg), miss = [...spMiss, ...fMiss], rows = [];
       // a full scan reads every chapter's wild Pokémon: once a minute, or when something got registered
       const sig = miss.join(',') + '|' + Plan.goals.filter((x) => !x.done).length;
       if (g.scanSig === sig && Date.now() - (g.scanAt || 0) < 60_000 && g.line) return g.line;
@@ -9983,10 +10005,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       g.rows = rows; Plan.save();
       const jobs = rows.filter((x) => x.job).length;
       const megaN = rows.filter((x) => x.kind === 'mega').length, other = miss.length - jobs - megaN;
-      return g.line = `${miss.length} missing · ${jobs} being worked on${megaN ? ` · ${megaN} Mega/Primal form${megaN === 1 ? '' : 's'} (need their Mega Gem)` : ''}${other > 0 ? ` · ${other} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
+      return g.line = `${spMiss.length ? `${spMiss.length} species missing` : 'every species registered'} (the game's count)${fMiss.length ? ` · ${fMiss.length} extra form${fMiss.length === 1 ? '' : 's'}` : ''} · ${jobs} being worked on${megaN ? ` · ${megaN} Mega/Primal form${megaN === 1 ? '' : 's'} (need their Mega Gem)` : ''}${other > 0 ? ` · ${other} not automatic yet` : ''}${added ? ` · added ${added} job${added === 1 ? '' : 's'}` : ''}`;
     },
   };
-  Object.assign(GoalTypes, { region, regionMissing });
+  Object.assign(GoalTypes, { region, regionMissing, formsMissing });
 })();
 
 // goal module: elite (takes shared helpers from GoalKit, registers itself in GoalTypes)
