@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.29
+// @version      4.0.0-beta.30
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.29';
+const VERSION = '4.0.0-beta.30';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3228,8 +3228,8 @@ Views.planAdd = (w, ui, esc) => {
     // you have; and once the task is in your queue the checkmarks edit it (they were locked before)
     const mdG = Plan.goals.find((g) => !g.done && g.type === 'mdrop');
     const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = mdG ? (mdG.keys || []) : (ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing)));
-    h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates).</div>`;
-    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${esc(x.spot.route)} (${esc(x.spot.chName)}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ~${x.spot.laps} laps</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
+    h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates). Map spots: with the named Pokémon on your team, each chapter start rolls 1% (at most every 15 battles); Mega restarts the chapter for each roll and walks to the stone when it shows.</div>`;
+    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (E.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
     h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to plan</button>`;
   } else if (ui.addType === 'mraid') {
     const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
@@ -11122,6 +11122,17 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       }));
       for (const k of [].concat(d.gem)) out[k] = { key: k, drop: d, spot: best };
     }
+    // 4.0.0-beta.30 (Jimmy 2026-12-14: the Mega Stone Finder's "map spots" - "add them to the mega wild drops"): Mega.SPOTS.
+    // After Kalos, each time a chapter is built (its start or a restart) the game rolls each spot in it once - at most every
+    // SPOT_GAP (15) battles a stone - at SPOT_RATE (1%), when the spot's Pokémon are on your team and its weather/time is on
+    // at that stop. A stone that comes is put on the path at that stop ("?"); walking there takes it. Normal first or
+    // shiny 10% of the time, then the other one. laps = the average number of rolls.
+    const RATE = +safe(() => MD().SPOT_RATE, 0.01) || 0.01;
+    for (const sp of safe(() => MD().SPOTS, []) || []) {
+      const [reg, place] = String(sp.at).split(':'); let best = null;
+      (safe(() => ST().CHAPTERS, []) || []).forEach((c, ch) => { if (best || (c.reg || 'kanto') !== reg) return; const step = (c.steps || []).find((q) => q.name === place); if (step) best = { ch, chName: c.name, reg, route: place, step, map: true, laps: Math.round(1 / RATE) }; });
+      out[sp.gem] = { key: sp.gem, map: sp, drop: { rate: RATE, when: sp.when || null, fam: sp.team }, spot: best };
+    }
     return out;
   };
   const WHEN_TXT = { night: 'at night', day: 'by day', rain: 'in rain', storm: 'in a thunderstorm', fog: 'in fog', snow: 'in snow', sun: 'in harsh sunlight' };
@@ -11156,7 +11167,9 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   // trainee order, one per species, under their level cap, not in the Underground). Safety: when that one carrier
   // knocks out under 60% of the chapter in one hit, a 2nd carrier joins (4 level) - a fainted carrier means a trainee
   // fights. Picked again when the chapter changes or the carrier leaves; trainees checked each minute.
-  function dropTeam(g, sp, tag = 'Mega Wild Drops') { // 4.0.0-beta.27: also Farm Zygarde Cells (tag = whose log line it is)
+  // 4.0.0-beta.30: need = species the stone's map spot wants on the team (Gengar for Gengarite; Gallade AND Gardevoir for
+  // Galladite) - your strongest free copy of each takes a trainee slot (the carry counts when it is one of them)
+  function dropTeam(g, sp, tag = 'Mega Wild Drops', need = []) { // 4.0.0-beta.27: also Farm Zygarde Cells (tag = whose log line it is)
     const mon = (u) => E.read('Game.getMon', null, u), sp_ = (m) => safe(() => Sim.species(m), m?.id);
     const away = awaySet(), refused = new Set(g.drRefused || []);
     const carryOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level >= capFor(m); };
@@ -11168,8 +11181,16 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.carryV = Sim.CARRIER_V; g.drTrain = sameCh && g.drTrain ? g.drTrain.filter((u) => !g.carry.includes(u)) : null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
       Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
-    const nT = 6 - g.carry.length, csp = new Set(g.carry.map((u) => sp_(mon(u))));
-    const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
+    const baseId = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id;
+    const needU = [];
+    for (const id of need) {
+      if (g.carry.some((u) => baseId(mon(u)?.id) === baseId(id))) continue;
+      const m = (E.read('Game.allMons', []) || []).filter((x) => baseId(x.id) === baseId(id) && !away.has(x.uid) && !refused.has(x.uid)).sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0))[0];
+      if (!m) return ` · waiting: no ${name(id)} at home to bring (the map spot needs it on the team)`;
+      needU.push(m.uid);
+    }
+    const nT = 6 - g.carry.length - needU.length, csp = new Set([...g.carry, ...needU].map((u) => sp_(mon(u))));
+    const trainOk = (u) => { const m = mon(u); return m && !away.has(u) && m.level < capFor(m) && !g.carry.includes(u) && !needU.includes(u) && !refused.has(u) && !csp.has(sp_(m)); };
     // 4.0.0-beta.24: the Axsiom Plan's party rule - End of Night's freshly ranked five take the trainee slots (they're
     // back at Lv 5), then whoever was training keeps their slot until Lv 100, then the trainee order fills the rest
     let fresh = null; try { fresh = JSON.parse(localStorage.getItem('mega-fresh-party') || 'null'); } catch { fresh = null; }
@@ -11179,6 +11200,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (seed.length) { g.drTrain = [...seed, ...(g.drTrain || []).filter((u) => trainOk(u) && !seed.includes(u) && !seen.has(sp_(mon(u))))].slice(0, nT); g.drTrainAt = 0; Plan.save(); Log.add(`${tag}: the newest rank-ups join the training party, like End of Night's do for the Axsiom Plan - ${seed.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ')}`); }
       else Plan.save();
     }
+    if (g.drTrain && g.drTrain.length > nT) g.drTrain = g.drTrain.slice(0, nT); // the spot's Pokémon took a slot
     if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
       const base = (g.drTrain || []).filter(trainOk);
       let pick = []; try { pick = steadyPick({ carrier: g.carry[0], job: base.length ? { uids: base } : null }); } catch (__e) { __h('70-plan-23-discord:md4', __e); }
@@ -11187,7 +11209,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (tr.join() !== was) Log.add(`${tag}: leveling ${tr.length ? tr.map((u) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}`).join(', ') : 'nobody (everyone is at their level cap or away)'}`);
     }
     // a full team always: free slots go to the next best carriers
-    const want = [...g.carry, ...g.drTrain];
+    const want = [...g.carry, ...needU, ...g.drTrain].slice(0, 6);
     for (const u of g.drSpare || []) { if (want.length >= 6) break; if (carryOk(u) && !want.includes(u) && !refused.has(u)) want.push(u); }
     const S0 = S();
     if (S0.autoSwitch !== false) { if (g.restore.autoSwitch === undefined) g.restore.autoSwitch = S0.autoSwitch ?? true; S0.autoSwitch = false; try { E.call('Game.save'); } catch (__e) { __h('70-plan-23-discord:md5', __e); } Plan.save(); Log.add(`${tag}: the game's auto-switch is off so ${name(mon(g.carry[0])?.id)} leads every fight (it picks by type, not strength) - it comes back on when the task stops`); }
@@ -11200,7 +11222,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       }
       Log.add(`${tag} team: ${want.map((u, i) => `${name(mon(u)?.id)} Lv ${mon(u)?.level}${i < g.carry.length ? ' (carry)' : ''}`).join(', ')}`);
     }
-    return ` · ${name(mon(g.carry[0])?.id)}${g.carry.length > 1 ? ` + ${name(mon(g.carry[1])?.id)}` : ''} carr${g.carry.length > 1 ? 'y' : 'ies'}, ${g.drTrain.length} leveling`;
+    return ` · ${name(mon(g.carry[0])?.id)}${g.carry.length > 1 ? ` + ${name(mon(g.carry[1])?.id)}` : ''} carr${g.carry.length > 1 ? 'y' : 'ies'}${needU.length ? `, ${needU.map((u) => name(mon(u)?.id)).join(' + ')} for the map spot` : ''}, ${g.drTrain.length} leveling`;
   }
   const mdrop = {
     uses: 'screen',
@@ -11211,9 +11233,11 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (!safe(() => E.read('Game.regionCleared', false, 'kalos'), false)) return { state: 'wait', why: 'wild stones drop once the Kalos League is beaten' };
       const all = dropSpots(), left = (g.keys || []).filter(dmissing).map((k) => all[k]).filter((x) => x?.spot && x.spot.ch <= +(S().adv?.unlocked ?? 0));
       if (!left.length) return { state: 'done', why: 'every picked stone found' };
-      const now = left.filter(whenOk).sort((a, b) => a.spot.laps - b.spot.laps);
+      const away = awaySet();
+      const needOk = (x) => !x.map || x.map.team.every((id) => (E.read('Game.allMons', []) || []).some((m) => (+safe(() => E.get('FORMS').baseOf(+m.id), +m.id) || +m.id) === +id && !away.has(m.uid)));
+      const now = left.filter((x) => whenOk(x) && needOk(x)).sort((a, b) => a.spot.laps - b.spot.laps);
       if (!now.length) { g.cur = null; return { state: 'wait', why: `none can drop right now: ${left.map((x) => `${dtitle(x.key)} ${WHEN_TXT[x.drop.when] || ''}`).join(', ')}` }; }
-      if (!g.cur || !now.some((x) => x.key === g.cur)) { const was = g.cur; g.cur = now[0].key; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: ${was ? `${dtitle(was)} can't drop right now - ` : ''}farming ${dtitle(g.cur)} at ${now[0].spot.route}${now[0].spot.chName && now[0].spot.chName !== now[0].spot.route ? ` (${now[0].spot.chName})` : ''} - about ${now[0].spot.laps} laps on average`); }
+      if (!g.cur || !now.some((x) => x.key === g.cur)) { const was = g.cur; g.cur = now[0].key; g.carriersFor = null; Plan.save(); Log.add(`Mega Wild Drops: ${was ? `${dtitle(was)} can't drop right now - ` : ''}farming ${dtitle(g.cur)} at ${safe(() => Casing.names(now[0].spot.route), now[0].spot.route)}${now[0].spot.chName && now[0].spot.chName !== now[0].spot.route ? ` (${safe(() => Casing.names(now[0].spot.chName), now[0].spot.chName)})` : ''} - ${now[0].map ? `map spot, about ${now[0].spot.laps} rolls on average (1 per chapter start, at most every 15 battles)` : `about ${now[0].spot.laps} laps on average`}`); }
       return { state: 'ready', why: null };
     },
     async step(g) {
@@ -11223,6 +11247,22 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (a.zone) { if (fighting()) return 'waiting for this fight to end before leaving the zone…'; try { E.call('Adventure.leaveZone'); } catch (__e) { __h('70-plan-23-discord:md1', __e); } return 'leaving the zone…'; }
       if (+a.chapter !== sp.ch) { if (fighting()) return 'waiting for this fight to end before moving…'; if (E.call('Adventure.setChapter', sp.ch) === false) return `waiting: the game would not open ${sp.chName}`; return `moving to ${sp.chName}…`; }
       soloLoop(sp.ch);
+      if (x.map) {
+        const teamTxt = dropTeam(g, sp, 'Mega Wild Drops', x.map.team), Mg = MD(), st = S().mega || {}, gap = +safe(() => Mg.SPOT_GAP, 15) || 15;
+        const battles = Math.floor(+S().stats?.battles || 0), last = +(st.qb || {})[x.key], rolls = +(st.q || {})[x.key] || 0;
+        const waiting = (safe(() => Mg.waitingAt(sp.route, sp.reg), []) || []).includes(x.key);
+        const base = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id, onTeam = x.map.team.every((id) => (E.read('Game.teamMons', []) || []).some((m) => base(m.id) === base(id)));
+        let note = '';
+        if (!fighting() && onTeam && whenOk(x)) {
+          const ahead = (a.nodes || []).some((n, i) => i >= +a.node && n?.type === 'item' && n?.find?.gem === x.key);
+          // at most one restart per 15 battles, whatever the game decides (no restart loop if a roll doesn't happen)
+          const canRe = !Number.isFinite(+g.mapBuildAt) || battles - +g.mapBuildAt >= gap || battles < +g.mapBuildAt;
+          if (waiting) { note = ahead ? ' · the stone is on the path - walking to it' : ' · the stone is waiting at the spot - restarting to put it on the path'; if (!ahead) { g.mapBuildAt = battles; Plan.save(); try { GoalKit.rebuild(sp.ch); } catch (__e) { __h('70-plan-23-discord:sp1', __e); } } }
+          else if ((!Number.isFinite(last) || battles - last >= gap) && canRe) { g.mapBuildAt = battles; Plan.save(); try { GoalKit.rebuild(sp.ch); } catch (__e) { __h('70-plan-23-discord:sp2', __e); } note = ' · restarting the chapter for a roll'; }
+        } else if (!onTeam) note = ' · putting the spot\'s Pokémon on the team…';
+        const next = Number.isFinite(last) ? Math.max(0, gap - (battles - last)) : 0;
+        return `farming ${dtitle(g.cur)} at ${safe(() => Casing.names(sp.route), sp.route)}${sp.chName && sp.chName !== sp.route ? ` (${safe(() => Casing.names(sp.chName), sp.chName)})` : ''} · map spot · ${rolls} roll${rolls === 1 ? '' : 's'} so far · ${Math.round(x.drop.rate * 100)}% each, 1 per chapter start (at most every ${gap} battles)${note || (next ? ` · next roll in ${next} battles` : '')}${teamTxt}`;
+      }
       const teamTxt = dropTeam(g, sp);
       // past the route with the family: start the lap again
       if (Array.isArray(a.nodes) && a.nodes.length && !fighting()) {
@@ -11649,7 +11689,27 @@ var Priorities;
     safe(() => { const n = GemFocus.readyRows().filter((r) => r.state === 'ready').length; if (n) out.push({ w: 1.5, t: `${n} Pokémon ready to rank up (Rank Up tab)` }); });
     // eggs toward Audinite
     safe(() => { const M = E.get('Mega'); if (!M.found('audinite', false)) { const n = M.nurseCount(); if (n) out.push({ w: 2 - n.n / n.need, t: `Audinite: ${n.n} of ${n.need} eggs hatched with Audino boarded` }); } });
-    return out.sort((a, b) => a.w - b.w).slice(0, 5);
+    // 4.0.0-beta.30 (Jimmy 2026-12-14: the Mega Stone Finder's goal / day care / casino / underground stones "are those in
+    // any task or maybe under priority card, if they can't be put in a task"): no task can farm these - one line per kind
+    safe(() => {
+      const M = E.get('Mega'), f = (k, sh) => safe(() => M.found(k, sh), true), mons = G.S.mons || [];
+      const ttl = (k) => k.split('-').map((w) => w.length === 1 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
+      const base = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id, ownsShiny = (id) => mons.some((m) => base(m.id) === +id && m.shiny);
+      // Underground: Supreme Geodes (tier 4) roll a stone when opened
+      const UGk = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.KEYS || [], ug = UGk.flatMap((k) => [[k, false], [k, true]]).filter(([k, sh]) => !f(k, sh));
+      if (ug.length) { const n = +(G.S.under?.geodes?.[4] || 0), r = +(E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.RATE || 0.1); out.push({ w: n ? 1.6 : 3, t: `Supreme Geodes (Underground floor 150+): ${n ? `${n} unopened, ` : ''}${Math.round(r * 100)}% a Mega stone each - missing ${ug.map(([k, sh]) => ttl(k) + (sh ? ' ✨' : '')).join(', ')}` }); }
+      // goals with your progress: Rank 5 stones, Battle Tower
+      const gl = (MegaStones.goals() || []).filter((x) => x.left > 1 && x.key !== 'audinite' && x.key !== 'kangaskhanite').map((x) => x.t);
+      if (gl.length) out.push({ w: 2.7, t: `Mega stone goals: ${gl.join(' · ')}` });
+      // the ones that need you first (a shiny, or your casino taps)
+      const you = [];
+      if (!f('alakazite', false) || !f('alakazite', true)) you.push(`Alakazite${f('alakazite', false) ? ' ✨' : ''} (Casino coin pusher, your plays)`);
+      if (!f('kangaskhanite', true)) you.push('Kangaskhanite ✨ (a shiny Kangaskhan egg from the Day Care)');
+      if (!f('audinite', true)) you.push(`Audinite ✨ (${ownsShiny(531) ? 'board your shiny Audino and hatch 25 eggs' : 'needs a shiny Audino first'})`);
+      for (const [id, k] of Object.entries(M.RANK_GEMS || {})) if (!f(k, true)) you.push(`${ttl(k)} ✨ (${ownsShiny(+id) ? `your shiny ${D[+id]?.name} to Rank 5` : `needs a shiny ${D[+id]?.name} first`})`);
+      if (you.length) out.push({ w: 2.8, t: `Mega stones that need you: ${you.join(' · ')}` });
+    });
+    return out.sort((a, b) => a.w - b.w).slice(0, 7);
   }
   const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => `<div style="margin:3px 0"><b>${i + 1}.</b> ${esc(x.t)}</div>`).join('')}</div>` : ''; };
   Priorities = { rows, card };
