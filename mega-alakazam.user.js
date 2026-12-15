@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.56
+// @version      4.0.0-beta.57
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.56';
+const VERSION = '4.0.0-beta.57';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3686,7 +3686,7 @@ Views.planAdd = (w, ui, esc) => {
     const mdG = Plan.goals.find((g) => !g.done && g.type === 'mdrop');
     const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = mdG ? (mdG.keys || []) : (ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing)));
     h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates). Map spots: with the named Pokémon on your team, each chapter start rolls 1% (at most every 15 battles); Mega restarts the chapter for each roll and walks to the stone when it shows.</div>`;
-    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (E.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
+    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (Engine.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
     h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to plan</button>`;
   } else if (ui.addType === 'mraid') {
     const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
@@ -4304,7 +4304,11 @@ const Tasks = (() => {
     if (T.t === 'shiny') return h + `<div class="note dim">Shiny hunts start from a Pokémon's page in the Pokédex: open the one you want and press its shiny hunt button. Mega breeds it when you own a shiny of its family, otherwise it hunts the wild spot where it's most common.</div><button class="btn gold" data-act="tab" data-tab="dex">Open the Pokédex</button></div>`;
     if (T.t === 'elite') return h + `<div class="note dim">Elite legendary tiers are added from Sim: it shows the easiest next tier with your simulated win %.</div><button class="btn gold" data-act="tab" data-tab="legends">Open Sim</button></div>`;
     planUi.addType = T.t;
-    return h + Views.planAdd(w, planUi, esc);
+    // 4.0.0-beta.57 (Jimmy 2026-12-15: "when I click Farm Mega Wild Drops... it doesn't do anything"): its options
+    // threw (a name that doesn't exist in that view), which took the whole Tasks tab with it. Options that fail now
+    // say so in their own card instead.
+    try { return h + Views.planAdd(w, planUi, esc); }
+    catch (e) { __h('59-tasks:options', e); return h + `<div class="note warn">These options could not be drawn: ${esc(String(e?.message || e).slice(0, 160))}. Tell Claude.</div></div>`; }
   }
 
   function view(w, planUi, esc) {
