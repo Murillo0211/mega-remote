@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.47
+// @version      4.0.0-beta.48
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.47';
+const VERSION = '4.0.0-beta.48';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1319,8 +1319,7 @@ const Lab = (() => {
     var ls = mk(seed), ss = mk({});
     try { Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return ls; } }); } catch (e) { say('err', 'localStorage ' + e.message); }
     try { Object.defineProperty(window, 'sessionStorage', { configurable: true, get: function () { return ss; } }); } catch (e) { say('err', 'sessionStorage ' + e.message); }
-    var never = new Promise(function () {});
-    try { Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: function () { return { register: function () { return never; }, getRegistration: function () { return Promise.resolve(undefined); }, getRegistrations: function () { return Promise.resolve([]); }, addEventListener: function () {}, removeEventListener: function () {}, ready: never, controller: null }; } }); } catch (e) {}
+    // (no pretend service worker: the browser refuses it in a sandbox by itself, and the game's start-up goes on without)
     try { navigator.sendBeacon = function () { return true; }; } catch (e) {}
     // the game's bundle: boot.js adds its <script src>; the copy carried in this page is run in its place
     var BUNDLE = /\/bundle\/app\.[\w]+\.js(?:[?#]|$)/, swapped = false;
@@ -1452,7 +1451,7 @@ const Lab = (() => {
     const d = e.data; if (!d || typeof d.megaLab !== 'string') return;
     const b = boxes.find((x) => x.id === d.megaLab); if (!b || e.source !== b.frame.contentWindow) return;
     if (d.k === 'ready') { b.ready = true; b.mons = d.d?.mons || 0; b.bootMs = d.d?.ms || 0; b.onReady?.(true); }
-    else if (d.k === 'dead') { b.onReady?.(false); kill(b, 'a box did not start: ' + d.d); }
+    else if (d.k === 'dead') { b.onReady?.(false); kill(b, 'a box did not start: ' + d.d + (b.errs.length ? ' (' + b.errs.slice(-2).join('; ').slice(0, 200) + ')' : '')); }
     else if (d.k === 'err') { b.errs.push(String(d.d)); if (b.errs.length > 8) b.errs.shift(); }
     else if (d.k === 'saved' || d.k === 'ran' || d.k === 'probe') { const w = b.wait.get(d.d?.j); if (w) { b.wait.delete(d.d.j); w(d.d); } }
   }
