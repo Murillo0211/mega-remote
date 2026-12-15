@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.53
+// @version      4.0.0-beta.54
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.53';
+const VERSION = '4.0.0-beta.54';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4208,7 +4208,7 @@ const Sub = (() => {
 const Tasks = (() => {
   // 4.0.0-beta.53 (Jimmy 2026-12-15: "some of the tabs don't make sense. Make a Dailies tab..."): grouped by what the
   // task is for - things on a timer, getting further in the game, boss fights, and farming loops
-  const CATS = [['day', 'Dailies'], ['prog', 'Progress'], ['boss', 'Bosses'], ['farm', 'Farming']];
+  const CATS = [['day', 'Dailies'], ['week', 'Weeklies'], ['prog', 'Progress'], ['boss', 'Bosses'], ['farm', 'Farming']]; // beta.54: Weeklies split out (Jimmy: "Battle Tower / Legendary Mega Raid aren't dailies")
   // k = the task, t = the goal type it adds (planAdd's addType), ic = icon, one = only one in the plan at a time
   const LIST = [
     { k: 'daily', cat: 'day', ic: 'clock', name: 'Daily clears', t: 'daily', hint: 'Your dailies and weeklies, all at once.' },
@@ -4217,10 +4217,9 @@ const Tasks = (() => {
     { k: 'bloc', cat: 'day', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
     { k: 'noel', cat: 'day', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
     { k: 'under', cat: 'day', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
-    { k: 'night', cat: 'day', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
-    { k: 'tower', cat: 'day', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
-    { k: 'wboss', cat: 'day', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
-    { k: 'lmraid', cat: 'day', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
+    { k: 'tower', cat: 'week', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
+    { k: 'wboss', cat: 'week', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
+    { k: 'lmraid', cat: 'week', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
     { k: 'story', cat: 'prog', ic: 'globe', name: 'Advance the story', t: 'story', hint: 'Beats a region\'s chapters and League, for new regions.' },
     { k: 'region', cat: 'prog', ic: 'book', name: 'Complete the Pokédex', t: 'region', hint: 'Catches everything a region is missing.' },
     { k: 'legend', cat: 'prog', ic: 'star', name: 'Catch a legendary', t: 'legend', hint: 'Simulates a team and catches it.' },
@@ -4242,6 +4241,7 @@ const Tasks = (() => {
     { k: 'd-berry-gr', cat: 'farm', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
     { k: 'd-berry-lpc', cat: 'farm', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
     { k: 'd-berry-ne', cat: 'farm', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
+    { k: 'night', cat: 'farm', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
   ];
   // Daily clears = these goal types, each added once
   const DAILY = [['raid', 'Shiny Raid every day'], ['candy', 'Candy Factory every day'], ['bloc', 'Pokéblock Boss every day'], ['tower', 'Battle Tower every week'], ['wboss', 'World Boss every edition']];
@@ -4249,6 +4249,19 @@ const Tasks = (() => {
   try { const p = JSON.parse(localStorage.getItem('mega-tasks-ui') || '{}'); if (p.cat && CATS.some(([k]) => k === p.cat)) ui.cat = p.cat; if (p.pick) { const T = LIST.find((x) => x.k === p.pick); if (T) { ui.pick = p.pick; ui.cat = T.cat; } } if (p.daily) Object.assign(ui.daily, p.daily); } catch (__e) { __h('59-tasks:37', __e); }
   const save = () => { try { localStorage.setItem('mega-tasks-ui', JSON.stringify({ cat: ui.cat, pick: ui.pick, daily: ui.daily })); } catch (__e) { __h('59-tasks:38', __e); } };
   const task = (k) => LIST.find((x) => x.k === k) || null;
+  // 4.0.0-beta.54 (Jimmy 2026-12-15: "if we complete a task, it should disappear... world boss should stay hidden until
+  // it reopens"): a task with nothing left to do is taken off the grid, with one line under it saying why and when it
+  // comes back. Only what the game itself says is finished or closed - an unknown state never hides a task.
+  const GONE = {
+    'd-zcell': () => { const c = +Engine.read('Game.itemCount', 0, 'zygarde-cell') || 0; if (Engine.read('Game.owns', false, 718)) return 'done - you own Zygarde'; return c >= 100 ? 'done - you have ' + c + ' cells (100 open Zygarde)' : null; },
+    wboss: () => { const W = Engine.get('WorldBoss'); if (!W || !W.open()) return null; const st = W.state() || {}; const next = st.next ? ' - next edition ' + DexInfo.clock(st.next) : '';
+      if (st.phase === 'capture') return W.caught(st) ? 'caught this edition' + next : null;
+      if (st.phase === 'shield' || !st.phase || st.phase === 'soon') return st.phase !== 'shield' && st.next ? 'no edition open' + next : null;
+      return 'no edition open' + next; },
+    noel: () => { const r = GoalTypes.noel.check({ type: 'noel' }); return r && r.state === 'done' ? r.why : null; },
+  };
+  const gone = (T) => { try { if (inPlanOf(T.t)) return null; const f = GONE[T.k]; return f ? f() || null : null; } catch (__e) { __h('59-tasks:gone', __e); return null; } };
+  const inPlanOf = (type) => { try { return Plan.hasType(type); } catch { return false; } };
   const inPlan = (type) => { try { return Plan.hasType(type); } catch { return false; } };
 
   // the options under the picked task
@@ -4268,13 +4281,15 @@ const Tasks = (() => {
 
   function view(w, planUi, esc) {
     if (!w.ok) return `<div class="note">Waiting for the game engine.</div>`;
-    const cards = LIST.filter((x) => x.cat === ui.cat);
+    const inCat = LIST.filter((x) => x.cat === ui.cat), hidden = inCat.map((T) => [T, gone(T)]).filter(([, why]) => why);
+    const cards = inCat.filter((T) => !hidden.some(([H]) => H === T));
+    if (ui.pick && hidden.some(([H]) => H.k === ui.pick)) ui.pick = null;
     let h = `<div class="lbl" style="margin:2px 0 8px">Choose task</div>
       <div class="tcats">${CATS.map(([k, l]) => `<button class="tcat${ui.cat === k ? ' on' : ''}" data-act="task-cat" data-k="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="tgrid">${cards.map((T) => {
         const busy = T.one && inPlan(T.t);
         return `<button class="tcard${ui.pick === T.k ? ' on' : ''}" data-act="task-pick" data-k="${T.k}" title="${esc(T.hint)}"><i class="ic ic-${T.ic}"></i><span>${esc(T.name)}${busy ? '<small>in your queue</small>' : ''}</span></button>`;
-      }).join('')}</div>`;
+      }).join('')}</div>${hidden.length ? `<div class="dim" style="font-size:var(--t-s);margin:-2px 0 8px">Hidden for now: ${hidden.map(([T, why]) => `<b>${esc(T.name)}</b> (${esc(why)})`).join(' · ')}</div>` : ''}`;
     h += options(w, planUi, esc);
     if (ui.msg) h += `<div class="note ${ui.warn ? 'warn' : 'ok'}" style="margin-top:8px">${esc(ui.msg)}</div>`;
     return h;
