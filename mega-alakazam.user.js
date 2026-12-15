@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.44
+// @version      4.0.0-beta.45
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.44';
+const VERSION = '4.0.0-beta.45';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3493,13 +3493,17 @@ const TradePick = (() => {
     try { rsv = GoalTypes.reserved(); } catch (__e) { __h('58-tradepick:76', __e); }
     for (const u of [...(s.team || []), s.buddy?.uid]) if (u) rsv.add(u);
     const care = new Set((s.pension?.mons || []).map((x) => x.mon?.uid).filter(Boolean));
+    // 4.0.0-beta.45 (Jimmy 2026-12-14: "if I'm looking at shinies, only tell me the number of spare shinies. Not all
+    // the pokemon together"): when the game asks for one of your SHINY Pokémon, only your shinies of a species count -
+    // spare shinies = the ones beyond the one you keep, that aren't in use
+    const shinyMode = /shiny|chromatique/i.test((dlg.querySelector('.ot-pickhead, .modal-head, h3, h2')?.textContent || '') + ' ' + dlg.textContent.slice(0, 260)) || cells.filter((c) => c.querySelector('.shiny-mk')).length > cells.length / 2;
     const by = {};
-    for (const m of owned) (by[+m.id] ||= []).push(m);
+    for (const m of owned) { if (shinyMode && !m.shiny) continue; (by[+m.id] ||= []).push(m); }
     const info = {}; // id -> { n, spares: Set(uid), why: uid -> text }
     for (const [id, list] of Object.entries(by)) {
       const why = {}, spares = new Set();
       for (const m of list) {
-        why[m.uid] = m.fav ? 'a favorite (the game won\'t trade favorites)' : m.shiny ? 'shiny' : care.has(m.uid) ? 'in the Day Care'
+        why[m.uid] = m.fav ? 'a favorite (the game won\'t trade favorites)' : m.shiny && !shinyMode ? 'shiny' : care.has(m.uid) ? 'in the Day Care'
           : rsv.has(m.uid) ? ((s.team || []).includes(m.uid) ? 'in your team' : s.buddy?.uid === m.uid ? 'your buddy' : 'a Mega goal is using it') : '';
         if (!why[m.uid] && list.length >= 2) spares.add(m.uid);
       }
@@ -3511,17 +3515,18 @@ const TradePick = (() => {
       const id = +c.querySelector('img[data-id]')?.dataset.id; if (!id) continue;
       const lv = +(/Lv\.?\s*(\d+)/.exec(c.querySelector('.ot-cell-l')?.textContent || c.textContent)?.[1] || 0);
       const I = info[id] || { n: 0, spares: new Set(), why: {} };
-      const cands = (by[id] || []).filter((m) => +m.level === lv && !used.has(m.uid) && !m.shiny).sort((a, b) => (I.spares.has(b.uid) - I.spares.has(a.uid)));
+      const cands = (by[id] || []).filter((m) => +m.level === lv && !used.has(m.uid) && (shinyMode || !m.shiny)).sort((a, b) => (I.spares.has(b.uid) - I.spares.has(a.uid)));
       const m = cands[0]; if (m) used.add(m.uid);
       const spare = !!m && I.spares.has(m.uid);
       const kind = spare ? 'spare' : I.n <= 1 ? 'last' : 'keep';
-      const text = spare ? `SPARE · have ${I.n}` : I.n <= 1 ? 'LAST ONE' : `IN USE · have ${I.n}`;
+      const sN = Math.max(0, Math.min(I.spares.size, I.n - 1)), sT = `${sN} spare shin${sN === 1 ? 'y' : 'ies'}`;
+      const text = shinyMode ? (spare ? `SPARE · ${sT}` : I.n <= 1 ? 'LAST SHINY' : `IN USE · ${sT}`) : spare ? `SPARE · have ${I.n}` : I.n <= 1 ? 'LAST ONE' : `IN USE · have ${I.n}`;
       sig += kind;
       let tag = c.querySelector('.mega-tp');
       if (!tag) { tag = document.createElement('div'); tag.className = 'mega-tp'; if (getComputedStyle(c).position === 'static') c.style.position = 'relative'; c.appendChild(tag); }
       if (tag.dataset.t !== text) { tag.dataset.t = text; tag.innerHTML = `<b class="${kind}">${text}</b>`; }
       c.classList.toggle('mega-spare', spare);
-      c.title = `Mega: you have ${I.n}` + (m && !spare ? ` - this one is ${I.n <= 1 ? 'your only one: trading it sends its Pokédex entry back to "seen"' : I.why[m.uid] || 'kept'}` : '');
+      c.title = `Mega: you have ${I.n}${shinyMode ? ' shiny' : ''}` + (m && !spare ? ` - this one is ${I.n <= 1 ? 'your only one: trading it sends its Pokédex entry back to "seen"' : I.why[m.uid] || 'kept'}` : '');
     }
     dlg.querySelector('.mega-tpbar:not(.give)')?.remove(); dlg.classList.remove('mega-hideowned');
     if (!dlg.querySelector('.mega-tpbar.give')) {
