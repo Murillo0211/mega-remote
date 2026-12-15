@@ -1710,6 +1710,7 @@ const Recorder = (() => {
   // battle and heals the team the instant it ends, often before either 0 is ever sampled:
   //  - a legendary KO always gives a capture attempt (legTries goes up)
   //  - every fight adds to stats.battles; only a win adds to stats.wins
+  const bossDown = (f) => +f.startBoss > 0 && f.endBoss != null && +f.endBoss <= +f.startBoss * 0.001;
   function classify(f, S) {
     // caught it outright: a catch needs a KO, and the counters below may not have moved yet
     if (f.hadDex === false && E.read('Game.inDex', false, f.foeId)) return 'ko';
@@ -1718,6 +1719,10 @@ const Recorder = (() => {
     const tried = +(S.legTries?.[f.foeId] ?? 0) > f.tries0;
     const dB = +(S.stats?.battles ?? NaN) - f.battles0, dW = +(S.stats?.wins ?? NaN) - f.wins0;
     if (tried) return 'ko';
+    // 4.0.0-beta.41 (Jimmy 2026-12-14: "it's at a 6% KO rate" - Primal Kyogre's capture, really 17 wins in 25): in a
+    // capture fight (Legendary Mega Raid, shiny raids) the game counts the win only after the Ball, later than this
+    // check - a boss brought to 0 HP is a KO whatever the counters say yet
+    if (bossDown(f)) return 'ko';
     if (dB >= 1) return dW >= 1 ? 'ko' : 'wipe';
     return 'left';
   }
@@ -13206,7 +13211,7 @@ const Remote = (() => {
     const boss = fights.filter((f) => f.at > day && (kind === 'raid' ? !!f.raid : !f.raid));
     let kos, wipes;
     if (kind === 'raid' && !RaidCount.fete(ev)) { const t = RaidCount.kos(ev); kos = t; wipes = Math.max(0, boss.length - t); } // the raid's own KO counter (resets daily)
-    else { kos = boss.filter((f) => f.outcome === 'ko').length; wipes = boss.filter((f) => f.outcome === 'wipe').length; } // zones, and the event raid (its counter never resets)
+    else { const down = (f) => f.outcome === 'ko' || (f.outcome === 'wipe' && +f.startBoss > 0 && f.endBoss != null && +f.endBoss <= +f.startBoss * 0.001); kos = boss.filter(down).length; wipes = boss.filter((f) => f.outcome === 'wipe' && !down(f)).length; } // beta.41: a boss at 0 HP was a KO (capture fights were filed as wipes) // zones, and the event raid (its counter never resets)
     // time per fight: the median gap between boss fights (travel + fight), else the raid loop time
     const st = boss.map((f) => f.at).sort((x, y) => x - y), gaps = [];
     for (let i = 1; i < st.length; i++) { const g = st[i] - st[i - 1]; if (g < 15 * 60_000) gaps.push(g); }
