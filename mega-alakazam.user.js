@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.55
+// @version      4.0.0-beta.56
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.55';
+const VERSION = '4.0.0-beta.56';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1332,7 +1332,7 @@ const Lab = (() => {
           if (kind === 'elite') {
             if (cap) { var dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (e) {} if (dead || has('victory') || has('capture') || has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; } }
             // beta.51: a Legendary Mega Raid tier ends 'victory, eliteWin, zoneShut' - no 'eliteDone' in that step (a normal Elite has both)
-            if (has('eliteDone') || has('eliteWin')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+            if (has('eliteDone') || has('eliteWin') || (tier >= 6 && (has('victory') || has('capture')))) { r.win = true; r.left = 0; r.steps = s + 1; return; } // beta.56: tier 6 = the shiny raid; a win there ends 'capture, victory'
             if (has('zoneLoop') || has('zoneShut')) return;
           } else {
             if (has('capture') || (raid && (has('victory') || has('megaGem')))) { r.win = true; r.left = 0; r.steps = s + 1; return; }
@@ -1565,7 +1565,7 @@ const Lab = (() => {
     const name = (() => { try { return Engine.get('Game').DEX[+foe]?.name || '#' + foe; } catch { return '#' + foe; } })();
     const what = (kind === 'elite' ? 'Elite tier ' + tier : 'legendary zone') + ' vs ' + name;
     try {
-      if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: weekNow() }, 8000); if (!s) return null; b.saveStamp = stamp; }
+      if (b.saveStamp !== stamp) { const wk0 = weekNow(); const s = await ask(b, { k: 'save', save: base, week: wk0 }, 8000); if (!s) return null; b.saveStamp = stamp; if (wk0 && !b.weekBoss) b.weekBoss = wk0.boss; }
       const seeds = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 2e9));
       const boxP = ask(b, { k: 'det', kind, foe: +foe, tier: +tier, uids, seeds }, 20_000);
       const ns = window.__MEGA_NS, page = [];
@@ -1581,24 +1581,31 @@ const Lab = (() => {
     } catch (e) { __h('35-lab:agree', e); return null; }
   }
   let stampSeq = 0; const stamps = new WeakMap();
-  async function batch(kind, foe, tier, uids, n, base) {
+  // opt.preview = a Legendary Mega Raid boss that is NOT this week's (4.0.0-beta.56, Jimmy 2026-12-15: "a prep list...
+  // so next week I can easily get the shiny"): the box is started fresh and told that boss is this week's, so its
+  // fights can be played ahead of time. The game's page cannot start that fight, so there is no same-engine test for a
+  // preview - the result says preview: true and is never used by Mega's own tasks.
+  async function batch(kind, foe, tier, uids, n, base, opt = {}) {
     if (kind !== 'elite' && kind !== 'zone') return null;
     const run = lock.then(async () => {
-      const bs = await pool(); if (!bs) return null;
+      let bs = await pool(); if (!bs) return null;
+      const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
+      // a box learns one raid boss for the week and keeps it: another boss = a new box
+      if (wk && bs.some((b) => b.weekBoss && b.weekBoss !== wk.boss)) { for (const b of bs) kill(b); stats.killed -= bs.length; bs = await pool(); if (!bs) return null; }
       clearTimeout(idleT);
       let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
-      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = agreedK.get(ak);
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview ? { ok: true } : agreedK.get(ak);
       if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4); av = ag === true ? { ok: true } : ag === false ? { ok: false } : { ok: false, wait: Date.now() + 2 * 60_000 }; agreedK.set(ak, av); } // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
-      const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0 };
+      const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
       const want = Math.ceil(n / bs.length);
       await Promise.all(bs.map(async (b) => {
         b.busy = true;
         try {
-          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: weekNow() }, 8000); if (!s) return; b.saveStamp = stamp; }
+          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
             const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left }, CHUNK_MS + 9000);
@@ -1738,7 +1745,7 @@ const GameSim = (() => {
         // 4.0.0-beta.51 (Jimmy 2026-12-14, the Discord Rank V team: boss at 1% in every "loss"): a Legendary Mega Raid tier
         // that is won ends 'victory, eliteWin, zoneShut' with no 'eliteDone' in that step, so every win there was counted
         // as a loss. 'eliteWin' is the win for both kinds of Elite fight.
-        if (ev.some((e) => e.type === 'eliteDone' || e.type === 'eliteWin')) { win = true; left = 0; steps = s + 1; return; }
+        if (ev.some((e) => e.type === 'eliteDone' || e.type === 'eliteWin' || (tier >= 6 && (e.type === 'victory' || e.type === 'capture')))) { win = true; left = 0; steps = s + 1; return; } // beta.56: tier 6 (shiny raid) wins end 'capture, victory'
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
       }
     });
