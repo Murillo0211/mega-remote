@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.46
+// @version      4.0.0-beta.47
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.46';
+const VERSION = '4.0.0-beta.47';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1251,6 +1251,303 @@ const Sim = (() => {
 })();
 
 /* ---------------------------------------------------------------------------------------------
+ * Lab (4.0.0-beta.47; Jimmy 2026-12-14: "create a non live engine... a copy of the exact engine and spend more time
+ * simulating without affecting my game"): the sealed copy.
+ *
+ * A second copy of the game's own engine - the same bundle, byte for byte, with the same one-line hand-over Mega uses
+ * on the page - runs in hidden boxes beside the game. The simulated Elite and legendary fights are played there
+ * instead of on the game's page, so thousands of fights cost the game nothing (each box is its own process).
+ *
+ * What a box can and cannot do (checked by probe(), shown on the Sim screen):
+ *  - it is an <iframe sandbox="allow-scripts"> filled from text: the browser gives it a throw-away origin, so the real
+ *    save, the sign-in, cookies and the browser's databases are out of its reach (the browser refuses, not Mega);
+ *  - its content rule (CSP) allows no connection at all: no fetch, XMLHttpRequest, WebSocket, beacon, worker or frame.
+ *    Scripts and styles may only come from the game's own address (static files), images only from memory;
+ *  - it gets a COPY of three things, as text: the save, the day file and the clock file. Never the sign-in key, the
+ *    online-save keys, or anything of Mega's. What it "saves" lands in a pretend storage that dies with the box;
+ *  - it understands four messages (save, run, probe, stop) and runs no code sent to it;
+ *  - if a box ever loads anything a second time (= it tried to go somewhere), it is destroyed on the spot.
+ * The box is started with the save already in its pretend storage: the engine builds part of its state when it
+ * starts, and a copy started empty lost about 1 fight in 3 more than the game (Regice tier 1: 36% vs 55%, same team,
+ * 300 fights each; started with the save: 49% vs 53%). Boxes are rebuilt when older than 10 minutes.
+ * Battle Tower runs are never simulated, here or anywhere.
+ * ------------------------------------------------------------------------------------------- */
+const Lab = (() => {
+  const SIZE = 3, MAX_AGE = 10 * 60_000, IDLE_KILL = 4 * 60_000, BOOT_MS = 30_000, CHUNK_MS = 1200;
+  const SEED = ['gachamon-save-v1', 'pokecatch.dayfile', 'pokecatch.clock']; // the only things copied in
+  const CSP = "default-src 'none'; script-src 'unsafe-inline' https://pokecatch-online.app; style-src 'unsafe-inline' https://pokecatch-online.app; font-src https://pokecatch-online.app data:; img-src data: blob:; media-src 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'";
+  const boxes = []; let assets = null, seq = 0, building = null, lock = Promise.resolve(), idleT = 0, failAt = 0, lastErr = '';
+  const stats = { fights: 0, runs: 0, boots: 0, killed: 0, fallbacks: 0, since: Date.now(), last: null, check: null };
+  const DEFAULT_ON = false; // beta.47: started by hand for its first checks on Jimmy's Mac; on by default once they pass
+  const off = () => { try { const v = localStorage.getItem('mega-lab'); return v === 'off' || (v !== 'on' && !DEFAULT_ON); } catch { return true; } };
+  const tell = (t) => { try { Log.add(t); } catch (__e) { __h('35-lab:log', __e); } };
+
+  // the game's page and its bundle (from the browser's cache), the bundle with the same hand-over as on the page
+  async function getAssets() {
+    const rep = Hook.report || {};
+    if (!rep.bundleUrl || !rep.ns) throw new Error('the game bundle was not seen on this load');
+    if (assets && assets.url === rep.bundleUrl) return assets;
+    const [html, src] = await Promise.all([fetch('/', { cache: 'force-cache' }).then((r) => r.text()), fetch(rep.bundleUrl, { cache: 'force-cache' }).then((r) => r.text())]);
+    const sites = [...src.matchAll(/([,;{(])([A-Za-z_$][\w$]{0,3})\.App=\{refresh:/g)];
+    if (sites.length !== 1) throw new Error('expected one App site, found ' + sites.length);
+    const m = sites[0];
+    const bundle = src.slice(0, m.index + 1) + '(window.__MEGA_NS=' + m[2] + '),' + src.slice(m.index + 1);
+    return (assets = { url: rep.bundleUrl, html, bundle });
+  }
+
+  // ---- runs INSIDE the box, before anything of the game ------------------------------------------------------------
+  /* eslint-disable */
+  function pre(id, origin, chunkMs) {
+    var P = window.parent;
+    var say = function (k, d) { try { P.postMessage({ megaLab: id, k: k, d: d }, origin); } catch (e) {} };
+    var errs = 0; window.addEventListener('error', function (e) { if (errs++ < 6) say('err', String((e && e.message) || e).slice(0, 160)); });
+    // pretend storage: lives in this box's memory only
+    var mk = function (init) {
+      var m = Object.create(null); for (var k in init) if (init[k] != null) m[k] = String(init[k]);
+      var api = { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { for (var k in m) delete m[k]; }, key: function (i) { var a = Object.keys(m); return i < a.length ? a[i] : null; } };
+      return new Proxy(api, {
+        get: function (t, k) { if (k === 'length') return Object.keys(m).length; if (k in t) return t[k]; return typeof k === 'string' && k in m ? m[k] : undefined; },
+        set: function (t, k, v) { m[k] = String(v); return true; },
+        has: function (t, k) { return k in t || k in m; },
+        deleteProperty: function (t, k) { delete m[k]; return true; },
+        ownKeys: function () { return Object.keys(m); },
+        getOwnPropertyDescriptor: function (t, k) { return k in m ? { value: m[k], writable: true, enumerable: true, configurable: true } : undefined; }
+      });
+    };
+    var realLS = 'blocked'; try { window.localStorage.length; realLS = 'OPEN'; } catch (e) {}  // the browser's real storage, tried before the pretend one takes its place
+    var seed = {}; try { var se = document.getElementById('lab-seed'); seed = JSON.parse(se.textContent); se.remove(); } catch (e) { say('err', 'seed ' + e.message); }
+    var ls = mk(seed), ss = mk({});
+    try { Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return ls; } }); } catch (e) { say('err', 'localStorage ' + e.message); }
+    try { Object.defineProperty(window, 'sessionStorage', { configurable: true, get: function () { return ss; } }); } catch (e) { say('err', 'sessionStorage ' + e.message); }
+    var never = new Promise(function () {});
+    try { Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: function () { return { register: function () { return never; }, getRegistration: function () { return Promise.resolve(undefined); }, getRegistrations: function () { return Promise.resolve([]); }, addEventListener: function () {}, removeEventListener: function () {}, ready: never, controller: null }; } }); } catch (e) {}
+    try { navigator.sendBeacon = function () { return true; }; } catch (e) {}
+    // the game's bundle: boot.js adds its <script src>; the copy carried in this page is run in its place
+    var BUNDLE = /\/bundle\/app\.[\w]+\.js(?:[?#]|$)/, swapped = false;
+    ['appendChild', 'insertBefore'].forEach(function (name) {
+      var real = Node.prototype[name];
+      Node.prototype[name] = function (node) {
+        if (!swapped && node instanceof HTMLScriptElement && BUNDLE.test(node.src || '')) {
+          swapped = true;
+          var holder = document.getElementById('lab-bundle'), s = document.createElement('script');
+          s.textContent = JSON.parse(holder.textContent); holder.remove();
+          var a = Array.prototype.slice.call(arguments); a[0] = s;
+          real.apply(this, a); say('bundle', 1);
+          setTimeout(function () { try { node.dispatchEvent(new Event('load')); } catch (e) {} }, 0);
+          return node;
+        }
+        return real.apply(this, arguments);
+      };
+    });
+    // timers the game sets inside a simulated fight are dropped (same rule as Mega's safety catch on the page)
+    var depth = 0, st = window.setTimeout, si = window.setInterval;
+    window.setTimeout = function (fn) { if (depth > 0) return 0; return st.apply(this, arguments); };
+    window.setInterval = function (fn) { if (depth > 0) return 0; return si.apply(this, arguments); };
+
+    var save = null, megaSet = null;
+    var megaOver = function (a, uids) { try { if (!megaSet) { megaSet = {}; ((a.FORMS && a.FORMS.LIST) || []).forEach(function (f) { if (f.mega || /primal/.test(f.slug || '')) megaSet[+f.id] = 1; }); } var by = {}; save.mons.forEach(function (m) { by[m.uid] = +m.id; }); var n = 0; uids.forEach(function (u) { if (megaSet[by[u]]) n++; }); return n > 1; } catch (e) { return false; } };
+    // one fight - the same steps as GameSim.eliteOnce / zoneOnce on the page
+    var once = function (a, kind, foe, tier, uids) {
+      if (megaOver(a, uids)) return { ok: true, win: false, left: 1, steps: 0 };
+      var G = a.Game, A = a.Adventure, x = structuredClone(save);
+      if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
+      else if (x.dex) delete x.dex[foe];
+      x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
+      var r = { ok: false, win: false, left: 1, steps: 0, cut: false };
+      depth++;
+      try {
+        G.sandbox(x, function () {
+          var ad = A.ensure();
+          Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
+          var cap = false, raid = false;
+          if (kind === 'elite') {
+            r.ok = A.startZone(foe, tier) !== false;
+            if (!r.ok && tier === 1) { try { cap = r.ok = A.startZone(foe, 7) !== false; } catch (e) {} }
+          } else { r.ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle; if (r.ok) raid = !!ad.zone.mch; }
+          if (!r.ok) return;
+          var tCut = performance.now() + 2000;
+          for (var s = 0; s < 20000; s++) {
+            if ((s & 63) === 0 && performance.now() > tCut) { r.cut = true; return; }
+            var en = ad.battle && ad.battle.enemies && ad.battle.enemies[0];
+            if (en) { try { r.left = G.curHp(en) / G.maxHp(en); } catch (e) {} }
+            var ev = A.step() || [], has = function (t) { for (var i = 0; i < ev.length; i++) if (ev[i].type === t) return true; return false; };
+            if (kind === 'elite') {
+              if (cap) { var dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (e) {} if (dead || has('victory') || has('capture') || has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; } }
+              if (has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+              if (has('zoneLoop') || has('zoneShut')) return;
+            } else {
+              if (has('capture') || (raid && (has('victory') || has('megaGem')))) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+              if (has('zoneLoop') || has('defeat') || has('zoneShut')) return;
+            }
+          }
+        });
+      } finally { depth--; }
+      return r;
+    };
+    var stopAt = 0;
+    var netTest = function (done) {
+      var o = { origin: String(location.origin), href: String(location.href).slice(0, 14) };
+      var real = function (f) { try { f(); return 'OPEN'; } catch (e) { return 'blocked'; } };
+      o.realStorage = realLS;
+      o.cookies = real(function () { var c = document.cookie; if (c === '') { document.cookie = 'lab=1'; if (document.cookie === '') throw new Error('refused'); } });
+      o.database = real(function () { indexedDB.open('lab'); });
+      o.xhr = real(function () { var x = new XMLHttpRequest(); x.open('GET', 'https://pokecatch-online.app/boot.js', false); x.send(); });
+      var left = 2, fin = function () { if (--left === 0) done(o); };
+      try { fetch('https://pokecatch-online.app/boot.js').then(function () { o.fetch = 'OPEN'; fin(); }, function () { o.fetch = 'blocked'; fin(); }); } catch (e) { o.fetch = 'blocked'; fin(); }
+      try { var w = new WebSocket('wss://pokecatch-online.app/lab'), d2 = false, end = function (v) { if (d2) return; d2 = true; o.socket = v; try { w.close(); } catch (e) {} fin(); }; w.onopen = function () { end('OPEN'); }; w.onerror = function () { end('blocked'); }; st(function () { end('blocked'); }, 3000); } catch (e) { o.socket = 'blocked'; fin(); }
+    };
+    window.addEventListener('message', function (e) {
+      if (e.source !== P || e.origin !== origin) return;
+      var d = e.data || {}; if (d.megaLab !== id) return;
+      var a = window.__MEGA_NS;
+      try {
+        if (d.k === 'save') { save = d.save; say('saved', { j: d.j, mons: (save.mons || []).length }); }
+        else if (d.k === 'stop') { stopAt = d.j; }
+        else if (d.k === 'probe') { netTest(function (o) { o.ver = (a && a.CONFIG && a.CONFIG.VERSION) || null; o.keys = Object.keys(ls); say('probe', { j: d.j, o: o }); }); }
+        else if (d.k === 'run') {
+          var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0 }, t0 = performance.now();
+          if (!a || !save) { out.err = 'not ready'; say('ran', out); return; }
+          while (out.n + out.bad < d.n && performance.now() - t0 < chunkMs && stopAt < d.j) {
+            var r = once(a, d.kind, d.foe, d.tier, d.uids);
+            if (!r.ok) { out.bad++; if (out.bad >= 3) break; continue; }
+            out.n++; if (r.cut) out.cut++;
+            if (r.win) { out.w++; out.steps += r.steps; } else out.left.push(Math.round(r.left * 1000) / 1000);
+          }
+          out.ms = Math.round(performance.now() - t0);
+          say('ran', out);
+        }
+      } catch (err) { say('ran', { j: d.j, err: String((err && err.message) || err).slice(0, 160), n: 0, w: 0, left: [], steps: 0, bad: 1, cut: 0 }); }
+    });
+    // ready once the engine is up with its save loaded
+    var t0 = Date.now(), iv = si(function () {
+      var a = window.__MEGA_NS, ok = false; try { ok = !!(a && a.Game && a.Game.S && a.Adventure && a.Game.sandbox && a.POKEDEX && (a.Game.S.mons || []).length > 0); } catch (e) {}
+      if (ok) { clearInterval(iv); st(function () { var n = 0; try { n = (a.Game.S.mons || []).length; } catch (e) {} say('ready', { mons: n, ms: Date.now() - t0 }); }, 1500); }
+      else if (Date.now() - t0 > 25000) { clearInterval(iv); say('dead', !swapped ? 'bundle never requested' : window.__MEGA_NS ? 'the save did not load' : 'engine never came up'); }
+    }, 200);
+  }
+  /* eslint-enable */
+
+  const esc = (v) => JSON.stringify(v).replace(/</g, '\\u003c'); // safe inside a <script> holder
+  function docOf(a, id) {
+    const seed = {}; for (const k of SEED) { try { const v = localStorage.getItem(k); if (v != null) seed[k] = v; } catch (__e) { __h('35-lab:seed', __e); } }
+    if (!seed[SEED[0]]) throw new Error('no save to copy');
+    const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ')';
+    if (/<\/script/i.test(preSrc)) throw new Error('box start-up code would break its own tag');
+    const head = '<meta http-equiv="Content-Security-Policy" content="' + CSP + '"><base href="' + location.origin + '/">'
+      + '<script type="application/json" id="lab-bundle">' + esc(a.bundle) + '</' + 'script>'
+      + '<script type="application/json" id="lab-seed">' + esc(seed) + '</' + 'script>'
+      + '<script>' + preSrc + '</' + 'script>';
+    const h = a.html, m = /<head[^>]*>/i.exec(h) || /<!doctype[^>]*>/i.exec(h);
+    return m ? h.slice(0, m.index + m[0].length) + head + h.slice(m.index + m[0].length) : head + h;
+  }
+
+  function kill(b, why) {
+    if (!b || b.dead) return; b.dead = true; stats.killed++;
+    try { b.frame.remove(); } catch (__e) { __h('35-lab:kill', __e); }
+    const i = boxes.indexOf(b); if (i >= 0) boxes.splice(i, 1);
+    for (const [, w] of b.wait) { try { w(null); } catch (__e) { __h('35-lab:kill2', __e); } } b.wait.clear();
+    if (why) { lastErr = why; }
+  }
+  function onMsg(e) {
+    const d = e.data; if (!d || typeof d.megaLab !== 'string') return;
+    const b = boxes.find((x) => x.id === d.megaLab); if (!b || e.source !== b.frame.contentWindow) return;
+    if (d.k === 'ready') { b.ready = true; b.mons = d.d?.mons || 0; b.bootMs = d.d?.ms || 0; b.onReady?.(true); }
+    else if (d.k === 'dead') { b.onReady?.(false); kill(b, 'a box did not start: ' + d.d); }
+    else if (d.k === 'err') { b.errs.push(String(d.d)); if (b.errs.length > 8) b.errs.shift(); }
+    else if (d.k === 'saved' || d.k === 'ran' || d.k === 'probe') { const w = b.wait.get(d.d?.j); if (w) { b.wait.delete(d.d.j); w(d.d); } }
+  }
+  let listening = false;
+  function makeBox(a) {
+    if (!listening) { listening = true; window.addEventListener('message', onMsg); }
+    const id = 'lab' + (++seq) + '-' + Math.random().toString(36).slice(2, 10);
+    const f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:320px;height:240px;border:0;visibility:hidden;pointer-events:none';
+    const b = { id, frame: f, ready: false, dead: false, at: Date.now(), wait: new Map(), errs: [], loads: 0, saveStamp: 0, busy: false };
+    // a second load = the box tried to go somewhere else: destroyed on the spot
+    f.addEventListener('load', () => { if (++b.loads > 1) { kill(b, 'a box tried to load another page and was destroyed'); tell('sealed copy: a box tried to load another page - destroyed (nothing left it)'); } });
+    f.srcdoc = docOf(a, id);
+    boxes.push(b);
+    const up = new Promise((res) => { b.onReady = res; setTimeout(() => res(false), BOOT_MS); });
+    (document.body || document.documentElement).appendChild(f);
+    return up.then((ok) => { if (!ok) kill(b, lastErr || 'a box did not start in ' + BOOT_MS / 1000 + ' s'); return ok ? b : null; });
+  }
+  const ask = (b, msg, ms) => new Promise((res) => {
+    if (b.dead) return res(null);
+    const j = ++seq; b.wait.set(j, res);
+    try { b.frame.contentWindow.postMessage({ megaLab: b.id, j, ...msg }, '*'); } catch (e) { b.wait.delete(j); return res(null); } // '*': a sandboxed box has no address of its own; it only ever receives copies
+    setTimeout(() => { if (b.wait.has(j)) { b.wait.delete(j); res(null); kill(b, 'a box stopped answering'); } }, ms);
+  });
+
+  // the boxes, started (or restarted when old) - null when the sealed copy can't be used right now
+  async function pool() {
+    if (off()) return null;
+    if (Date.now() - failAt < 5 * 60_000) return null;          // a failed start: the page's own simulator for 5 minutes
+    for (const b of boxes.slice()) if (!b.busy && Date.now() - b.at > MAX_AGE) kill(b);
+    const live = boxes.filter((b) => b.ready && !b.dead);
+    if (live.length >= SIZE) return live;
+    if (!building) building = (async () => {
+      try {
+        const a = await getAssets();
+        const need = SIZE - boxes.filter((b) => !b.dead).length;
+        const made = await Promise.all(Array.from({ length: Math.max(0, need) }, () => makeBox(a).catch((e) => { lastErr = String(e?.message || e); return null; })));
+        stats.boots += made.filter(Boolean).length;
+        if (!boxes.some((b) => b.ready && !b.dead)) { failAt = Date.now(); tell('sealed copy: could not start (' + (lastErr || 'no reason given') + ') - the simulations run on the page for now, as before'); }
+      } catch (e) { lastErr = String(e?.message || e); failAt = Date.now(); tell('sealed copy: could not start (' + lastErr + ') - the simulations run on the page for now, as before'); }
+      finally { building = null; }
+    })();
+    await building;
+    const got = boxes.filter((b) => b.ready && !b.dead);
+    return got.length ? got : null;
+  }
+  const idle = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (!boxes.some((b) => b.busy)) for (const b of boxes.slice()) { stats.killed--; kill(b); } }, IDLE_KILL); };
+
+  // n fights of one team, shared between the boxes. base = the copy of the save to fight on (stamp: reuse it while the
+  // same). Returns { n, w, left: [boss HP share of each loss], steps, cut } or null (-> the caller uses the page).
+  let stampSeq = 0; const stamps = new WeakMap();
+  async function batch(kind, foe, tier, uids, n, base) {
+    if (kind !== 'elite' && kind !== 'zone') return null;
+    const run = lock.then(async () => {
+      const bs = await pool(); if (!bs) return null;
+      clearTimeout(idleT);
+      let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
+      const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0 };
+      const want = Math.ceil(n / bs.length);
+      await Promise.all(bs.map(async (b) => {
+        b.busy = true;
+        try {
+          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base }, 8000); if (!s) return; b.saveStamp = stamp; }
+          let left = want, guard = 0;
+          while (left > 0 && !b.dead && guard++ < 400) {
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left }, CHUNK_MS + 9000);
+            if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
+            out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v);
+            left -= r.n; if (r.bad && !r.n) break;
+          }
+        } finally { b.busy = false; }
+      }));
+      idle();
+      if (out.bad && !out.n) throw new Error('the game would not start that fight in the simulator');
+      if (out.n < Math.max(1, Math.floor(n / 2))) return null;
+      stats.fights += out.n; stats.runs++; stats.last = Date.now();
+      return out;
+    });
+    lock = run.catch(() => null);
+    return run;
+  }
+  const ready = () => !off() && boxes.some((b) => b.ready && !b.dead);
+  const usable = () => !off() && Date.now() - failAt >= 5 * 60_000 && !!(Hook.report && Hook.report.bundleUrl);
+  // what a box can reach, tested from inside it
+  async function probe() { const bs = await pool(); if (!bs) return { ok: false, why: lastErr || (off() ? 'switched off' : 'not started') }; const o = await ask(bs[0], { k: 'probe' }, 9000); if (!o) return { ok: false, why: 'no answer' }; const p = o.o; const sealed = p.origin === 'null' && ['realStorage', 'cookies', 'database', 'xhr', 'fetch', 'socket'].every((k) => p[k] === 'blocked'); return { ok: sealed, ...p }; }
+  const status = () => ({ on: !off(), ready: ready(), boxes: boxes.map((b) => ({ ready: b.ready, age: Math.round((Date.now() - b.at) / 1000), mons: b.mons, bootMs: b.bootMs, errs: b.errs.slice(-3) })), ...stats, lastErr });
+  const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); failAt = 0; };
+  const stop = () => { for (const b of boxes.slice()) kill(b); };
+  // the check behind the Sim screen's button; a box that is not sealed switches the sealed copy off
+  async function selfCheck() { let p; try { p = await probe(); } catch (e) { p = { ok: false, why: String(e?.message || e) }; } stats.check = { ...p, at: Date.now() }; if (!p.ok && p.origin) { setOn(false); tell('sealed copy: the check FAILED (' + Object.entries(p).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') + ') - switched off; simulations run on the page'); } else if (p.ok) tell('sealed copy: checked - a box could not reach the real save, cookies, databases or the network'); else tell('sealed copy: could not be checked (' + (p.why || 'no answer') + ')'); return stats.check; }
+  return { batch, ready, usable, probe, selfCheck, status, setOn, stop, SIZE };
+})();
+
+/* ---------------------------------------------------------------------------------------------
  * GameSim (2.16.0): Elite legendary fights played in the GAME'S OWN battle engine, in a sandbox.
  * Mega's Sim (35-sim.js) is its own model of the game's fights. For Elite tiers it drifted far from
  * the game (2026-11-25: it gave Rayquaza tier 4 99.6% while every real try lost with the boss at
@@ -1311,6 +1608,21 @@ const GameSim = (() => {
   }
   // a short breather between bursts so the game keeps drawing (2.16.5)
   const rest = () => new Promise((r) => setTimeout(r, 30));
+  // 4.0.0-beta.47: Elite and legendary-zone fights are played in the sealed copy (Lab) when it is up - same engine,
+  // same save copy, off the game's page. null = not available right now -> the page's own loop below, as before.
+  let snapX = null, snapAt = 0, snapK = '';
+  const labOn = () => { try { return Lab.usable(); } catch { return false; } };
+  const snapLab = () => { let k = ''; try { k = String(GoalKit.allOn()); } catch (__e) { __h('36-gamesim:lab0', __e); } if (snapX && k === snapK && Date.now() - snapAt < 5000) return snapX; snapX = snapshot(); snapAt = Date.now(); snapK = k; return snapX; };
+  async function labRaw(kind, foe, tier, uids, n, base) {
+    if (!labOn() || megaOver(uids, base)) return null;
+    try { const r = await Lab.batch(kind, foe, tier, uids, n, base); if (r && r.cut) for (let i = 0; i < r.cut; i++) cutRun(); return r; }
+    catch (e) { if (/would not start/.test(String(e && e.message))) throw new Error(kind === 'elite' ? 'the game would not start that tier in the simulator' : 'the game would not open that zone in the simulator'); __h('36-gamesim:lab1', e); return null; }
+  }
+  async function labRun(kind, foe, tier, uids, n, base) {
+    const r = await labRaw(kind, foe, tier, uids, n, base); if (!r) return null;
+    const L = r.left.slice().sort((a, b) => a - b);
+    return { ko: r.w / r.n, left: L.length ? L[L.length >> 1] : 0, n: r.n, steps: r.w ? r.steps / r.w : 0, lab: true };
+  }
   // one try of Elite `tier` against legendary `foe` with `uids`: { win, left } (left = boss HP share at the end)
   // 4.0.0-beta.8 (Jimmy: "do the sims also use mega in them?"): yes - a Mega is a Pokémon like any other in the pool. But
   // the game allows one Mega per team, and the searches didn't know: 6 saved teams had two (the game drops one when the
@@ -1350,7 +1662,8 @@ const GameSim = (() => {
   }
   // n tries: { ko (win share), left (median boss HP share on losses), n }
   async function elite(foe, tier, uids, n = 40, { budgetMs = 30 } = {}) {
-    const base = snapshot();
+    const base = labOn() ? snapLab() : snapshot();
+    { const viaLab = await labRun('elite', foe, tier, uids, n, base); if (viaLab) { delete viaLab.steps; return viaLab; } }
     let w = 0, t0 = performance.now(); const L = [];
     for (let i = 0; i < n; i++) {
       const r = eliteOnce(foe, tier, uids, base);
@@ -1389,7 +1702,8 @@ const GameSim = (() => {
     return { win, left, steps };
   }
   async function zone(foe, uids, n = 40) {
-    const base = snapshot();
+    const base = labOn() ? snapLab() : snapshot();
+    { const viaLab = await labRun('zone', foe, 0, uids, n, base); if (viaLab) return viaLab; }
     let w = 0, t0 = performance.now(); const L = [];
     let st = 0;
     for (let i = 0; i < n; i++) { const r = zoneOnce(foe, uids, base); if (r.win) { w++; st += r.steps; } else L.push(r.left); if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } }
@@ -1406,17 +1720,19 @@ const GameSim = (() => {
   async function refine(foe, tier, cands, pool, { legOk = () => true, species = (m) => m.id, onProgress } = {}) {
     // 3.0 (Jimmy 2026-12-02, "make the sim faster"): a quick look first and the full count only for close calls,
     // and no search past a team that already wins every time
-    const seen = new Map();
-    const rate = async (team, n) => { const k = team.map((m) => m.uid).join(',') + ':' + n; if (!seen.has(k)) seen.set(k, await play(foe, tier, team.map((m) => m.uid), n)); return seen.get(k); };
+    // 4.0.0-beta.47: with the sealed copy the fights cost the game nothing, so every look counts 4x the fights, 16
+    // alternatives per slot instead of 10 and a third pass
+    const seen = new Map(), K = labOn() ? 4 : 1;
+    const rate = async (team, n0) => { const n = n0 * K, k = team.map((m) => m.uid).join(',') + ':' + n; if (!seen.has(k)) seen.set(k, await play(foe, tier, team.map((m) => m.uid), n)); return seen.get(k); };
     const allWin = (r) => r.ko >= 0.999;
     let best = null;
     for (const t of cands) { if (t.length < 6 || !legOk(t)) continue; const r = await rate(t, 12); if (!best || score(r) > score(best.r)) best = { team: t.slice(), r }; }
     if (!best) return null;
     best.r = await rate(best.team, 24);
     if (!allWin(best.r)) {
-      const alt = pool.slice(0, 10);
-      let step = 0; const total = 6 * alt.length * 2;
-      for (let pass = 0; pass < 2 && !allWin(best.r); pass++) {
+      const alt = pool.slice(0, K > 1 ? 16 : 10), passes = K > 1 ? 3 : 2;
+      let step = 0; const total = 6 * alt.length * passes;
+      for (let pass = 0; pass < passes && !allWin(best.r); pass++) {
         let improved = false;
         for (let slot = 0; slot < 6 && !allWin(best.r); slot++) {
           for (const c of alt) {
@@ -1432,7 +1748,7 @@ const GameSim = (() => {
         if (!improved) break;
       }
     }
-    const final = await play(foe, tier, best.team.map((m) => m.uid), allWin(best.r) ? 40 : 60);
+    const final = await play(foe, tier, best.team.map((m) => m.uid), (allWin(best.r) ? 40 : 60) * K);
     return { team: best.team, final };
   }
   // ---- Shiny Raid (2.16.1): one try of today's raid in `reg` with your `mine` (uids) and ally trainer keys.
@@ -1582,7 +1898,7 @@ const GameSim = (() => {
   }
   // (No Battle Tower simulation: playing a Tower run on a copy leaked into the game's live Tower state and a made-up
   // floor reached the feed - 2026-11-29. Never simulate the Tower.)
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, sandbox, sealLog };
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -2150,6 +2466,10 @@ const Views = (() => {
     { const ci = Calib.info, names = { raid: 'Shiny Raids', elite: 'Elite tiers', zone: 'Legendary zones' };
       const rows = Object.entries(names).map(([k, l]) => { const c = ci[k]; return `<div class="row"><span class="k">${l}</span><span class="v">${c ? `off by ${Math.round(c.errAfter * 100)} pts <span class="dim">(was ${Math.round(c.errBefore * 100)}) · ${c.n} fights · ${new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : '<span class="dim">not enough fights yet (needs 12)</span>'}</span></div>`; }).join('');
       h += `<div class="card"><h3>🎯 Simulator Accuracy</h3><div class="dim" style="font-size:var(--t-s)">Every boss fight is recorded. Once a day Mega replays them in the simulator and tunes it until its KO predictions match what really happened - so team picks and the 🥊 numbers on your phone stay honest. "Off by" is the average gap between predicted and real KO rates.</div>${rows}<button class="btn" data-act="calib-run">Tune Now</button></div>`; }
+      { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+        const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? `On - ${L.boxes.filter((b) => b.ready).length} engines running beside the game.` : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
+        const chk = !pr ? 'Not checked yet on this load.' : pr.ok ? `Checked ${at}: a box could not reach your real save, cookies, the browser's databases or the network (6 of 6 tries refused by the browser), and held only the save copy, the day file and the clock file.` : `Checked ${at}: NOT sealed (${esc(pr.why || Object.entries(pr).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') || 'unexpected answer')}) - Mega switched it off.`;
+        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
       h += `<div class="card"><h3>🛡️ Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
@@ -4491,6 +4811,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'idle-level') { Plan.setIdle(!!t.checked); }
     if (act === 'rm-on') { Remote.set(!!t.checked); setTimeout(() => renderBody(true), 50); }
     if (act === 'rm-pair') { Remote.sendPair().then((ok) => { Log.add(ok ? 'phone remote: setup link sent to your phone' : 'phone remote: could not send the setup link (check Phone Alerts)'); renderBody(true); }); }
+    if (act === 'lab-check') { Log.add('sealed copy: checking what a box can reach…'); Lab.selfCheck().then(() => renderBody(true)); }
+    if (act === 'lab-toggle') { const on = !Lab.status().on; Lab.setOn(on); Log.add(on ? 'sealed copy: turned on (Sim screen)' : 'sealed copy: turned off (Sim screen) - simulations run on the page'); renderBody(true); }
     if (act === 'calib-run') { Log.add('simulator: tuning against your recorded fights…'); Calib.fit(true).then(() => renderBody(true)); }
     if (act === 'guard-run') { Guard.run(); renderBody(true); }
     if (act === 'rm-relay') { Remote.setRelay(!!t.checked); setTimeout(() => renderBody(true), 300); }
@@ -7518,6 +7840,7 @@ const MoveTune = (() => {
     const play = async (t, runs) => {
       const base = structuredClone(E.get('Game').S), byUid = new Map(t.map((m) => [m.uid, m.ban || []]));
       for (const m of base.mons || []) if (byUid.has(m.uid)) { const b = byUid.get(m.uid); if (b.length) m.ban = b.slice(); else delete m.ban; }
+      if (!zone?.league) { const q = await GameSim.labRaw(tier > 0 ? 'elite' : 'zone', +foe, tier, uids, runs, base); if (q) return { n: q.n, w: q.w, left: q.left.reduce((a, v) => a + Math.max(0, Math.min(1, v)), 0), st: q.steps }; } // 4.0.0-beta.47: in the sealed copy when it is up
       let w = 0, left = 0, st = 0, t0 = performance.now();
       for (let i = 0; i < runs; i++) {
         // an Elite League run (zone.league: all its fights in a row), an Elite tier, or a legendary / World Boss zone
@@ -13491,7 +13814,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, Lab, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
