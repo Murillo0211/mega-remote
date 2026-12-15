@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.45
+// @version      4.0.0-beta.46
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.45';
+const VERSION = '4.0.0-beta.46';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8637,6 +8637,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // here - the team of a raid that is on now stays home, and so does the Mega Wild Drops carry + trainees
       if (g.type === 'mraid') { try { const MC = E.get('MegaChapters'), inZ = +(S().adv?.zone?.id) || 0; for (const k of (g.keys || MegaRaidHunt?.DEFAULT || [])) { const id = MC.zoneId(k); if (!id || !(id === inZ || MC.active(k))) continue; for (const u of E.read('Game.zoneTeam', [], id) || []) out.add(u); for (const u of Legends.sims()[id]?.uids || []) out.add(u); } } catch (__e) { __h('70-plan-04-underground:mr', __e); } }
       if (g.type === 'mdrop') { for (const u of [...(g.carry || []), ...(g.drTrain || [])]) out.add(u); }
+      // 4.0.0-beta.46 (Jimmy 2026-12-14: Primal Kyogre's tier 4 team was down to 3 - the Underground had the rest): the
+      // week's Legendary Mega Raid is gone when the week ends, so its Pokémon stay home - the team in its zone, the
+      // simulator's pick for the next tier, and the six that won its last tier (the game keeps them in S.elite)
+      if (g.type === 'elite') { try { const z = E.get('LegendZones')?.get?.(+g.foe); if (z?.mega) { for (const u of E.read('Game.zoneTeam', [], +g.foe) || []) out.add(u); for (const x of S().elite?.[+g.foe]?.team || []) if (x?.uid) out.add(x.uid); for (let t = 1; t <= 5; t++) for (const u of EliteSim.get(`L${+g.foe}:${t}`)?.uids || []) out.add(u); } } catch (__e) { __h('70-plan-04-underground:lmr', __e); } }
     }
     // ...and whatever zone the game is in right now keeps its team, whichever task put it there
     try { const inZ = +(S().adv?.zone?.id) || 0; if (inZ) for (const u of E.read('Game.zoneTeam', [], inZ) || []) out.add(u); } catch (__e) { __h('70-plan-04-underground:zone', __e); }
