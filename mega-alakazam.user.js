@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.40
+// @version      4.0.0-beta.41
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.40';
+const VERSION = '4.0.0-beta.41';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1329,11 +1329,18 @@ const GameSim = (() => {
       const ad = A.ensure();
       Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
       ok = A.startZone(foe, tier) !== false;
+      // 4.0.0-beta.41 (game v0.6.245; Jimmy 2026-12-14: "relook at that sim"): a Legendary Mega Raid starts with its
+      // capture (step 7, fought like tier 1) and the game refuses tier 1 until it's done - so the simulator could not
+      // run it and an old number stayed on screen. The capture fight is simulated as the game runs it; a win there is
+      // the boss knocked out (the Ball comes after), not "eliteDone".
+      let cap = false;
+      if (!ok && tier === 1) { try { cap = ok = A.startZone(foe, 7) !== false; } catch (__e) { __h('36-gamesim:cap', __e); } }
       if (!ok) return;
       const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 20000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
         const en = ad.battle?.enemies?.[0];
         if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:76', __e); } }
         const ev = A.step() || [];
+        if (cap) { let dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (__e) { __h('36-gamesim:cap2', __e); } if (dead || ev.some((e) => e.type === 'victory' || e.type === 'capture' || e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; } }
         if (ev.some((e) => e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
       }
@@ -6422,7 +6429,7 @@ const EliteSim = (() => {
   function sigNow() {
     const g = G(), away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
     const bits = (g.S.mons || []).filter((m) => m.level >= 90).map((m) => `${m.uid}.${m.level}.${m.rank || 0}.${away.has(m.uid) ? 'a' : ''}.${(m.ban || []).join('+')}`).sort();
-    let h = 0; const str = 'one-mega|' + bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
+    let h = 0; const str = 'one-mega-cap|' + bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return h.toString(36);
   }
