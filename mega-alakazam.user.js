@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.52
+// @version      4.0.0-beta.53
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.52';
+const VERSION = '4.0.0-beta.53';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4206,45 +4206,47 @@ const Sub = (() => {
  * options are the same ones the Plan tab's old "Add a goal" form had (Views.planAdd).
  * ------------------------------------------------------------------------------------------- */
 const Tasks = (() => {
-  const CATS = [['adv', 'Adventure'], ['col', 'Collect'], ['evt', 'Events'], ['res', 'Resources']];
+  // 4.0.0-beta.53 (Jimmy 2026-12-15: "some of the tabs don't make sense. Make a Dailies tab..."): grouped by what the
+  // task is for - things on a timer, getting further in the game, boss fights, and farming loops
+  const CATS = [['day', 'Dailies'], ['prog', 'Progress'], ['boss', 'Bosses'], ['farm', 'Farming']];
   // k = the task, t = the goal type it adds (planAdd's addType), ic = icon, one = only one in the plan at a time
   const LIST = [
-    { k: 'region', cat: 'adv', ic: 'book', name: 'Complete the Pokédex', t: 'region', hint: 'Catches everything a region is missing.' },
-    { k: 'money', cat: 'adv', ic: 'coin', name: 'Auto money', t: 'money', one: 1, hint: 'Farms the best-paying chapter up to a target.' },
-    { k: 'story', cat: 'adv', ic: 'globe', name: 'Advance the story', t: 'story', hint: 'Beats a region\'s chapters and League, for new regions.' },
-    { k: 'daily', cat: 'adv', ic: 'clock', name: 'Daily clears', t: 'daily', hint: 'Your dailies and weeklies, all at once.' },
-    { k: 'legend', cat: 'col', ic: 'star', name: 'Catch a legendary', t: 'legend', hint: 'Simulates a team and catches it.' },
-    { k: 'shiny', cat: 'col', ic: 'shiny', name: 'Shiny hunt', t: 'shiny', hint: 'Breeds or hunts the shiny you pick in the Pokédex.' },
-    { k: 'train', cat: 'col', ic: 'team', name: 'Level Pokémon', t: 'train', one: 1, hint: 'Levels your team, then your strongest in the PC.' },
-    { k: 'd-xp', cat: 'col', ic: 'trophy', name: 'Battle XP', t: 'discord-xp', hint: 'Discord guide: the Kanto League loop, candy when ready.' },
-    { k: 'd-axsiom', cat: 'col', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
-    { k: 'd-mix', cat: 'col', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
-    { k: 'd-candy', cat: 'col', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
-    { k: 'mdrop', cat: 'col', ic: 'candy', name: 'Farm Mega Wild Drops', t: 'mdrop', one: 1, hint: 'Pick the wild-drop Mega Stones you want; Mega farms whichever can drop right now (day, night, rain).' },
-    { k: 'd-zcell', cat: 'col', ic: 'candy', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
-    { k: 'd-berry-gr', cat: 'col', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
-    { k: 'd-berry-lpc', cat: 'col', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
-    { k: 'd-berry-ne', cat: 'col', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
-    { k: 'league', cat: 'evt', ic: 'trophy', name: 'Elite League', t: 'league', hint: 'Win a region\'s tiers for Legendary gems.' },
-    { k: 'elite', cat: 'evt', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
-    { k: 'raid', cat: 'evt', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
-    { k: 'noel', cat: 'evt', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
-    { k: 'eliteall', cat: 'evt', ic: 'gift', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
-    { k: 'chroma', cat: 'evt', ic: 'shiny', name: 'Elite Shiny Raids', t: 'chroma', one: 1, hint: 'A legendary\'s shiny raid opens after its Elite V (Deoxys: the week\'s form; Genesect: each Drive). Adds each open one to your queue.' },
-    { k: 'lmraid', cat: 'evt', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
-    { k: 'mraid', cat: 'evt', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
-    { k: 'candy', cat: 'evt', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
-    { k: 'tower', cat: 'evt', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
-    { k: 'bloc', cat: 'evt', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
-    { k: 'wboss', cat: 'evt', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
-    { k: 'under', cat: 'res', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
-    { k: 'night', cat: 'res', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
-    { k: 'item', cat: 'res', ic: 'pin', name: 'Find a rare item', t: 'item', hint: 'Hunts an item stop until it drops.' },
+    { k: 'daily', cat: 'day', ic: 'clock', name: 'Daily clears', t: 'daily', hint: 'Your dailies and weeklies, all at once.' },
+    { k: 'raid', cat: 'day', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
+    { k: 'candy', cat: 'day', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
+    { k: 'bloc', cat: 'day', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
+    { k: 'noel', cat: 'day', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
+    { k: 'under', cat: 'day', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
+    { k: 'night', cat: 'day', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
+    { k: 'tower', cat: 'day', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
+    { k: 'wboss', cat: 'day', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
+    { k: 'lmraid', cat: 'day', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
+    { k: 'story', cat: 'prog', ic: 'globe', name: 'Advance the story', t: 'story', hint: 'Beats a region\'s chapters and League, for new regions.' },
+    { k: 'region', cat: 'prog', ic: 'book', name: 'Complete the Pokédex', t: 'region', hint: 'Catches everything a region is missing.' },
+    { k: 'legend', cat: 'prog', ic: 'star', name: 'Catch a legendary', t: 'legend', hint: 'Simulates a team and catches it.' },
+    { k: 'shiny', cat: 'prog', ic: 'shiny', name: 'Shiny hunt', t: 'shiny', hint: 'Breeds or hunts the shiny you pick in the Pokédex.' },
+    { k: 'item', cat: 'prog', ic: 'pin', name: 'Find a rare item', t: 'item', hint: 'Hunts an item stop until it drops.' },
+    { k: 'league', cat: 'boss', ic: 'trophy', name: 'Elite League', t: 'league', hint: 'Win a region\'s tiers for Legendary gems.' },
+    { k: 'elite', cat: 'boss', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
+    { k: 'eliteall', cat: 'boss', ic: 'gift', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
+    { k: 'chroma', cat: 'boss', ic: 'shiny', name: 'Elite Shiny Raids', t: 'chroma', one: 1, hint: 'A legendary\'s shiny raid opens after its Elite V (Deoxys: the week\'s form; Genesect: each Drive). Adds each open one to your queue.' },
+    { k: 'mraid', cat: 'boss', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
+    { k: 'money', cat: 'farm', ic: 'coin', name: 'Auto money', t: 'money', one: 1, hint: 'Farms the best-paying chapter up to a target.' },
+    { k: 'train', cat: 'farm', ic: 'team', name: 'Level Pokémon', t: 'train', one: 1, hint: 'Levels your team, then your strongest in the PC.' },
+    { k: 'd-xp', cat: 'farm', ic: 'trophy', name: 'Battle XP', t: 'discord-xp', hint: 'Discord guide: the Kanto League loop, candy when ready.' },
+    { k: 'd-axsiom', cat: 'farm', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
+    { k: 'd-mix', cat: 'farm', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
+    { k: 'd-candy', cat: 'farm', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
+    { k: 'mdrop', cat: 'farm', ic: 'candy', name: 'Farm Mega Wild Drops', t: 'mdrop', one: 1, hint: 'Pick the wild-drop Mega Stones you want; Mega farms whichever can drop right now (day, night, rain).' },
+    { k: 'd-zcell', cat: 'farm', ic: 'candy', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
+    { k: 'd-berry-gr', cat: 'farm', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
+    { k: 'd-berry-lpc', cat: 'farm', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
+    { k: 'd-berry-ne', cat: 'farm', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
   ];
   // Daily clears = these goal types, each added once
   const DAILY = [['raid', 'Shiny Raid every day'], ['candy', 'Candy Factory every day'], ['bloc', 'Pokéblock Boss every day'], ['tower', 'Battle Tower every week'], ['wboss', 'World Boss every edition']];
-  const ui = { cat: 'adv', pick: null, daily: Object.fromEntries(DAILY.map(([k]) => [k, true])), msg: '' };
-  try { const p = JSON.parse(localStorage.getItem('mega-tasks-ui') || '{}'); if (p.cat) ui.cat = p.cat; if (p.pick) ui.pick = p.pick; if (p.daily) Object.assign(ui.daily, p.daily); } catch (__e) { __h('59-tasks:37', __e); }
+  const ui = { cat: 'day', pick: null, daily: Object.fromEntries(DAILY.map(([k]) => [k, true])), msg: '' };
+  try { const p = JSON.parse(localStorage.getItem('mega-tasks-ui') || '{}'); if (p.cat && CATS.some(([k]) => k === p.cat)) ui.cat = p.cat; if (p.pick) { const T = LIST.find((x) => x.k === p.pick); if (T) { ui.pick = p.pick; ui.cat = T.cat; } } if (p.daily) Object.assign(ui.daily, p.daily); } catch (__e) { __h('59-tasks:37', __e); }
   const save = () => { try { localStorage.setItem('mega-tasks-ui', JSON.stringify({ cat: ui.cat, pick: ui.pick, daily: ui.daily })); } catch (__e) { __h('59-tasks:38', __e); } };
   const task = (k) => LIST.find((x) => x.k === k) || null;
   const inPlan = (type) => { try { return Plan.hasType(type); } catch { return false; } };
