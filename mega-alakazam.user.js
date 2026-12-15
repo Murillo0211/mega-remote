@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.57
+// @version      4.0.0-beta.58
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.57';
+const VERSION = '4.0.0-beta.58';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3828,6 +3828,57 @@ Views.queue = (w, ui, esc) => {
 };
 
 /* ---------------------------------------------------------------------------------------------
+ * TierList (4.0.0-beta.58, Jimmy 2026-12-15: "show me... pokemon that are not in the tier list, the ones to get rid of
+ * for trading, so I don't accidentally trade a high tier pokemon"): is this species, or anything it evolves from or
+ * into, on one of the lists Mega already carries? The Discord's Legendary and Rare & Uncommon gem tier lists, the
+ * Best Megas Top 20, the Underground Expedition Picks, and the teams worked out for the Legendary Mega Raids
+ * (Primal Kyogre, Primal Groudon, Mega Diancie - the Discord sheets and the sealed-copy searches of Dec 14-15).
+ * Read-only: names only, nothing is picked or traded.
+ * ------------------------------------------------------------------------------------------- */
+const TierList = (() => {
+  const RAID = [
+    ['Kyogre raid team', ['Zekrom', 'Roserade', 'Exeggutor', 'Abomasnow', 'Meganium', 'Venusaur']],
+    ['Groudon raid team', ['Kyogre', 'Slowbro', 'Mantine', 'Gyarados', 'Ludicolo', 'Blastoise', 'Kingdra', 'Altaria']],
+    ['Diancie raid team', ['Dialga', 'Metagross', 'Excadrill', 'Bronzong', 'Aggron', 'Magnezone', 'Steelix', 'Jirachi']],
+  ];
+  const norm = (n) => String(n || '').replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '').replace(/\s*\(.*\)\s*$/, '').toLowerCase().replace(/[^a-z]/g, '');
+  let map = null; const cache = new Map();
+  function build() {
+    const m = new Map(), add = (name, label, rank) => { const k = norm(name); if (!k) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).some((x) => x.label === label)) m.get(k).push({ label, rank, name }); };
+    for (const [label, names] of RAID) for (const n of names) add(n, label, 0);
+    const L = GemFocus.LISTS || {};
+    for (const r of L.LEG || []) add(r[0], `Legendary ${r[1]} #${r[2]}`, 10 + r[2]);
+    for (const r of L.NON || []) add(r[0], `${r[1]} #${r[2]}`, 10 + r[2]);
+    (L.MEGA || []).forEach((r, i) => add(r[0], `Best Mega #${r[2] || i + 1}`, 12 + (r[2] || i + 1)));
+    for (const list of Object.values(L.UG || {})) for (const n of list) add(n, 'Underground pick', 60);
+    for (const v of m.values()) v.sort((a, b) => a.rank - b.rank);
+    return m;
+  }
+  // the names this species can count as: itself, its base form, and its whole evolution family
+  function family(id) {
+    const E = Engine, D = E.get('Game.DEX') || {}, EV = E.get('EVOLUTIONS') || {}, F = E.get('FORMS');
+    const base = (() => { try { return +F.baseOf(+id) || +id; } catch { return +id; } })();
+    const ids = new Set([+id, base]); let grew = true, guard = 0;
+    while (grew && guard++ < 8) { grew = false;
+      for (const [from, arr] of Object.entries(EV)) for (const e of arr || []) { const a = +from, b = +e?.to; if (!b) continue; if (ids.has(a) && !ids.has(b)) { ids.add(b); grew = true; } if (ids.has(b) && !ids.has(a)) { ids.add(a); grew = true; } } }
+    return [...ids].map((x) => D[x]?.name).filter(Boolean);
+  }
+  // null = on no list; else { short: 'Rare #4', full: 'Gardevoir: Rare #4, Underground pick' }
+  function of(id) {
+    if (cache.has(+id)) return cache.get(+id);
+    let out = null;
+    try {
+      map = map || build();
+      const hits = [];
+      for (const n of family(id)) for (const x of map.get(norm(n)) || []) hits.push({ ...x, via: n });
+      if (hits.length) { hits.sort((a, b) => a.rank - b.rank); const byName = {}; for (const h of hits) (byName[h.via] ||= []).includes(h.label) || byName[h.via].push(h.label); out = { short: hits[0].label, full: Object.entries(byName).map(([n, ls]) => `${n}: ${ls.join(', ')}`).join(' · ') }; }
+    } catch (__e) { __h('58-tierlist:of', __e); }
+    cache.set(+id, out); return out;
+  }
+  return { of, reset: () => { map = null; cache.clear(); } };
+})();
+
+/* ---------------------------------------------------------------------------------------------
  * Trade picker tags (Jimmy, 2026-11-19, from the old helper): in the game's "Wanted species" window
  * (Trades > new offer, step 1) every species gets a tag - its rarity (COMMON / UNCOMMON / RARE / LEGEND,
  * which is also what you have to offer for it) and ✓ ×N when you own it - plus a "Hide ones I own"
@@ -3842,6 +3893,8 @@ const TradePick = (() => {
   const KEY2 = 'mega-trade-onlyspare';
   let onlySpare = (() => { try { return localStorage.getItem(KEY2) === '1'; } catch { return false; } })();
   let hide = (() => { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } })();
+  const KEY3 = 'mega-trade-hidetl';
+  let hideTl = (() => { try { return localStorage.getItem(KEY3) !== '0'; } catch { return true; } })(); // beta.58: tier-list Pokémon out of the way by default
   function css() {
     if (document.getElementById('mega-tradepick-css')) return;
     const st = document.createElement('style'); st.id = 'mega-tradepick-css';
@@ -3855,6 +3908,7 @@ const TradePick = (() => {
       .mega-tp .spare,.mega-tpbar i.spare{background:#5ad68a;color:#0d1a12}.mega-tp .keep,.mega-tpbar i.keep{background:#ffb547;color:#1a1405}.mega-tp .last,.mega-tpbar i.last{background:#ff6b6b;color:#fff}
       .mega-tpbar i{font:800 10px/1 Inter,system-ui,sans-serif;font-style:normal;padding:2px 5px;border-radius:6px}
       .mega-onlyspare .ot-cell:not(.mega-spare){display:none}
+      .mega-tp .tl,.mega-tpbar i.tl{background:#7c3aed;color:#fff}.mega-hidetl .ot-cell.mega-tl{display:none}
       .mega-hot{font:800 10px/1 Inter,system-ui,sans-serif;padding:3px 5px;border-radius:6px;background:#ff7a1a;color:#fff;box-shadow:0 1px 4px #0007;letter-spacing:.03em}
       .pc-cell>.mega-hot{position:absolute;left:2px;top:2px;z-index:3;pointer-events:none}
       .meta b .mega-hot{margin-left:6px;vertical-align:middle}
@@ -3883,8 +3937,8 @@ const TradePick = (() => {
       tag.innerHTML = (LABEL[tier] ? `<b class="${tier}">${LABEL[tier]}</b>` : '') + (n ? `<b class="own">✓ ×${n}</b>` : '');
       c.classList.toggle('mega-owned', n > 0);
     }
-    dlg.querySelector('.mega-tpbar.give')?.remove(); dlg.classList.remove('mega-onlyspare');
-    for (const c of cells) c.classList.remove('mega-spare');
+    dlg.querySelector('.mega-tpbar.give')?.remove(); dlg.classList.remove('mega-onlyspare'); dlg.classList.remove('mega-hidetl');
+    for (const c of cells) { c.classList.remove('mega-spare'); c.classList.remove('mega-tl'); }
     if (!dlg.querySelector('.mega-tpbar')) {
       const bar = document.createElement('div'); bar.className = 'mega-tpbar';
       bar.innerHTML = `<label><input type="checkbox"> Hide ones I own</label><span>Tag = rarity (what you must offer) · ✓ ×N = you own N</span>`;
@@ -3922,7 +3976,7 @@ const TradePick = (() => {
       info[id] = { n: list.length, spares, why };
     }
     const used = new Set();
-    let sig = '';
+    let sig = '', nTl = 0;
     for (const c of cells) {
       const id = +c.querySelector('img[data-id]')?.dataset.id; if (!id) continue;
       const lv = +(/Lv\.?\s*(\d+)/.exec(c.querySelector('.ot-cell-l')?.textContent || c.textContent)?.[1] || 0);
@@ -3936,20 +3990,26 @@ const TradePick = (() => {
       sig += kind;
       let tag = c.querySelector('.mega-tp');
       if (!tag) { tag = document.createElement('div'); tag.className = 'mega-tp'; if (getComputedStyle(c).position === 'static') c.style.position = 'relative'; c.appendChild(tag); }
-      if (tag.dataset.t !== text) { tag.dataset.t = text; tag.innerHTML = `<b class="${kind}">${text}</b>`; }
-      c.classList.toggle('mega-spare', spare);
+      // beta.58: on a tier list (itself or what it evolves from/into) = keep; no star = safe to let go
+      const tl = TierList.of(id), text2 = text + '|' + (tl ? tl.short : '');
+      if (tag.dataset.t !== text2) { tag.dataset.t = text2; tag.innerHTML = `<b class="${kind}">${text}</b>` + (tl ? `<b class="tl">★ ${tl.short}</b>` : ''); }
+      c.classList.toggle('mega-spare', spare); c.classList.toggle('mega-tl', !!tl); if (tl) nTl++;
       c.title = `Mega: you have ${I.n}${shinyMode ? ' shiny' : ''}` + (m && !spare ? ` - this one is ${I.n <= 1 ? 'your only one: trading it sends its Pokédex entry back to "seen"' : I.why[m.uid] || 'kept'}` : '');
+      if (tl) c.title += ` · ON A TIER LIST - ${tl.full}`;
     }
     dlg.querySelector('.mega-tpbar:not(.give)')?.remove(); dlg.classList.remove('mega-hideowned');
     if (!dlg.querySelector('.mega-tpbar.give')) {
       const bar = document.createElement('div'); bar.className = 'mega-tpbar give';
-      bar.innerHTML = `<label><input type="checkbox"> Show only spares</label><span><i class="spare">SPARE</i> you have 2+, any one can go · <i class="keep">IN USE</i> team, buddy, Day Care or a Mega goal · <i class="last">LAST ONE</i> your only copy</span>`;
+      bar.innerHTML = `<label><input type="checkbox"> Show only spares</label><label><input type="checkbox" class="mega-tlcb"> Hide tier-list Pokémon <span class="mega-tln"></span></label><span><i class="spare">SPARE</i> you have 2+, any one can go · <i class="keep">IN USE</i> team, buddy, Day Care or a Mega goal · <i class="last">LAST ONE</i> your only copy · <i class="tl">★</i> it, or what it evolves from or into, is on a tier list or a raid team (hover for which) - keep it</span>`;
       const cb = bar.querySelector('input'); cb.checked = onlySpare;
+      const cb2 = bar.querySelector('.mega-tlcb'); cb2.checked = hideTl;
+      cb2.addEventListener('change', () => { hideTl = cb2.checked; try { localStorage.setItem(KEY3, hideTl ? '1' : '0'); } catch (__e) { __h('58-tradepick:tl', __e); } dlg.classList.toggle('mega-hidetl', hideTl); });
       cb.addEventListener('change', () => { onlySpare = cb.checked; try { localStorage.setItem(KEY2, onlySpare ? '1' : '0'); } catch (__e) { __h('58-tradepick:114', __e); } dlg.classList.toggle('mega-onlyspare', onlySpare); });
       const grid = cells[0].parentElement; grid.parentElement.insertBefore(bar, grid);
     }
-    dlg.classList.toggle('mega-onlyspare', onlySpare);
-    return sig;
+    dlg.classList.toggle('mega-onlyspare', onlySpare); dlg.classList.toggle('mega-hidetl', hideTl);
+    { const el = dlg.querySelector('.mega-tln'), txt = `(${nTl} here)`; if (el && el.textContent !== txt) el.textContent = txt; }
+    return sig + nTl;
   }
   // ---- Trade demand (Jimmy 2026-11-19): which species people keep asking for on the trade board, tagged in the
   // Day Care so he knows what's worth breeding. Every 12 h Mega reads every species' offers (the read-only call the
@@ -6131,7 +6191,7 @@ const GemFocus = (() => {
   let rcAt = 0, rcN = 0; // the tab badge asks on every redraw: worked out at most every 5 s
   function readyCount() { if (Date.now() - rcAt < 5000) return rcN; rcAt = Date.now(); try { rcN = readyRows().filter((r) => r.state === 'ready').length; } catch { rcN = 0; } return rcN; }
   let openPick = null;
-  return { splitFrom, splitText, get openPick() { return openPick; }, set openPick(v) { openPick = v; }, readyRows, readyCount, gems, pinCopy, copiesOf, pins, status, fuseFor, shop, price, shards, watchRows, shopHits, watchShop, boot, fuse, buy, reroll, label, TIER, nameOf };
+  return { splitFrom, splitText, get openPick() { return openPick; }, set openPick(v) { openPick = v; }, readyRows, readyCount, gems, pinCopy, copiesOf, pins, status, fuseFor, shop, price, shards, watchRows, shopHits, watchShop, boot, fuse, buy, reroll, label, TIER, nameOf, LISTS: { LEG, NON, MEGA } };
 })();
 
 // ---- the Gems tab: Focus Pokémon, the shop, the Discord picks - above the gem lists that were already there ----
@@ -9167,6 +9227,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       'Mega Mewtwo X', 'Mega Metagross', 'Mega Steelix', 'Mega Manectric', 'Mega Aggron', 'Mega Tyranitar', 'Mega Ampharos', 'Mega Lucario'],
   };
   // the two legendaries each theme's Best Mega list was played beside (the guide: "one a team, sent with Reshiram + Dialga")
+  try { GemFocus.LISTS.UG = GUIDE; } catch (__e) { __h('70-plan-under:lists', __e); } // beta.58: for the trade picker's tier-list tags
   const MEGA_WITH = { flooded: ['Reshiram', 'Dialga'], volcanic: ['Kyogre', 'Palkia'], crystal: ['Ho-Oh', 'Reshiram'], dark: ['Ho-Oh', 'Entei'], ancient: ['Yveltal', 'Groudon'], galleries: ['White Kyurem', 'Ho-Oh'] };
   // the themes in English, as the Discord guide names them (the game's own names are French: Inondés, Volcaniques…)
   const THEME_EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
@@ -13952,7 +14013,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, Lab, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
