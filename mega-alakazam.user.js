@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.54
+// @version      4.0.0-beta.55
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.54';
+const VERSION = '4.0.0-beta.55';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4258,9 +4258,30 @@ const Tasks = (() => {
       if (st.phase === 'capture') return W.caught(st) ? 'caught this edition' + next : null;
       if (st.phase === 'shield' || !st.phase || st.phase === 'soon') return st.phase !== 'shield' && st.next ? 'no edition open' + next : null;
       return 'no edition open' + next; },
-    noel: () => { const r = GoalTypes.noel.check({ type: 'noel' }); return r && r.state === 'done' ? r.why : null; },
+    noel: () => { const r = GoalTypes.noel.check({ type: 'noel' }); return r && r.state === 'done' ? r.why : doneToday('noel')(); },
+    // 4.0.0-beta.55 (Jimmy 2026-12-15): the two stone tasks once every stone is found; the dailies you've finished today
+    mdrop: () => (GoalTypes.mdrop.allFound() ? 'done - every wild-drop stone found' : null),
+    mraid: () => (GoalTypes.mraid.allFound() ? 'done - every raid stone found' : null),
+    raid: () => doneToday('raid')(), candy: () => doneToday('candy')(), bloc: () => doneToday('bloc')(),
   };
-  const gone = (T) => { try { if (inPlanOf(T.t)) return null; const f = GONE[T.k]; return f ? f() || null : null; } catch (__e) { __h('59-tasks:gone', __e); return null; } };
+  // "done today" is the game's own answer, read again on every redraw (the panel redraws every 2 s). The check is
+  // called without a goal, so it never sends a notification or touches the queue.
+  const doneToday = (type) => () => { const r = GoalTypes[type].check(); return r && r.state === 'wait' && /^(won today|done today|today's gift is opened)/.test(r.why || '') ? r.why : null; };
+  // Jimmy: "super important that at 3pm, they are visible to run". A finished daily is hidden only until the game's
+  // daily reset (Raids.nextDay, 3 PM Pacific). From the reset on it is shown again whatever the game still says, and it
+  // stays shown until the game has reported it "not done" once - so a slow refresh after the reset can't keep it hidden.
+  // Also never hidden in the last minute before the reset, in Mega's first 90 s, or when the reset time can't be read.
+  const DAILY_K = new Set(['raid', 'candy', 'bloc', 'noel']), hid = {}, bootAt = Date.now();
+  function dailyGate(k, why) {
+    if (!why) { delete hid[k]; return null; }
+    let nd = 0; try { nd = +Engine.get('Raids').nextDay() || 0; } catch (__e) { __h('59-tasks:reset', __e); }
+    const now = Date.now(), h = hid[k];
+    if (h && now >= h.until) return null;
+    if (!(nd > now) || nd - now < 60_000 || now - bootAt < 90_000) return null;
+    if (!h) hid[k] = { until: nd };
+    return why;
+  }
+  const gone = (T) => { try { if (inPlanOf(T.t)) return null; const f = GONE[T.k]; if (!f) return null; const why = f() || null; return DAILY_K.has(T.k) && !(T.k === 'noel' && why && /all/.test(why)) ? dailyGate(T.k, why) : why; } catch (__e) { __h('59-tasks:gone', __e); return null; } };
   const inPlanOf = (type) => { try { return Plan.hasType(type); } catch { return false; } };
   const inPlan = (type) => { try { return Plan.hasType(type); } catch { return false; } };
 
@@ -11749,6 +11770,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   }
   const mdrop = {
     uses: 'screen',
+    allFound: () => { const ks = Object.keys(dropSpots()); return ks.length > 0 && ks.every((k) => !dmissing(k)); }, // beta.55: for the task picker
     finishOnPause: true,
     label: (g) => { const n = (g.keys || []).filter(dmissing).length; return `Farm Mega Wild Drops · ${n ? `${n} stone${n === 1 ? '' : 's'} left` : 'all found'}`; },
     sprite: () => null,
@@ -12121,6 +12143,7 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
   const where = (k) => { const r = raidOf(k); return r ? `${r.at.join(' / ')} (${r.chapter})` : k; };
   const mraid = {
     uses: 'screen',
+    allFound: () => { const ks = raids().map((r) => r.key); return ks.length > 0 && ks.every((k) => !missing(k)); }, // beta.55: for the task picker
     label: (g) => { const n = (g.keys || DEFAULT).filter(missing).length; return `Hunt Mega Raids · ${n ? `${n} raid${n === 1 ? '' : 's'} left` : 'all found'}`; },
     sprite: (g) => raidOf(g.cur || (g.keys || DEFAULT)[0])?.mega || null,
     check(g) {
