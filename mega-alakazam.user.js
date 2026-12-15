@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.49
+// @version      4.0.0-beta.50
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.49';
+const VERSION = '4.0.0-beta.50';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1270,8 +1270,8 @@ const Sim = (() => {
  * The box is started with the save already in its pretend storage (the engine builds part of its state when it
  * starts; a copy started empty did not fight like the game). Checked on Jimmy's Mac with the game's own seeded dice:
  * the same seed on the page and in the box gave the same fight, event for event, in 200 of 200 fights (Regice, Mew,
- * Thundurus, Terrakion). Every page load repeats that check on 4 fights before any number from a box is used; a
- * mismatch switches the sealed copy off. A box is rebuilt when older than 10 minutes.
+ * Thundurus, Terrakion). Every boss + tier is put through that check (4 fights) once per page load before a number
+ * from a box is used for it; a fight that does not match stays on the page. A box is rebuilt when older than 10 minutes.
  * Boxes of one page share one processor thread, so there is one box; the speed comes from the light copy (see slimOf).
  * Battle Tower runs are never simulated, here or anywhere.
  * ------------------------------------------------------------------------------------------- */
@@ -1281,7 +1281,7 @@ const Lab = (() => {
   const CSP = "default-src 'none'; script-src 'unsafe-inline' https://pokecatch-online.app; style-src 'unsafe-inline' https://pokecatch-online.app; font-src https://pokecatch-online.app data:; img-src data: blob:; media-src 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'";
   const boxes = []; let assets = null, seq = 0, building = null, lock = Promise.resolve(), idleT = 0, failAt = 0, lastErr = '';
   const stats = { fights: 0, runs: 0, light: 0, boots: 0, killed: 0, fallbacks: 0, since: Date.now(), last: null, check: null, agree: null };
-  let agreed = '', agreeTried = '', agreeWait = 0;
+  const agreedK = new Map();
   const DEFAULT_ON = true;  // beta.49: on - 200 of 200 seeded fights identical to the page on Jimmy's Mac (4 bosses), and every page load re-checks 4
   const off = () => { try { const v = localStorage.getItem('mega-lab'); return v === 'off' || (v !== 'on' && !DEFAULT_ON); } catch { return true; } };
   const tell = (t) => { try { Log.add(t); } catch (__e) { __h('35-lab:log', __e); } };
@@ -1441,7 +1441,14 @@ const Lab = (() => {
       var d = e.data || {}; if (d.megaLab !== id) return;
       var a = window.__MEGA_NS;
       try {
-        if (d.k === 'save') { save = d.save; saveN++; slimOk = Object.create(null); say('saved', { j: d.j, mons: (save.mons || []).length }); }
+        if (d.k === 'save') {
+          save = d.save; saveN++; slimOk = Object.create(null);
+          var fin = function () { say('saved', { j: d.j, mons: (save.mons || []).length }); };
+          // this week's Legendary Mega Raid (week and boss number, read on the page): the game asks its server for it,
+          // which a box cannot do - the box's own "ask the server" is replaced by the answer the page already has
+          try { if (d.week && a && a.Cloud && a.Cloud.megaRaid && a.MegaRaid && a.MegaRaid.loadWeek) { var wk = { week: String(d.week.week), boss: +d.week.boss }; a.Cloud.megaRaid.week = function () { return Promise.resolve({ data: wk }); }; var pw = a.MegaRaid.loadWeek(); if (pw && pw.then) { pw.then(fin, fin); return; } } } catch (e) {}
+          fin();
+        }
         else if (d.k === 'stop') { stopAt = d.j; }
         else if (d.k === 'probe') { netTest(function (o) { o.ver = (a && a.CONFIG && a.CONFIG.VERSION) || null; o.keys = Object.keys(ls); say('probe', { j: d.j, o: o }); }); }
         else if (d.k === 'det') {   // seeded fights on the full copy, for the comparison with the game's page
@@ -1551,12 +1558,13 @@ const Lab = (() => {
 
   // n fights of one team, shared between the boxes. base = the copy of the save to fight on (stamp: reuse it while the
   // same). Returns { n, w, left: [boss HP share of each loss], steps, cut } or null (-> the caller uses the page).
+  const weekNow = () => { try { const w = Engine.get('MegaRaid')?.week?.(); return w && w.boss ? { week: String(w.week), boss: +w.boss } : null; } catch { return null; } };
   // the same seeded fights in the box and on the game's page (on the same copy of the save): true = identical
   async function agree(b, kind, foe, tier, uids, base, stamp, n) {
     const name = (() => { try { return Engine.get('Game').DEX[+foe]?.name || '#' + foe; } catch { return '#' + foe; } })();
     const what = (kind === 'elite' ? 'Elite tier ' + tier : 'legendary zone') + ' vs ' + name;
     try {
-      if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base }, 8000); if (!s) return null; b.saveStamp = stamp; }
+      if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: weekNow() }, 8000); if (!s) return null; b.saveStamp = stamp; }
       const seeds = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 2e9));
       const boxP = ask(b, { k: 'det', kind, foe: +foe, tier: +tier, uids, seeds }, 20_000);
       const ns = window.__MEGA_NS, page = [];
@@ -1565,8 +1573,9 @@ const Lab = (() => {
       if (page.every((r) => !r[0])) return null;   // the game would not start this fight at all: compared with a later one
       const same = page.filter((r, i) => r.join() === box[i].join()).length;
       stats.agree = { at: Date.now(), same, n, what, wins: page.filter((r) => r[1]).length };
-      if (same === n) { agreed = assets.url; tell(`sealed copy: checked against the game's engine - ${n} of ${n} seeded test fights (${what}) came out identical, event for event; its simulations are used from here on`); return true; }
-      setOn(false); tell(`sealed copy: SWITCHED OFF - only ${same} of ${n} seeded test fights (${what}) matched the game's engine (page: ${page.map((r) => (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events').join(', ')}; box: ${box.map((r) => (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events').join(', ')}); simulations run on the page as before - tell Claude`);
+      if (same === n) { if (!stats.agreeTold) { stats.agreeTold = true; tell(`sealed copy: checked against the game's engine - ${n} of ${n} seeded test fights (${what}) came out identical, event for event. Every other boss and tier gets the same test before its first simulation there.`); } stats.agreeOk = (stats.agreeOk || 0) + 1; return true; }
+      stats.agreeBad = (stats.agreeBad || 0) + 1;
+      tell(`sealed copy: ${what} stays on the game's page - only ${same} of ${n} seeded test fights matched the game's engine (page: ${page.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}; box: ${box.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}). Tell Claude.`);
       return false;
     } catch (e) { __h('35-lab:agree', e); return null; }
   }
@@ -1577,16 +1586,18 @@ const Lab = (() => {
       const bs = await pool(); if (!bs) return null;
       clearTimeout(idleT);
       let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
-      // once per page load (and per game version): 4 seeded fights of this very team, here and on the page, have to
-      // come out identical before the box's numbers are used; if they don't, the sealed copy switches itself off
-      if (agreed !== assets?.url && agreeTried !== assets?.url && Date.now() > agreeWait) { agreeTried = assets?.url; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4); if (ag === false) return null; if (ag === null) { agreeTried = ''; agreeWait = Date.now() + 2 * 60_000; } } // could not be compared (no answer, or the game refused this fight): again in 2 minutes
-      if (agreed !== assets?.url) return null;
+      // every boss + tier is compared once per page load (and per game version) before a number from the box is used
+      // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
+      // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = agreedK.get(ak);
+      if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4); av = ag === true ? { ok: true } : ag === false ? { ok: false } : { ok: false, wait: Date.now() + 2 * 60_000 }; agreedK.set(ak, av); } // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
+      if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0 };
       const want = Math.ceil(n / bs.length);
       await Promise.all(bs.map(async (b) => {
         b.busy = true;
         try {
-          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base }, 8000); if (!s) return; b.saveStamp = stamp; }
+          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: weekNow() }, 8000); if (!s) return; b.saveStamp = stamp; }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
             const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left }, CHUNK_MS + 9000);
@@ -1597,7 +1608,7 @@ const Lab = (() => {
         } finally { b.busy = false; }
       }));
       idle();
-      if (out.bad && !out.n) throw new Error('the game would not start that fight in the simulator');
+      if (out.bad && !out.n) return null;   // the box could not start it: the page's own simulator decides
       if (out.n < Math.max(1, Math.floor(n / 2))) return null;
       stats.fights += out.n; stats.light += out.light; stats.runs++; stats.last = Date.now();
       return out;
@@ -1610,7 +1621,7 @@ const Lab = (() => {
   // what a box can reach, tested from inside it
   async function probe() { const bs = await pool(); if (!bs) return { ok: false, why: lastErr || (off() ? 'switched off' : 'not started') }; const o = await ask(bs[0], { k: 'probe' }, 9000); if (!o) return { ok: false, why: 'no answer' }; const p = o.o; const sealed = p.origin === 'null' && ['realStorage', 'cookies', 'database', 'xhr', 'fetch', 'socket'].every((k) => p[k] === 'blocked'); return { ok: sealed, ...p }; }
   const status = () => ({ on: !off(), ready: ready(), boxes: boxes.map((b) => ({ ready: b.ready, age: Math.round((Date.now() - b.at) / 1000), mons: b.mons, bootMs: b.bootMs, errs: b.errs.slice(-3) })), ...stats, lastErr });
-  const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); else agreeTried = ''; failAt = 0; };
+  const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); failAt = 0; };
   const stop = () => { for (const b of boxes.slice()) kill(b); };
   // the check behind the Sim screen's button; a box that is not sealed switches the sealed copy off
   async function selfCheck() { let p; try { p = await probe(); } catch (e) { p = { ok: false, why: String(e?.message || e) }; } stats.check = { ...p, at: Date.now() }; if (!p.ok && p.origin) { setOn(false); tell('sealed copy: the check FAILED (' + Object.entries(p).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') + ') - switched off; simulations run on the page'); } else if (p.ok) tell('sealed copy: checked - a box could not reach the real save, cookies, databases or the network'); else tell('sealed copy: could not be checked (' + (p.why || 'no answer') + ')'); return stats.check; }
@@ -2539,7 +2550,7 @@ const Views = (() => {
       { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
         const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? 'On - running beside the game.' : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
         const chk = !pr ? 'Not checked yet on this load.' : pr.ok ? `Checked ${at}: a box could not reach your real save, cookies, the browser's databases or the network (6 of 6 tries refused by the browser), and held only the save copy, the day file and the clock file.` : `Checked ${at}: NOT sealed (${esc(pr.why || Object.entries(pr).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') || 'unexpected answer')}) - Mega switched it off.`;
-        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test at ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${L.agree.same} of ${L.agree.n} seeded fights (${esc(L.agree.what)}) identical to the game's page.` : 'Same-engine test: runs with the first simulation after each page load.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
+        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test (4 seeded fights per boss and tier, here and on the game's page): ${L.agreeOk || 0} passed, ${L.agreeBad || 0} failed since this page loaded; last ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${esc(L.agree.what)}: ${L.agree.same} of ${L.agree.n} identical.${L.agreeBad ? ' A fight that fails stays on the game\'s page.' : ''}` : 'Same-engine test: runs before the first simulation of each boss and tier.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
       h += `<div class="card"><h3>🛡️ Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
