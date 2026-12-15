@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.51
+// @version      4.0.0-beta.52
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.51';
+const VERSION = '4.0.0-beta.52';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8190,14 +8190,14 @@ const XpChap = (() => {
  * ------------------------------------------------------------------------------------------- */
 const Log = (() => {
   const KEY = 'mega-log';
-  let lines = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+  let lines = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]').slice(-400); } catch { return []; } })();
   for (const l of lines) if (/\bundefined\b|\bNaN\b/.test(l.text)) l.text = l.text.replace(/\bundefined\b|\bNaN\b/g, '?'); // old lines too (beta.7)
   function add(text) {
     text = String(text).replace(/\bundefined\b|\bNaN\b/g, '?'); // 4.0.0-beta.7: a broken name never reaches the log
     // 4.0.0-beta.2: the very same line again within 10 minutes is skipped (the gym plan line printed every few seconds)
     const now = Date.now(); if (!/^plan (started|paused)/.test(text)) for (let i = lines.length - 1, n = 0; i >= 0 && n < 40; i--, n++) { if (now - lines[i].at > 600_000) break; if (lines[i].text === text) return; }
     lines.push({ at: now, text });
-    if (lines.length > 1000) lines = lines.slice(-1000);
+    if (lines.length > 400) lines = lines.slice(-400); // 4.0.0-beta.52 (Jimmy 2026-12-14, "trim stored logs"): 400 lines, was 1,000 (111K of the page storage; an update could not be kept)
     try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch { lines = lines.slice(-300); try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch (__e) { __h('70-plan-00-core:12', __e); } }
     console.log('[Mega Alakazam] ' + text);
     try { Remote.soon(); } catch (__e) { __h('70-plan-00-core:14', __e); } // phone sees it right away
@@ -13040,6 +13040,8 @@ const History = (() => {
     if (!force && last && Date.now() - last[0] < EVERY) return;
     const r = take(); if (!r[2]) return; // save not loaded yet
     rows.push(r); rows = rows.filter((x) => Date.now() - x[0] < KEEP);
+    // 4.0.0-beta.52 (Jimmy 2026-12-14, "trim stored logs"): the last 2 days keep every 10-minute sample, older days one an hour
+    { const cut = Date.now() - 2 * 86_400_000; let lastH = -1; rows = rows.filter((x) => { if (x[0] >= cut) return true; const h = Math.floor(x[0] / 3600e3); if (h === lastH) return false; lastH = h; return true; }); }
     try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch { rows = rows.slice(-500); try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch (__e) { __h('78-history:26', __e); } }
   }
   let timer = null;
