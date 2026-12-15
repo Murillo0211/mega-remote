@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.43
+// @version      4.0.0-beta.44
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.43';
+const VERSION = '4.0.0-beta.44';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11272,7 +11272,9 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     const needU = [];
     for (const id of need) {
       if (g.carry.some((u) => baseId(mon(u)?.id) === baseId(id))) continue;
-      const m = (E.read('Game.allMons', []) || []).filter((x) => baseId(x.id) === baseId(id) && !away.has(x.uid) && !refused.has(x.uid)).sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0))[0];
+      // 4.0.0-beta.44 (Jimmy 2026-12-14: "replace it with the normal Gengar to be safe"): the plain species first, a Mega of it only when you have no other
+      const isMg = (x) => +x.id !== baseId(x.id) && !!safe(() => E.get('FORMS').isMega(+x.id), false);
+      const m = (E.read('Game.allMons', []) || []).filter((x) => baseId(x.id) === baseId(id) && !away.has(x.uid) && !refused.has(x.uid)).sort((a, b) => (isMg(a) - isMg(b)) || b.level - a.level || (b.rank || 0) - (a.rank || 0))[0];
       if (!m) return ` · waiting: no ${name(id)} at home to bring (the map spot needs it on the team)`;
       needU.push(m.uid);
     }
