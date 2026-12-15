@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.42
+// @version      4.0.0-beta.43
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.42';
+const VERSION = '4.0.0-beta.43';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1983,6 +1983,9 @@ const Analyse = (() => {
 const Calib = (() => {
   const E = Engine, KEY = 'mega-calib', OBS = 'mega-obs';
   let cal = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } })() || {};
+  // 4.0.0-beta.43 (2026-12-14): Primal Kyogre's capture wins were filed as wipes, and the daily tuning read them as "the
+  // Elite bosses are 68% stronger" - that Elite tuning is thrown out once and learnt again from corrected fights
+  try { if (localStorage.getItem('mega-calib-fix43') !== '1') { if (cal.elite) { delete cal.elite; localStorage.setItem(KEY, JSON.stringify(cal)); } localStorage.setItem('mega-calib-fix43', '1'); } } catch (__e) { __h('46-calib:fix43', __e); }
   let obs = (() => { try { return JSON.parse(localStorage.getItem(OBS) || 'null'); } catch { return null; } })() || {};
   const DAY = 86_400_000;
   const get = (ctx) => { const c = cal[ctx]; return c && c.pk ? { pk: c.pk, hk: c.hk } : null; };
@@ -1999,7 +2002,8 @@ const Calib = (() => {
   const ctxOf = (f, t) => (f.raid ? 'raid' : t > 0 ? 'elite' : +f.zone === 493 || +f.foeId === 493 ? 'wb' : 'zone');
   async function fights() {
     let all = []; try { all = await Recorder.all(); } catch (__e) { __h('46-calib:32', __e); }
-    return all.filter((f) => f.kind === 'static' && (f.outcome === 'ko' || f.outcome === 'wipe') && f.team?.length && isFinite(+f.power) && isFinite(+f.hpPower) && Date.now() - f.at < 14 * DAY);
+    const down = (f) => f.outcome === 'wipe' && +f.startBoss > 0 && f.endBoss != null && +f.endBoss <= +f.startBoss * 0.001; // a boss at 0 HP was a KO
+    return all.filter((f) => f.kind === 'static' && (f.outcome === 'ko' || f.outcome === 'wipe') && f.team?.length && isFinite(+f.power) && isFinite(+f.hpPower) && Date.now() - f.at < 14 * DAY).map((f) => (down(f) ? { ...f, outcome: 'ko' } : f));
   }
   // remember the strength the game really used for each legendary + tier
   async function learnObserved() {
@@ -6434,7 +6438,7 @@ const EliteSim = (() => {
   function sigNow() {
     const g = G(), away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
     const bits = (g.S.mons || []).filter((m) => m.level >= 90).map((m) => `${m.uid}.${m.level}.${m.rank || 0}.${away.has(m.uid) ? 'a' : ''}.${(m.ban || []).join('+')}`).sort();
-    let h = 0; const str = 'one-mega-cap|' + bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
+    let h = 0; const str = 'one-mega-cap2|' + bits.join('|') + '|' + (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /bundle\/app\./.test(u))?.match(/app\.(\w+)/)?.[1] || '');
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return h.toString(36);
   }
