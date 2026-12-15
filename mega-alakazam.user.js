@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.50
+// @version      4.0.0-beta.51
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.50';
+const VERSION = '4.0.0-beta.51';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1331,7 +1331,8 @@ const Lab = (() => {
           if (dice) for (var k = 0; k < ev.length; k++) { var e = ev[k], t = s + ' ' + e.type + (e.side || '') + (e.move ? (e.move.key || e.move.name || e.move) : '') + (e.damage != null ? e.damage : '') + (e.miss ? 'm' : '') + (e.crit ? 'c' : ''); r.ev++; for (var c = 0; c < t.length; c++) r.h = (r.h * 31 + t.charCodeAt(c)) | 0; }
           if (kind === 'elite') {
             if (cap) { var dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (e) {} if (dead || has('victory') || has('capture') || has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; } }
-            if (has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+            // beta.51: a Legendary Mega Raid tier ends 'victory, eliteWin, zoneShut' - no 'eliteDone' in that step (a normal Elite has both)
+            if (has('eliteDone') || has('eliteWin')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
             if (has('zoneLoop') || has('zoneShut')) return;
           } else {
             if (has('capture') || (raid && (has('victory') || has('megaGem')))) { r.win = true; r.left = 0; r.steps = s + 1; return; }
@@ -1734,7 +1735,10 @@ const GameSim = (() => {
         if (en) { try { left = G.curHp(en) / G.maxHp(en); } catch (__e) { __h('36-gamesim:76', __e); } }
         const ev = A.step() || [];
         if (cap) { let dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (__e) { __h('36-gamesim:cap2', __e); } if (dead || ev.some((e) => e.type === 'victory' || e.type === 'capture' || e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; } }
-        if (ev.some((e) => e.type === 'eliteDone')) { win = true; left = 0; steps = s + 1; return; }
+        // 4.0.0-beta.51 (Jimmy 2026-12-14, the Discord Rank V team: boss at 1% in every "loss"): a Legendary Mega Raid tier
+        // that is won ends 'victory, eliteWin, zoneShut' with no 'eliteDone' in that step, so every win there was counted
+        // as a loss. 'eliteWin' is the win for both kinds of Elite fight.
+        if (ev.some((e) => e.type === 'eliteDone' || e.type === 'eliteWin')) { win = true; left = 0; steps = s + 1; return; }
         if (ev.some((e) => e.type === 'zoneLoop' || e.type === 'zoneShut')) return;
       }
     });
