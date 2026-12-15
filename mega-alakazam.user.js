@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.48
+// @version      4.0.0-beta.49
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.48';
+const VERSION = '4.0.0-beta.49';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1267,18 +1267,22 @@ const Sim = (() => {
  *    online-save keys, or anything of Mega's. What it "saves" lands in a pretend storage that dies with the box;
  *  - it understands four messages (save, run, probe, stop) and runs no code sent to it;
  *  - if a box ever loads anything a second time (= it tried to go somewhere), it is destroyed on the spot.
- * The box is started with the save already in its pretend storage: the engine builds part of its state when it
- * starts, and a copy started empty lost about 1 fight in 3 more than the game (Regice tier 1: 36% vs 55%, same team,
- * 300 fights each; started with the save: 49% vs 53%). Boxes are rebuilt when older than 10 minutes.
+ * The box is started with the save already in its pretend storage (the engine builds part of its state when it
+ * starts; a copy started empty did not fight like the game). Checked on Jimmy's Mac with the game's own seeded dice:
+ * the same seed on the page and in the box gave the same fight, event for event, in 200 of 200 fights (Regice, Mew,
+ * Thundurus, Terrakion). Every page load repeats that check on 4 fights before any number from a box is used; a
+ * mismatch switches the sealed copy off. A box is rebuilt when older than 10 minutes.
+ * Boxes of one page share one processor thread, so there is one box; the speed comes from the light copy (see slimOf).
  * Battle Tower runs are never simulated, here or anywhere.
  * ------------------------------------------------------------------------------------------- */
 const Lab = (() => {
-  const SIZE = 3, MAX_AGE = 10 * 60_000, IDLE_KILL = 4 * 60_000, BOOT_MS = 30_000, CHUNK_MS = 1200;
+  const SIZE = 1, MAX_AGE = 10 * 60_000, IDLE_KILL = 4 * 60_000, BOOT_MS = 30_000, CHUNK_MS = 1200;
   const SEED = ['gachamon-save-v1', 'pokecatch.dayfile', 'pokecatch.clock']; // the only things copied in
   const CSP = "default-src 'none'; script-src 'unsafe-inline' https://pokecatch-online.app; style-src 'unsafe-inline' https://pokecatch-online.app; font-src https://pokecatch-online.app data:; img-src data: blob:; media-src 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'";
   const boxes = []; let assets = null, seq = 0, building = null, lock = Promise.resolve(), idleT = 0, failAt = 0, lastErr = '';
-  const stats = { fights: 0, runs: 0, boots: 0, killed: 0, fallbacks: 0, since: Date.now(), last: null, check: null };
-  const DEFAULT_ON = false; // beta.47: started by hand for its first checks on Jimmy's Mac; on by default once they pass
+  const stats = { fights: 0, runs: 0, light: 0, boots: 0, killed: 0, fallbacks: 0, since: Date.now(), last: null, check: null, agree: null };
+  let agreed = '', agreeTried = '', agreeWait = 0;
+  const DEFAULT_ON = true;  // beta.49: on - 200 of 200 seeded fights identical to the page on Jimmy's Mac (4 bosses), and every page load re-checks 4
   const off = () => { try { const v = localStorage.getItem('mega-lab'); return v === 'off' || (v !== 'on' && !DEFAULT_ON); } catch { return true; } };
   const tell = (t) => { try { Log.add(t); } catch (__e) { __h('35-lab:log', __e); } };
 
@@ -1295,9 +1299,54 @@ const Lab = (() => {
     return (assets = { url: rep.bundleUrl, html, bundle });
   }
 
+  // ---- one fight, the same text on the page and in the box (the box gets this function as written here) ----------
+  // The same steps as GameSim.eliteOnce / zoneOnce. With a seed the game's own seeded dice (Game.awayDice / setDice -
+  // what it uses for the time you were away) replace chance for this one fight on the copy, so the same seed gives the
+  // same fight, event for event; ev and h (count and fingerprint of every event) are what gets compared.
+  /* eslint-disable */
+  function core(a, sandbox, save, kind, foe, tier, uids, seed) {
+    var G = a.Game, A = a.Adventure, x = structuredClone(save);
+    if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
+    else if (x.dex) delete x.dex[foe];
+    x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
+    var r = { ok: false, win: false, left: 1, steps: 0, cut: false, ev: 0, h: 0 };
+    var dice = seed != null ? G.awayDice(seed) : null;
+    sandbox(x, function () {
+      if (dice) G.setDice(dice);
+      try {
+        var ad = A.ensure();
+        Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
+        var cap = false, raid = false;
+        if (kind === 'elite') {
+          r.ok = A.startZone(foe, tier) !== false;
+          if (!r.ok && tier === 1) { try { cap = r.ok = A.startZone(foe, 7) !== false; } catch (e) {} }
+        } else { r.ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle; if (r.ok) raid = !!ad.zone.mch; }
+        if (!r.ok) return;
+        var tCut = performance.now() + 2000;
+        for (var s = 0; s < 20000; s++) {
+          if ((s & 63) === 0 && performance.now() > tCut) { r.cut = true; return; }
+          var en = ad.battle && ad.battle.enemies && ad.battle.enemies[0];
+          if (en) { try { r.left = G.curHp(en) / G.maxHp(en); } catch (e) {} }
+          var ev = A.step() || [], has = function (t) { for (var i = 0; i < ev.length; i++) if (ev[i].type === t) return true; return false; };
+          if (dice) for (var k = 0; k < ev.length; k++) { var e = ev[k], t = s + ' ' + e.type + (e.side || '') + (e.move ? (e.move.key || e.move.name || e.move) : '') + (e.damage != null ? e.damage : '') + (e.miss ? 'm' : '') + (e.crit ? 'c' : ''); r.ev++; for (var c = 0; c < t.length; c++) r.h = (r.h * 31 + t.charCodeAt(c)) | 0; }
+          if (kind === 'elite') {
+            if (cap) { var dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (e) {} if (dead || has('victory') || has('capture') || has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; } }
+            if (has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+            if (has('zoneLoop') || has('zoneShut')) return;
+          } else {
+            if (has('capture') || (raid && (has('victory') || has('megaGem')))) { r.win = true; r.left = 0; r.steps = s + 1; return; }
+            if (has('zoneLoop') || has('defeat') || has('zoneShut')) return;
+          }
+        }
+      } finally { if (dice) G.setDice(null); }
+    });
+    return r;
+  }
+  /* eslint-enable */
+
   // ---- runs INSIDE the box, before anything of the game ------------------------------------------------------------
   /* eslint-disable */
-  function pre(id, origin, chunkMs) {
+  function pre(id, origin, chunkMs, core) {
     var P = window.parent;
     var say = function (k, d) { try { P.postMessage({ megaLab: id, k: k, d: d }, origin); } catch (e) {} };
     var errs = 0; window.addEventListener('error', function (e) { if (errs++ < 6) say('err', String((e && e.message) || e).slice(0, 160)); });
@@ -1343,45 +1392,37 @@ const Lab = (() => {
     window.setTimeout = function (fn) { if (depth > 0) return 0; return st.apply(this, arguments); };
     window.setInterval = function (fn) { if (depth > 0) return 0; return si.apply(this, arguments); };
 
-    var save = null, megaSet = null;
+    var save = null, megaSet = null, slimOk = Object.create(null), saveN = 0;
     var megaOver = function (a, uids) { try { if (!megaSet) { megaSet = {}; ((a.FORMS && a.FORMS.LIST) || []).forEach(function (f) { if (f.mega || /primal/.test(f.slug || '')) megaSet[+f.id] = 1; }); } var by = {}; save.mons.forEach(function (m) { by[m.uid] = +m.id; }); var n = 0; uids.forEach(function (u) { if (megaSet[by[u]]) n++; }); return n > 1; } catch (e) { return false; } };
-    // one fight - the same steps as GameSim.eliteOnce / zoneOnce on the page
-    var once = function (a, kind, foe, tier, uids) {
-      if (megaOver(a, uids)) return { ok: true, win: false, left: 1, steps: 0 };
-      var G = a.Game, A = a.Adventure, x = structuredClone(save);
-      if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
-      else if (x.dex) delete x.dex[foe];
-      x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
-      var r = { ok: false, win: false, left: 1, steps: 0, cut: false };
-      depth++;
+    var boxSandbox = function (a) { return function (x, fn) { depth++; try { return a.Game.sandbox(x, fn); } finally { depth--; } }; };
+    // the light copy: the team, every legendary, the boss's own family, the buddy and the travelling team - the rest
+    // of the box is left out (the engine walks the whole box on every step: 1,000 Pokemon = 50 ms a fight, 80 = 9 ms).
+    // It is only used for a team after seeded test fights came out identical on the full and the light copy.
+    var slimOf = function (a, uids, foe) {
+      var G = a.Game, keep = Object.create(null), leg = Object.create(null);
+      var bo = function (id) { try { return a.FORMS.baseOf(id); } catch (e) { return id; } }, fb = bo(+foe);
+      uids.forEach(function (u) { keep[u] = 1; });
+      try { (save.team || []).forEach(function (u) { if (typeof u === 'string') keep[u] = 1; }); if (typeof save.buddy === 'string') keep[save.buddy] = 1; } catch (e) {}
+      var x = Object.assign({}, save);
+      x.mons = save.mons.filter(function (m) { if (keep[m.uid]) return true; var id = +m.id; if (!(id in leg)) { var l = false; try { l = !!G.isLegend(id); } catch (e) {} leg[id] = l || id === +foe || bo(id) === fb; } return leg[id]; });
+      return x;
+    };
+    // which copy to fight on for this team: light when 2 seeded fights match the full copy event for event
+    var copyFor = function (a, kind, foe, tier, uids) {
+      var key = saveN + '|' + kind + '|' + foe + '|' + tier + '|' + uids.join(',');
+      if (key in slimOk) return slimOk[key];
+      var out = { save: save, slim: false };
       try {
-        G.sandbox(x, function () {
-          var ad = A.ensure();
-          Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
-          var cap = false, raid = false;
-          if (kind === 'elite') {
-            r.ok = A.startZone(foe, tier) !== false;
-            if (!r.ok && tier === 1) { try { cap = r.ok = A.startZone(foe, 7) !== false; } catch (e) {} }
-          } else { r.ok = A.startZone(foe) !== false && !!ad.zone && !ad.zone.riddle; if (r.ok) raid = !!ad.zone.mch; }
-          if (!r.ok) return;
-          var tCut = performance.now() + 2000;
-          for (var s = 0; s < 20000; s++) {
-            if ((s & 63) === 0 && performance.now() > tCut) { r.cut = true; return; }
-            var en = ad.battle && ad.battle.enemies && ad.battle.enemies[0];
-            if (en) { try { r.left = G.curHp(en) / G.maxHp(en); } catch (e) {} }
-            var ev = A.step() || [], has = function (t) { for (var i = 0; i < ev.length; i++) if (ev[i].type === t) return true; return false; };
-            if (kind === 'elite') {
-              if (cap) { var dead = false; try { dead = !!en && G.curHp(en) <= 0; } catch (e) {} if (dead || has('victory') || has('capture') || has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; } }
-              if (has('eliteDone')) { r.win = true; r.left = 0; r.steps = s + 1; return; }
-              if (has('zoneLoop') || has('zoneShut')) return;
-            } else {
-              if (has('capture') || (raid && (has('victory') || has('megaGem')))) { r.win = true; r.left = 0; r.steps = s + 1; return; }
-              if (has('zoneLoop') || has('defeat') || has('zoneShut')) return;
-            }
-          }
-        });
-      } finally { depth--; }
-      return r;
+        var sl = slimOf(a, uids, foe), sb = boxSandbox(a), same = sl.mons.length < save.mons.length;
+        for (var i = 0; same && i < 2; i++) {
+          var seed = 1 + Math.floor(Math.random() * 2e9);
+          var f = core(a, sb, save, kind, foe, tier, uids, seed), g = core(a, sb, sl, kind, foe, tier, uids, seed);
+          if (!f.ok || !g.ok || f.cut || g.cut || f.win !== g.win || f.ev !== g.ev || f.h !== g.h) same = false;
+        }
+        if (same) out = { save: sl, slim: true };
+      } catch (e) {}
+      var n = 0; for (var k in slimOk) n++; if (n > 400) slimOk = Object.create(null);
+      return (slimOk[key] = out);
     };
     var stopAt = 0;
     var netTest = function (done) {
@@ -1400,14 +1441,21 @@ const Lab = (() => {
       var d = e.data || {}; if (d.megaLab !== id) return;
       var a = window.__MEGA_NS;
       try {
-        if (d.k === 'save') { save = d.save; say('saved', { j: d.j, mons: (save.mons || []).length }); }
+        if (d.k === 'save') { save = d.save; saveN++; slimOk = Object.create(null); say('saved', { j: d.j, mons: (save.mons || []).length }); }
         else if (d.k === 'stop') { stopAt = d.j; }
         else if (d.k === 'probe') { netTest(function (o) { o.ver = (a && a.CONFIG && a.CONFIG.VERSION) || null; o.keys = Object.keys(ls); say('probe', { j: d.j, o: o }); }); }
+        else if (d.k === 'det') {   // seeded fights on the full copy, for the comparison with the game's page
+          var rows = [], sb0 = boxSandbox(a);
+          if (a && save) d.seeds.forEach(function (seed) { var q = core(a, sb0, save, d.kind, d.foe, d.tier, d.uids, seed); rows.push([q.ok ? 1 : 0, q.win ? 1 : 0, q.ev, q.h]); });
+          say('ran', { j: d.j, rows: rows });
+        }
         else if (d.k === 'run') {
-          var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0 }, t0 = performance.now();
+          var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0, slim: false }, t0 = performance.now();
           if (!a || !save) { out.err = 'not ready'; say('ran', out); return; }
+          if (megaOver(a, d.uids)) { out.n = d.n; for (var z = 0; z < d.n; z++) out.left.push(1); say('ran', out); return; }
+          var c = copyFor(a, d.kind, d.foe, d.tier, d.uids), sb = boxSandbox(a); out.slim = c.slim;
           while (out.n + out.bad < d.n && performance.now() - t0 < chunkMs && stopAt < d.j) {
-            var r = once(a, d.kind, d.foe, d.tier, d.uids);
+            var r = core(a, sb, c.save, d.kind, d.foe, d.tier, d.uids, null);
             if (!r.ok) { out.bad++; if (out.bad >= 3) break; continue; }
             out.n++; if (r.cut) out.cut++;
             if (r.win) { out.w++; out.steps += r.steps; } else out.left.push(Math.round(r.left * 1000) / 1000);
@@ -1430,7 +1478,7 @@ const Lab = (() => {
   function docOf(a, id) {
     const seed = {}; for (const k of SEED) { try { const v = localStorage.getItem(k); if (v != null) seed[k] = v; } catch (__e) { __h('35-lab:seed', __e); } }
     if (!seed[SEED[0]]) throw new Error('no save to copy');
-    const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ')';
+    const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ',' + core.toString() + ')';
     if (/<\/script/i.test(preSrc)) throw new Error('box start-up code would break its own tag');
     const head = '<meta http-equiv="Content-Security-Policy" content="' + CSP + '"><base href="' + location.origin + '/">'
       + '<script type="application/json" id="lab-bundle">' + esc(a.bundle) + '</' + 'script>'
@@ -1503,6 +1551,25 @@ const Lab = (() => {
 
   // n fights of one team, shared between the boxes. base = the copy of the save to fight on (stamp: reuse it while the
   // same). Returns { n, w, left: [boss HP share of each loss], steps, cut } or null (-> the caller uses the page).
+  // the same seeded fights in the box and on the game's page (on the same copy of the save): true = identical
+  async function agree(b, kind, foe, tier, uids, base, stamp, n) {
+    const name = (() => { try { return Engine.get('Game').DEX[+foe]?.name || '#' + foe; } catch { return '#' + foe; } })();
+    const what = (kind === 'elite' ? 'Elite tier ' + tier : 'legendary zone') + ' vs ' + name;
+    try {
+      if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base }, 8000); if (!s) return null; b.saveStamp = stamp; }
+      const seeds = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 2e9));
+      const boxP = ask(b, { k: 'det', kind, foe: +foe, tier: +tier, uids, seeds }, 20_000);
+      const ns = window.__MEGA_NS, page = [];
+      for (const seed of seeds) { const q = core(ns, GameSim.sandbox, base, kind, +foe, +tier, uids, seed); page.push([q.ok ? 1 : 0, q.win ? 1 : 0, q.ev, q.h]); await new Promise((r) => setTimeout(r, 25)); }
+      const box = (await boxP)?.rows; if (!box || box.length !== n) return null;
+      if (page.every((r) => !r[0])) return null;   // the game would not start this fight at all: compared with a later one
+      const same = page.filter((r, i) => r.join() === box[i].join()).length;
+      stats.agree = { at: Date.now(), same, n, what, wins: page.filter((r) => r[1]).length };
+      if (same === n) { agreed = assets.url; tell(`sealed copy: checked against the game's engine - ${n} of ${n} seeded test fights (${what}) came out identical, event for event; its simulations are used from here on`); return true; }
+      setOn(false); tell(`sealed copy: SWITCHED OFF - only ${same} of ${n} seeded test fights (${what}) matched the game's engine (page: ${page.map((r) => (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events').join(', ')}; box: ${box.map((r) => (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events').join(', ')}); simulations run on the page as before - tell Claude`);
+      return false;
+    } catch (e) { __h('35-lab:agree', e); return null; }
+  }
   let stampSeq = 0; const stamps = new WeakMap();
   async function batch(kind, foe, tier, uids, n, base) {
     if (kind !== 'elite' && kind !== 'zone') return null;
@@ -1510,7 +1577,11 @@ const Lab = (() => {
       const bs = await pool(); if (!bs) return null;
       clearTimeout(idleT);
       let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
-      const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0 };
+      // once per page load (and per game version): 4 seeded fights of this very team, here and on the page, have to
+      // come out identical before the box's numbers are used; if they don't, the sealed copy switches itself off
+      if (agreed !== assets?.url && agreeTried !== assets?.url && Date.now() > agreeWait) { agreeTried = assets?.url; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4); if (ag === false) return null; if (ag === null) { agreeTried = ''; agreeWait = Date.now() + 2 * 60_000; } } // could not be compared (no answer, or the game refused this fight): again in 2 minutes
+      if (agreed !== assets?.url) return null;
+      const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0 };
       const want = Math.ceil(n / bs.length);
       await Promise.all(bs.map(async (b) => {
         b.busy = true;
@@ -1520,7 +1591,7 @@ const Lab = (() => {
           while (left > 0 && !b.dead && guard++ < 400) {
             const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left }, CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
-            out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v);
+            out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
           }
         } finally { b.busy = false; }
@@ -1528,7 +1599,7 @@ const Lab = (() => {
       idle();
       if (out.bad && !out.n) throw new Error('the game would not start that fight in the simulator');
       if (out.n < Math.max(1, Math.floor(n / 2))) return null;
-      stats.fights += out.n; stats.runs++; stats.last = Date.now();
+      stats.fights += out.n; stats.light += out.light; stats.runs++; stats.last = Date.now();
       return out;
     });
     lock = run.catch(() => null);
@@ -1539,11 +1610,11 @@ const Lab = (() => {
   // what a box can reach, tested from inside it
   async function probe() { const bs = await pool(); if (!bs) return { ok: false, why: lastErr || (off() ? 'switched off' : 'not started') }; const o = await ask(bs[0], { k: 'probe' }, 9000); if (!o) return { ok: false, why: 'no answer' }; const p = o.o; const sealed = p.origin === 'null' && ['realStorage', 'cookies', 'database', 'xhr', 'fetch', 'socket'].every((k) => p[k] === 'blocked'); return { ok: sealed, ...p }; }
   const status = () => ({ on: !off(), ready: ready(), boxes: boxes.map((b) => ({ ready: b.ready, age: Math.round((Date.now() - b.at) / 1000), mons: b.mons, bootMs: b.bootMs, errs: b.errs.slice(-3) })), ...stats, lastErr });
-  const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); failAt = 0; };
+  const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); else agreeTried = ''; failAt = 0; };
   const stop = () => { for (const b of boxes.slice()) kill(b); };
   // the check behind the Sim screen's button; a box that is not sealed switches the sealed copy off
   async function selfCheck() { let p; try { p = await probe(); } catch (e) { p = { ok: false, why: String(e?.message || e) }; } stats.check = { ...p, at: Date.now() }; if (!p.ok && p.origin) { setOn(false); tell('sealed copy: the check FAILED (' + Object.entries(p).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') + ') - switched off; simulations run on the page'); } else if (p.ok) tell('sealed copy: checked - a box could not reach the real save, cookies, databases or the network'); else tell('sealed copy: could not be checked (' + (p.why || 'no answer') + ')'); return stats.check; }
-  return { batch, ready, usable, probe, selfCheck, status, setOn, stop, SIZE };
+  return { batch, ready, usable, probe, selfCheck, status, setOn, stop, SIZE, core };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -2466,9 +2537,9 @@ const Views = (() => {
       const rows = Object.entries(names).map(([k, l]) => { const c = ci[k]; return `<div class="row"><span class="k">${l}</span><span class="v">${c ? `off by ${Math.round(c.errAfter * 100)} pts <span class="dim">(was ${Math.round(c.errBefore * 100)}) · ${c.n} fights · ${new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : '<span class="dim">not enough fights yet (needs 12)</span>'}</span></div>`; }).join('');
       h += `<div class="card"><h3>🎯 Simulator Accuracy</h3><div class="dim" style="font-size:var(--t-s)">Every boss fight is recorded. Once a day Mega replays them in the simulator and tunes it until its KO predictions match what really happened - so team picks and the 🥊 numbers on your phone stay honest. "Off by" is the average gap between predicted and real KO rates.</div>${rows}<button class="btn" data-act="calib-run">Tune Now</button></div>`; }
       { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-        const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? `On - ${L.boxes.filter((b) => b.ready).length} engines running beside the game.` : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
+        const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? 'On - running beside the game.' : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
         const chk = !pr ? 'Not checked yet on this load.' : pr.ok ? `Checked ${at}: a box could not reach your real save, cookies, the browser's databases or the network (6 of 6 tries refused by the browser), and held only the save copy, the day file and the clock file.` : `Checked ${at}: NOT sealed (${esc(pr.why || Object.entries(pr).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') || 'unexpected answer')}) - Mega switched it off.`;
-        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
+        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test at ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${L.agree.same} of ${L.agree.n} seeded fights (${esc(L.agree.what)}) identical to the game's page.` : 'Same-engine test: runs with the first simulation after each page load.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
       h += `<div class="card"><h3>🛡️ Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
