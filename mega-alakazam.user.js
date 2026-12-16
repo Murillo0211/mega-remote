@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.70
+// @version      4.0.0-beta.71
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.70';
+const VERSION = '4.0.0-beta.71';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4140,7 +4140,36 @@ const TierList = (() => {
     for (const [th, names] of Object.entries(L.UG || {})) out.push({ key: 'ug-' + th, title: `Underground · ${TH[th] || th}`, rows: names.map((n, i) => ({ tier: i < 8 ? 'Best 8' : i < names.length - 8 ? 'No legendaries' : 'Best Mega', name: n })) });
     return out;
   }
-  return { of, lists, RAID, reset: () => { map = null; cache.clear(); } };
+  // 4.0.0-beta.71 (Jimmy: "in the pokedex, when i look up a pokemon, for example charizard, it shows me what tier they are
+  // in from the discord list, and if they have a mega, what mega tier they are in... if they aren't on the tier list, then
+  // indicate that too"). Every list entry for the looked-up Pokémon's family (by exact name, so a form like Rotom (Frost
+  // Form) is its own entry), and every Mega / Primal of the family with its entries - an empty list means "not listed".
+  function detail(id) {
+    const E = Engine, D = E.get('Game.DEX') || {}, F = E.get('FORMS'), L = GemFocus.LISTS || {};
+    const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const EV = E.get('EVOLUTIONS') || {}, b0 = (() => { try { return +F.baseOf(+id) || +id; } catch { return +id; } })();
+    const fam = new Set([+id, b0]); for (let g = 0, grew = true; grew && g < 8; g++) { grew = false; for (const [from, arr] of Object.entries(EV)) for (const e of arr || []) { const x = +from, y = +e?.to; if (!y) continue; if (fam.has(x) && !fam.has(y)) { fam.add(y); grew = true; } if (fam.has(y) && !fam.has(x)) { fam.add(x); grew = true; } } }
+    const famNames = new Set([...fam].map((x) => nn(D[x]?.name)).filter(Boolean));
+    for (const x of [...fam]) for (const f of F?.LIST || []) if (+f.base === +x && !f.mega && !/primal/i.test(f.slug || '') && D[f.id]) famNames.add(nn(D[f.id].name));
+    const entries = [], TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
+    const grp = { pokemon: 'Pokémon', mega: 'Megas', legendary: 'Legendaries' };
+    for (const [g, tiers] of Object.entries(SMR_LIST)) for (const [t, ns] of Object.entries(tiers)) for (const n of ns) entries.push([n, `Shiny Mega Raids (${grp[g]}): tier ${t}`]);
+    (L.MEGA || []).forEach((r, i) => entries.push([r[0], `Best Megas: #${r[2] || i + 1} of 20`]));
+    for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list: ${r[1]} #${r[2]}`]);
+    for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list: ${r[1]} #${r[2]}`]);
+    for (const [label, ns] of RAID) ns.forEach((n) => entries.push([n, `Shiny ${label.replace(/ raid team$/, '')} raid team`]));
+    for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8 #' + (i + 1) : i < ns.length - 8 ? 'No legendaries #' + (i - 7) : 'Best Mega #' + (i - (ns.length - 8) + 1)}`]));
+    const isMegaName = (n) => /^(Mega|Primal)\s/i.test(n);
+    const self = new Map();
+    for (const [n, lab] of entries) { if (isMegaName(n) || !famNames.has(nn(n))) continue; if (!self.has(n)) self.set(n, []); if (!self.get(n).includes(lab)) self.get(n).push(lab); }
+    const megas = [];
+    for (const x of [...fam]) for (const f of F?.LIST || []) if (+f.base === +x && (f.mega || /primal/i.test(f.slug || '')) && D[f.id]) {
+      const mn = D[f.id].name, labs = []; for (const [n, lab] of entries) if (isMegaName(n) && nn(n) === nn(mn) && !labs.includes(lab)) labs.push(lab);
+      megas.push({ id: +f.id, name: mn, labels: labs });
+    }
+    return { self: [...self.entries()].map(([name, labels]) => ({ name, labels })), megas };
+  }
+  return { of, lists, detail, RAID, reset: () => { map = null; cache.clear(); } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -8144,6 +8173,15 @@ const Mirror = (() => {
 Views.activity = (esc) => Mirror.activity(esc);
 Views.box = (esc) => Mirror.box(esc);
 Views.teamEdit = (esc) => Mirror.teamEdit(esc);
+// 4.0.0-beta.71: the Discord tier lists for this Pokémon (and its Megas), right under the top card
+{ const base = Views.dexDetail; Views.dexDetail = (id, esc) => {
+  const h = base(id, esc); let d = null; try { d = TierList.detail(+id); } catch (__e) { __h('dex:tiers', __e); } if (!d) return h;
+  const li = (x) => `<div style="margin-top:6px"><b>${esc(x.name)}</b>${x.labels.length ? x.labels.map((l) => `<div class="ok" style="font-size:var(--t-s)">${esc(l)}</div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">Not on any Discord tier list</div>'}</div>`;
+  const card = `<div class="card"><h3>Discord Tier Lists</h3>
+    ${d.self.length ? d.self.map(li).join('') : '<div class="dim">This Pokémon and its evolutions are not on any Discord tier list.</div>'}
+    ${d.megas.length ? `<div class="bslot" style="margin-top:10px">Mega${d.megas.length > 1 ? 's' : ''}</div>${d.megas.map(li).join('')}` : '<div class="dim" style="font-size:var(--t-s);margin-top:8px">No Mega in this family.</div>'}</div>`;
+  const i = h.indexOf('<div class="card"', h.indexOf('<div class="card"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card;
+}; }
 { const base = Views.dexDetail; Views.dexDetail = (id, esc) => { const h = base(id, esc), card = Mirror.shinyCard(id, esc), i = h.indexOf('<div class="card"', h.indexOf('<div class="card"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card; }; }
 
 /* ---------------------------------------------------------------------------------------------
