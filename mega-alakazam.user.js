@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.62
+// @version      4.0.0-beta.63
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.62';
+const VERSION = '4.0.0-beta.63';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9465,11 +9465,17 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         let pr = null; try { pr = u.progress(sl); } catch (__e) { __h('70-plan-04-underground:180', __e); }
         if (pr?.done && now > +sl.end + 2000) {
           const reached = pr.floor ?? sl.res?.at?.length;
-          try { u.collect(sl.id); } catch (e) { Log.add('Underground: could not bring a run home (' + (e?.message || e) + ')'); continue; }
+          // beta.63: the game's collect answers with what the run brought ({ floor: floors cleared, from, loot }); a run started
+          // at floor 100 that cleared 173 floors ended on floor 272, so the log now says the floor it really reached
+          let got = null, lootRec = null;
+          try { got = u.collect(sl.id); } catch (e) { Log.add('Underground: could not bring a run home (' + (e?.message || e) + ')'); continue; }
+          try { lootRec = got ? UgLoot.read(got, sl) : null; } catch (__e) { __h('70-plan-04-underground:loot', __e); }
+          const top = got?.floor != null ? (+got.from || +sl.from || 1) + +got.floor - 1 : (reached != null ? (+sl.from || 1) + +reached - 1 : null);
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:184', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:185', __e); }
-          Log.add(`Underground bay ${(sl.bay || 0) + 1}: back from floor ${reached ?? '?'} (${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')})`);
-          Notify.send('daily', `Underground: back from floor ${reached ?? '?'}`, `Bay ${(sl.bay || 0) + 1} · ${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')} · ${+u.left() || 0} runs left today`);
+          Log.add(`Underground bay ${(sl.bay || 0) + 1}: back from floor ${top ?? '?'} (${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')})${lootRec ? ' · ' + UgLoot.line(lootRec) : ''}`);
+          if (lootRec) { UgLoot.add(lootRec); Log.add('Underground loot so far: ' + UgLoot.summary()); }
+          Notify.send('daily', `Underground: back from floor ${top ?? '?'}`, `Bay ${(sl.bay || 0) + 1} · ${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')} · ${+u.left() || 0} runs left today`);
         }
       }
       // 2) fill free bays
@@ -11448,6 +11454,36 @@ const Plan = (() => {
     finish(g) { if (g.job) { try { L().finish(g.job); } catch (__e) { __h('70-plan-22-train:28', __e); } } },
   };
   Object.assign(GoalTypes, { train });
+})();
+
+/* UgLoot (4.0.0-beta.63, Jimmy 2026-12-16: start the Underground at floor 100 "and let's log it to see if it's actually better
+ * loot than when I started it at floor 1"). Each run's loot is read with the game's own Underground.lootSum (the floors the
+ * run really cleared) just before it is brought home, and valued in Shards the way the Discord sheet does: a geode is half
+ * its gem's price (CONFIG.UNDERGROUND.GEM_PRICE), a Rare Candy 20, 5,000 P = 1 Shard. Kept per start floor (last 150 runs,
+ * localStorage mega-ug-loot), so the two starts can be compared run for run. The game itself keeps no loot history. */
+const UgLoot = (() => {
+  const KEY = 'mega-ug-loot';
+  let runs = []; try { runs = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (__e) { __h('ugloot:load', __e); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(runs.slice(-150))); } catch (__e) { __h('ugloot:save', __e); } };
+  function read(got, sl) {
+    const L = got?.loot; if (!L) return null;
+    const P = Engine.get('CONFIG')?.UNDERGROUND?.GEM_PRICE || [100, 170, 340, 1000, 5000];
+    const geo = (L.geodes || []).map((x) => +x || 0), candy = +(L.items || {})['rare-candy'] || 0;
+    const value = Math.round((+L.shards || 0) + (+L.money || 0) / 5000 + geo.reduce((a, x, t) => a + x * (+P[t] || 0) / 2, 0) + candy * 20);
+    const from = +got.from || +sl.from || 1;
+    return { at: Date.now(), from, floor: from + (+got.floor || 0) - 1, ms: Math.max(0, +sl.end - +sl.start) || 0, value, shards: +L.shards || 0, money: +L.money || 0, geo, candy, items: Object.values(L.items || {}).reduce((a, x) => a + (+x || 0), 0) };
+  }
+  const hm = (ms) => { const m = Math.round(ms / 60_000); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+  const n = (x) => Math.round(+x || 0).toLocaleString();
+  const line = (r) => `loot ${n(r.value)} Shards worth (${n(r.shards)} Shards, ${n(r.money)} P, geodes ${r.geo.filter(Boolean).length ? r.geo.map((g, t) => g ? `${g} tier ${t + 1}` : '').filter(Boolean).join(' + ') : 'none'}${r.candy ? `, ${r.candy} Rare Candy` : ''}) · started floor ${r.from}${r.ms ? ', ' + hm(r.ms) : ''}`;
+  function add(r) { runs.push(r); save(); }
+  function by() { const g = {}; for (const r of runs) (g[r.from] ||= []).push(r); return g; }
+  function summary() {
+    const g = by(), ks = Object.keys(g).map(Number).sort((a, b) => a - b);
+    if (!ks.length) return 'no runs recorded yet';
+    return ks.map((f) => { const L = g[f], avg = (k) => L.reduce((a, r) => a + (+r[k] || 0), 0) / L.length; return `start ${f}: ${L.length} run${L.length === 1 ? '' : 's'}, average ${n(avg('value'))} Shards worth a run, ends floor ${n(avg('floor'))}, ${hm(avg('ms'))}`; }).join(' · ') + (ks.length < 2 ? ' (no runs from another start floor recorded yet to compare)' : '');
+  }
+  return { read, line, add, summary, runs: () => runs.slice() };
 })();
 
 var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the Add task panel
@@ -14148,7 +14184,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, UgLoot, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
