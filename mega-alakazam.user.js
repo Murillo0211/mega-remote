@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.59
+// @version      4.0.0-beta.60
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.59';
+const VERSION = '4.0.0-beta.60';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3381,6 +3381,8 @@ Views.berries = (w, esc, prefs) => {
   const cnt = (k) => +(() => { try { return E.read('Game.itemCount', 0, k); } catch { return 0; } })() || 0;
   const n = (x) => (+x || 0).toLocaleString();
   const at = (ms) => new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // button text is title-cased by Mega ("1 h" would come out "1 H"), so buttons spell the time out
+  const big = (ms) => { const m = Math.max(0, Math.ceil(ms / 60_000)), hh = Math.floor(m / 60); return [hh ? `${hh} Hour${hh === 1 ? '' : 's'}` : '', m % 60 || !hh ? `${m % 60} Min` : ''].filter(Boolean).join(' '); };
   const SLOTS = [['capture', 'Catching'], ['rare', 'What shows up'], ['dex', 'Missing Pokémon'], ['xp', 'XP'], ['money', 'Money'], ['shiny', 'Shiny'], ['roam', 'Roaming Legendaries'], ['horde', 'Hordes']];
   const does = (k, v) => v.family === 'capture' ? `catch chance ×${v.mult}` : v.only === 'common' ? 'only Common species show up' : v.tier ? `${v.tier === 'rare' ? 'Rare' : 'Uncommon'} species ×${v.mult}` : v.family === 'dex' ? `Pokémon missing from your Pokédex ×${v.mult}` : v.family === 'xp' ? `XP ×${v.mult}` : v.family === 'money' ? `money ×${v.mult}` : v.family === 'shiny' ? `shiny chance ×${v.mult}` : v.family === 'roam' ? `roaming Legendaries ×${v.mult}` : v.family === 'horde' ? `Horde chance ×${v.mult}` : `${v.family} ×${v.mult}`;
   const fams = [...SLOTS.map(([f]) => f), ...[...new Set(Object.values(BB).map((v) => v.family))].filter((f) => !SLOTS.some(([x]) => x === f))];
@@ -3402,8 +3404,8 @@ Views.berries = (w, esc, prefs) => {
       rows += `<div class="bopen">
         <div>${i.same ? `Running: <b class="ok">${esc(Berries.span(i.left))} left</b>, ends ${esc(at(i.left))}.` : i.other ? `<b class="warn">${esc(nm(i.other.key))} is running in this slot</b> (${esc(Berries.span(i.other.left))} left). Using this one replaces it and that time is lost.` : 'Not running.'} One berry = ${esc(one)}; the game lets it stack to ${esc(cap)}.</div>
         <div class="row" style="gap:8px;margin-top:8px">
-          <button class="btn gold" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="1" ${i.can ? '' : 'disabled'} data-ask="${esc(`Use 1 ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(after1)} (ends ${at(after1)}).${lose}\nYou will have ${n(i.have - 1)} left.`)}">${!i.have ? 'None left' : !i.room ? `At the limit (${esc(cap)})` : i.same ? `Add ${esc(one)} · use 1` : `Use 1 · ${esc(one)}`}</button>
-          ${i.can > 1 ? `<button class="btn" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="${i.can}" data-ask="${esc(`Use ${i.can} ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(afterN)} (ends ${at(afterN)}).${lose}\nYou will have ${n(i.have - i.can)} left.`)}">Fill to ${esc(Berries.span(afterN))} · use ${i.can}</button>` : ''}
+          <button class="btn gold" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="1" ${i.can ? '' : 'disabled'} data-ask="${esc(`Use 1 ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(after1)} (ends ${at(after1)}).${lose}\nYou will have ${n(i.have - 1)} left.`)}">${!i.have ? 'None Left' : !i.room ? `At the Limit (${esc(big(i.cap))})` : i.same ? `Add ${esc(big(i.one))} · Use 1` : `Use 1 · ${esc(big(i.one))}`}</button>
+          ${i.can > 1 ? `<button class="btn" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="${i.can}" data-ask="${esc(`Use ${i.can} ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(afterN)} (ends ${at(afterN)}).${lose}\nYou will have ${n(i.have - i.can)} left.`)}">Fill to ${esc(big(afterN))} · Use ${i.can}</button>` : ''}
         </div>
         <div class="dim" style="font-size:var(--t-s);margin-top:8px">${esc(BerryStock.line(k, i.have))}</div>
         <div class="row" style="align-items:center;gap:8px;margin-top:6px"><label class="chk" style="flex:1;margin:0"><input type="checkbox" data-act="berry-on" data-k="${esc(k)}" ${p.off ? '' : 'checked'}> Mega may use it by itself</label><span class="dim" style="font-size:var(--t-s)">Mega keeps</span><input type="number" min="0" max="9999" inputmode="numeric" data-act="berry-keep" data-k="${esc(k)}" value="${p.keep}" style="width:64px"></div>
