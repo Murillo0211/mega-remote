@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.69
+// @version      4.0.0-beta.70
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.69';
+const VERSION = '4.0.0-beta.70';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3439,7 +3439,7 @@ const TradePlan = (() => {
     const D = E.get('Game.DEX') || {}, byName = new Map();
     for (const id of Object.keys(D)) { const k = nn(D[id]?.name); if (k && !byName.has(k)) byName.set(k, +id); }
     const idOf = (n) => byName.get(nn(n)) ?? byName.get(nn(String(n).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')));
-    const mons = safe(() => E.read('Game.allMons', []), []) || [];
+    const mons = safe(() => everyMon(), []) || [];
     const shinyRoots = new Set(mons.filter((m) => m.shiny).map((m) => root(m.id)));
     const fam = new Map();
     for (const [name, score, why] of sources()) {
@@ -4056,6 +4056,17 @@ Views.queue = (w, ui, esc) => {
  * (Primal Kyogre, Primal Groudon, Mega Diancie - the Discord sheets and the sealed-copy searches of Dec 14-15).
  * Read-only: names only, nothing is picked or traded.
  * ------------------------------------------------------------------------------------------- */
+// every Pokémon you own wherever it is (4.0.0-beta.70, Jimmy: "Does the game check my daycare? I have a shiny mega
+// abomasnow there"): Game.allMons is the PC box only - the Day Care parents, the Underground teams and Pokémon in a
+// pending trade live elsewhere in the save. One copy per uid.
+function everyMon() {
+  const E = Engine, S = E.get('Game.S') || {}, out = new Map(), add = (m) => { if (m && m.uid != null && !out.has(m.uid)) out.set(m.uid, m); };
+  for (const m of S.mons || []) add(m);
+  for (const x of S.pension?.mons || []) add(x?.mon || x);
+  for (const sl of S.under?.slots || []) for (const m of sl.mons || []) add(m);
+  try { for (const m of E.call('Game.tradingMons') || []) add(m); } catch (__e) { __h('everymon:trading', __e); }
+  return [...out.values()];
+}
 // Shiny Mega Raids tier list (Discord, 4.0.0-beta.62; game v0.6.247, 27,000 fights): the Pokémon that help a team most
 // against the 8 Legendary Mega Raid bosses - one Mega and one legendary per team, so three lists. Names as the game's
 // Pokédex writes them. Used for the trade picker's tags and, tiers S and A, as extra candidates in Legendary Mega Raid sims.
@@ -6558,7 +6569,7 @@ function tierListsCard(esc) {
   const cur = all.find((x) => x.key === k) || all[0];
   const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const D = E.get('Game.DEX') || {}, byName = new Map(); for (const id of Object.keys(D)) { const n = nn(D[id]?.name); if (n && !byName.has(n)) byName.set(n, +id); }
-  const mons = (() => { try { return E.read('Game.allMons', []) || []; } catch { return []; } })();
+  const mons = (() => { try { return everyMon(); } catch { return []; } })();
   const baseOf = (id) => { try { return +E.get('FORMS').baseOf(+id) || +id; } catch { return +id; } };
   const idOf = (name) => byName.get(nn(name)) ?? byName.get(nn(String(name).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')));
   const plainName = (name) => /^(Mega|Primal)\s/i.test(name);
