@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.67
+// @version      4.0.0-beta.68
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.67';
+const VERSION = '4.0.0-beta.68';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3387,8 +3387,12 @@ const DayCare = (() => {
  * mechanic (5 common 2 uncommon 1 rare daily) that best grab the missing shinies i have from these lists, including the
  * shiny primal groudon and shiny mega diancie").
  * The game's rules (WorldTrade, read 2026-12-16 on v0.6.252):
- *  - world trainers only give non-legendary, first-stage species of tier common / uncommon / rare (Game.tierIndex <= 2):
- *    a shiny Bronzor, never a Bronzong; legendaries and Megas never come from a trade
+ *  - world trainers give any non-legendary species of tier common / uncommon / rare (Game.tierIndex <= 2), each stage at its
+ *    own tier (Bronzor common, Bronzong uncommon; Mantyke and Mantine both rare); legendaries, Megas and alternate forms
+ *    (Rotom's Frost Form) never come from a trade. beta.68 (Jimmy: "I can ask for a mantine, it just takes my 1 rare choice
+ *    for the day... we have to optimize my daily shiny trade use"): each family is asked for at its CHEAPEST tier, and of
+ *    those stages the most evolved (no leveling) - Inkay (uncommon) for Malamar (rare), Snover (common) for Abomasnow -
+ *    and the asks are laid out day by day: the rare one, 2 uncommon, 5 common (WorldTrade.caps()).
  *  - shiny Pokémon you can RECEIVE a day, by the received species' tier: WorldTrade.caps() (common 2 + one per Johto /
  *    Sinnoh / Kalos Master title, uncommon 2, rare-or-better 1); used today: WorldTrade.day().ns
  *  - a Wish (up to WISH_MAX = 5) comes up WISH_RATE (3.2%) of the minutes, x BOARD_SHINY (20%) when it's a shiny Wish:
@@ -3408,6 +3412,15 @@ const TradePlan = (() => {
     let x = +safe(() => E.get('FORMS').baseOf(+id), +id) || +id, g = 0;
     while (parent.has(x) && g++ < 6) x = parent.get(x);
     return x;
+  }
+  function family(r) {
+    root(r); const kids = new Map(); for (const [c, pa] of parent) { if (!kids.has(pa)) kids.set(pa, []); kids.get(pa).push(c); }
+    const out = [], walk = (x, d) => { out.push({ id: x, depth: d }); for (const c of kids.get(x) || []) walk(c, d + 1); }; walk(r, 0); return out;
+  }
+  // the stage to ask a trainer for: lowest tier (the daily limit is per tier), then the most evolved
+  function bestAsk(r, D) {
+    const c = family(r).filter((x) => x.id < 1e4 && D[x.id] && !D[x.id].legendary && !D[x.id].mythical).map((x) => ({ ...x, tier: +safe(() => E.call('Game.tierIndex', x.id), 9) })).filter((x) => x.tier <= 2);
+    c.sort((a, b) => a.tier - b.tier || b.depth - a.depth); return c[0] || null;
   }
   function sources() {
     const out = [], L = GemFocus.LISTS || {};
@@ -3438,9 +3451,9 @@ const TradePlan = (() => {
       if (d.legendary || d.mythical || D[r]?.legendary || D[r]?.mythical) x.legend = true;
       fam.set(r, x);
     }
-    const all = [...fam.values()].map((x) => ({ ...x, score: x.score + Math.min(9, (x.why.length - 1) * 3), name: D[x.root]?.name || '#' + x.root, have: shinyRoots.has(x.root), tier: +safe(() => E.call('Game.tierIndex', x.root), 9) }));
+    const all = [...fam.values()].map((x) => { const a = x.legend ? null : bestAsk(x.root, D); return { ...x, score: x.score + Math.min(9, (x.why.length - 1) * 3), ask: a ? a.id : null, name: a ? D[a.id]?.name : D[x.root]?.name || '#' + x.root, have: shinyRoots.has(x.root), tier: a ? a.tier : 9 }; });
     const missing = all.filter((x) => !x.have);
-    const trade = missing.filter((x) => !x.legend && x.tier <= 2 && x.root < 1e4).sort((a, b) => b.score - a.score);
+    const trade = missing.filter((x) => x.ask != null).sort((a, b) => b.score - a.score);
     const no = missing.filter((x) => !trade.includes(x)).sort((a, b) => b.score - a.score);
     const by = [0, 1, 2].map((t) => trade.filter((x) => x.tier === t));
     const caps = safe(() => E.call('WorldTrade.caps'), [5, 2, 1]) || [5, 2, 1], used = safe(() => E.call('WorldTrade.day').ns, [0, 0, 0]) || [0, 0, 0];
@@ -3449,14 +3462,22 @@ const TradePlan = (() => {
     for (const [t, k] of want) wishes.push(...by[t].slice(0, Math.min(k, caps[t] || 0)));
     for (const x of trade) { if (wishes.length >= 5) break; if (!wishes.includes(x)) wishes.push(x); }
     wishes.splice(5);
-    cache = { all, trade, no, by, caps, used, wishes, have: all.filter((x) => x.have).length, total: all.length };
+    // the schedule: each day takes the best remaining ask of each tier, up to that tier's daily limit; today only what's left
+    const q = by.map((L) => L.slice()), days = [];
+    for (let d = 0; d < 60 && q.some((L) => L.length); d++) {
+      const room = d === 0 ? caps.map((c, t) => Math.max(0, c - (+used[t] || 0))) : caps;
+      const day = [2, 1, 0].map((t) => ({ t, asks: q[t].splice(0, room[t] || 0) }));
+      if (d === 0 && !day.some((x) => x.asks.length)) { days.push(null); continue; } // today's trades are used up
+      days.push(day);
+    }
+    cache = { all, trade, no, by, caps, used, wishes, days, have: all.filter((x) => x.have).length, total: all.length };
     cacheAt = Date.now(); return cache;
   }
   const auto = () => { try { return localStorage.getItem(AUTO) === '1'; } catch { return false; } };
   function apply(why) {
     const S = E.get('Game.S'); if (!S) return 'the game is not loaded';
     cache = null; const P = build(), D = E.get('Game.DEX') || {};
-    const next = P.wishes.map((x) => ({ id: +x.root, shiny: true }));
+    const next = P.wishes.map((x) => ({ id: +x.ask, shiny: true }));
     const was = (Array.isArray(S.tradeWish) ? S.tradeWish : []).map((w) => `${D[w.id]?.name || w.id}${w.shiny ? ' ✨' : ''}`);
     const key = (w) => `${+w.id}:${w.shiny ? 1 : 0}`;
     if (JSON.stringify((S.tradeWish || []).map(key)) === JSON.stringify(next.map(key))) return '';
@@ -3478,18 +3499,23 @@ Views.tplan = (w, esc) => {
   const perDay = Math.round((+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2) * 1440);
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
-  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
+  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
     <div class="row"><span class="k">Your Wishes ♥</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
-    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: a shiny Wish comes up as a shiny offer about ${perDay} times a day; without one, a given species rarely shows. Trainers only give first-stage, non-legendary Pokémon (a shiny Bronzor, which you then evolve). The daily limit counts the shinies you receive, by the species' tier. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
-  const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.root + 's'));
+    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day. Legendaries and alternate forms never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
+  const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
     ${P.wishes.map(row).join('') || '<div class="note">Nothing on the lists is missing that a trade can give.</div>'}
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn gold" style="flex:1;margin:0" data-act="tp-apply" ${applied || !P.wishes.length ? 'disabled' : ''} data-ask="${esc(`Set your 5 Wishes to: ${P.wishes.map((x) => x.name + ' ✨').join(', ')}?${wishes.length ? `\n\nThis replaces: ${wishes.map((x) => (D[x.id]?.name || x.id) + (x.shiny ? ' ✨' : '')).join(', ')}.` : ''}`)}">${applied ? 'Your Wishes Match the Plan' : 'Use These as My 5 Wishes'}</button></div>
     <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="tp-auto" ${TradePlan.auto() ? 'checked' : ''}> Keep my Wishes on this plan (when a shiny comes in, the next one takes its slot)</label></div>`;
+  const dayName = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const shown = P.days.slice(0, 7), more = P.days.slice(7).filter(Boolean);
+  h += `<div class="card"><h3>Daily Plan</h3><div class="dim" style="font-size:var(--t-s)">What to ask for each day: the rare slot, the 2 uncommon, the ${P.caps[0]} common - best first. Days count from the game's daily reset.</div>
+    ${shown.map((day, d) => !day ? `<div class="bslot" style="margin-top:10px">${dayName(d)} · used up</div>` : `<div class="bslot" style="margin-top:10px">${dayName(d)}</div><div style="font-size:var(--t-s);margin-top:2px">${day.filter((x) => x.asks.length).map((x) => `<div><span class="dim">${T[x.t]}:</span> ${x.asks.map((a) => `<b>${esc(a.name)}</b>${a.wants.some((n) => nn2(n) !== nn2(a.name)) ? ` <span class="dim">(${esc(a.wants.filter((n) => nn2(n) !== nn2(a.name))[0])})</span>` : ''}`).join(', ')}</div>`).join('')}</div>`).join('')}
+    ${more.length ? `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Then ${more.length} more day${more.length === 1 ? '' : 's'}, mostly the rare tier (1 a day).</div>` : ''}</div>`;
   h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them.</div>`;
   for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing · about ${days} day${days === 1 ? '' : 's'} at ${P.caps[t]} a day</div>${L.map(row).join('')}`; }
   h += `</div>`;
