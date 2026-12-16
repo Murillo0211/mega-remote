@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.66
+// @version      4.0.0-beta.67
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.66';
+const VERSION = '4.0.0-beta.67';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -130,7 +130,7 @@ const Health = (() => {
     // a vague wait, French left in, a broken value
     await run('phone screens: no doubled ranks, vague waits or French', async () => {
       const bad = [];
-      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'gems', 'box', 'blocs', 'legends', 'trades']) {
+      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'tplan', 'gems', 'box', 'blocs', 'legends', 'trades']) {
         let h = ''; try { h = await UI.mvHtml(t); } catch (e) { bad.push(`${t}: does not draw (${msgOf(e)})`); continue; }
         const d = document.createElement('div'); d.innerHTML = h; const tx = d.textContent || '';
         if (/class="rkn"[^>]*>[^<]*<\/span>\s*(<span class="rkn")/.test(h)) bad.push(`${t}: a rank badge twice`);
@@ -144,7 +144,7 @@ const Health = (() => {
     await run('phone screens: nothing outside its card', async () => {
       const host = UI.root?.() || document.querySelector('#mega-alakazam')?.shadowRoot?.querySelector('.wrap'); if (!host) return true;
       const bad = [];
-      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'gems', 'blocs', 'legends']) {
+      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'tplan', 'gems', 'blocs', 'legends']) {
         const box = document.createElement('div'); box.className = 'body'; box.style.cssText = 'position:fixed;left:0;top:0;width:370px;visibility:hidden;z-index:-1;pointer-events:none';
         try { box.innerHTML = await UI.mvHtml(t); host.appendChild(box);
           box.querySelectorAll('.card').forEach((c) => { const cr = c.getBoundingClientRect(); for (const el of c.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.right > cr.right + 2 && getComputedStyle(el.parentElement).overflow !== 'hidden') { bad.push(`${t} › ${(c.querySelector('h3')?.textContent || '').trim().slice(0, 24)}: "${(el.textContent || '').trim().slice(0, 30)}"`); break; } } });
@@ -3382,6 +3382,121 @@ const DayCare = (() => {
  * Use 1 / Fill to the limit (each asks first), where to get more, and Mega's own switch + keep number for that berry.
  * The Day Care berries sit below with the same Fill the incubator button as the Day Care tab.
  * ------------------------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------------------------
+ * TradePlan (4.0.0-beta.67, Jimmy 2026-12-16: "a new tab for trading where it tells me the most optimal way to use the trade
+ * mechanic (5 common 2 uncommon 1 rare daily) that best grab the missing shinies i have from these lists, including the
+ * shiny primal groudon and shiny mega diancie").
+ * The game's rules (WorldTrade, read 2026-12-16 on v0.6.252):
+ *  - world trainers only give non-legendary, first-stage species of tier common / uncommon / rare (Game.tierIndex <= 2):
+ *    a shiny Bronzor, never a Bronzong; legendaries and Megas never come from a trade
+ *  - shiny Pokémon you can RECEIVE a day, by the received species' tier: WorldTrade.caps() (common 2 + one per Johto /
+ *    Sinnoh / Kalos Master title, uncommon 2, rare-or-better 1); used today: WorldTrade.day().ns
+ *  - a Wish (up to WISH_MAX = 5) comes up WISH_RATE (3.2%) of the minutes, x BOARD_SHINY (20%) when it's a shiny Wish:
+ *    about 9 shiny offers of it a day; without a Wish a given species is a rare sight
+ * So: Wishes on the most valuable missing shinies, matched to the caps (1 rare, 2 uncommon, 2 common), and the rest of the
+ * common cap is left for the random shiny offers. Priority = the best list a species is on (raid teams first).
+ * Accepting a trade gives a Pokémon away: that stays Jimmy's tap in the game's Trades screen.
+ * ------------------------------------------------------------------------------------------- */
+const TradePlan = (() => {
+  const E = Engine, safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const TIER = ['Common', 'Uncommon', 'Rare or better'];
+  const AUTO = 'mega-tradeplan-auto', MINE = 'mega-tradeplan-mine';
+  const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  let parent = null, cache = null, cacheAt = 0;
+  function root(id) {
+    if (!parent) { parent = new Map(); for (const [from, arr] of Object.entries(E.get('EVOLUTIONS') || {})) for (const e of arr || []) if (+e?.to && !parent.has(+e.to)) parent.set(+e.to, +from); }
+    let x = +safe(() => E.get('FORMS').baseOf(+id), +id) || +id, g = 0;
+    while (parent.has(x) && g++ < 6) x = parent.get(x);
+    return x;
+  }
+  function sources() {
+    const out = [], L = GemFocus.LISTS || {};
+    const RW = { Diancie: [100, 'Shiny Mega Diancie raid team'], Groudon: [97, 'Shiny Primal Groudon raid team'], Kyogre: [70, 'Shiny Primal Kyogre raid team'] };
+    for (const [label, names] of safe(() => TierList.RAID, []) || []) { const k = Object.keys(RW).find((x) => label.startsWith(x)); const [sc, why] = RW[k] || [70, label]; for (const n of names) out.push([n, sc, why]); }
+    const SW = { S: 90, A: 80, B: 60, C: 40, D: 30 };
+    for (const grp of Object.values(SMR_LIST)) for (const [t, names] of Object.entries(grp)) for (const n of names) out.push([n, SW[t], `Shiny Mega Raids tier ${t}`]);
+    (L.MEGA || []).forEach((r, i) => out.push([r[0], 85 - (r[2] || i + 1), `Best Megas #${r[2] || i + 1}`]));
+    for (const r of L.NON || []) out.push([r[0], r[1] === 'Pseudo' ? 72 : r[1] === 'Rare' ? 70 - r[2] / 2 : r[1] === 'Uncommon' ? 66 - r[2] / 2 : 55, `${r[1]} #${r[2]}`]);
+    for (const r of L.LEG || []) out.push([r[0], 60, `Legendary ${r[1]} #${r[2]}`]);
+    for (const list of Object.values(L.UG || {})) for (const n of list) out.push([n, 45, 'Underground pick']);
+    return out;
+  }
+  function build() {
+    if (cache && Date.now() - cacheAt < 20_000) return cache;
+    const D = E.get('Game.DEX') || {}, byName = new Map();
+    for (const id of Object.keys(D)) { const k = nn(D[id]?.name); if (k && !byName.has(k)) byName.set(k, +id); }
+    const idOf = (n) => byName.get(nn(n)) ?? byName.get(nn(String(n).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')));
+    const mons = safe(() => E.read('Game.allMons', []), []) || [];
+    const shinyRoots = new Set(mons.filter((m) => m.shiny).map((m) => root(m.id)));
+    const fam = new Map();
+    for (const [name, score, why] of sources()) {
+      const id = idOf(name); if (id == null) continue;
+      const r = root(id), d = D[id] || {}, x = fam.get(r) || { root: r, score: 0, why: [], wants: [], legend: false };
+      if (score > x.score) x.score = score;
+      if (!x.why.includes(why)) x.why.push(why);
+      if (!x.wants.includes(name)) x.wants.push(name);
+      if (d.legendary || d.mythical || D[r]?.legendary || D[r]?.mythical) x.legend = true;
+      fam.set(r, x);
+    }
+    const all = [...fam.values()].map((x) => ({ ...x, score: x.score + Math.min(9, (x.why.length - 1) * 3), name: D[x.root]?.name || '#' + x.root, have: shinyRoots.has(x.root), tier: +safe(() => E.call('Game.tierIndex', x.root), 9) }));
+    const missing = all.filter((x) => !x.have);
+    const trade = missing.filter((x) => !x.legend && x.tier <= 2 && x.root < 1e4).sort((a, b) => b.score - a.score);
+    const no = missing.filter((x) => !trade.includes(x)).sort((a, b) => b.score - a.score);
+    const by = [0, 1, 2].map((t) => trade.filter((x) => x.tier === t));
+    const caps = safe(() => E.call('WorldTrade.caps'), [5, 2, 1]) || [5, 2, 1], used = safe(() => E.call('WorldTrade.day').ns, [0, 0, 0]) || [0, 0, 0];
+    // today's Wishes: the rare one, the 2 uncommon, then common - one slot per daily shiny you can take in that tier
+    const wishes = [], want = [[2, 1], [1, 2], [0, 2]];
+    for (const [t, k] of want) wishes.push(...by[t].slice(0, Math.min(k, caps[t] || 0)));
+    for (const x of trade) { if (wishes.length >= 5) break; if (!wishes.includes(x)) wishes.push(x); }
+    wishes.splice(5);
+    cache = { all, trade, no, by, caps, used, wishes, have: all.filter((x) => x.have).length, total: all.length };
+    cacheAt = Date.now(); return cache;
+  }
+  const auto = () => { try { return localStorage.getItem(AUTO) === '1'; } catch { return false; } };
+  function apply(why) {
+    const S = E.get('Game.S'); if (!S) return 'the game is not loaded';
+    cache = null; const P = build(), D = E.get('Game.DEX') || {};
+    const next = P.wishes.map((x) => ({ id: +x.root, shiny: true }));
+    const was = (Array.isArray(S.tradeWish) ? S.tradeWish : []).map((w) => `${D[w.id]?.name || w.id}${w.shiny ? ' ✨' : ''}`);
+    const key = (w) => `${+w.id}:${w.shiny ? 1 : 0}`;
+    if (JSON.stringify((S.tradeWish || []).map(key)) === JSON.stringify(next.map(key))) return '';
+    if (next.length) S.tradeWish = next; else delete S.tradeWish;
+    try { localStorage.setItem(MINE, JSON.stringify(next.map(key))); E.call('Game.save'); } catch (__e) { __h('tradeplan:apply', __e); }
+    const line = `Trade Wishes ♥ (${why}): ${next.map((w) => `${D[w.id]?.name} ✨`).join(', ')}${was.length ? ` - were ${was.join(', ')}` : ''}`;
+    Log.add(line); return line;
+  }
+  function setAuto(on) { try { localStorage.setItem(AUTO, on ? '1' : '0'); } catch (__e) { __h('tradeplan:auto', __e); } if (on) apply('Mega keeps them on the trade plan'); }
+  // with the plan on, the Wishes follow it: a shiny you got drops out and the next one moves in
+  setInterval(() => { try { if (auto()) { cache = null; apply('trade plan: next missing shiny'); } } catch (__e) { __h('tradeplan:tick', __e); } }, 10 * 60_000);
+  return { build, apply, auto, setAuto, TIER, root, reset() { cache = null; } };
+})();
+
+Views.tplan = (w, esc) => {
+  if (!w.ok) return '<div class="note">Waiting for the game engine.</div>';
+  const E = Engine, P = TradePlan.build(), C = E.get('CONFIG')?.WORLD_TRADE || {}, D = E.get('Game.DEX') || {};
+  const T = TradePlan.TIER, sp = (id) => `<img src="${E.sprite(id)}" width="32" height="32" style="image-rendering:pixelated;flex:none">`;
+  const perDay = Math.round((+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2) * 1440);
+  const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
+  const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
+  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
+  const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  let h = `<div class="card"><h3>Shiny Trades Today</h3>
+    <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
+    <div class="row"><span class="k">Your Wishes ♥</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
+    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: a shiny Wish comes up as a shiny offer about ${perDay} times a day; without one, a given species rarely shows. Trainers only give first-stage, non-legendary Pokémon (a shiny Bronzor, which you then evolve). The daily limit counts the shinies you receive, by the species' tier. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
+  const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.root + 's'));
+  h += `<div class="card"><h3>Best Wishes Right Now</h3>
+    <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
+    ${P.wishes.map(row).join('') || '<div class="note">Nothing on the lists is missing that a trade can give.</div>'}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn gold" style="flex:1;margin:0" data-act="tp-apply" ${applied || !P.wishes.length ? 'disabled' : ''} data-ask="${esc(`Set your 5 Wishes to: ${P.wishes.map((x) => x.name + ' ✨').join(', ')}?${wishes.length ? `\n\nThis replaces: ${wishes.map((x) => (D[x.id]?.name || x.id) + (x.shiny ? ' ✨' : '')).join(', ')}.` : ''}`)}">${applied ? 'Your Wishes Match the Plan' : 'Use These as My 5 Wishes'}</button></div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="tp-auto" ${TradePlan.auto() ? 'checked' : ''}> Keep my Wishes on this plan (when a shiny comes in, the next one takes its slot)</label></div>`;
+  h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them.</div>`;
+  for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing · about ${days} day${days === 1 ? '' : 's'} at ${P.caps[t]} a day</div>${L.map(row).join('')}`; }
+  h += `</div>`;
+  if (P.no.length) h += `<div class="card"><h3>Can't Come From Trades</h3><div class="dim" style="font-size:var(--t-s)">Legendaries and Mythicals: their shinies come from shiny raids, Elite shiny steps and Legendary Mega Raids.</div><div style="margin-top:6px">${P.no.map((x) => esc(x.name)).join(', ')}</div></div>`;
+  return h;
+};
+
 Views.berries = (w, esc, prefs) => {
   if (!w.ok) return '<div class="note">Waiting for the game engine.</div>';
   const E = Engine, C = E.get('CONFIG') || {}, BB = C.BUFF_BERRIES || {};
@@ -3978,7 +4093,7 @@ const TierList = (() => {
     for (const [th, names] of Object.entries(L.UG || {})) out.push({ key: 'ug-' + th, title: `Underground · ${TH[th] || th}`, rows: names.map((n, i) => ({ tier: i < 8 ? 'Best 8' : i < names.length - 8 ? 'No legendaries' : 'Best Mega', name: n })) });
     return out;
   }
-  return { of, lists, reset: () => { map = null; cache.clear(); } };
+  return { of, lists, RAID, reset: () => { map = null; cache.clear(); } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4877,7 +4992,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       #team-mini{left:${w}px !important}`;
     if (host) host.style.setProperty('--w', w + 'px');
   }
-  const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['berries', 'Berries'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['legends', 'Sim'], ['engine', 'Settings']];
+  const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['berries', 'Berries'], ['tplan', 'Trades'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['legends', 'Sim'], ['engine', 'Settings']];
   const tabList = () => TABS; // (3.0: the drag-to-reorder was removed)
   // Settings: every card folds by clicking its title; which ones you closed is remembered
   const cardKey = (h3) => h3.textContent.replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -4895,7 +5010,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // 1.0: every tab but Now, Plan and Trades (those keep their phone shape - Trades does real trades from the phone)
   // the phone's Start Now / Add to Queue / Start-Stop (Mega's are in its footer)
   const phoneFoot = (w) => { const can = w.ok && Tasks.canGo(w, planUi, esc); return `<div class="btns" style="margin-top:4px"><button class="btn gold${can ? '' : ' dimb'}" data-act="task-go" data-now="1">Start Now</button><button class="btn${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button></div><button class="btn${Plan.running ? ' danger' : ''}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button>`; };
-  const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
+  const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), tplan: (w) => Views.tplan(w, esc), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
     dex: (w) => Views.dex(w, prefs, esc, dexUi), box: (w) => (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>'),
     legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc) };
   // ---- the phone has its own screen state: the open Pokémon, searches, filters and picks it changes
@@ -4930,7 +5045,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -5196,6 +5311,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
       renderBody(true); return;
     }
+    if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
+    if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes on the plan ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
     if (act === 'berry-open') { prefs.berry = prefs.berry === t.dataset.k ? '' : t.dataset.k; Berries.clearLast(); savePrefs(); renderBody(true); return; }
     if (act === 'berry-use') { // a berry is spent: his tap, and it asks first (the phone asks on its own sheet)
       if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Use this berry?')) return;
@@ -5320,8 +5437,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const focused = root.activeElement && root.activeElement.matches('input.q, select.sel');
     if (focused && !force) return;
     const vt = view();
-    const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'berries' ? Views.berries(w, esc, prefs) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
-    const top = (vt === 'plan' || vt === 'care' || vt === 'berries' ? '' : statusHtml(w)) + (GROUPS[prefs.tab] ? `<div class="snav">${GROUPS[prefs.tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div>` : '');
+    const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'berries' ? Views.berries(w, esc, prefs) : vt === 'tplan' ? Views.tplan(w, esc) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
+    const top = (vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' ? '' : statusHtml(w)) + (GROUPS[prefs.tab] ? `<div class="snav">${GROUPS[prefs.tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div>` : '');
     const key = top + html + '|sub:' + (prefs.sub?.[vt] || ''); // a sub-tab pick changes the screen too
     footer(w);
     if (body.dataset.html === key) return;
@@ -12648,6 +12765,7 @@ var Priorities;
     return out;
   };
   const wishTick = () => {
+    if (safe(() => TradePlan.auto(), false)) return; // beta.67: the Trades tab's plan owns the Wishes while it's on
     const S = E.get('Game.S'); if (!S || !E.get('CONFIG')?.WORLD_TRADE?.ON) return;
     const max = +E.get('CONFIG').WORLD_TRADE.WISH_MAX || 5, need = wishNeeds();
     let mine = []; try { mine = JSON.parse(localStorage.getItem(WISH_MINE) || '[]'); } catch { mine = []; }
@@ -14231,7 +14349,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, UgLoot, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, UgLoot, TradePlan, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
