@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.64
+// @version      4.0.0-beta.65
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.64';
+const VERSION = '4.0.0-beta.65';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4302,7 +4302,7 @@ const Sub = (() => {
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
     // 4.0.0-beta.1: five sections (were eight) - Discord Picks sit with Rank Up, the shop with the gem stock
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks|^tier lists/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
     // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
