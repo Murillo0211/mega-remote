@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.72
+// @version      4.0.0-beta.73
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.72';
+const VERSION = '4.0.0-beta.73';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3444,14 +3444,30 @@ const TradePlan = (() => {
     const fam = new Map();
     for (const [name, score, why] of sources()) {
       const id = idOf(name); if (id == null) continue;
-      const r = root(id), d = D[id] || {}, x = fam.get(r) || { root: r, score: 0, why: [], wants: [], legend: false };
+      const r = root(id), d = D[id] || {}, x = fam.get(r) || { root: r, score: 0, why: [], wants: [], legend: false, formIds: [], tradable: false };
+      // beta.73 (Jimmy: "i don't think darumaka can evolve into darmanitan (zen mode) for shinies"): an alternate form that is
+      // not a Mega (Darmanitan Zen Mode, Rotom Frost Form) is its own wild Pokémon in the game - nothing evolves or changes
+      // into it and trades never give forms - so a family only goes in the trade plan for a name that isn't such a form
+      const isForm = id >= 1e4 && !/^(Mega|Primal)\s/i.test(name);
+      if (isForm) { if (!x.formIds.includes(id)) x.formIds.push(id); } else x.tradable = true;
       if (score > x.score) x.score = score;
       if (!x.why.includes(why)) x.why.push(why);
       if (!x.wants.includes(name)) x.wants.push(name);
       if (d.legendary || d.mythical || D[r]?.legendary || D[r]?.mythical) x.legend = true;
       fam.set(r, x);
     }
-    const all = [...fam.values()].map((x) => { const a = x.legend ? null : bestAsk(x.root, D); return { ...x, score: x.score + Math.min(9, (x.why.length - 1) * 3), ask: a ? a.id : null, name: a ? D[a.id]?.name : D[x.root]?.name || '#' + x.root, have: shinyRoots.has(x.root), tier: a ? a.tier : 9 }; });
+    const shinyIds = new Set(mons.filter((m) => m.shiny).map((m) => +m.id));
+    const wild = (fid) => { // where the game puts a form in the wild (HABITATS): place and the condition it needs
+      const out = []; for (const [place, v] of Object.entries(E.get('HABITATS') || {})) for (const [k, sub] of Object.entries(v || {})) if (k !== 'lv' && sub && typeof sub === 'object' && +sub[fid] > 0) out.push(`${place.split('|')[0]}${k === 'base' ? '' : k.startsWith('quest:') ? ' (one-time encounter)' : ' in ' + ((E.get('CONFIG')?.WEATHER?.TYPES || {})[k]?.name || k)}`);
+      return [...new Set(out)].slice(0, 3).join(', ');
+    };
+    const all = [...fam.values()].map((x) => {
+      const formOnly = !x.tradable && x.formIds.length > 0, a = x.legend || formOnly ? null : bestAsk(x.root, D);
+      return { ...x, formOnly, score: x.score + Math.min(9, (x.why.length - 1) * 3), ask: a ? a.id : null,
+        name: formOnly ? D[x.formIds[0]]?.name : a ? D[a.id]?.name : D[x.root]?.name || '#' + x.root,
+        have: formOnly ? x.formIds.some((f) => shinyIds.has(+f)) : shinyRoots.has(x.root), tier: a ? a.tier : 9,
+        where: formOnly ? x.formIds.map(wild).filter(Boolean).join('; ') : '' };
+    });
     const missing = all.filter((x) => !x.have);
     const trade = missing.filter((x) => x.ask != null).sort((a, b) => b.score - a.score);
     const no = missing.filter((x) => !trade.includes(x)).sort((a, b) => b.score - a.score);
@@ -3504,7 +3520,7 @@ Views.tplan = (w, esc) => {
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
     <div class="row"><span class="k">Your Wishes ♥</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
-    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day. Legendaries and alternate forms never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
+    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day. Legendaries and alternate forms (Zen Mode Darmanitan, Frost Rotom) never come from trades: those forms are only caught in the wild. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
   const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
@@ -3529,7 +3545,12 @@ Views.tplan = (w, esc) => {
   h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them.</div>`;
   for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing · about ${days} day${days === 1 ? '' : 's'} at ${P.caps[t]} a day</div>${L.map(row).join('')}`; }
   h += `</div>`;
-  if (P.no.length) h += `<div class="card"><h3>Can't Come From Trades</h3><div class="dim" style="font-size:var(--t-s)">Legendaries and Mythicals: their shinies come from shiny raids, Elite shiny steps and Legendary Mega Raids.</div><div style="margin-top:6px">${P.no.map((x) => esc(x.name)).join(', ')}</div></div>`;
+  if (P.no.length) {
+    const forms = P.no.filter((x) => x.formOnly), legs = P.no.filter((x) => !x.formOnly);
+    h += `<div class="card"><h3>Can't Come From Trades</h3>
+      ${forms.length ? `<div class="bslot" style="margin-top:6px">Wild-only forms</div><div class="dim" style="font-size:var(--t-s)">Nothing evolves or changes into these, and trades never give forms: each one has to be caught as itself, shiny.</div>${forms.map((x) => `<div style="margin-top:6px"><b>${esc(x.name)}</b><div class="dim" style="font-size:var(--t-s)">${esc(x.where || 'not found in the wild data')}</div></div>`).join('')}` : ''}
+      ${legs.length ? `<div class="bslot" style="margin-top:10px">Legendaries and Mythicals</div><div class="dim" style="font-size:var(--t-s)">Their shinies come from shiny raids, Elite shiny steps and Legendary Mega Raids.</div><div style="margin-top:6px">${legs.map((x) => esc(x.name)).join(', ')}</div>` : ''}</div>`;
+  }
   return h;
 };
 
