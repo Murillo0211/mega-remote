@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.63
+// @version      4.0.0-beta.64
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.63';
+const VERSION = '4.0.0-beta.64';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3964,7 +3964,21 @@ const TierList = (() => {
     } catch (__e) { __h('58-tierlist:of', __e); }
     cache.set(+id, out); return out;
   }
-  return { of, reset: () => { map = null; cache.clear(); } };
+  // 4.0.0-beta.64 (Jimmy 2026-12-16: "all these new tier lists, add them as a drop down in rank up and always indicate if
+  // I have a shiny version"): every list Mega holds, as { key, title, rows: [{ tier, name }] }, for Rank Up's Tier Lists card
+  function lists() {
+    const L = GemFocus.LISTS || {}, out = [];
+    const TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
+    const grp = { pokemon: 'Pokémon', mega: 'Megas', legendary: 'Legendaries' };
+    for (const [g, tiers] of Object.entries(SMR_LIST)) out.push({ key: 'smr-' + g, title: `Shiny Mega Raids · ${grp[g]}`, rows: Object.entries(tiers).flatMap(([t, ns]) => ns.map((n) => ({ tier: t, name: n }))) });
+    if ((L.MEGA || []).length) out.push({ key: 'mega', title: 'Best Megas · Top 20', rows: L.MEGA.map((r, i) => ({ tier: '#' + (r[2] || i + 1), name: r[0] })) });
+    if ((L.LEG || []).length) out.push({ key: 'leg', title: 'Legendary Gem Tier List', rows: L.LEG.map((r) => ({ tier: r[1], name: r[0] })) });
+    if ((L.NON || []).length) out.push({ key: 'non', title: 'Rare & Uncommon Tier List', rows: L.NON.map((r) => ({ tier: `${r[1]} #${r[2]}`, name: r[0] })) });
+    for (const [label, names] of RAID) out.push({ key: 'raid-' + label.split(' ')[0].toLowerCase(), title: `Shiny ${label.replace(/ raid team$/, '')} raid team (Discord)`, rows: names.map((n, i) => ({ tier: String(i + 1), name: n })) });
+    for (const [th, names] of Object.entries(L.UG || {})) out.push({ key: 'ug-' + th, title: `Underground · ${TH[th] || th}`, rows: names.map((n, i) => ({ tier: i < 8 ? 'Best 8' : i < names.length - 8 ? 'No legendaries' : 'Best Mega', name: n })) });
+    return out;
+  }
+  return { of, lists, reset: () => { map = null; cache.clear(); } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4972,6 +4986,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
+      if (e.target.matches('select[data-act="tl-pick"]')) { try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
@@ -6378,8 +6393,39 @@ const GemFocus = (() => {
       if (N.length) h += `<div style="margin-top:12px"><b>⚔️ Your 5 other Elite slots</b> <span class="dim">best score first</span></div>` + N.map(row).join('');
       h += `</div>`;
     }
-    return h + gemsView(esc);
+    return h + tierListsCard(esc) + gemsView(esc);
   };
+}
+
+// Rank Up › Tier Lists (4.0.0-beta.64): pick a list; each pick shows your best copy (rank, level) and, always, whether you
+// own a shiny one. A Mega counts the Pokémon it Mega Evolves from (Mega Sableye -> your Sableye); forms by their own name.
+function tierListsCard(esc) {
+  const E = Engine, all = (() => { try { return TierList.lists(); } catch { return []; } })(); if (!all.length) return '';
+  let k = ''; try { k = localStorage.getItem('mega-tl-pick') || ''; } catch (__e) { __h('tl:pick', __e); }
+  const cur = all.find((x) => x.key === k) || all[0];
+  const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const D = E.get('Game.DEX') || {}, byName = new Map(); for (const id of Object.keys(D)) { const n = nn(D[id]?.name); if (n && !byName.has(n)) byName.set(n, +id); }
+  const mons = (() => { try { return E.read('Game.allMons', []) || []; } catch { return []; } })();
+  const baseOf = (id) => { try { return +E.get('FORMS').baseOf(+id) || +id; } catch { return +id; } };
+  const idOf = (name) => byName.get(nn(name)) ?? byName.get(nn(String(name).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')));
+  const plainName = (name) => /^(Mega|Primal)\s/i.test(name);
+  let haveN = 0, shinyN = 0;
+  const rows = cur.rows.map((r) => {
+    const id = idOf(r.name), base = plainName(r.name) ? idOf(String(r.name).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')) : null;
+    const want = new Set([id, base].filter((x) => x != null).map(Number));
+    // a Mega: any copy of the species it comes from; otherwise that exact species (a form by its own id)
+    const mine = mons.filter((m) => want.has(+m.id) || (base != null && baseOf(m.id) === +base));
+    const best = mine.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)) || (b.shiny - a.shiny))[0];
+    const sh = mine.filter((m) => m.shiny), shBest = sh.sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0];
+    if (best) haveN++; if (sh.length) shinyN++;
+    const cp = (m) => `${m.rank ? 'Rank ' + ROMAN[+m.rank] + ' · ' : ''}Lv ${m.level}`;
+    const shinyTxt = sh.length ? `<span class="ok">✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${esc(cp(shBest))}</span>` : '<span class="warn">Shiny: no</span>';
+    const img = id != null ? `<img src="${E.sprite(id)}" width="36" height="36" style="image-rendering:pixelated;flex:none">` : '<span style="width:36px;flex:none"></span>';
+    return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${esc(cp(best))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div></div></div>`;
+  }).join('');
+  return `<div class="card"><h3>Tier Lists</h3><div class="dim" style="font-size:var(--t-s)">The Discord's lists Mega uses. For each pick: your best copy, and whether you own a shiny one.</div>
+    <select class="sel" data-act="tl-pick" style="margin-top:8px">${all.map((x) => `<option value="${esc(x.key)}" ${x.key === cur.key ? 'selected' : ''}>${esc(x.title)} (${x.rows.length})</option>`).join('')}</select>
+    <div class="dim" style="font-size:var(--t-s);margin-top:6px">You own ${haveN} of ${cur.rows.length} · shiny ${shinyN} of ${cur.rows.length}</div>${rows}</div>`;
 }
 
 /* ---------------------------------------------------------------------------------------------
