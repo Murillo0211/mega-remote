@@ -201,6 +201,17 @@ html.th-zg .chip.on{color:var(--ink);background:color-mix(in srgb,var(--acc) 22%
 .tcat{all:unset;cursor:pointer;flex:1 1 auto;text-align:center;padding:6px 4px;border-radius:9px;font-size:var(--t-s);color:var(--mute);white-space:nowrap}
 .tcat:hover{color:var(--ink)} .tcat.on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent)}
 .tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.blist{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.bslot{margin-top:6px;font-size:var(--t-xs);font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.8}
+.brow{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font-size:var(--t-m)}
+.brow.flat{cursor:default}
+.brow.on{border-color:var(--ok)}
+.brow.open{border-color:var(--gold)}
+.brow .bn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.brow .bn .dim{font-size:var(--t-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .bq{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow .bt{min-width:92px;text-align:right;font-size:var(--t-s);font-weight:700;white-space:nowrap}
+.bopen{padding:9px 10px;margin:-2px 0 4px;border:1px solid var(--gold);border-radius:10px;font-size:var(--t-s)}
 .tcard{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font-size:var(--t-m);font-weight:600;min-height:22px}
 .tcard:hover{border-color:var(--acc)} .tcard .ic{color:var(--acc);font-size:var(--t-m)} .tcard small{display:block;font-size:var(--t-s);color:var(--mute)}
 .tcard.on{background:color-mix(in srgb,var(--acc) 18%,var(--card));border-color:var(--acc)}
@@ -502,7 +513,7 @@ function onSnap() {
   }
   // replies that arrive later (a sim finishing)
   for (const [id, w] of watch) { const r = snap.re?.[id]; if (r && w(r.data)) watch.delete(id); }
-  if (GM.on || !['now', 'tasks', 'plan', 'care', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
+  if (GM.on || !['now', 'tasks', 'plan', 'care', 'berries', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
 }
 const watch = new Map();
 // live ticks (every 2 s while this app is open): just the numbers that move, merged into the last full update
@@ -530,7 +541,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity
 // there; tabs only one side has go at the end)
 const MEGA_TAB = { legends: 'sim', engine: 'set' };
 const tabList = () => TABS; // one fixed order (Mega's tab reorder is gone)
-const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['sim', 'Sim'], ['set', 'Settings']];
+const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['berries', 'Berries'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['sim', 'Sim'], ['set', 'Settings']];
 const GROUPS = { home: [['now', 'Now'], ['tasks', 'Tasks'], ['fights', 'Fights'], ['act', 'Log']], dexg: [['dex', 'Pokédex'], ['box', 'PC']], rank: [['gems', 'Gems'], ['blocs', 'Pokéblocks']] };
 const groupOf = (k) => Object.keys(GROUPS).find((g) => GROUPS[g].some(([x]) => x === k)) || null;
 let grp = store.get('mr-grp', {});
@@ -729,7 +740,7 @@ const foldKey = (tab, h3) => tab + '|' + h3.textContent.trim().slice(0, 40);
 function mvFolds() { for (const h of document.querySelectorAll('.mv .card > h3')) if (MV_FOLD.has(foldKey(h.closest('.mv').dataset.mvtab, h))) h.parentElement.classList.add('folded'); }
 function mvTab(tab) { return mvBox(tab); } // 2.14.1: exactly Mega's screen (refreshes by itself)
 // keep the open screen fresh: every 20 s, and every 3 s for a minute after a tap (sim progress, a run starting)
-setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care' }[view()] || null; if (!t || document.hidden) return;
+setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries' }[view()] || null; if (!t || document.hidden) return;
   const fast = Date.now() < (MV.fastUntil || 0) || t === 'now'; if (Date.now() - (MV.at[t] || 0) > (fast ? (t === 'now' ? 5000 : 3000) : 20000)) mvLoad(t); }, 1000);
 let mvTyping = null;
 document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
@@ -740,7 +751,7 @@ function mvSend(el, kind) {
   if (data.act === 'fold-card') { el.closest('.card')?.classList.toggle('folded'); return; }
   if (data.act === 'tab' && data.tab) { goTab(data.tab); window.scrollTo(0, 0); render(); return; } // a link to another of Mega's screens
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
-  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
+  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
   // the phone's own sheets for what must be confirmed here (Mega never does these from a phone tap by itself)
   if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
@@ -1037,9 +1048,9 @@ function render() {
   // 1.0: Pokédex, PC, Simulate, Gems and Activity are Mega's own screens (Now, Plan and Trades keep their phone shape)
   // 2.14: Tasks, Queue and Day Care are Mega's own screens too; Now keeps its phone shape (live numbers), overview only
   const vt = view();
-  const V0 = { box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
+  const V0 = { box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
   // the status card (Mega's own, from the snapshot) and the section row, like Mega's panel
-  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'set' || vt === 'team' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
+  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'set' || vt === 'team' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
   const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your PC's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
   const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   const ae = document.activeElement, mvFocus = ae && ae.closest?.('.mv') && ae.matches('input') ? { tab: ae.closest('.mv').dataset.mvtab, sel: ae.className ? 'input.' + ae.className.trim().split(/\s+/)[0] : 'input', pos } : null;
