@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.60
+// @version      4.0.0-beta.61
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.60';
+const VERSION = '4.0.0-beta.61';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9307,7 +9307,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // the floors the run starts at (a guard every GUARD_EVERY floors, x GUARD_MULT strength - the start floor's
   // guard is the first wall: a plain Lv 100 team lost to it on floor 100)
   // the Discord guide "Underground Expedition Picks" (@destryyy) - 4.0.0-beta.29: the v0.6.233 rerun (build b2c3cb2405, Dec 13
-  // 2026), Rank 5 trios from floor 1 (at Rank 0 every trio stalls near floor 100, where the ranked foes start): the best 8
+  // 2026); 4.0.0-beta.61: the v0.6.251 rerun (build c76e4027d8, Dec 15 2026) - Ancient's foes are now Dragon, Fighting and
+  // Fairy (all three lists new, Megas sent with Arceus (Fairy) + Reshiram); Volcanic's Arceus plate is now Fairy. Rank 5 trios from floor 1 (at Rank 0 every trio stalls near floor 100, where the ranked foes start): the best 8
   // per theme, then the best 8 non-legendaries, then the best 8 Megas - each Mega tried as the 3rd beside the guide's two
   // named legendaries (MEGA_WITH). The ones you own always get tried by the simulator, and the guide's top trio you own -
   // and its two legendaries + your best Mega of the list - are starting teams. The game's own expedition simulation still
@@ -9317,7 +9318,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     flooded: ['Reshiram', 'Dialga', 'Black Kyurem', 'Palkia', 'Arceus (Psychic)', 'Regigigas', 'Ho-Oh', 'Giratina',
       'Slaking', 'Darmanitan (Zen Mode)', 'Ferrothorn', 'Venusaur', 'Heracross', 'Vileplume', 'Metagross', 'Salamence',
       'Mega Rayquaza', 'Mega Ampharos', 'Primal Kyogre', 'Mega Garchomp', 'Mega Mewtwo X', 'Mega Sceptile', 'Primal Groudon', 'Mega Gyarados'],
-    volcanic: ['Kyogre', 'Palkia', 'Suicune', 'Groudon', 'Volcanion', 'Giratina (Origin Forme)', 'Arceus (Psychic)', 'White Kyurem',
+    volcanic: ['Kyogre', 'Palkia', 'Suicune', 'Arceus (Fairy)', 'Groudon', 'Volcanion', 'Giratina (Origin Forme)', 'White Kyurem',
       'Slaking', 'Vaporeon', 'Feraligatr', 'Kingdra', 'Octillery', 'Walrein', 'Clawitzer', 'Garchomp',
       'Primal Kyogre', 'Primal Groudon', 'Mega Garchomp', 'Mega Heracross', 'Mega Abomasnow', 'Mega Venusaur', 'Mega Salamence', 'Mega Rayquaza'],
     crystal: ['Ho-Oh', 'Reshiram', 'Entei', 'Arceus (Ghost)', 'Palkia', 'Darmanitan (Zen Mode)', 'Kyogre', 'Yveltal',
@@ -9326,16 +9327,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     dark: ['Ho-Oh', 'Entei', 'Dialga', 'Reshiram', 'White Kyurem', 'Yveltal', 'Arceus (Steel)', 'Heatran',
       'Slaking', 'Darmanitan (Zen Mode)', 'Arcanine', 'Magnezone', 'Excadrill', 'Rampardos', 'Mamoswine', 'Emboar',
       'Mega Metagross', 'Mega Gallade', 'Mega Mewtwo X', 'Mega Lucario', 'Mega Slowbro', 'Mega Tyranitar', 'Mega Lopunny', 'Mega Pinsir'],
-    ancient: ['Yveltal', 'Groudon', 'Arceus (Psychic)', 'Zekrom', 'Rayquaza', 'Landorus (Therian Forme)', 'Giratina (Origin Forme)', 'Mewtwo',
-      'Gyarados', 'Garchomp', 'Salamence', 'Dragonite', 'Musharna', 'Slaking', 'Braviary', 'Exeggutor',
-      'Primal Kyogre', 'Mega Abomasnow', 'Mega Slowbro', 'Mega Audino', 'Mega Latias', 'Mega Mewtwo X', 'Mega Salamence', 'Primal Groudon'],
+    ancient: ['Arceus (Fairy)', 'Reshiram', 'Landorus (Therian Forme)', 'Lugia', 'Zekrom', 'Ho-Oh', 'Kyogre', 'Yveltal',
+      'Gyarados', 'Slaking', 'Braviary', 'Dusknoir', 'Darmanitan (Zen Mode)', 'Crobat', 'Reuniclus', 'Metagross',
+      'Mega Slowbro', 'Mega Rayquaza', 'Primal Groudon', 'Mega Metagross', 'Mega Mewtwo X', 'Mega Latias', 'Mega Salamence', 'Mega Mewtwo Y'],
     galleries: ['White Kyurem', 'Ho-Oh', 'Reshiram', 'Regigigas', 'Dialga', 'Kyogre', 'Slaking', 'Xerneas',
       'Darmanitan (Zen Mode)', 'Chandelure', 'Glaceon', 'Armaldo', 'Tyrantrum', 'Beartic', 'Delphox',
       'Mega Mewtwo X', 'Mega Metagross', 'Mega Steelix', 'Mega Manectric', 'Mega Aggron', 'Mega Tyranitar', 'Mega Ampharos', 'Mega Lucario'],
   };
   // the two legendaries each theme's Best Mega list was played beside (the guide: "one a team, sent with Reshiram + Dialga")
   try { GemFocus.LISTS.UG = GUIDE; } catch (__e) { __h('70-plan-under:lists', __e); } // beta.58: for the trade picker's tier-list tags
-  const MEGA_WITH = { flooded: ['Reshiram', 'Dialga'], volcanic: ['Kyogre', 'Palkia'], crystal: ['Ho-Oh', 'Reshiram'], dark: ['Ho-Oh', 'Entei'], ancient: ['Yveltal', 'Groudon'], galleries: ['White Kyurem', 'Ho-Oh'] };
+  const MEGA_WITH = { flooded: ['Reshiram', 'Dialga'], volcanic: ['Kyogre', 'Palkia'], crystal: ['Ho-Oh', 'Reshiram'], dark: ['Ho-Oh', 'Entei'], ancient: ['Arceus (Fairy)', 'Reshiram'], galleries: ['White Kyurem', 'Ho-Oh'] };
   // the themes in English, as the Discord guide names them (the game's own names are French: Inondés, Volcaniques…)
   const THEME_EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
   const themeName = (t) => THEME_EN[t?.key] || t?.name || t?.key || '?';
