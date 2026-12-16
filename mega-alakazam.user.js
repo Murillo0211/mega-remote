@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.61
+// @version      4.0.0-beta.62
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.61';
+const VERSION = '4.0.0-beta.62';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -897,7 +897,15 @@ const Sim = (() => {
     const tipSet = new Set((() => { try { let ids = Engine.get('LegendZones')?.eliteTips?.(+foeId, +foeId) || []; if (!ids.length) { const MR = Engine.get('MegaRaid'); const b = (MR?.BOSSES || []).find((x) => +x.id === +foeId); if (b) ids = MR.tips(b) || []; } return ids.map(Number); } catch { return []; } })());
     const baseOf = (id) => { try { return +(Engine.get('FORMS')?.baseOf?.(+id) ?? id) || +id; } catch { return +id; } };
     const tipMons = tipSet.size ? byV.filter((x) => tipSet.has(+x.m.id) || tipSet.has(baseOf(x.m.id))).map((x) => x.m) : [];
-    const pool = [...new Set([...byV.slice(0, 22), ...statusUsers, ...byV.filter((x) => x.sm).slice(0, 8)].map((x) => x.m).concat(tipMons))];
+    // 4.0.0-beta.62 (Discord "Tier list Shiny Mega Raids"): against a Legendary Mega Raid boss, your best copy of each
+    // tier S and A pick joins the shortlist too (the simulation still decides)
+    const smrMons = (() => { try {
+      const MR = Engine.get('MegaRaid'); if (!(MR?.BOSSES || []).some((x) => +x.id === +foeId)) return [];
+      const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z]/g, ''), want = new Set();
+      for (const grp of Object.values(SMR_LIST)) for (const t of ['S', 'A']) for (const n of grp[t] || []) want.add(nn(n));
+      return byV.filter((x) => want.has(nn(dex(x.m.id)?.name))).map((x) => x.m);
+    } catch { return []; } })();
+    const pool = [...new Set([...byV.slice(0, 22), ...statusUsers, ...byV.filter((x) => x.sm).slice(0, 8)].map((x) => x.m).concat(tipMons, smrMons))];
     const fill = (start, avoidPara) => { const t = [...start]; for (const x of byV) { if (t.length >= 6) break; if (t.some((y) => species(y) === species(x.m)) || (avoidPara && x.para) || !legOk([...t, x.m])) continue; t.push(x.m); } return t; };
     const cur = (Gm().zoneTeam?.(foeId) || []).map((u) => Gm().getMon(u)).filter(Boolean);
     const tipStart = (() => { const t = []; for (const m of tipMons) { if (t.length >= 6) break; if (t.some((y) => species(y) === species(m)) || !legOk([...t, m])) continue; t.push(m); } return t.length ? fill(t, false) : null; })();
@@ -3897,6 +3905,23 @@ Views.queue = (w, ui, esc) => {
  * (Primal Kyogre, Primal Groudon, Mega Diancie - the Discord sheets and the sealed-copy searches of Dec 14-15).
  * Read-only: names only, nothing is picked or traded.
  * ------------------------------------------------------------------------------------------- */
+// Shiny Mega Raids tier list (Discord, 4.0.0-beta.62; game v0.6.247, 27,000 fights): the Pokémon that help a team most
+// against the 8 Legendary Mega Raid bosses - one Mega and one legendary per team, so three lists. Names as the game's
+// Pokédex writes them. Used for the trade picker's tags and, tiers S and A, as extra candidates in Legendary Mega Raid sims.
+var SMR_LIST = {
+  pokemon: { S: ['Bronzong', 'Gardevoir', 'Rotom (Frost Form)', 'Venusaur', 'Mantine', 'Lapras', 'Vileplume', 'Politoed'],
+    A: ['Exeggutor', 'Magnezone', 'Probopass', 'Beartic', 'Escavalier', 'Scizor', 'Bisharp', 'Tangrowth', 'Ferrothorn', 'Malamar', 'Meganium', 'Roserade', 'Trevenant', 'Aggron'],
+    B: ['Jynx', 'Spiritomb', 'Skuntank', 'Weavile', 'Gourgeist', 'Walrein', 'Rampardos', 'Glaceon', 'Vanilluxe', 'Aurorus', 'Avalugg'],
+    C: ['Mamoswine', 'Steelix', 'Bellossom', 'Goodra', 'Relicanth', 'Ludicolo', 'Gyarados', 'Slowbro', 'Samurott', 'Clawitzer'],
+    D: ['Metagross', 'Florges', 'Darmanitan (Zen Mode)', 'Rhyperior', 'Pelipper', 'Tyranitar', 'Victreebel'] },
+  mega: { S: ['Mega Sableye', 'Mega Tyranitar', 'Mega Glalie', 'Mega Venusaur'],
+    A: ['Mega Gardevoir', 'Mega Abomasnow', 'Mega Metagross', 'Mega Altaria', 'Mega Gyarados', 'Mega Heracross', 'Mega Banette'],
+    B: ['Mega Aerodactyl', 'Mega Absol', 'Mega Scizor', 'Mega Steelix', 'Mega Mawile', 'Mega Aggron', 'Mega Slowbro'],
+    C: ['Mega Ampharos', 'Mega Garchomp', 'Mega Gengar', 'Mega Kangaskhan', 'Mega Charizard X', 'Mega Pidgeot', 'Mega Blastoise', 'Mega Gallade', 'Mega Sharpedo'],
+    D: ['Mega Sceptile', 'Mega Swampert', 'Mega Salamence', 'Mega Audino', 'Mega Manectric', 'Mega Charizard Y', 'Mega Pinsir', 'Mega Beedrill', 'Mega Alakazam', 'Mega Diancie', 'Mega Rayquaza', 'Mega Camerupt', 'Mega Blaziken'] },
+  legendary: { S: ['Dialga', 'Lugia', 'Hoopa Unbound', 'Giratina', 'Yveltal'], A: ['Zekrom', 'Ho-Oh', 'Black Kyurem'], B: ['Arceus (Ice)', 'Arceus (Steel)', 'Kyogre'],
+    C: ['Genesect', 'Jirachi', 'Celebi'], D: ['Hoopa', 'Diancie', 'Virizion', 'Rayquaza', 'Victini', 'Regice'] },
+};
 const TierList = (() => {
   const RAID = [
     ['Kyogre raid team', ['Zekrom', 'Roserade', 'Exeggutor', 'Abomasnow', 'Meganium', 'Venusaur']],
@@ -3912,6 +3937,8 @@ const TierList = (() => {
     for (const r of L.LEG || []) add(r[0], `Legendary ${r[1]} #${r[2]}`, 10 + r[2]);
     for (const r of L.NON || []) add(r[0], `${r[1]} #${r[2]}`, 10 + r[2]);
     (L.MEGA || []).forEach((r, i) => add(r[0], `Best Mega #${r[2] || i + 1}`, 12 + (r[2] || i + 1)));
+    const TR = { S: 6, A: 24, B: 44, C: 54, D: 58 };
+    for (const grp of Object.values(SMR_LIST)) for (const [t, names] of Object.entries(grp)) for (const n of names) add(n, `Shiny Mega Raid ${t}`, TR[t]);
     for (const list of Object.values(L.UG || {})) for (const n of list) add(n, 'Underground pick', 60);
     for (const v of m.values()) v.sort((a, b) => a.rank - b.rank);
     return m;
