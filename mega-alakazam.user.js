@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.58
+// @version      4.0.0-beta.59
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.58';
+const VERSION = '4.0.0-beta.59';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -130,7 +130,7 @@ const Health = (() => {
     // a vague wait, French left in, a broken value
     await run('phone screens: no doubled ranks, vague waits or French', async () => {
       const bad = [];
-      for (const t of ['now', 'queue', 'tasks', 'care', 'gems', 'box', 'blocs', 'legends', 'trades']) {
+      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'gems', 'box', 'blocs', 'legends', 'trades']) {
         let h = ''; try { h = await UI.mvHtml(t); } catch (e) { bad.push(`${t}: does not draw (${msgOf(e)})`); continue; }
         const d = document.createElement('div'); d.innerHTML = h; const tx = d.textContent || '';
         if (/class="rkn"[^>]*>[^<]*<\/span>\s*(<span class="rkn")/.test(h)) bad.push(`${t}: a rank badge twice`);
@@ -144,7 +144,7 @@ const Health = (() => {
     await run('phone screens: nothing outside its card', async () => {
       const host = UI.root?.() || document.querySelector('#mega-alakazam')?.shadowRoot?.querySelector('.wrap'); if (!host) return true;
       const bad = [];
-      for (const t of ['now', 'queue', 'tasks', 'care', 'gems', 'blocs', 'legends']) {
+      for (const t of ['now', 'queue', 'tasks', 'care', 'berries', 'gems', 'blocs', 'legends']) {
         const box = document.createElement('div'); box.className = 'body'; box.style.cssText = 'position:fixed;left:0;top:0;width:370px;visibility:hidden;z-index:-1;pointer-events:none';
         try { box.innerHTML = await UI.mvHtml(t); host.appendChild(box);
           box.querySelectorAll('.card').forEach((c) => { const cr = c.getBoundingClientRect(); for (const el of c.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.right > cr.right + 2 && getComputedStyle(el.parentElement).overflow !== 'hidden') { bad.push(`${t} › ${(c.querySelector('h3')?.textContent || '').trim().slice(0, 24)}: "${(el.textContent || '').trim().slice(0, 30)}"`); break; } } });
@@ -3367,6 +3367,66 @@ const DayCare = (() => {
  * the natural-egg timer, the shiny egg forecast, and the shiny egg list grouped by parent and berry.
  * Everything comes from DayCare (the save) and EggPredict (the game's own egg math, exact).
  * ------------------------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------------------------
+ * Berries tab (4.0.0-beta.59, Jimmy 2026-12-15: "i want a new tab called Berries, i want you to show me all my
+ * berries, how many i have, the time left and i want to be able to click them, to add more time or use them. all in
+ * one easy spot"). Every boost berry by what it does, with the count, the time left and when it ends; a tap opens it:
+ * Use 1 / Fill to the limit (each asks first), where to get more, and Mega's own switch + keep number for that berry.
+ * The Day Care berries sit below with the same Fill the incubator button as the Day Care tab.
+ * ------------------------------------------------------------------------------------------- */
+Views.berries = (w, esc, prefs) => {
+  if (!w.ok) return '<div class="note">Waiting for the game engine.</div>';
+  const E = Engine, C = E.get('CONFIG') || {}, BB = C.BUFF_BERRIES || {};
+  const nm = (k) => { try { return DexInfo.itemName(k) || k; } catch { return k; } };
+  const cnt = (k) => +(() => { try { return E.read('Game.itemCount', 0, k); } catch { return 0; } })() || 0;
+  const n = (x) => (+x || 0).toLocaleString();
+  const at = (ms) => new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const SLOTS = [['capture', 'Catching'], ['rare', 'What shows up'], ['dex', 'Missing Pokémon'], ['xp', 'XP'], ['money', 'Money'], ['shiny', 'Shiny'], ['roam', 'Roaming Legendaries'], ['horde', 'Hordes']];
+  const does = (k, v) => v.family === 'capture' ? `catch chance ×${v.mult}` : v.only === 'common' ? 'only Common species show up' : v.tier ? `${v.tier === 'rare' ? 'Rare' : 'Uncommon'} species ×${v.mult}` : v.family === 'dex' ? `Pokémon missing from your Pokédex ×${v.mult}` : v.family === 'xp' ? `XP ×${v.mult}` : v.family === 'money' ? `money ×${v.mult}` : v.family === 'shiny' ? `shiny chance ×${v.mult}` : v.family === 'roam' ? `roaming Legendaries ×${v.mult}` : v.family === 'horde' ? `Horde chance ×${v.mult}` : `${v.family} ×${v.mult}`;
+  const fams = [...SLOTS.map(([f]) => f), ...[...new Set(Object.values(BB).map((v) => v.family))].filter((f) => !SLOTS.some(([x]) => x === f))];
+  const open = prefs?.berry || '';
+  let running = 0, h = '';
+  const last = Berries.last();
+  let rows = '';
+  for (const fam of fams) {
+    const keys = Object.keys(BB).filter((k) => BB[k].family === fam).sort((a, b) => (BB[a].rank || 0) - (BB[b].rank || 0) || BB[a].mult - BB[b].mult); if (!keys.length) continue;
+    rows += `<div class="bslot">${esc((SLOTS.find(([f]) => f === fam) || [fam, fam])[1])}${keys.length > 1 ? ' <span class="dim">· one at a time</span>' : ''}</div>`;
+    for (const k of keys) {
+      const i = Berries.tapInfo(k); if (!i) continue; if (i.same) running++;
+      const p = Berries.pref(k), v = BB[k];
+      rows += `<button class="brow${i.same ? ' on' : ''}${open === k ? ' open' : ''}" data-act="berry-open" data-k="${esc(k)}"><span class="bn"><b>${esc(nm(k))}</b><span class="dim">${esc(does(k, v))}</span></span><span class="bq">×${n(i.have)}</span><span class="bt ${i.same ? 'ok' : 'dim'}">${i.same ? `${esc(Berries.span(i.left))} left` : 'not running'}</span></button>`;
+      if (open !== k) continue;
+      const one = Berries.span(i.one), cap = Berries.span(i.cap);
+      const lose = i.other ? ` It replaces the ${nm(i.other.key)} that is running (${Berries.span(i.other.left)} left) - that time is lost.` : '';
+      const after1 = i.left + i.one, afterN = i.left + i.can * i.one;
+      rows += `<div class="bopen">
+        <div>${i.same ? `Running: <b class="ok">${esc(Berries.span(i.left))} left</b>, ends ${esc(at(i.left))}.` : i.other ? `<b class="warn">${esc(nm(i.other.key))} is running in this slot</b> (${esc(Berries.span(i.other.left))} left). Using this one replaces it and that time is lost.` : 'Not running.'} One berry = ${esc(one)}; the game lets it stack to ${esc(cap)}.</div>
+        <div class="row" style="gap:8px;margin-top:8px">
+          <button class="btn gold" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="1" ${i.can ? '' : 'disabled'} data-ask="${esc(`Use 1 ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(after1)} (ends ${at(after1)}).${lose}\nYou will have ${n(i.have - 1)} left.`)}">${!i.have ? 'None left' : !i.room ? `At the limit (${esc(cap)})` : i.same ? `Add ${esc(one)} · use 1` : `Use 1 · ${esc(one)}`}</button>
+          ${i.can > 1 ? `<button class="btn" style="flex:1;margin:0" data-act="berry-use" data-k="${esc(k)}" data-n="${i.can}" data-ask="${esc(`Use ${i.can} ${nm(k)}?\n\n${does(k, v)} - it will run ${Berries.span(afterN)} (ends ${at(afterN)}).${lose}\nYou will have ${n(i.have - i.can)} left.`)}">Fill to ${esc(Berries.span(afterN))} · use ${i.can}</button>` : ''}
+        </div>
+        <div class="dim" style="font-size:var(--t-s);margin-top:8px">${esc(BerryStock.line(k, i.have))}</div>
+        <div class="row" style="align-items:center;gap:8px;margin-top:6px"><label class="chk" style="flex:1;margin:0"><input type="checkbox" data-act="berry-on" data-k="${esc(k)}" ${p.off ? '' : 'checked'}> Mega may use it by itself</label><span class="dim" style="font-size:var(--t-s)">Mega keeps</span><input type="number" min="0" max="9999" inputmode="numeric" data-act="berry-keep" data-k="${esc(k)}" value="${p.keep}" style="width:64px"></div>
+      </div>`;
+    }
+  }
+  h += `<div class="card"><h3>Boost Berries</h3>
+    <div class="dim" style="font-size:var(--t-s)">${running} running now. Tap a berry to add time or use it.</div>
+    ${last ? `<div class="note" style="margin:8px 0 0">${esc(last)}</div>` : ''}
+    <div class="blist">${rows}</div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" data-act="berries" ${Berries.on ? 'checked' : ''}> Mega uses boost berries by itself while tasks run</label></div>`;
+  // Day Care berries: the minutes come from the game's own table (CONFIG.PENSION.BERRIES), read live
+  const P = E.get('Game.S')?.pension || {}, PB = C.PENSION?.BERRIES || {};
+  const cap = +(P.open?.eggs ?? 0) || +C.PENSION?.INCUBATOR || 4, eggs = (P.eggs || []).length, room = Math.max(0, cap - eggs);
+  const mins = (k) => { const b = PB[k] || {}; const m = +(b.min ?? b.mins ?? b.minutes ?? b.time ?? b.t ?? 0); return m > 0 ? `+${m} min on the next egg` : 'time on the next egg'; };
+  const dc = [...Object.keys(PB), 'belue-berry'].filter((k, i, a) => a.indexOf(k) === i);
+  h += `<div class="card"><h3>Day Care Berries</h3>
+    <div class="dim" style="font-size:var(--t-s)">Incubator ${eggs} of ${cap}${room ? '' : ' - full, a berry fed now would be wasted'}.${+P.bx > 0 ? ' Ditto is holding a Belue Berry for the next egg.' : ''}</div>
+    <div class="blist">${dc.map((k) => `<div class="brow flat"><span class="bn"><b>${esc(nm(k))}</b><span class="dim">${esc(k === 'belue-berry' ? 'shiny chance ×2 on the next egg (given to Ditto)' : mins(k))}</span></span><span class="bq">×${n(cnt(k))}</span><span class="bt dim">${esc((() => { const L = BerryStock.lasts(k, cnt(k)); return !L ? '' : L.up ? 'not going down' : `lasts ~${L.days < 2 ? Math.round(L.days * 24) + ' h' : Math.round(L.days) + ' days'}`; })())}</span></div>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn gold" style="flex:1;margin:0" data-act="egg-fill" ${room && !DayCare.filling() ? '' : 'disabled'}>${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button><button class="btn" style="margin:0" data-act="tab" data-tab="care">Open Day Care</button></div></div>`;
+  return h;
+};
+
 Views.daycare = (w, esc) => {
   if (!w.ok) return `<div class="note">Waiting for the game engine.</div>`;
   const E = Engine, S = E.get('Game.S') || {}, P = S.pension || {}, C = E.get('CONFIG')?.PENSION || {};
@@ -4659,6 +4719,17 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
 .tcat{all:unset;cursor:pointer;flex:1 1 auto;text-align:center;padding:6px 4px;border-radius:9px;font-size:var(--t-s);color:var(--mute);white-space:nowrap}
 .tcat:hover{color:var(--ink)} .tcat.on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent)}
 .tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.blist{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.bslot{margin-top:6px;font-size:var(--t-xs);font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2,inherit);opacity:.8}
+.brow{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font-size:var(--t-m)}
+.brow.flat{cursor:default}
+.brow.on{border-color:var(--ok)}
+.brow.open{border-color:var(--gold)}
+.brow .bn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.brow .bn .dim{font-size:var(--t-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .bq{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow .bt{min-width:92px;text-align:right;font-size:var(--t-s);font-weight:700;white-space:nowrap}
+.bopen{padding:9px 10px;margin:-2px 0 4px;border:1px solid var(--gold);border-radius:10px;font-size:var(--t-s)}
 .tcard{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font-size:var(--t-m);font-weight:600;min-height:22px}
 .tcard:hover{border-color:var(--acc)} .tcard .ic{color:var(--acc);font-size:var(--t-m)} .tcard small{display:block;font-size:var(--t-s);color:var(--mute)}
 .tcard.on{background:color-mix(in srgb,var(--acc) 18%,var(--card));border-color:var(--acc)}
@@ -4723,7 +4794,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     .hd img.ver:hover + .vtip{opacity:1}
     .dot{width:12px;height:12px;border-radius:50%;flex:none;box-sizing:border-box;border:2px solid #ffffffb0;background:#5ad68a;box-shadow:0 0 8px #5ad68a}
     .dot.warn{background:#ffb547;box-shadow:0 0 8px #ffb547} .dot.err{background:#ff6b6b;box-shadow:0 0 8px #ff6b6b}
-    .tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;padding:8px 10px;background:var(--shell-lo);border-bottom:3px solid var(--seam)}
+    .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px 10px;background:var(--shell-lo);border-bottom:3px solid var(--seam)}
     .tabs button{all:unset;cursor:pointer;touch-action:none;text-align:center;padding:5px 2px;border-radius:8px;font-weight:700;font-size:var(--t-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--on-shell-dim);background:#00000026;border:1px solid #ffffff1f}
     .tabs button:hover{background:#ffffff1f;color:#fff}
     .tabs button.on{background:linear-gradient(90deg,var(--gold),#ffd978);color:var(--on-gold);border-color:var(--gold);box-shadow:none}
@@ -4763,7 +4834,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       #team-mini{left:${w}px !important}`;
     if (host) host.style.setProperty('--w', w + 'px');
   }
-  const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['legends', 'Sim'], ['engine', 'Settings']];
+  const TABS = [['home', 'Tasks'], ['plan', 'Queue'], ['care', 'Day Care'], ['berries', 'Berries'], ['dexg', 'Pokédex'], ['rank', 'Rank Up'], ['legends', 'Sim'], ['engine', 'Settings']];
   const tabList = () => TABS; // (3.0: the drag-to-reorder was removed)
   // Settings: every card folds by clicking its title; which ones you closed is remembered
   const cardKey = (h3) => h3.textContent.replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -4781,13 +4852,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // 1.0: every tab but Now, Plan and Trades (those keep their phone shape - Trades does real trades from the phone)
   // the phone's Start Now / Add to Queue / Start-Stop (Mega's are in its footer)
   const phoneFoot = (w) => { const can = w.ok && Tasks.canGo(w, planUi, esc); return `<div class="btns" style="margin-top:4px"><button class="btn gold${can ? '' : ' dimb'}" data-act="task-go" data-now="1">Start Now</button><button class="btn${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button></div><button class="btn${Plan.running ? ' danger' : ''}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button>`; };
-  const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
+  const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
     dex: (w) => Views.dex(w, prefs, esc, dexUi), box: (w) => (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>'),
     legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc) };
   // ---- the phone has its own screen state: the open Pokémon, searches, filters and picks it changes
   // don't move Mega's panel on the PC (and the other way round). Swapped in only around a phone draw
   // or tap; the PC panel doesn't redraw while it's swapped. Shared on purpose: running simulations.
-  const PREF_KEYS = ['tab', 'q', 'foe', 'leg', 'simMode', 'asMax', 'sub'], LEG_KEYS = ['pick', 'asMax', 'mode', 'eliteAll'];
+  const PREF_KEYS = ['tab', 'q', 'foe', 'leg', 'simMode', 'asMax', 'sub', 'berry'], LEG_KEYS = ['pick', 'asMax', 'mode', 'eliteAll'];
   let phoneSwap = false, PHONE = null;
   const pickKeys = (o, ks) => Object.fromEntries(ks.map((k) => [k, o[k]]));
   function asPhone(fn) {
@@ -4816,7 +4887,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use'].includes(act) && !data.sure)) return 'confirm on the phone';
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -5081,6 +5152,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
       renderBody(true); return;
     }
+    if (act === 'berry-open') { prefs.berry = prefs.berry === t.dataset.k ? '' : t.dataset.k; Berries.clearLast(); savePrefs(); renderBody(true); return; }
+    if (act === 'berry-use') { // a berry is spent: his tap, and it asks first (the phone asks on its own sheet)
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Use this berry?')) return;
+      Berries.tapUse(t.dataset.k, +t.dataset.n || 1); renderBody(true); return;
+    }
     if (act === 'egg-fill') {
       if (!t.dataset.sure && !window.confirm('Fill the incubator?\n\nMega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full.')) return;
       t.disabled = true; t.textContent = 'Filling…';
@@ -5200,8 +5276,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const focused = root.activeElement && root.activeElement.matches('input.q, select.sel');
     if (focused && !force) return;
     const vt = view();
-    const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
-    const top = (vt === 'plan' || vt === 'care' ? '' : statusHtml(w)) + (GROUPS[prefs.tab] ? `<div class="snav">${GROUPS[prefs.tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div>` : '');
+    const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'berries' ? Views.berries(w, esc, prefs) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
+    const top = (vt === 'plan' || vt === 'care' || vt === 'berries' ? '' : statusHtml(w)) + (GROUPS[prefs.tab] ? `<div class="snav">${GROUPS[prefs.tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div>` : '');
     const key = top + html + '|sub:' + (prefs.sub?.[vt] || ''); // a sub-tab pick changes the screen too
     footer(w);
     if (body.dataset.html === key) return;
@@ -7176,7 +7252,36 @@ const Berries = (() => {
     if (now && now.key === key && now.left > 120_000) { out.delete('key:' + key); Log.add(`used ${/^[aeiou]/i.test(nice) ? 'an' : 'a'} ${nice} (${why})${a && a.key !== key ? ` - it replaced the ${Casing.title(label(a.key))} that was running` : ''} - ${have - 1} left`); return ` · ${nice.replace(/ Berry$/, '')} ${Math.ceil(now.left / 60_000)} min`; }
     return '';
   }
-  return { keep, keepKey, active, list, setPref, pref, usable, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
+  // ---- Berries tab (4.0.0-beta.59, Jimmy: "show me all my berries, how many i have, the time left and i want to be
+  // able to click them, to add more time or use them. all in one easy spot"). These are HIS taps: the on/off switch and
+  // the keep number are limits for what Mega uses by itself, they don't stop him. The game's own rule (Game.useBuffBerry,
+  // read 2026-12-15, v0.6.251): one berry runs CONFIG.BUFF_MIN minutes; the same berry stacks up to BUFF_STACK berries'
+  // worth; a different berry of the same slot replaces the one running and the time that one had left is lost.
+  let last = '';
+  function tapInfo(key) {
+    const v = all()[key]; if (!v) return null;
+    const C = E.get('CONFIG') || {}, one = (+C.BUFF_MIN || 60) * 60_000, cap = (+C.BUFF_STACK || 8) * one;
+    const a = active(v.family), same = !!a && a.key === key, left = same ? Math.max(0, +a.left || 0) : 0;
+    const have = +E.read('Game.itemCount', 0, key) || 0, room = Math.max(0, Math.floor((cap - left) / one + 1e-6));
+    return { key, family: v.family, mult: v.mult, have, one, cap, left, same, other: a && !same ? a : null, room, can: Math.min(room, have) };
+  }
+  const span = (ms) => { const m = Math.max(0, Math.ceil(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`; };
+  function tapUse(key, n) {
+    const i = tapInfo(key), nice = Casing.title(label(key));
+    if (!i) return (last = `${nice}: not a boost berry in this game build - nothing was used`);
+    if (!i.have) return (last = `No ${nice} left - nothing was used`);
+    if (!i.room) return (last = `${nice} is at the game's limit (${span(i.cap)}) - nothing was used`);
+    n = Math.max(1, Math.min(Math.round(+n || 1), i.can));
+    let used = 0;
+    for (let k = 0; k < n; k++) { let r = null; try { r = E.call('Game.useBuffBerry', key); } catch (__e) { __h('66-berries:tap', __e); } if (!r) break; used++; }
+    try { E.call('Game.save'); } catch (__e) { __h('66-berries:tap-save', __e); } try { E.call('App.refresh'); } catch (__e) { __h('66-berries:tap-refresh', __e); }
+    const now = tapInfo(key);
+    last = used ? `Used ${used} ${nice}${used === 1 ? '' : ' (x' + used + ')'}: ${now && now.same ? span(now.left) + ' left' : 'the game did not start it'}${i.other ? ` - it replaced the ${Casing.title(label(i.other.key))} that had ${span(i.other.left)} left` : ''} · ${now ? now.have : 0} in your bag`
+      : `The game would not take the ${nice} - nothing was used`;
+    Log.add(`your tap (Berries): ${last.charAt(0).toLowerCase() + last.slice(1)}`); out.clear();
+    return last;
+  }
+  return { keep, keepKey, active, list, setPref, pref, usable, tapInfo, tapUse, span, last: () => last, clearLast() { last = ''; }, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
 })();
 
 /* ===================================================================================================
