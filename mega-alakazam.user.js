@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.71
+// @version      4.0.0-beta.72
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.71';
+const VERSION = '4.0.0-beta.72';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4084,6 +4084,22 @@ var SMR_LIST = {
   legendary: { S: ['Dialga', 'Lugia', 'Hoopa Unbound', 'Giratina', 'Yveltal'], A: ['Zekrom', 'Ho-Oh', 'Black Kyurem'], B: ['Arceus (Ice)', 'Arceus (Steel)', 'Kyogre'],
     C: ['Genesect', 'Jirachi', 'Celebi'], D: ['Hoopa', 'Diancie', 'Virizion', 'Rayquaza', 'Victini', 'Regice'] },
 };
+// beta.72 (Jimmy: "can you somehow show a reference to where mega charizard is on the shiny mega raids tier? i dont see it
+// on that list"): the sheet's own score under each picture (0-100) and the short names it prints, so Mega can say where
+// on the sheet to look ("M-Charizard X", tier C, score 60, 5th of 9 in that row)
+var SMR_SCORE = { 'Bronzong': 100, 'Gardevoir': 100, 'Rotom (Frost Form)': 100, 'Venusaur': 100, 'Mantine': 100, 'Lapras': 96, 'Vileplume': 96, 'Politoed': 96,
+  'Exeggutor': 93, 'Magnezone': 92, 'Probopass': 91, 'Beartic': 91, 'Escavalier': 89, 'Scizor': 89, 'Bisharp': 89, 'Tangrowth': 89, 'Ferrothorn': 86, 'Malamar': 86, 'Meganium': 86, 'Roserade': 86, 'Trevenant': 86, 'Aggron': 85,
+  'Jynx': 84, 'Spiritomb': 83, 'Skuntank': 83, 'Weavile': 83, 'Gourgeist': 83, 'Walrein': 80, 'Rampardos': 80, 'Glaceon': 80, 'Vanilluxe': 80, 'Aurorus': 80, 'Avalugg': 80,
+  'Mamoswine': 78, 'Steelix': 78, 'Bellossom': 76, 'Goodra': 75, 'Relicanth': 74, 'Ludicolo': 73, 'Gyarados': 73, 'Slowbro': 73, 'Samurott': 73, 'Clawitzer': 73,
+  'Metagross': 71, 'Florges': 70, 'Darmanitan (Zen Mode)': 70, 'Rhyperior': 69, 'Pelipper': 69, 'Tyranitar': 68, 'Victreebel': 68,
+  'Mega Sableye': 100, 'Mega Tyranitar': 96, 'Mega Glalie': 95, 'Mega Venusaur': 92, 'Mega Gardevoir': 89, 'Mega Abomasnow': 89, 'Mega Metagross': 83, 'Mega Altaria': 82, 'Mega Gyarados': 82, 'Mega Heracross': 82, 'Mega Banette': 80,
+  'Mega Aerodactyl': 79, 'Mega Absol': 78, 'Mega Scizor': 78, 'Mega Steelix': 77, 'Mega Mawile': 76, 'Mega Aggron': 73, 'Mega Slowbro': 73,
+  'Mega Ampharos': 69, 'Mega Garchomp': 65, 'Mega Gengar': 65, 'Mega Kangaskhan': 61, 'Mega Charizard X': 60, 'Mega Pidgeot': 57, 'Mega Blastoise': 56, 'Mega Gallade': 55, 'Mega Sharpedo': 55,
+  'Mega Sceptile': 53, 'Mega Swampert': 52, 'Mega Salamence': 51, 'Mega Audino': 51, 'Mega Manectric': 50, 'Mega Charizard Y': 46, 'Mega Pinsir': 46, 'Mega Beedrill': 46, 'Mega Alakazam': 45, 'Mega Diancie': 45, 'Mega Rayquaza': 42, 'Mega Camerupt': 42, 'Mega Blaziken': 40,
+  'Dialga': 100, 'Lugia': 100, 'Hoopa Unbound': 100, 'Giratina': 98, 'Yveltal': 97, 'Zekrom': 86, 'Ho-Oh': 83, 'Black Kyurem': 80, 'Arceus (Ice)': 76, 'Arceus (Steel)': 74, 'Kyogre': 73,
+  'Genesect': 67, 'Jirachi': 61, 'Celebi': 57, 'Hoopa': 52, 'Diancie': 51, 'Virizion': 51, 'Rayquaza': 50, 'Victini': 50, 'Regice': 48 };
+var SMR_SHOWN = { 'Rotom (Frost Form)': 'Frost Rotom', 'Darmanitan (Zen Mode)': 'Zen Darmanitan', 'Mega Abomasnow': 'M-Abomasnow', 'Mega Kangaskhan': 'M-Kangaskhan', 'Mega Charizard X': 'M-Charizard X', 'Mega Charizard Y': 'M-Charizard Y' };
+const smrWhere = (n, t, names, g) => { const i = names.indexOf(n), sc = SMR_SCORE[n]; return `${g}: tier ${t}${sc != null ? ` · score ${sc}` : ''} · ${i + 1}${['st', 'nd', 'rd'][i] || 'th'} of ${names.length} in the ${t} row${SMR_SHOWN[n] ? ` (on the sheet as "${SMR_SHOWN[n]}")` : ''}`; };
 const TierList = (() => {
   const RAID = [
     ['Kyogre raid team', ['Zekrom', 'Roserade', 'Exeggutor', 'Abomasnow', 'Meganium', 'Venusaur']],
@@ -4132,7 +4148,7 @@ const TierList = (() => {
     const L = GemFocus.LISTS || {}, out = [];
     const TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
     const grp = { pokemon: 'Pokémon', mega: 'Megas', legendary: 'Legendaries' };
-    for (const [g, tiers] of Object.entries(SMR_LIST)) out.push({ key: 'smr-' + g, title: `Shiny Mega Raids · ${grp[g]}`, rows: Object.entries(tiers).flatMap(([t, ns]) => ns.map((n) => ({ tier: t, name: n }))) });
+    for (const [g, tiers] of Object.entries(SMR_LIST)) out.push({ key: 'smr-' + g, title: `Shiny Mega Raids · ${grp[g]}`, rows: Object.entries(tiers).flatMap(([t, ns]) => ns.map((n) => ({ tier: `${t}${SMR_SCORE[n] != null ? ' · score ' + SMR_SCORE[n] : ''}${SMR_SHOWN[n] ? ` · "${SMR_SHOWN[n]}" on the sheet` : ''}`, name: n }))) });
     if ((L.MEGA || []).length) out.push({ key: 'mega', title: 'Best Megas · Top 20', rows: L.MEGA.map((r, i) => ({ tier: '#' + (r[2] || i + 1), name: r[0] })) });
     if ((L.LEG || []).length) out.push({ key: 'leg', title: 'Legendary Gem Tier List', rows: L.LEG.map((r) => ({ tier: r[1], name: r[0] })) });
     if ((L.NON || []).length) out.push({ key: 'non', title: 'Rare & Uncommon Tier List', rows: L.NON.map((r) => ({ tier: `${r[1]} #${r[2]}`, name: r[0] })) });
@@ -4153,7 +4169,7 @@ const TierList = (() => {
     for (const x of [...fam]) for (const f of F?.LIST || []) if (+f.base === +x && !f.mega && !/primal/i.test(f.slug || '') && D[f.id]) famNames.add(nn(D[f.id].name));
     const entries = [], TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
     const grp = { pokemon: 'Pokémon', mega: 'Megas', legendary: 'Legendaries' };
-    for (const [g, tiers] of Object.entries(SMR_LIST)) for (const [t, ns] of Object.entries(tiers)) for (const n of ns) entries.push([n, `Shiny Mega Raids (${grp[g]}): tier ${t}`]);
+    for (const [g, tiers] of Object.entries(SMR_LIST)) for (const [t, ns] of Object.entries(tiers)) for (const n of ns) entries.push([n, smrWhere(n, t, ns, `Shiny Mega Raids (${grp[g]})`)]);
     (L.MEGA || []).forEach((r, i) => entries.push([r[0], `Best Megas: #${r[2] || i + 1} of 20`]));
     for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list: ${r[1]} #${r[2]}`]);
     for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list: ${r[1]} #${r[2]}`]);
