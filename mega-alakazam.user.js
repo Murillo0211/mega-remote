@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.65
+// @version      4.0.0-beta.66
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.65';
+const VERSION = '4.0.0-beta.66';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6414,7 +6414,8 @@ function tierListsCard(esc) {
     const id = idOf(r.name), base = plainName(r.name) ? idOf(String(r.name).replace(/^(Mega|Primal)\s+/i, '').replace(/\s+[XY]$/, '')) : null;
     const want = new Set([id, base].filter((x) => x != null).map(Number));
     // a Mega: any copy of the species it comes from; otherwise that exact species (a form by its own id)
-    const mine = mons.filter((m) => want.has(+m.id) || (base != null && baseOf(m.id) === +base));
+    // beta.66: a Pokémon Mega Evolved right now has its Mega's id - it still counts for its own species (your Mega Venusaur ✨ is a shiny Venusaur)
+    const mine = mons.filter((m) => want.has(+m.id) || want.has(baseOf(m.id)));
     const best = mine.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)) || (b.shiny - a.shiny))[0];
     const sh = mine.filter((m) => m.shiny), shBest = sh.sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0];
     if (best) haveN++; if (sh.length) shinyN++;
