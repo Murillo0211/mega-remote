@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.68
+// @version      4.0.0-beta.69
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.68';
+const VERSION = '4.0.0-beta.69';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3511,10 +3511,20 @@ Views.tplan = (w, esc) => {
     ${P.wishes.map(row).join('') || '<div class="note">Nothing on the lists is missing that a trade can give.</div>'}
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn gold" style="flex:1;margin:0" data-act="tp-apply" ${applied || !P.wishes.length ? 'disabled' : ''} data-ask="${esc(`Set your 5 Wishes to: ${P.wishes.map((x) => x.name + ' ✨').join(', ')}?${wishes.length ? `\n\nThis replaces: ${wishes.map((x) => (D[x.id]?.name || x.id) + (x.shiny ? ' ✨' : '')).join(', ')}.` : ''}`)}">${applied ? 'Your Wishes Match the Plan' : 'Use These as My 5 Wishes'}</button></div>
     <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="tp-auto" ${TradePlan.auto() ? 'checked' : ''}> Keep my Wishes on this plan (when a shiny comes in, the next one takes its slot)</label></div>`;
-  const dayName = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+  // beta.69 (Jimmy: "I used yesterday's choice. I have today's at 3pm"): the game's trade day runs reset to reset
+  // (Raids.nextDay, 3 PM Pacific), so each day is named by when its trades open, not by the calendar day
+  const reset = +(() => { try { return E.call('Raids.nextDay'); } catch { return 0; } })() || 0;
+  const tm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dayName = (d) => {
+    if (!reset) return d === 0 ? 'Now' : `Reset ${d}`;
+    if (d === 0) return `Now, until ${tm(reset)}`;
+    const t = reset + (d - 1) * 86400_000, x = new Date(t), today = new Date(), tom = new Date(); tom.setDate(today.getDate() + 1);
+    const day = x.toDateString() === today.toDateString() ? 'Today' : x.toDateString() === tom.toDateString() ? 'Tomorrow' : x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    return `${day} from ${tm(t)}`;
+  };
   const shown = P.days.slice(0, 7), more = P.days.slice(7).filter(Boolean);
-  h += `<div class="card"><h3>Daily Plan</h3><div class="dim" style="font-size:var(--t-s)">What to ask for each day: the rare slot, the 2 uncommon, the ${P.caps[0]} common - best first. Days count from the game's daily reset.</div>
-    ${shown.map((day, d) => !day ? `<div class="bslot" style="margin-top:10px">${dayName(d)} · used up</div>` : `<div class="bslot" style="margin-top:10px">${dayName(d)}</div><div style="font-size:var(--t-s);margin-top:2px">${day.filter((x) => x.asks.length).map((x) => `<div><span class="dim">${T[x.t]}:</span> ${x.asks.map((a) => `<b>${esc(a.name)}</b>${a.wants.some((n) => nn2(n) !== nn2(a.name)) ? ` <span class="dim">(${esc(a.wants.filter((n) => nn2(n) !== nn2(a.name))[0])})</span>` : ''}`).join(', ')}</div>`).join('')}</div>`).join('')}
+  h += `<div class="card"><h3>Daily Plan</h3><div class="dim" style="font-size:var(--t-s)">What to ask for in each trade day: the rare slot, the 2 uncommon, the ${P.caps[0]} common - best first. A trade day opens at the game's daily reset.</div>
+    ${shown.map((day, d) => !day ? `<div class="bslot" style="margin-top:10px">${dayName(d)} · all used</div>` : `<div class="bslot" style="margin-top:10px">${dayName(d)}</div><div style="font-size:var(--t-s);margin-top:2px">${day.filter((x) => x.asks.length).map((x) => `<div><span class="dim">${T[x.t]}:</span> ${x.asks.map((a) => `<b>${esc(a.name)}</b>${a.wants.some((n) => nn2(n) !== nn2(a.name)) ? ` <span class="dim">(${esc(a.wants.filter((n) => nn2(n) !== nn2(a.name))[0])})</span>` : ''}`).join(', ')}</div>`).join('')}</div>`).join('')}
     ${more.length ? `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Then ${more.length} more day${more.length === 1 ? '' : 's'}, mostly the rare tier (1 a day).</div>` : ''}</div>`;
   h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them.</div>`;
   for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing · about ${days} day${days === 1 ? '' : 's'} at ${P.caps[t]} a day</div>${L.map(row).join('')}`; }
