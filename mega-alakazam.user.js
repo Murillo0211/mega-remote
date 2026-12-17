@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.75
+// @version      4.0.0-beta.76
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.75';
+const VERSION = '4.0.0-beta.76';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5214,6 +5214,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
+      if (e.target.matches('select[data-act="es-pick"]')) { try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="tl-pick"]')) { try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
@@ -6658,6 +6659,44 @@ function tierListsCard(esc) {
     <select class="sel" data-act="tl-pick" style="margin-top:8px">${all.map((x) => `<option value="${esc(x.key)}" ${x.key === cur.key ? 'selected' : ''}>${esc(x.title)} (${x.rows.length})</option>`).join('')}</select>
     <div class="dim" style="font-size:var(--t-s);margin-top:6px">You own ${haveN} of ${cur.rows.length} · shiny ${shinyN} of ${cur.rows.length}</div>${rows}</div>`;
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Elite Team Sheets (4.0.0-beta.76, Jimmy 2026-12-16: "can you create those charts for me? Exact layout but for like
+ * Jirachi + Elite versions" - the Discord's "Shiny Primal Groudon" sheet layout, best possible teams, as an image and a
+ * page in Mega). Hypothetical teams: any Pokémon, Rank V, Lv 100, shiny, a taste on its attacking stat (+20% / -20%),
+ * one legendary and one Mega per team (the game's rule). Each number = 200 fights in the game's own engine (Mega's sealed
+ * copy, given a copy of the save with these Pokémon added - nothing written to the real save). Shiny bonuses are Jimmy's
+ * own Shiny Pokédex bonuses. Capture = winning the shiny stage, not the 1% catch.
+ * ------------------------------------------------------------------------------------------- */
+var ELITE_SHEETS = {"385": {"id": 385, "boss": "Jirachi", "at": "Dec 16, 2026", "game": "0.6.252", "bonuses": {"Kanto": 12, "Johto": 8, "Hoenn": 8, "Sinnoh": 8, "Unova": 6, "Kalos": 2}, "teams": {"main": {"team": [{"id": 250, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "A": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "B": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 229, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 0.995, "4": 1, "5": 0.975, "6": 0.99}}}, "repl": {"main": [{"from": 635, "to": 555, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 157, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 55501, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}], "A": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 555, "st": {"4": 1, "5": 1, "6": 0.99}}, {"from": 635, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 250, "to": 485, "st": {"4": 1, "5": 0.985, "6": 0.945}}], "B": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 0.995}}, {"from": 635, "to": 248, "st": {"4": 1, "5": 0.985, "6": 0.965}}, {"from": 530, "to": 136, "st": {"4": 1, "5": 0.99, "6": 0.995}}, {"from": 229, "to": 555, "st": {"4": 0.995, "5": 1, "6": 0.965}}]}, "megas": {"main": [{"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70061, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72571, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}], "A": [{"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72291, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 74451, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 0.98, "6": 0.985}}]}}};
+function eliteSheetsCard(esc) {
+  const E = Engine, keys = Object.keys(ELITE_SHEETS); if (!keys.length) return '';
+  let k = ''; try { k = localStorage.getItem('mega-es-pick') || ''; } catch (__e) { __h('es:pick', __e); }
+  const S = ELITE_SHEETS[k] || ELITE_SHEETS[keys[0]], D = E.get('Game.DEX') || {};
+  const nm = (id) => D[id]?.name || '#' + id, sp = (id, w = 40) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
+  const pc = (v) => v == null ? '-' : `${Math.round(v * 1000) / 10}%`;
+  const dpp = (v, b) => { if (v == null || b == null) return ''; const d = Math.round((v - b) * 1000) / 10; return `<span class="${d > 0 ? 'ok' : d < 0 ? 'warn' : 'dim'}" style="font-size:var(--t-xs)"> ${d > 0 ? '+' : ''}${d} pp</span>`; };
+  const ST = [[1, 'I'], [2, 'II'], [3, 'III'], [4, 'IV'], [5, 'V'], [6, 'Capture']];
+  const tag = (m) => m.normalLegend ? '<span class="warn">Normal legendary</span>' : 'Shiny';
+  const team = (T) => `${T.team.map((m) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div></div></div>`).join('')}
+    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
+  const repl = (L, base) => L.length ? L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
+  const megas = (L, base) => L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('');
+  const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
+  return `<div class="card"><h3>Elite Team Sheets</h3>
+    <div class="dim" style="font-size:var(--t-s)">Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
+    ${keys.length > 1 ? `<select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ELITE_SHEETS[x] === S ? 'selected' : ''}>${esc(ELITE_SHEETS[x].boss)}</option>`).join('')}</select>` : ''}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
+    ${sec('Main team · all shiny')}${team(S.teams.main)}
+    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st)}
+    ${sec('Team A · no shiny legendary (Mega allowed)')}${team(S.teams.A)}
+    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st)}
+    ${sec('Team B · no shiny legendary or Mega')}${team(S.teams.B)}
+    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st)}
+    ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st) : ''}
+    ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st) : ''}</div>`;
+}
+{ const base = Views.legends; Views.legends = (w, ui, esc) => { const h = base(w, ui, esc); let c = ''; try { c = eliteSheetsCard(esc); } catch (__e) { __h('es:card', __e); } return c + h; }; }
 
 /* ---------------------------------------------------------------------------------------------
  * Underground card on Now (Jimmy 2026-12-01; first in Tasks, moved to Now the same day): all 4 bays - who's down there, the floor they're on, the time
