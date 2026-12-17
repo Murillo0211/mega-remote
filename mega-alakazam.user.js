@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.74
+// @version      4.0.0-beta.75
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.74';
+const VERSION = '4.0.0-beta.75';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6957,6 +6957,13 @@ var MegaStones;
     const copies = (safe(() => everyMon(), []) || []).filter((m) => +m.id === sp && (!x.sh || m.shiny)).sort((a, b) => (+b.rank || 0) - (+a.rank || 0) || (+b.level || 0) - (+a.level || 0));
     const spare = copies.length >= 2, best = copies[0] || null, short = (L) => L.slice(0, 2).join('; ');
     let cls, txt;
+    if (!x.c.length && (megaL.length || baseL.length)) { // nothing can take this stone yet (e.g. no shiny of it in your box)
+      cls = 'dim';
+      txt = megaL.length && !baseL.length ? `When it can be used: Mega Evolve - ${mg.name} is on ${short(megaL)}.`
+        : !megaL.length ? `When it can be used: wait for a spare - ${nm(sp)} itself is on ${short(baseL)}, ${mg ? mg.name : 'its Mega'} isn't.`
+        : `When it can be used: both are on lists, so it's best with a spare - ${mg.name} (${short(megaL)}) · ${nm(sp)} (${short(baseL)}).`;
+      return { html: `<div class="${cls}" style="font-size:var(--t-s);margin:2px 0 3px">${esc(txt)}</div>` };
+    }
     if (megaL.length && !baseL.length) { cls = 'ok'; txt = `Mega Evolve: ${mg.name} is on ${short(megaL)}; ${nm(sp)} itself isn't on a list.`; }
     else if (!megaL.length && baseL.length) {
       cls = 'warn'; txt = spare ? `Use a spare: ${nm(sp)} is on ${short(baseL)} and ${mg ? mg.name + ' is not' : 'its Mega is not'} - keep your best one normal (${copies.length} copies).` : `Wait - don't Mega Evolve: ${nm(sp)} is on ${short(baseL)} and it's your only ${x.sh ? 'shiny ' : ''}one. Use the stone once you have a spare.`;
