@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.86
+// @version      4.0.0-beta.87
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.86';
+const VERSION = '4.0.0-beta.87';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5214,8 +5214,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
+      if (e.target.matches('select[data-act="tl-copy"]')) { TL_COPY.set(e.target.dataset.k, e.target.value); TL_SPLIT.delete(e.target.dataset.k); renderBody(true); return; }
       if (e.target.matches('select[data-act="es-pick"]')) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
-      if (e.target.matches('select[data-act="tl-pick"]')) { try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
+      if (e.target.matches('select[data-act="tl-pick"]')) { TL_OPEN = ''; try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
@@ -5425,6 +5426,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
       renderBody(true); return;
     }
+    if (act === 'tl-open') { TL_OPEN = TL_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
+    if (act === 'tl-adj') { const sp = { ...(TL_SPLIT.get(t.dataset.k) || {}) }; sp[t.dataset.g] = Math.max(0, (+sp[t.dataset.g] || 0) + (+t.dataset.d || 0)); TL_SPLIT.set(t.dataset.k, sp); renderBody(true); return; }
     if (act === 'es-open') { ES_OPEN = ES_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
@@ -6612,6 +6615,7 @@ const GemFocus = (() => {
       };
       // the next gems worth spending: the first picks (list order) that can rank up right now
       const gap = W.filter((r) => r.rank === 0 && r.m.level >= 100 && (r.leg ? r.list === 'S' : r.pts >= 70));
+      var __dp = h.length; // beta.87: everything from here is the Discord Picks card - cut below (Jimmy: the Tier Lists card has the same info and ranks up now)
       h += `<div class="card"><h3>📋 Discord Picks</h3><div class="dim" style="margin-bottom:4px">The Discord's two gem tier lists (rerun for game v0.5.161, Nov 24): Elite allows one Legendary, so the legendary list fills that slot and the rare &amp; uncommon list the other five. Each rank costs its number in gems (rank 5 = 15 in all) and sends the Pokémon back to Lv 5.</div>`;
       if (gap.length) h += `<div style="margin-top:2px"><b class="warn">Top picks still at rank 0:</b> ${gap.slice(0, 5).map((r) => esc(r.name)).join(', ')}</div>`;
       // the list filter (Jimmy 2026-11-24): every tier, or one at a time
@@ -6625,11 +6629,36 @@ const GemFocus = (() => {
       if (L.length) h += `<div style="margin-top:10px"><b>👑 Your Legendary slot</b></div>` + L.map(row).join('');
       if (N.length) h += `<div style="margin-top:12px"><b>⚔️ Your 5 other Elite slots</b> <span class="dim">best score first</span></div>` + N.map(row).join('');
       h += `</div>`;
+      h = h.slice(0, __dp);
     }
     return h + tierListsCard(esc) + gemsView(esc);
   };
 }
 
+var TL_OPEN = '', TL_COPY = new Map(), TL_SPLIT = new Map();
+// the gem choice under a Tier Lists row (beta.87): one button per gem type you have enough of, and for a Pokémon that
+// takes more than one type, +/- per type (they must add up to the rank's cost) - then the same rank-up as everywhere
+// (the game's rankUp with that split, after a confirm with the exact gems)
+function tlRankPanel(m, rk, esc) {
+  const U = Engine.get('Underground'), D = Engine.get('Game.DEX') || {}; let ro = null; try { ro = U.rankOf(m); } catch { ro = null; }
+  const box = (x) => `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${x}</div>`;
+  if (!ro || ro.why) return box(`<span class="warn">${esc(ro?.why || "the game won't say what it needs")}</span>`);
+  const nm = `${D[m.id]?.name || ''}${m.shiny ? ' ✨' : ''}`;
+  let h = `<div>${esc(nm)} · Rank ${ROMAN[+m.rank || 0] || 0} → ${ROMAN[ro.next]}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} (it goes back to Lv 5)</div>`;
+  const kinds = ro.kinds || [];
+  const whole = kinds.filter((k) => k.have >= ro.need);
+  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
+  if (kinds.length > 1) {
+    let sp = TL_SPLIT.get(rk);
+    if (!sp || Object.keys(sp).some((k) => !kinds.some((x) => x.key === k))) { let d = null; try { d = U.rankSplit(m); } catch { d = null; } sp = d || Object.fromEntries(kinds.map((k, i) => [k.key, i === 0 ? Math.min(k.have, ro.need) : 0])); TL_SPLIT.set(rk, sp); }
+    const sum = kinds.reduce((a, k) => a + (+sp[k.key] || 0), 0), ok = sum === ro.need && kinds.every((k) => (+sp[k.key] || 0) <= k.have);
+    h += `<div style="margin-top:8px">Or pick the mix:</div>` + kinds.map((k) => { const v = +sp[k.key] || 0; return `<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="-1" style="width:34px;margin:0" ${v <= 0 ? 'disabled' : ''}>−</button><b style="min-width:22px;text-align:center">${v}</b><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="1" style="width:34px;margin:0" ${v >= k.have || sum >= ro.need ? 'disabled' : ''}>+</button><span>${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></span></div>`; }).join('');
+    const spStr = kinds.filter((k) => +sp[k.key] > 0).map((k) => `${k.key}=${+sp[k.key]}`).join(',');
+    h += `<div style="margin-top:6px"><button class="btn sm${ok ? ' gold' : ''}" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(spStr)}" data-rank="${+m.rank || 0}" data-id="${m.id}" style="width:auto;margin:0" ${ok ? '' : 'disabled'}>${ok ? `Rank Up with this mix (${sum})` : `Pick ${ro.need - sum > 0 ? ro.need - sum + ' more' : sum - ro.need + ' fewer'} (${sum} of ${ro.need})`}</button></div>`;
+  }
+  if (!whole.length && kinds.reduce((a, k) => a + k.have, 0) < ro.need) h += `<div class="warn" style="margin-top:4px">Not enough gems yet (${ro.have} of ${ro.need}) - combine or buy them in the Gems section below.</div>`;
+  return box(h);
+}
 // Rank Up › Tier Lists (4.0.0-beta.64): pick a list; each pick shows your best copy (rank, level) and, always, whether you
 // own a shiny one. A Mega counts the Pokémon it Mega Evolves from (Mega Sableye -> your Sableye); forms by their own name.
 function tierListsCard(esc) {
@@ -6655,9 +6684,16 @@ function tierListsCard(esc) {
     const cp = (m) => `${m.rank ? 'Rank ' + ROMAN[+m.rank] + ' · ' : ''}Lv ${m.level}`;
     const shinyTxt = sh.length ? `<span class="ok">✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${esc(cp(shBest))}</span>` : '<span class="warn">Shiny: no</span>';
     const img = id != null ? `<img src="${E.sprite(id)}" width="36" height="36" style="image-rendering:pixelated;flex:none">` : '<span style="width:36px;flex:none"></span>';
-    return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${esc(cp(best))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div></div></div>`;
+    // beta.87 (Jimmy: "rank up the pokemon in the tier list card, exactly how it's setup in the discord card... if I can
+    // select the amount of gems to use if there are multiple gem types"): Rank Up opens the gem choice for the copy shown
+    // (your best shiny one if you have one, else your best; a menu picks another copy); +/- set how many of each gem type.
+    const rk = `${cur.key}|${r.name}`, pickUid = TL_COPY.get(rk);
+    const copyOf = mine.find((m) => m.uid === pickUid) || shBest || best;
+    const rBtn = copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? '<span class="ok" style="flex:none;font-size:var(--t-s)">Rank V ✓</span>' : '';
+    const copies = mine.length > 1 ? `<select class="sel" data-act="tl-copy" data-k="${esc(rk)}" style="margin-top:4px;font-size:var(--t-xs)">${mine.slice().sort((a, b) => (b.shiny - a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0))).map((m) => `<option value="${esc(m.uid)}" ${m === copyOf ? 'selected' : ''}>${esc(D[m.id]?.name || '')}${m.shiny ? ' ✨' : ''} · ${esc(cp(m))}</option>`).join('')}</select>` : '';
+    return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${esc(cp(best))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div>${copies}</div>${rBtn}</div>${TL_OPEN === rk && copyOf ? tlRankPanel(copyOf, rk, esc) : ''}`;
   }).join('');
-  return `<div class="card"><h3>Tier Lists</h3><div class="dim" style="font-size:var(--t-s)">The Discord's lists Mega uses. For each pick: your best copy, and whether you own a shiny one.</div>
+  return `<div class="card"><h3>Tier Lists</h3><div class="dim" style="font-size:var(--t-s)">The Discord's lists Mega uses. For each pick: your best copy, whether you own a shiny one, and Rank Up (it picks your shiny copy first; the menu under a name picks another).</div>
     <select class="sel" data-act="tl-pick" style="margin-top:8px">${all.map((x) => `<option value="${esc(x.key)}" ${x.key === cur.key ? 'selected' : ''}>${esc(x.title)} (${x.rows.length})</option>`).join('')}</select>
     <div class="dim" style="font-size:var(--t-s);margin-top:6px">You own ${haveN} of ${cur.rows.length} · shiny ${shinyN} of ${cur.rows.length}</div>${rows}</div>`;
 }
