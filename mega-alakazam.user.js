@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.82
+// @version      4.0.0-beta.83
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.82';
+const VERSION = '4.0.0-beta.83';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6692,17 +6692,24 @@ function eliteSheetsCard(esc) {
   // beta.79: only Megas fold into their species - other forms are their own Pokémon (a Darmanitan is not a Zen Mode one)
   const megaIds = new Set(((F && F.LIST) || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
   const sp0 = (x) => megaIds.has(+x) ? baseOf(x) : +x;
-  const mine = (id, shinyNeeded) => {
-    const k = sp0(id);
-    const L = mons.filter((m) => sp0(m.id) === k);
-    const score = (m) => (+m.rank || 0) * 10 + ((!shinyNeeded || m.shiny) ? 5 : 0) + (+m.level || 0) / 100;
-    return L.sort((a, b) => score(b) - score(a))[0] || null;
-  };
+  // beta.83 (Jimmy: "if I have a shiny version. Put it in. For example Hydreigon. I have a rank 5 but also a shiny version
+  // too"): on a shiny slot the shiny copy is the one that counts (and the one the buttons work on); a better non-shiny copy
+  // is shown beside it
+  const best = (L) => L.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0] || null;
+  const copies = (id) => { const k = sp0(id); return mons.filter((m) => sp0(m.id) === k); };
+  const mine = (id, shinyNeeded) => { const L = copies(id); return (shinyNeeded ? best(L.filter((m) => m.shiny)) : null) || best(L); };
+  const rk = (m) => `Rank ${ROM[+m.rank || 0]}`;
   const badge = (id, shinyNeeded) => {
-    const m = mine(id, shinyNeeded); if (!m) return '<span class="dim">○ not owned</span>';
-    const r = +m.rank || 0, sh = !!m.shiny, done = r >= 5 && (sh || !shinyNeeded);
-    const what = `${r ? 'Rank ' + ROM[r] : 'Rank 0'}${sh ? ' ✨' : ''}`;
-    return done ? `<span class="ok" style="font-weight:800">✓ yours: ${what}</span>` : `<span class="warn">◐ yours: ${what}${shinyNeeded && !sh ? ' (not shiny)' : ''}${r < 5 ? ` · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go` : ''}</span>`;
+    const L = copies(id); if (!L.length) return '<span class="dim">○ not owned</span>';
+    const bs = best(L.filter((m) => m.shiny)), ba = best(L);
+    const other = (m) => m && m !== ba && (+ba.rank || 0) > (+m.rank || 0) ? ` · also ${rk(ba)}${ba.shiny ? ' ✨' : ' (not shiny)'}` : '';
+    if (shinyNeeded) {
+      if (!bs) return `<span class="warn">◐ yours: ${rk(ba)} (not shiny) · no shiny yet</span>`;
+      const r = +bs.rank || 0;
+      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: Rank V ✨</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
+    }
+    const r = +ba.rank || 0;
+    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: Rank V${ba.shiny ? ' ✨' : ''}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
   };
   const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
   // 4.0.0-beta.82 (Jimmy: "allow me to tap the pokemon on the list and allow to rank it from there or adjust the taste"):
@@ -6716,7 +6723,8 @@ function eliteSheetsCard(esc) {
     const m = mine(id, shinyNeeded);
     if (!m) return `<div class="dim" style="font-size:var(--t-s);padding:6px 0 2px 44px">You don't have one yet${D[id]?.legendary || D[id]?.mythical ? '' : ' - the Trades tab can tell you how to ask for it'}.</div>`;
     const r = +m.rank || 0, nmm = `${nm(m.id)}${m.shiny ? ' ✨' : ''}`;
-    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div class="dim">Your ${esc(nmm)} · Rank ${ROM[r]} · Lv ${m.level}</div>`;
+    const others = copies(id).filter((x) => x !== m).sort((a, b) => ((+b.rank || 0) - (+a.rank || 0))).slice(0, 2);
+    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div>Working on: <b>${esc(nmm)}</b> · Rank ${ROM[r]} · Lv ${m.level}${shinyNeeded && m.shiny ? ' <span class="dim">(the shiny one - the sheet uses shinies)</span>' : ''}</div>${others.length ? `<div class="dim">Your other${others.length > 1 ? 's' : ''}: ${others.map((x) => `${esc(nm(x.id))}${x.shiny ? ' ✨' : ''} ${rk(x)}`).join(', ')}</div>` : ''}`;
     // rank up
     if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ Rank V - nothing to rank</div>`;
     else {
