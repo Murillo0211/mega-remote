@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.77
+// @version      4.0.0-beta.78
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.77';
+const VERSION = '4.0.0-beta.78';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6703,7 +6703,7 @@ function eliteSheetsCard(esc) {
   const repl = (L, base, legShiny) => L.length ? L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
   const megas = (L, base) => L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('');
   const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
-  return `<div class="card"><h3>Elite Team Sheets</h3>
+  return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ELITE_SHEETS[x] === S ? 'selected' : ''}>Shiny ${esc(ELITE_SHEETS[x].boss)}</option>`).join('')}</select>${keys.length === 1 ? '<div class="dim" style="font-size:var(--t-xs);margin-top:2px">New sheets show up in this list as they are made.</div>' : ''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
@@ -6716,7 +6716,13 @@ function eliteSheetsCard(esc) {
     ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st) : ''}
     ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st) : ''}</div>`;
 }
-{ const base = Views.legends; Views.legends = (w, ui, esc) => { const h = base(w, ui, esc); let c = ''; try { c = eliteSheetsCard(esc); } catch (__e) { __h('es:card', __e); } return c + h; }; }
+// beta.78: in Sim > Elite, right under the mode bar, tagged for the Elite Legendaries sub-tab (cards there need data-sec="el")
+{ const base = Views.legends; Views.legends = (w, ui, esc) => {
+  const h = base(w, ui, esc); if ((ui?.mode || 'legendary') !== 'elite') return h;
+  let c = ''; try { c = eliteSheetsCard(esc); } catch (__e) { __h('es:card', __e); } if (!c) return h;
+  const a = h.indexOf('<div class="snav">'), b = a >= 0 ? h.indexOf('</div>', a) : -1;
+  return b >= 0 ? h.slice(0, b + 6) + c + h.slice(b + 6) : c + h;
+}; }
 
 /* ---------------------------------------------------------------------------------------------
  * Underground card on Now (Jimmy 2026-12-01; first in Tasks, moved to Now the same day): all 4 bays - who's down there, the floor they're on, the time
