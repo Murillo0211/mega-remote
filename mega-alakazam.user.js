@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.92
+// @version      4.0.0-beta.93
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.92';
+const VERSION = '4.0.0-beta.93';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -867,7 +867,7 @@ const Sim = (() => {
   const yieldNow = () => new Promise((r) => { yieldQ.push(r); yieldCh.port2.postMessage(0); });
   // asMax: every Pokémon below the max level is simulated as if it were already at it (moves it
   // would learn included), to show who is worth leveling. Results also say how the same team does today.
-  async function search(foeId, { onProgress, pool: poolIn, asMax = false, tier = 0, zone: zoneIn = null } = {}) {
+  async function search(foeId, { onProgress, pool: poolIn, asMax = false, tier = 0, zone: zoneIn = null, preview = 0 } = {}) { // preview (beta.93): next week's raid boss, sealed copy only
     const L = C().MAX_LEVEL || 100;
     const lift = (m) => (asMax && m.level < L ? { ...m, level: L, realLevel: m.level } : m);
     // 3.0.0-beta.75: a legendary of a region that's still its own side (Kalos until its League) - only that side's Pokémon
@@ -894,13 +894,14 @@ const Sim = (() => {
     // 4.0.0-beta.34 (game v0.6.24 "Pokémon conseillés", Jimmy: use the game's recommended Pokémon): the species the game
     // recommends against this boss - its Elite tips table (LegendZones.eliteTips) or a Legendary Mega Raid's own tips -
     // join the shortlist (your best copy of each), and a team built from them is one more starting point
-    const tipSet = new Set((() => { try { let ids = Engine.get('LegendZones')?.eliteTips?.(+foeId, +foeId) || []; if (!ids.length) { const MR = Engine.get('MegaRaid'); const b = (MR?.BOSSES || []).find((x) => +x.id === +foeId); if (b) ids = MR.tips(b) || []; } return ids.map(Number); } catch { return []; } })());
+    // 4.0.0-beta.93: MegaRaid.BOSSES are plain zone ids and tips() takes one - the raid's 12 suggested Pokémon were never found before
+    const tipSet = new Set((() => { try { let ids = Engine.get('LegendZones')?.eliteTips?.(+foeId, +foeId) || []; if (!ids.length) { const MR = Engine.get('MegaRaid'); if (MR?.BOSSES?.includes(+foeId)) ids = MR.tips(+foeId) || []; } return ids.map(Number); } catch { return []; } })());
     const baseOf = (id) => { try { return +(Engine.get('FORMS')?.baseOf?.(+id) ?? id) || +id; } catch { return +id; } };
     const tipMons = tipSet.size ? byV.filter((x) => tipSet.has(+x.m.id) || tipSet.has(baseOf(x.m.id))).map((x) => x.m) : [];
     // 4.0.0-beta.62 (Discord "Tier list Shiny Mega Raids"): against a Legendary Mega Raid boss, your best copy of each
     // tier S and A pick joins the shortlist too (the simulation still decides)
     const smrMons = (() => { try {
-      const MR = Engine.get('MegaRaid'); if (!(MR?.BOSSES || []).some((x) => +x.id === +foeId)) return [];
+      const MR = Engine.get('MegaRaid'); if (!MR?.BOSSES?.includes(+foeId)) return [];
       const nn = (t) => String(t || '').toLowerCase().replace(/[^a-z]/g, ''), want = new Set();
       for (const grp of Object.values(SMR_LIST)) for (const t of ['S', 'A']) for (const n of grp[t] || []) want.add(nn(n));
       return byV.filter((x) => want.has(nn(dex(x.m.id)?.name))).map((x) => x.m);
@@ -965,14 +966,14 @@ const Sim = (() => {
           }
           const seen = new Set(pool2.map((m) => m.uid)); for (const t of seeds) for (const m of t) if (!seen.has(m.uid)) { seen.add(m.uid); pool2.push(m); }
         }
-        const g = await GameSim.refine(foeId, tier, [...(cur.length === 6 && dupFree(cur) && legOk(cur) ? [cur] : []), ...seeds, ...tops], pool2, { legOk, species, onProgress });
+        const g = await GameSim.refine(foeId, tier, [...(cur.length === 6 && dupFree(cur) && legOk(cur) ? [cur] : []), ...seeds, ...tops], pool2, { legOk, species, onProgress, preview });
         if (g) {
           const final = { ko: g.final.ko, left: g.final.left, rounds: g.final.n, steps: g.final.steps || null, engine: true };
-          const curE = cur.length === 6 && legOk(cur) ? await GameSim.play(foeId, tier, cur.map((m) => m.uid), 60) : null;
+          const curE = cur.length === 6 && legOk(cur) ? await GameSim.play(foeId, tier, cur.map((m) => m.uid), 60, preview) : null;
           onProgress?.(1);
           return { foeId, tier, team: g.team, final, today: final, toLevel: [], asMax, current: curE ? { ko: curE.ko, engine: true } : null, at: Date.now(), engine: true };
         }
-      } catch (e) { try { Log.add(`${tier ? 'Elite' : 'Zone'} sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('35-sim:445', __e); } }
+      } catch (e) { if (preview) throw e; try { Log.add(`${tier ? 'Elite' : 'Zone'} sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('35-sim:445', __e); } }
     }
     const final = evaluate(best.team, foeId, 1000, 99, null, z);
     const current = cur.length === 6 ? evaluate(legCap < 99 && !legOk(cur) ? cur.filter((m, i, a) => !isLeg(m) || a.filter(isLeg).indexOf(m) < legCap) : cur, foeId, 1000, 99, null, z) : null;
@@ -1745,13 +1746,13 @@ const GameSim = (() => {
   let snapX = null, snapAt = 0, snapK = '';
   const labOn = () => { try { return Lab.usable(); } catch { return false; } };
   const snapLab = () => { let k = ''; try { k = String(GoalKit.allOn()); } catch (__e) { __h('36-gamesim:lab0', __e); } if (snapX && k === snapK && Date.now() - snapAt < 5000) return snapX; snapX = snapshot(); snapAt = Date.now(); snapK = k; return snapX; };
-  async function labRaw(kind, foe, tier, uids, n, base) {
+  async function labRaw(kind, foe, tier, uids, n, base, pv = 0) {
     if (!labOn() || megaOver(uids, base)) return null;
-    try { const r = await Lab.batch(kind, foe, tier, uids, n, base); if (r && r.cut) for (let i = 0; i < r.cut; i++) cutRun(); return r; }
+    try { const r = await Lab.batch(kind, foe, tier, uids, n, base, pv ? { preview: pv } : {}); if (r && r.cut) for (let i = 0; i < r.cut; i++) cutRun(); return r; }
     catch (e) { if (/would not start/.test(String(e && e.message))) throw new Error(kind === 'elite' ? 'the game would not start that tier in the simulator' : 'the game would not open that zone in the simulator'); __h('36-gamesim:lab1', e); return null; }
   }
-  async function labRun(kind, foe, tier, uids, n, base) {
-    const r = await labRaw(kind, foe, tier, uids, n, base); if (!r) return null;
+  async function labRun(kind, foe, tier, uids, n, base, pv = 0) {
+    const r = await labRaw(kind, foe, tier, uids, n, base, pv); if (!r) return null;
     const L = r.left.slice().sort((a, b) => a - b);
     return { ko: r.w / r.n, left: L.length ? L[L.length >> 1] : 0, n: r.n, steps: r.w ? r.steps / r.w : 0, lab: true };
   }
@@ -1796,7 +1797,9 @@ const GameSim = (() => {
     return { win, left, steps };
   }
   // n tries: { ko (win share), left (median boss HP share on losses), n }
-  async function elite(foe, tier, uids, n = 40, { budgetMs = 30 } = {}) {
+  async function elite(foe, tier, uids, n = 40, { budgetMs = 30, preview = 0 } = {}) {
+    // 4.0.0-beta.93: next week's Legendary Mega Raid boss - the game's page can't start it, so only the sealed copy plays it
+    if (preview) { if (!labOn()) throw new Error('the sealed copy is not running'); const b0 = snapLab(); if (megaOver(uids, b0)) return { ko: 0, left: 1, n }; const v = await labRun('elite', foe, tier, uids, n, b0, preview); if (!v) throw new Error('the sealed copy did not answer'); delete v.steps; return v; }
     const base = labOn() ? snapLab() : snapshot();
     { const viaLab = await labRun('elite', foe, tier, uids, n, base); if (viaLab) { delete viaLab.steps; return viaLab; } }
     let w = 0, t0 = performance.now(); const L = [];
@@ -1846,19 +1849,19 @@ const GameSim = (() => {
     return { ko: w / n, left: L.length ? L[L.length >> 1] : 0, n, steps: w ? st / w : 0 }; // steps: game ticks to a win (how fast it wins)
   }
   // the right fight for a tier: Elite tiers 1-5, or the zone itself (0)
-  const play = (foe, tier, uids, n) => (tier > 0 ? elite(foe, tier, uids, n) : zone(foe, uids, n));
+  const play = (foe, tier, uids, n, preview = 0) => (tier > 0 ? elite(foe, tier, uids, n, { preview }) : zone(foe, uids, n));
   // wins first; among equals, the team that hurts the boss most. A catch zone (3.0 beta, Jimmy 2026-11-28): every win is
   // one more capture try, so among teams that win about as often the faster one is better (0.04 per 100 game ticks)
   const score = (r) => r.ko - 0.25 * r.left - (r.steps ? 0.0004 * r.steps : 0);
   // Refine Mega's heuristic pick with the real engine: score its candidates, then try swapping each slot
   // for the strongest few alternatives (the game's 1-Legendary cap kept). cands: arrays of mons.
-  async function refine(foe, tier, cands, pool, { legOk = () => true, species = (m) => m.id, onProgress } = {}) {
+  async function refine(foe, tier, cands, pool, { legOk = () => true, species = (m) => m.id, onProgress, preview = 0 } = {}) {
     // 3.0 (Jimmy 2026-12-02, "make the sim faster"): a quick look first and the full count only for close calls,
     // and no search past a team that already wins every time
     // 4.0.0-beta.47: with the sealed copy the fights cost the game nothing, so every look counts 4x the fights, 16
     // alternatives per slot instead of 10 and a third pass
     const seen = new Map(), K = labOn() ? 4 : 1;
-    const rate = async (team, n0) => { const n = n0 * K, k = team.map((m) => m.uid).join(',') + ':' + n; if (!seen.has(k)) seen.set(k, await play(foe, tier, team.map((m) => m.uid), n)); return seen.get(k); };
+    const rate = async (team, n0) => { const n = n0 * K, k = team.map((m) => m.uid).join(',') + ':' + n; if (!seen.has(k)) seen.set(k, await play(foe, tier, team.map((m) => m.uid), n, preview)); return seen.get(k); };
     const allWin = (r) => r.ko >= 0.999;
     let best = null;
     for (const t of cands) { if (t.length < 6 || !legOk(t)) continue; const r = await rate(t, 12); if (!best || score(r) > score(best.r)) best = { team: t.slice(), r }; }
@@ -1883,7 +1886,7 @@ const GameSim = (() => {
         if (!improved) break;
       }
     }
-    const final = await play(foe, tier, best.team.map((m) => m.uid), (allWin(best.r) ? 40 : 60) * K);
+    const final = await play(foe, tier, best.team.map((m) => m.uid), (allWin(best.r) ? 40 : 60) * K, preview);
     return { team: best.team, final };
   }
   // ---- Shiny Raid (2.16.1): one try of today's raid in `reg` with your `mine` (uids) and ally trainer keys.
@@ -3423,15 +3426,18 @@ const DayCare = (() => {
  * shiny primal groudon and shiny mega diancie").
  * The game's rules (WorldTrade, read 2026-12-16 on v0.6.252):
  *  - world trainers give any non-legendary species of tier common / uncommon / rare (Game.tierIndex <= 2), each stage at its
- *    own tier (Bronzor common, Bronzong uncommon; Mantyke and Mantine both rare); legendaries, Megas and alternate forms
- *    (Rotom's Frost Form) never come from a trade. beta.68 (Jimmy: "I can ask for a mantine, it just takes my 1 rare choice
+ *    own tier (Bronzor common, Bronzong uncommon; Mantyke and Mantine both rare); legendaries and Megas never come from a
+ *    trade. beta.93 (game v0.6.26): a Wish can be a form id (Frost Rotom, Zen Mode Darmanitan) when FORMS.formsOf(base) has it
+ *    and it is not a Mega or a legendary/mythical single form; offers show a family's forms (FORM_SWAP 0.5); tier = WorldTrade.tier(id). beta.68 (Jimmy: "I can ask for a mantine, it just takes my 1 rare choice
  *    for the day... we have to optimize my daily shiny trade use"): each family is asked for at its CHEAPEST tier, and of
  *    those stages the most evolved (no leveling) - Inkay (uncommon) for Malamar (rare), Snover (common) for Abomasnow -
  *    and the asks are laid out day by day: the rare one, 2 uncommon, 5 common (WorldTrade.caps()).
  *  - shiny Pokémon you can RECEIVE a day, by the received species' tier: WorldTrade.caps() (common 2 + one per Johto /
  *    Sinnoh / Kalos Master title, uncommon 2, rare-or-better 1); used today: WorldTrade.day().ns
  *  - a Wish (up to WISH_MAX = 5) comes up WISH_RATE (3.2%) of the minutes, x BOARD_SHINY (20%) when it's a shiny Wish:
- *    about 9 shiny offers of it a day; without a Wish a given species is a rare sight
+ *    about 9 shiny offers of it a day; without a Wish a given species is a rare sight. beta.93 (game v0.6.26): a shiny offer
+ *    asks for one of your shinies in return, and asks for one you HOLD only SHINY_ACCEPT [3%, 1%] of the time (3% with none
+ *    of that tier, sliding to 1% with all of them) - so only about 9 x that of them a day can be accepted
  * So: Wishes on the most valuable missing shinies, matched to the caps (1 rare, 2 uncommon, 2 common), and the rest of the
  * common cap is left for the random shiny offers. Priority = the best list a species is on (raid teams first).
  * Accepting a trade gives a Pokémon away: that stays Jimmy's tap in the game's Trades screen.
@@ -3481,8 +3487,8 @@ const TradePlan = (() => {
       const id = idOf(name); if (id == null) continue;
       const r = root(id), d = D[id] || {}, x = fam.get(r) || { root: r, score: 0, why: [], wants: [], legend: false, formIds: [], tradable: false };
       // beta.73 (Jimmy: "i don't think darumaka can evolve into darmanitan (zen mode) for shinies"): an alternate form that is
-      // not a Mega (Darmanitan Zen Mode, Rotom Frost Form) is its own wild Pokémon in the game - nothing evolves or changes
-      // into it and trades never give forms - so a family only goes in the trade plan for a name that isn't such a form
+      // not a Mega (Darmanitan Zen Mode, Rotom Frost Form) is its own Pokémon - nothing evolves or changes into it. beta.93
+      // (game v0.6.26): it can be wished for now, so it gets its own entry below (ask = the form id) when the game allows it
       const isForm = id >= 1e4 && !/^(Mega|Primal)\s/i.test(name);
       if (isForm) { if (!x.formIds.includes(id)) x.formIds.push(id); } else x.tradable = true;
       if (score > x.score) x.score = score;
@@ -3496,12 +3502,30 @@ const TradePlan = (() => {
       const out = []; for (const [place, v] of Object.entries(E.get('HABITATS') || {})) for (const [k, sub] of Object.entries(v || {})) if (k !== 'lv' && sub && typeof sub === 'object' && +sub[fid] > 0) out.push(`${place.split('|')[0]}${k === 'base' ? '' : k.startsWith('quest:') ? ' (one-time encounter)' : ' in ' + ((E.get('CONFIG')?.WEATHER?.TYPES || {})[k]?.name || k)}`);
       return [...new Set(out)].slice(0, 3).join(', ');
     };
-    const all = [...fam.values()].map((x) => {
-      const formOnly = !x.tradable && x.formIds.length > 0, a = x.legend || formOnly ? null : bestAsk(x.root, D);
-      return { ...x, formOnly, score: x.score + Math.min(9, (x.why.length - 1) * 3), ask: a ? a.id : null,
-        name: formOnly ? D[x.formIds[0]]?.name : a ? D[a.id]?.name : D[x.root]?.name || '#' + x.root,
-        have: formOnly ? x.formIds.some((f) => shinyIds.has(+f)) : shinyRoots.has(x.root), tier: a ? a.tier : 9,
-        where: formOnly ? x.formIds.map(wild).filter(Boolean).join('; ') : '' };
+    // beta.93 (game v0.6.26, WorldTrade): a form counts for a Wish when formsOf(its base) has it and it is not a Mega or a
+    // legendary/mythical single form; its tier is WorldTrade.tier(id), and like any ask it has to be common to rare
+    const F = E.get('FORMS');
+    const tierOf = (id) => { const v = safe(() => E.call('WorldTrade.tier', +id), null), n = typeof v === 'number' ? v : typeof v?.i === 'number' ? v.i : typeof v?.idx === 'number' ? v.idx : NaN; return isFinite(n) ? n : +safe(() => E.call('Game.tierIndex', +id), 9); };
+    const formOk = (fid) => {
+      const b = +safe(() => F.baseOf(+fid), fid) || +fid; if (b === +fid) return false;
+      if (!(safe(() => F.formsOf(b), []) || []).some((f) => +(f?.id ?? f) === +fid)) return false;
+      if (safe(() => F.isMega(+fid), false)) return false;
+      if ((D[b]?.legendary || D[b]?.mythical || D[fid]?.legendary || D[fid]?.mythical) && safe(() => F.single(+fid), true)) return false;
+      return true;
+    };
+    const all = [...fam.values()].flatMap((x) => {
+      const sc = x.score + Math.min(9, (x.why.length - 1) * 3), out = [];
+      const okF = x.legend ? [] : x.formIds.filter(formOk).map((fid) => ({ fid, tier: tierOf(fid) })).filter((f) => f.tier <= 2);
+      const badF = x.formIds.filter((fid) => !okF.some((f) => f.fid === fid));
+      if (x.tradable || badF.length) {
+        const formOnly = !x.tradable, a = x.legend || formOnly ? null : bestAsk(x.root, D);
+        out.push({ ...x, formIds: x.tradable ? x.formIds : badF, formOnly, score: sc, ask: a ? a.id : null,
+          name: formOnly ? D[badF[0]]?.name : a ? D[a.id]?.name : D[x.root]?.name || '#' + x.root,
+          have: formOnly ? badF.some((f) => shinyIds.has(+f)) : shinyRoots.has(x.root), tier: a ? a.tier : 9,
+          where: formOnly ? badF.map(wild).filter(Boolean).join('; ') : '' });
+      }
+      for (const f of okF) out.push({ ...x, formIds: [f.fid], formOnly: false, form: true, score: sc, ask: f.fid, name: D[f.fid]?.name || '#' + f.fid, have: shinyIds.has(+f.fid), tier: f.tier, where: '' });
+      return out;
     });
     const missing = all.filter((x) => !x.have);
     const trade = missing.filter((x) => x.ask != null).sort((a, b) => b.score - a.score);
@@ -3521,7 +3545,13 @@ const TradePlan = (() => {
       if (d === 0 && !day.some((x) => x.asks.length)) { days.push(null); continue; } // today's trades are used up
       days.push(day);
     }
-    cache = { all, trade, no, by, caps, used, wishes, days, have: all.filter((x) => x.have).length, total: all.length };
+    // beta.93 (game v0.6.26): a shiny offer asks for a shiny you hold SHINY_ACCEPT[0] -> [1] of the time, sliding with your
+    // share of that tier's species already shiny (Game.shinyGot) - the rest ask for one you lack, which you can't give
+    const C = E.get('CONFIG')?.WORLD_TRADE || {}, SA = Array.isArray(C.SHINY_ACCEPT) ? C.SHINY_ACCEPT : [0.03, 0.01], G = E.get('Game');
+    const sg = (id) => { const f = G?.shinyGot; if (typeof f === 'function') return !!safe(() => f.call(G, id), false); if (f instanceof Set) return f.has(id) || f.has(String(id)); if (f && typeof f === 'object') return !!f[id]; return shinyIds.has(id); };
+    const pools = [[], [], []]; for (const k of Object.keys(D)) { const id = +k; if (id >= 1e4 || !D[id] || D[id].legendary || D[id].mythical) continue; const t = +safe(() => E.call('Game.tierIndex', id), 9); if (t <= 2) pools[t].push(id); }
+    const accept = pools.map((p) => { const share = p.length ? p.filter(sg).length / p.length : 0; return +SA[0] + (+SA[1] - +SA[0]) * share; });
+    cache = { all, trade, no, by, caps, used, wishes, days, accept, have: all.filter((x) => x.have).length, total: all.length };
     cacheAt = Date.now(); return cache;
   }
   const auto = () => { try { return localStorage.getItem(AUTO) === '1'; } catch { return false; } };
@@ -3550,12 +3580,13 @@ Views.tplan = (w, esc) => {
   const perDay = Math.round((+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2) * 1440);
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
-  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
+  const acc = (t) => perDay * (+P.accept?.[t] || 0), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
+  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.tier <= 2 ? ` · ${accTxt(acc(x.tier))} a day you can accept` : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
     <div class="row"><span class="k">Your Wishes ♥</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
-    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day. Legendaries and alternate forms (Zen Mode Darmanitan, Frost Rotom) never come from trades: those forms are only caught in the wild. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
+    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it). Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
   const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
@@ -3583,7 +3614,7 @@ Views.tplan = (w, esc) => {
   if (P.no.length) {
     const forms = P.no.filter((x) => x.formOnly), legs = P.no.filter((x) => !x.formOnly);
     h += `<div class="card"><h3>Can't Come From Trades</h3>
-      ${forms.length ? `<div class="bslot" style="margin-top:6px">Wild-only forms</div><div class="dim" style="font-size:var(--t-s)">Nothing evolves or changes into these, and trades never give forms: each one has to be caught as itself, shiny.</div>${forms.map((x) => `<div style="margin-top:6px"><b>${esc(x.name)}</b><div class="dim" style="font-size:var(--t-s)">${esc(x.where || 'not found in the wild data')}</div></div>`).join('')}` : ''}
+      ${forms.length ? `<div class="bslot" style="margin-top:6px">Wild-only forms</div><div class="dim" style="font-size:var(--t-s)">The game won't take these as a Wish (a Mega, a legendary's form, or above the rare tier), and nothing evolves into them: each one has to be caught as itself, shiny.</div>${forms.map((x) => `<div style="margin-top:6px"><b>${esc(x.name)}</b><div class="dim" style="font-size:var(--t-s)">${esc(x.where || 'not found in the wild data')}</div></div>`).join('')}` : ''}
       ${legs.length ? `<div class="bslot" style="margin-top:10px">Legendaries and Mythicals</div><div class="dim" style="font-size:var(--t-s)">Their shinies come from shiny raids, Elite shiny steps and Legendary Mega Raids.</div><div style="margin-top:6px">${legs.map((x) => esc(x.name)).join(', ')}</div>` : ''}</div>`;
   }
   return h;
@@ -3963,7 +3994,7 @@ Views.planAdd = (w, ui, esc) => {
     const mdG = Plan.goals.find((g) => !g.done && g.type === 'mdrop');
     const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = mdG ? (mdG.keys || []) : (ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing)));
     h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates). Map spots: with the named Pokémon on your team, each chapter start rolls 1% (at most every 15 battles); Mega restarts the chapter for each roll and walks to the stone when it shows.</div>`;
-    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (Engine.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}</div></label>`; }
+    for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (Engine.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}${on && MegaDrops.dryText(k) ? ` · <b>${esc(MegaDrops.dryText(k))}</b>` : ''}</div></label>`; }
     h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to plan</button>`;
   } else if (ui.addType === 'mraid') {
     const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
@@ -3979,12 +4010,12 @@ Views.planAdd = (w, ui, esc) => {
     h += `<div class="note dim">Since game v0.6.24 every legendary has a shiny raid: it opens once you beat its Elite V and is fought at Elite tier 5 against its shiny form - win to catch it. Deoxys: after its Elite V, each week opens the shiny raid of that week's form. Genesect: once you have shiny Genesect and a Drive form, that Drive's shiny raid opens. This task watches for open ones and adds each to your queue as an Elite task (it finishes the tiers first if needed).</div>
       <button class="btn" style="margin-top:8px" data-act="plan-add-chroma" ${Plan.hasType('chroma') ? 'disabled' : ''}>${Plan.hasType('chroma') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'lmraid') {
-    h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. Since game v0.6.245 it starts with catching the Mega (each win throws one Ball, 1% each), then Elite I to V open (Elite I now gives a Supreme Gem too), then its shiny's capture. This task watches for the raid each week and adds its Elite run to your queue.</div>
+    h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. Since game v0.6.245 it starts with catching the Mega (each win throws one Ball, 1% each), then Elite I to V open (Elite I now gives a Supreme Gem too), then its shiny's capture. This task watches for the raid each week and adds its Elite run to your queue.</div>${(() => { try { return LmrNext.row(esc); } catch { return ''; } })()}
       <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In your queue' : 'Add to plan'}</button>`;
   } else if (ui.addType === 'noel') {
     const n = Engine.get('Noel'), pend = (() => { try { return n.pending(); } catch { return []; } })() || [], got = (() => { try { return Engine.get('Game.S').noel?.got || {}; } catch { return {}; } })();
     h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In your queue' : 'Add to plan'}</button>
-    <div class="note dim">The game's Christmas Gifts (Dec 6 - 25): a gift every day at midnight Paris time (3 PM here) - Candy, Exp. Candies, coins, money, Pokéblocks, and some days a winter shiny egg that hatches straight away. Mega opens each one with the game's own Open as soon as it's there (missed days too, until Dec 31). You have to be signed in.</div>
+    <div class="note dim">The game's Christmas Gifts (${noelDays().txt}${noelDays().note}): a gift every day at midnight Paris time (3 PM here) - Candy, Exp. Candies, coins, money, Pokéblocks, and some days a winter shiny egg that hatches straight away. Mega opens each one with the game's own Open as soon as it's there (missed days too, until Dec 31). You have to be signed in.</div>
     <div class="note" style="margin-top:6px">${pend.length ? `<b>${pend.length} to open now</b> (Dec ${pend.join(', Dec ')})` : 'Nothing to open right now.'}${Object.keys(got).length ? ` · Opened: ${Object.entries(got).map(([d, b]) => `Dec ${d} ${esc(GoalTypes.noel.gotText(b))}`).join(', ')}` : ''}</div>`;
   } else if (ui.addType === 'fete15') {
     h += (typeof Views.feteBlock === 'function' ? Views.feteBlock(esc) : '') + `<button class="btn" data-act="plan-add-fete15" ${Plan.hasType('fete15') ? 'disabled' : ''}>${Plan.hasType('fete15') ? 'In your queue' : 'Add to plan'}</button>
@@ -4648,7 +4679,7 @@ const Tasks = (() => {
     { k: 'raid', cat: 'day', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'candy', cat: 'day', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
     { k: 'bloc', cat: 'day', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
-    { k: 'noel', cat: 'day', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, hint: 'Opens each day\'s gift (Dec 6 - 25, new one at 3 PM).' },
+    { k: 'noel', cat: 'day', ic: 'gift', name: 'Christmas Gifts', t: 'noel', one: 1, get hint() { const n = noelDays(); return `Opens each day's gift (${n.txt}, new one at 3 PM)${n.note}.`; } },
     { k: 'under', cat: 'day', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
     { k: 'tower', cat: 'week', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
     { k: 'wboss', cat: 'week', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
@@ -12618,6 +12649,16 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     }
     return out;
   };
+  // 4.0.0-beta.93 (game v0.6.26 build spec): the game's dry streak for a wild-drop stone - Game.S.mega.nd[tag || gem] wins of
+  // the family with no stone (back to 0 on a drop); Mega.dropChance(entry) = rate + max(0, nd + 2 - FROM) x 0.5%, FROM = 100 /
+  // 75 / 50 for a 1% / 1.5% / 3% stone. Map spots (Mega.SPOTS) roll differently and show nothing here.
+  const dryKey = (d) => d.tag || [].concat(d.gem)[0];
+  const dryText = (k) => {
+    const x = dropSpots()[k]; if (!x || x.map || !x.drop) return '';
+    const d = x.drop, nd = +safe(() => E.get('Game.S').mega.nd[dryKey(d)], 0) || 0, from = d.rate < 0.0125 ? 100 : d.rate < 0.0225 ? 75 : 50;
+    let ch = +safe(() => MD().dropChance(d), NaN); if (!isFinite(ch)) ch = d.rate + Math.max(0, nd + 2 - from) * 0.005;
+    return `${nd} dry · ${+(ch * 100).toFixed(1)}% now${nd + 2 - from > 0 ? ' ▲ rising' : ` (rises from fight ${from})`}`;
+  };
   const WHEN_TXT = { night: 'at night', day: 'by day', rain: 'in rain', storm: 'in a thunderstorm', fog: 'in fog', snow: 'in snow', sun: 'in harsh sunlight' };
   const whenOk = (x) => {
     const w = x.drop.when; if (!w) return true;
@@ -12713,7 +12754,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     uses: 'screen',
     allFound: () => { const ks = Object.keys(dropSpots()); return ks.length > 0 && ks.every((k) => !dmissing(k)); }, // beta.55: for the task picker
     finishOnPause: true,
-    label: (g) => { const n = (g.keys || []).filter(dmissing).length; return `Farm Mega Wild Drops · ${n ? `${n} stone${n === 1 ? '' : 's'} left` : 'all found'}`; },
+    label: (g) => { const n = (g.keys || []).filter(dmissing).length, dt = g.cur && n ? dryText(g.cur) : ''; return `Farm Mega Wild Drops · ${n ? `${n} stone${n === 1 ? '' : 's'} left` : 'all found'}${dt ? ` · ${dtitle(g.cur)}: ${dt}` : ''}`; },
     sprite: () => null,
     check(g) {
       if (!safe(() => E.read('Game.regionCleared', false, 'kalos'), false)) return { state: 'wait', why: 'wild stones drop once the Kalos League is beaten' };
@@ -12762,7 +12803,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     },
     finish(g) { GoalTypes.discord.finish(g); },
   };
-  MegaDrops = { dropSpots, dtitle, dmissing, whenOk, WHEN_TXT };
+  MegaDrops = { dropSpots, dtitle, dmissing, whenOk, WHEN_TXT, dryText };
   Object.assign(GoalTypes, { mdrop });
   Object.assign(GoalTypes, { discord, carrierChoices, setCarrier, trainRows, xpRateOf, xpRateReset, etaText, candyReady, candyPlan, CANDY_RULE, CANDY_AT, CANDY_MIN, candyLow, candyStock, runTake, soloLoop, loopsBack, discordSpots: SPOTS });
 })();
@@ -12978,6 +13019,14 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   Object.assign(GoalTypes, { night, nightOrder: order });
 })();
 
+// 4.0.0-beta.93 (game v0.6.26): the game opens gift days FIRST..LAST (6..25) but only up to CONFIG.NOEL.UPTO (24 for now;
+// Noel.pending() already stops there) - the texts read it, and nothing waits for a day the game hasn't opened
+function noelDays() {
+  let c = {}; try { c = Engine.get('CONFIG')?.NOEL || {}; } catch (__e) { __h('noel:days', __e); }
+  const first = +c.FIRST || 6, last = +c.LAST || 25, upto = Math.min(last, +c.UPTO || last);
+  return { first, last, upto, txt: `Dec ${first} - ${upto}`, note: upto < last ? ` (Dec ${upto + 1 === last ? last : `${upto + 1} - ${last}`} not open in the game yet)` : '' };
+}
+function parisDay(t) { try { return +new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', day: 'numeric' }).format(t + 3600_000); } catch { return new Date(t).getDate(); } }
 // goal module: noel - Christmas Gifts (game v0.5.22, Dec 6-25; Jimmy 2026-12-05: "replace the Trainer Count Event with the
 // Christmas event"). A gift each day at midnight Paris time (3 PM Pacific), opened with the game's own Open (Noel.claim,
 // the same server call as the banner on Raids). Missed days stay openable until Dec 31. Some days it's a winter shiny egg
@@ -12995,7 +13044,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   const gotText = (b) => { if (!b) return 'a gift'; if (b.k === 'mon') return `${name(b.id)} ✨ (winter shiny egg)`; const n = b.n ?? b.qty ?? b.amount; const id = String(b.id || b.k || 'gift'); return `${n != null ? n + ' ' : ''}${t(() => Casing.items ? Casing.items(id) : null) || id.replace(/-/g, ' ')}`; };
   const noel = {
     uses: 'background',
-    label: () => 'Christmas Gifts (Dec 6 - 25)',
+    label: () => `Christmas Gifts (${noelDays().txt})`,
     sprite: () => null,
     nextAt: nextParisMidnight,
     gotText,
@@ -13005,7 +13054,8 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       if (pend.length) return { state: 'ready', why: null };
       if (t(() => n.allDone(), false) || (!t(() => n.open(), false) && Date.now() > Date.parse('2026-12-31T23:00:00Z'))) return { state: 'done', why: 'all Christmas gifts opened' };
       if (!t(() => E.get('Cloud')?.user, null)) return { state: 'wait', why: 'sign in to the game to open the gifts (the game\'s rule)' };
-      const at = nextParisMidnight(); return { state: 'wait', why: `today's gift is opened - the next one comes ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` };
+      const at = nextParisMidnight(), nd = noelDays(); if (parisDay(at) > nd.upto && parisDay(at) <= nd.last && new Date(at).getMonth() === 11) return { state: 'wait', why: `every gift the game opens is opened - it opens ${nd.txt} for now${nd.note}` };
+      return { state: 'wait', why: `today's gift is opened - the next one comes ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` };
     },
     async step(g) {
       const n = N(); if (!n) return 'no Christmas Gifts in this game version';
@@ -13225,7 +13275,7 @@ var Priorities;
   const lmraid = {
     uses: 'background',
     label: () => 'Legendary Mega Raid (every week)',
-    sprite: () => safe(() => E.get('MegaRaid').boss(), null),
+    sprite: () => safe(() => E.get('MegaRaid').boss(), null) || safe(() => LmrNext.next()?.boss, null) || null,
     check(g) {
       const R = E.get('MegaRaid'), D = E.get('Game.DEX') || {};
       if (!R || !safe(() => R.unlocked(), false)) return { state: 'wait', why: 'opens once the Kalos League is beaten' };
@@ -13233,6 +13283,7 @@ var Priorities;
       // after a reload Mega said "no raid this week yet". Mega asks for it itself (the game spaces the asks 5 min apart).
       safe(() => { const pr = R.loadWeek(); if (pr?.catch) pr.catch(() => {}); });
       const b = safe(() => R.boss(), null);
+      if (!b) { const nx = safe(() => LmrNext.info(), null); if (nx) return { state: 'wait', why: nx.wait }; } // beta.93 (game v0.6.26): next week's raid, announced Wednesday
       if (!b) return { state: 'wait', why: safe(() => R.weekFailed(), false) ? 'the game\'s server did not answer which Mega this week\'s raid has - asking again within 5 minutes' : 'asking the game which Mega this week\'s raid has…' };
       const why = safe(() => R.why(b), 'locked'), nm = D[b]?.name || 'this week\'s Mega';
       if (why === 'base') return { state: 'wait', why: `${nm}: ${R.needs(b).filter((n) => !n.ok).map((n) => n.text).join(', ')} first` };
@@ -13673,7 +13724,7 @@ const Dailies = (() => {
       const pend = t(() => n.pending(), []) || [];
       if (pend.length) return { state: 'ready', line: `${pend.length} to open (Dec ${pend.join(', Dec ')})` };
       const got = E.get('Game.S')?.noel?.got || {}, today = t(() => n.today(), null), b = today != null ? got[today] : null;
-      return { state: 'done', line: b ? `opened: ${GoalTypes.noel.gotText(b)}` : 'opened', at: GoalTypes.noel.nextAt() };
+      const at = GoalTypes.noel.nextAt(), nd = noelDays(), shut = parisDay(at) > nd.upto && new Date(at).getMonth() === 11; return { state: 'done', line: (b ? `opened: ${GoalTypes.noel.gotText(b)}` : 'opened') + (shut ? ` · the game opens ${nd.txt} for now${nd.note}` : ''), at: shut ? 0 : at };
     } },
     { key: 'tower', icon: '🗼', name: 'Battle Tower', week: true, read() {
       const T = E.get('Tower'); if (!T || !t(() => T.unlocked(), false)) return { state: 'off' };
@@ -13810,7 +13861,7 @@ const Upcoming = (() => {
       const n = E.get('Noel'); if (!n || !n.open()) return;
       const pend = n.pending() || [], q = Plan.goals.some((g) => !g.done && g.type === 'noel');
       if (pend.length) push({ kind: 'noel', type: 'noel', id: 'noel', at: Date.now(), name: `Christmas gift${pend.length > 1 ? `s (${pend.length})` : ''}`, why: 'ready to open', place: 'Raids banner', queued: q });
-      else { const at = GoalTypes.noel.nextAt(); if (new Date(at).getMonth() === 11 && new Date(at).getDate() <= 25) push({ kind: 'noel', type: 'noel', id: 'noel', at, name: 'Christmas gift', why: 'next gift', place: 'Raids banner', queued: q }); }
+      else { const at = GoalTypes.noel.nextAt(); if (new Date(at).getMonth() === 11 && parisDay(at) <= noelDays().upto) push({ kind: 'noel', type: 'noel', id: 'noel', at, name: 'Christmas gift', why: 'next gift', place: 'Raids banner', queued: q }); }
     });
     // 5. the World Boss (Arceus) while you're missing some of its forms (Jimmy 2026-12-04): its capture window, or when
     //    the next edition starts. The game decides the window (WorldBoss.state); the form list comes from your Pokédex.
@@ -14370,7 +14421,7 @@ const Remote = (() => {
     const nm = Object.fromEntries([...ids].map((id) => [id, D[id]?.name || '#' + id]));
     return {
       v: 1, at: Date.now(), ver: VERSION, stat: UI.statusFor(), run: Plan.running, top: Casing.names(Plan.top || ''),
-      nm, goals, idle, gemReady: (() => { try { return GemFocus.readyCount(); } catch { return 0; } })(), money: History.homeMoney(), trades,
+      nm, goals, idle, lmrNext: (() => { try { return LmrNext.state(); } catch { return null; } })(), gemReady: (() => { try { return GemFocus.readyCount(); } catch { return 0; } })(), money: History.homeMoney(), trades,
       set: { berries: Berries.on, idle: Plan.idleOn, alerts: !!Notify.cfg.on },
       myTrade: (() => { try { return Trades.myOffer(); } catch { return null; } })(),
       acks: acks.slice(-20), re: replies,
@@ -15227,7 +15278,89 @@ const UgLab = (() => {
   return { boot, view, act, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
 })();
 
-window.__MEGA = { VERSION, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+/* ---------------------------------------------------------------------------------------------
+ * LmrNext (4.0.0-beta.93, game v0.6.26, Jimmy tapped "All 5"): next week's Legendary Mega Raid, ahead of time.
+ * The game (MegaRaid, v0.6.26): next() = { week, boss, stage } from Wednesday to Monday (Paris days), null on raid day;
+ * boss = the zone id (also the Mega's dex id), always one of MegaRaid.BOSSES. stage is only the game's teaser step by
+ * weekday (Wed 0 ... Mon 5), not progress - not used here. nextStep(id) and best(id) read only the save, so they work
+ * for next week's boss too: 7 = its capture first (fought like tier 1), 1-5 = that Elite tier, 6 = its shiny, 0 = done.
+ * open(id) / why(id) depend on the week - never used for next week's boss. The fixed rotation from 2026-12-01 only runs
+ * on the game's test builds (isLocal) and is never used.
+ * Once a day while next() names a boss whose normal form you own, Mega finds a team for the stage you'll face first, in
+ * the sealed copy (told that boss is this week's, like the Elite sheets - a preview result, never used by Mega's own
+ * tasks). Kept in mega-lmr-next (well under 2K). Reads and simulates only: nothing is sent, spent or changed.
+ * ------------------------------------------------------------------------------------------- */
+const LmrNext = (() => {
+  const E = Engine, KEY = 'mega-lmr-next', LOGK = 'mega-lmr-next-log';
+  const safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const R = () => E.get('MegaRaid');
+  let busy = false, err = '';
+  const next = () => safe(() => { const r = R(); const n = r?.next?.(); return n && n.boss != null && (r.BOSSES || []).includes(+n.boss) ? { week: String(n.week), boss: +n.boss } : null; }, null);
+  const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
+  const write = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (__e) { __h('lmrnext:write', __e); } };
+  const D = () => E.get('Game.DEX') || {};
+  const nameOf = (id) => D()[+id]?.name || '#' + id;
+  const baseOf = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id;
+  const owned = (id) => { const r = R(); const v = safe(() => r.ready(+id), undefined); if (typeof v === 'boolean') return v; const nd = safe(() => r.needs(+id), null); return Array.isArray(nd) ? nd.every((x) => x.ok) : false; };
+  const types = (id) => (D()[+id]?.types || []).map((t) => String(t)[0].toUpperCase() + String(t).slice(1)).join('/');
+  // the raid day = the next Tuesday in Paris: it opens at Paris midnight (3 PM Monday Pacific) and runs 24 hours
+  function opensAt(now = Date.now()) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
+    const since = ((+p.hour % 24) * 3600 + +p.minute * 60 + +p.second) * 1000;
+    let k = (2 - wd + 7) % 7; if (k === 0) k = 7;
+    return now - since + k * 86_400_000;
+  }
+  const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' });
+  const hr = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric' });
+  const stageTxt = (s) => (s === 7 ? 'capture' : s === 6 ? 'shiny stage' : s ? 'Elite tier ' + s : '');
+  // what the screens show
+  function info() {
+    const n = next(); if (!n) return null;
+    const at = opensAt(), base = baseOf(n.boss), own = owned(n.boss), stage = +safe(() => R().nextStep(n.boss), 0) || 0;
+    const s = read(), team = s && s.week === n.week && +s.boss === n.boss ? s : null;
+    return { ...n, name: nameOf(n.boss), types: types(n.boss), base, baseName: nameOf(base), owned: own, stage, at, team, busy, err,
+      wait: `Next raid: ${nameOf(n.boss)} · ${when(at)} → ${hr(at + 86_400_000)} · you ${own ? 'own' : 'don\'t own'} ${nameOf(base)}` };
+  }
+  function teamTxt(t) { return `${t.names.join(', ')} · ${Math.round(t.win * 100)}% win on its ${stageTxt(t.stage)} (game engine in the sealed copy, ${t.n} fights, ${new Date(t.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})`; }
+  // the line on the Tasks picker's Legendary Mega Raid card
+  function row(esc) {
+    const x = info();
+    if (!x) {
+      const b = safe(() => R().boss(), null);
+      return b ? '' : `<div class="note" style="margin-top:6px"><b>Next Raid:</b> not announced yet (the game announces it Wednesday).</div>`;
+    }
+    const ts = x.stage === 0 ? 'nothing left to fight on this Mega (capture, Elite I-V and its shiny are done)' : !x.owned ? `waits until you own ${esc(x.baseName)} (the game's entry rule)` : x.team ? esc(teamTxt(x.team)) : x.busy ? 'running in the sealed copy…' : x.err ? `not yet - ${esc(x.err)}` : 'runs once a day in the sealed copy (soon)';
+    return `<div class="note" style="margin-top:6px"><b>Next Raid:</b> ${esc(x.name)} (${esc(x.types)}) · opens ${esc(when(x.at))} · you ${x.owned ? 'own' : 'don\'t own'} ${esc(x.baseName)}<div style="margin-top:3px"><b>Team search:</b> ${ts}</div></div>`;
+  }
+  // for the phone
+  const state = () => { const x = info(); return x ? { boss: x.boss, name: x.name, week: x.week, owned: x.owned, stage: x.stage, at: x.at, team: x.team ? x.team.names : null, win: x.team ? x.team.win : null } : null; };
+  const fighting = () => { const a = E.get('Game.S')?.adv || {}; return !!(a.league || a.tower || +a.zone?.elite || (a.zone && a.battle)); };
+  async function tick() {
+    if (busy) return;
+    const n = next(); if (!n) return;
+    // once a week in the log
+    if (safe(() => localStorage.getItem(LOGK), '') !== n.week) { try { localStorage.setItem(LOGK, n.week); } catch (__e) { __h('lmrnext:log', __e); } Log.add(`Legendary Mega Raid next week: ${nameOf(n.boss)} (announced by the game) - opens ${when(opensAt())}`); }
+    if (!owned(n.boss)) return;
+    const stage = +safe(() => R().nextStep(n.boss), 0) || 0; if (!stage) return;
+    const s = read(); if (s && s.week === n.week && +s.boss === n.boss && s.stage === stage && Date.now() - s.at < 20 * 3600_000) return;
+    if (!safe(() => Lab.usable(), false)) { err = 'waiting for the sealed copy'; return; }
+    if (fighting()) return;
+    busy = true; err = '';
+    try {
+      const tier = stage === 7 ? 1 : stage; // the capture is fought like tier 1 (the game: step 7 = S 1)
+      const r = await Sim.search(n.boss, { tier, preview: n.boss });
+      if (!r?.engine || !r.team?.length) { err = 'the sealed copy did not finish it - trying again in 30 minutes'; return; }
+      const t = { week: n.week, boss: n.boss, stage, uids: r.team.map((m) => m.uid), names: r.team.map((m) => nameOf(m.id) + (m.shiny ? ' ✨' : '')), win: Math.round((+r.final.ko || 0) * 1000) / 1000, n: +r.final.rounds || 0, at: Date.now() };
+      write(t);
+      Log.add(`Legendary Mega Raid next week (${nameOf(n.boss)}): team found ahead of time for its ${stageTxt(stage)} - ${teamTxt(t)}`);
+    } catch (e) { err = 'the sealed copy could not run it (' + String(e?.message || e).slice(0, 60) + ') - trying again in 30 minutes'; __h('lmrnext:search', e); } finally { busy = false; }
+  }
+  setTimeout(() => { tick(); setInterval(tick, 30 * 60_000); }, 3 * 60_000);
+  return { next, info, row, state, tick, opensAt, read };
+})();
+
+window.__MEGA = { VERSION, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
