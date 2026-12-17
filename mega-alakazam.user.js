@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.85
+// @version      4.0.0-beta.86
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.85';
+const VERSION = '4.0.0-beta.86';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6928,7 +6928,7 @@ function dcShinyCard(esc) {
     const base = mg.base; if (seen.has(base) || !D[base] || D[base].legendary || D[base].mythical) continue; seen.add(base);
     let d = null; try { d = TierList.detail(base); } catch { d = null; } if (!d) continue;
     const self = d.self.find((x) => String(x.name).toLowerCase() === String(D[base].name).toLowerCase());
-    const megasOn = d.megas.filter((x) => x.labels.length);
+    const megasOn = d.megas.filter((x) => x.labels.length && baseOf(x.id) === base); // its own Mega(s), not a family member's (Gallade's for Gardevoir)
     if (!self || !self.labels.length || !megasOn.length) continue;
     const egg = rootOf(base); // the family's first stage, which is what hatches
     if ((C.NO_EGG || []).includes(egg) || (C.NO_EGG || []).includes(base)) continue;
