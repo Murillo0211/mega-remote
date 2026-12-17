@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.78
+// @version      4.0.0-beta.79
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.78';
+const VERSION = '4.0.0-beta.79';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6685,9 +6685,12 @@ function eliteSheetsCard(esc) {
   const mons = (() => { try { return everyMon(); } catch { return []; } })();
   const F = E.get('FORMS'), baseOf = (id) => { try { return +F.baseOf(+id) || +id; } catch { return +id; } };
   const ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  // beta.79: only Megas fold into their species - other forms are their own Pokémon (a Darmanitan is not a Zen Mode one)
+  const megaIds = new Set(((F && F.LIST) || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
+  const sp0 = (x) => megaIds.has(+x) ? baseOf(x) : +x;
   const mine = (id, shinyNeeded) => {
-    const want = new Set([+id, baseOf(id)]);
-    const L = mons.filter((m) => want.has(+m.id) || want.has(baseOf(m.id)));
+    const k = sp0(id);
+    const L = mons.filter((m) => sp0(m.id) === k);
     const score = (m) => (+m.rank || 0) * 10 + ((!shinyNeeded || m.shiny) ? 5 : 0) + (+m.level || 0) / 100;
     return L.sort((a, b) => score(b) - score(a))[0] || null;
   };
