@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.83
+// @version      4.0.0-beta.84
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.83';
+const VERSION = '4.0.0-beta.84';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -10032,7 +10032,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           let got = null, lootRec = null;
           try { got = u.collect(sl.id); } catch (e) { Log.add('Underground: could not bring a run home (' + (e?.message || e) + ')'); continue; }
           try { lootRec = got ? UgLoot.read(got, sl) : null; } catch (__e) { __h('70-plan-04-underground:loot', __e); }
-          const top = got?.floor != null ? (+got.from || +sl.from || 1) + +got.floor - 1 : (reached != null ? (+sl.from || 1) + +reached - 1 : null);
+          // beta.84: the game's floor IS the floor reached (its record, U.best, takes it as is, and the run times only fit that)
+          // - beta.63 wrongly added the start floor, so runs from floor 100 showed 99 floors too deep
+          const top = got?.floor != null ? +got.floor : (reached != null ? +reached : null);
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:184', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:185', __e); }
           Log.add(`Underground bay ${(sl.bay || 0) + 1}: back from floor ${top ?? '?'} (${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')})${lootRec ? ' · ' + UgLoot.line(lootRec) : ''}`);
@@ -12026,6 +12028,8 @@ const Plan = (() => {
 const UgLoot = (() => {
   const KEY = 'mega-ug-loot';
   let runs = []; try { runs = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (__e) { __h('ugloot:load', __e); }
+  // beta.84: runs saved by beta.63-83 had the start floor added to the floor reached - take it back off, once
+  try { if (localStorage.getItem('mega-ug-fix84') !== '1') { runs = runs.map((r) => (+r.from > 1 ? { ...r, floor: (+r.floor || 0) - (+r.from - 1) } : r)); localStorage.setItem(KEY, JSON.stringify(runs)); localStorage.setItem('mega-ug-fix84', '1'); } } catch (__e) { __h('ugloot:fix84', __e); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(runs.slice(-150))); } catch (__e) { __h('ugloot:save', __e); } };
   function read(got, sl) {
     const L = got?.loot; if (!L) return null;
@@ -12033,7 +12037,7 @@ const UgLoot = (() => {
     const geo = (L.geodes || []).map((x) => +x || 0), candy = +(L.items || {})['rare-candy'] || 0;
     const value = Math.round((+L.shards || 0) + (+L.money || 0) / 5000 + geo.reduce((a, x, t) => a + x * (+P[t] || 0) / 2, 0) + candy * 20);
     const from = +got.from || +sl.from || 1;
-    return { at: Date.now(), from, floor: from + (+got.floor || 0) - 1, ms: Math.max(0, +sl.end - +sl.start) || 0, value, shards: +L.shards || 0, money: +L.money || 0, geo, candy, items: Object.values(L.items || {}).reduce((a, x) => a + (+x || 0), 0) };
+    return { at: Date.now(), from, floor: +got.floor || 0, ms: Math.max(0, +sl.end - +sl.start) || 0, value, shards: +L.shards || 0, money: +L.money || 0, geo, candy, items: Object.values(L.items || {}).reduce((a, x) => a + (+x || 0), 0) };
   }
   const hm = (ms) => { const m = Math.round(ms / 60_000); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
   const n = (x) => Math.round(+x || 0).toLocaleString();
