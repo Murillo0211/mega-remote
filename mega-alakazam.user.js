@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.80
+// @version      4.0.0-beta.81
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.80';
+const VERSION = '4.0.0-beta.81';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6822,12 +6822,14 @@ const SheetMaker = (() => {
       st.phase = `${k === 'main' ? 'main team' : 'Team ' + k} · 200 fights per stage`;
       const stv = await stages(R.team, [1, 2, 3, 4, 5, 6]);
       out.teams[k] = { team: R.team.map((x) => ({ id: x.id, shiny: x.shiny, normalLegend: x.t === 'L' && !x.shiny, taste: TST[tasteOf(x.id)[0]] })), st: stv };
-      const opts = []; for (const [i, L] of Object.entries(R.alts)) { const a = (L || [])[0]; if (a && (k === 'B' || +i !== 1)) opts.push({ i: +i, a }); }
+      // beta.81: a slot's best alternative can be the Pokémon the search then put in that slot (or in another one) - skip those
+      const inTeam = new Set(R.team.map((x) => D[x.id]?.name));
+      const opts = []; for (const [i, L] of Object.entries(R.alts)) { const a = (L || []).find((x) => !inTeam.has(D[x.id]?.name)); if (a && (k === 'B' || +i !== 1)) opts.push({ i: +i, a }); }
       opts.sort((x, y) => y.a.metric - x.a.metric);
       const seen = new Set(); out.repl[k] = [];
       for (const o of opts) { if (seen.has(o.a.id) || out.repl[k].length >= 4) continue; seen.add(o.a.id); const t = R.team.slice(); t[o.i] = { ...R.team[o.i], id: o.a.id }; out.repl[k].push({ from: R.team[o.i].id, to: o.a.id, st: await stages(t, [4, 5, 6]) }); }
       if (k !== 'B') {
-        const L = (R.alts[1] || []).filter((x) => x.rate >= (R.cur ? R.cur.rate : 1) - 0.15).slice(0, 4);
+        const L = (R.alts[1] || []).filter((x) => x.id !== R.team[1].id && x.rate >= (R.cur ? R.cur.rate : 1) - 0.15).slice(0, 4);
         for (const x of L) { const t = R.team.slice(); t[1] = { id: x.id, shiny: true, t: 'M' }; out.megas[k].push({ id: x.id, note: 'replaces ' + D[R.team[1].id].name, st: await stages(t, [4, 5, 6]) }); }
       }
     }
@@ -6850,6 +6852,7 @@ const SheetMaker = (() => {
     } finally { running = false; st.boss = null; }
   }
   function setOn(v) { try { localStorage.setItem(RUN, v ? '1' : '0'); } catch (__e) { __h('sheetmaker:run', __e); } if (v) setTimeout(loop, 500); }
+  try { if (localStorage.getItem('mega-es-fix81') !== '1') { localStorage.setItem('mega-es-fix81', '1'); const m = made(); if (Object.keys(m).length) { wr(MADE, {}); } } } catch (__e) { __h('sheetmaker:fix81', __e); } // beta.80 sheets could list a Pokémon as its own replacement: made again
   setTimeout(() => { if (on()) loop(); }, 90_000); // after a reload: carry on once the page has settled
   return { st, on, setOn, made, skipped, queue, loop };
 })();
