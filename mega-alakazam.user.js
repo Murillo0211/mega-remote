@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.89
+// @version      4.0.0-beta.90
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.89';
+const VERSION = '4.0.0-beta.90';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -14021,6 +14021,78 @@ const Updater = (() => {
     const r = await fetch(raw + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('GitHub said ' + r.status); return await r.text();
   }
   let latest = null, checkedAt = 0, err = null, got = null;
+  // 4.0.0-beta.90 (Jimmy 2026-12-17, "move the update to the Mac disk"): the downloaded update (1.4 M characters) no longer
+  // sits in the page storage (2,450K shared with the game save). It is kept in IndexedDB "mega-update" on the Mac's
+  // disk; the page storage keeps only a small starter under mega-next-code. The loader in every Tampermonkey copy
+  // (2.20.15 included) runs that starter as before; the starter holds the game's bundle tag back, reads the full
+  // copy from the disk, runs it, then lets the bundle (and any script queued after it) in, in order. A missing,
+  // slow (10 s) or crashing disk copy reloads the page: the loader's try count (3) then falls back as before.
+  const DISK = 'mega-update';
+  const disk = (mode, fn) => new Promise((res, rej) => {
+    const rq = indexedDB.open(DISK, 1);
+    rq.onupgradeneeded = () => { try { rq.result.createObjectStore('code'); } catch (__e) { __h('79-update:disk-up', __e); } };
+    rq.onerror = () => rej(rq.error || new Error('IndexedDB would not open'));
+    rq.onsuccess = () => {
+      const db = rq.result; let tx, out;
+      try { tx = db.transaction('code', mode); out = fn(tx.objectStore('code')); } catch (e) { db.close(); rej(e); return; }
+      tx.oncomplete = () => { db.close(); res(out && 'result' in out ? out.result : undefined); };
+      tx.onerror = tx.onabort = () => { db.close(); rej(tx.error || new Error('IndexedDB write failed')); };
+    };
+  });
+  const diskGet = (k) => disk('readonly', (st) => st.get(k));
+  const diskPut = (k, rec) => disk('readwrite', (st) => { st.put(rec, k); });
+  // runs in place of the full copy: the old loader wants window.__MEGA_HOT_OK right away, so it says yes and
+  // finishes the job itself. Plain ES5, no Mega helpers: it runs before anything else exists.
+  function diskStarter(v) {
+    window.__MEGA_HOT_OK = v;
+    var BUNDLE = /\/bundle\/app\.[\w]+\.js(?:[?#]|$)/, N = Node.prototype, realA = N.appendChild, realI = N.insertBefore, held = [], done = false;
+    var hold = function (name, real) { return function (node, ref) { if (!done && node instanceof HTMLScriptElement && (held.length || BUNDLE.test(node.src || ''))) { held.push([this, name, node, ref]); return node; } return real.apply(this, arguments); }; };
+    N.appendChild = hold('appendChild', realA); N.insertBefore = hold('insertBefore', realI);
+    var release = function () { N.appendChild = realA; N.insertBefore = realI; };
+    var note = function (why) { try { localStorage.setItem('mega-disk-err', JSON.stringify({ v: v, at: Date.now(), why: String(why).slice(0, 160) })); } catch (e) { /* storage full: the reload still happens */ } };
+    var fail = function (why) { if (done) return; done = true; clearTimeout(timer); release(); held.length = 0; note(why); setTimeout(function () { location.reload(); }, 300); };
+    var timer = setTimeout(function () { fail('the disk copy took over 10 s'); }, 10000);
+    try {
+      var rq = indexedDB.open('mega-update', 1);
+      rq.onupgradeneeded = function () { try { rq.result.createObjectStore('code'); } catch (e) { /* already there */ } };
+      rq.onerror = function () { fail('IndexedDB would not open: ' + (rq.error && rq.error.message)); };
+      rq.onsuccess = function () {
+        var db = rq.result, g;
+        try { g = db.transaction('code', 'readonly').objectStore('code').get('next'); } catch (e) { db.close(); fail('no disk copy: ' + (e && e.message)); return; }
+        g.onerror = function () { db.close(); fail('the disk copy could not be read'); };
+        g.onsuccess = function () {
+          db.close(); if (done) return;
+          var r = g.result;
+          if (!r || r.v !== v || typeof r.code !== 'string' || r.code.indexOf('window.__MEGA_HOT_OK') < 0) { fail('the disk copy is missing or is not ' + v); return; }
+          done = true; clearTimeout(timer); release();
+          window.__MEGA_HOT_OK = null; // the full copy sets it again at its last line
+          var s = document.createElement('script'); s.textContent = r.code; (document.head || document.documentElement).appendChild(s); s.remove();
+          if (window.__MEGA_HOT_OK !== v) { window.__MEGA_HOT = null; held.length = 0; note('the disk copy crashed while loading'); setTimeout(function () { location.reload(); }, 300); return; }
+          held.splice(0).forEach(function (h) { try { if (h[1] === 'insertBefore' && h[3] && h[3].parentNode === h[0]) h[0].insertBefore(h[2], h[3]); else h[0].appendChild(h[2]); } catch (e) { /* that tag is lost; the Hook's retry reloads if it was the bundle */ } });
+        };
+      };
+    } catch (e) { fail(e && e.message || e); }
+  }
+  const starterFor = (v) => `/* Mega ${v} - starter: the full copy is on the Mac's disk (IndexedDB mega-update) */(${diskStarter.toString()})(${JSON.stringify(v)});`;
+  const isStarter = (code) => typeof code === 'string' && code.length < 50_000 && code.includes('IndexedDB mega-update');
+  // keep a full copy on the disk; the page storage gets the starter. Read back before the starter goes in.
+  async function toDisk(v, code) {
+    await diskPut('next', { v, code, at: Date.now() });
+    const back = await diskGet('next');
+    if (!back || back.v !== v || back.code !== code) throw new Error('the disk copy did not read back the same');
+    localStorage.setItem('mega-next-code', starterFor(v)); localStorage.setItem('mega-next-ver', v);
+  }
+  // first run of a version with this change: move full copies still in the page storage to the disk
+  async function moveToDisk() {
+    try {
+      const v = localStorage.getItem('mega-next-ver'), code = localStorage.getItem('mega-next-code');
+      const pv = localStorage.getItem('mega-prev-ver'), pc = localStorage.getItem('mega-prev-code');
+      let freed = 0;
+      if (pv && pc && !isStarter(pc)) { await diskPut('prev', { v: pv, code: pc, at: Date.now() }); const b = await diskGet('prev'); if (b && b.code === pc) { localStorage.removeItem('mega-prev-code'); localStorage.removeItem('mega-prev-ver'); freed += pc.length; } }
+      if (v && code && !isStarter(code)) { await toDisk(v, code); freed += code.length - starterFor(v).length; }
+      if (freed > 0) { try { Log.add(`moved the kept update to the Mac's disk - ${Math.round(freed / 1000)}K of page storage freed`); } catch (__e) { __h('79-update:moved', __e); } }
+    } catch (e) { try { Log.add(`couldn't move the kept update to the Mac's disk (${e?.message || e}) - it stays in the page storage`); } catch (__e) { __h('79-update:move', __e); } }
+  }
   try { const v = localStorage.getItem('mega-next-ver'); if (v && localStorage.getItem('mega-next-code')) got = v; } catch (__e) { __h('79-update:21', __e); }
   // download the new version itself, so a plain reload runs it (see the header). Kept only if it's
   // really that version, and only while the page's storage has room - the game save always comes first.
@@ -14030,6 +14102,18 @@ const Updater = (() => {
     try {
       const code = await getFile('mega-alakazam.user.js', SCRIPT);
       if (code.length < 100_000 || !new RegExp('@version\\s+' + v.replace(/\./g, '\\.') + '\\s').test(code) || !code.includes('window.__MEGA_HOT_OK')) return false;
+      // keep the version running now (if it came this way) on the disk too, so a bad update can go back to it
+      try {
+        if (window.__MEGA_HOT === VERSION) {
+          const cur = await diskGet('next').catch(() => null);
+          if (cur && cur.v === VERSION) await diskPut('prev', cur);
+          else { const lc = localStorage.getItem('mega-next-code'); if (lc && !isStarter(lc) && localStorage.getItem('mega-next-ver') === VERSION) await diskPut('prev', { v: VERSION, code: lc, at: Date.now() }); }
+        }
+        await toDisk(v, code);
+        localStorage.removeItem('mega-prev-code'); localStorage.removeItem('mega-prev-ver');
+        localStorage.setItem('mega-next-try', '0'); localStorage.removeItem('mega-next-bad');
+        got = v; return true;
+      } catch (e) { try { Log.add(`couldn't keep update ${v} on the Mac's disk (${e?.message || e}) - trying the page storage`); } catch (__e) { __h('79-update:disk', __e); } }
       let used = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^mega-(next|prev)-/.test(k)) used += k.length + (localStorage.getItem(k) || '').length; }
       // 2.20.13: Mega passed 1 MB and the old 1.8 M limit refused it (the browser allows about 2.6 M characters here)
       // 3.0.0-beta.92: 2.2 M was hit at beta.90 (used 1.06 M + code 1.17 M) and the update was skipped with no word in the log -
@@ -14090,6 +14174,18 @@ const Updater = (() => {
     // first run of this version: self-test once the game is up; a failure rolls back to the version before
     if (localStorage.getItem('mega-tested-ver') !== VERSION) setTimeout(firstTest, 90_000);
   }
+  // which copy runs after a failed self-test: the one before it, from the disk first, then the page storage, else Tampermonkey's
+  async function rollBack() {
+    let pv = localStorage.getItem('mega-prev-ver'); const pc = localStorage.getItem('mega-prev-code');
+    let back = null; try { back = await diskGet('prev'); } catch (__e) { __h('79-update:rb-read', __e); }
+    if (back && back.v && back.v !== VERSION && typeof back.code === 'string') {
+      try { await toDisk(back.v, back.code); pv = back.v; localStorage.setItem('mega-next-try', '0'); } catch (__e) { __h('79-update:rb-disk', __e); back = null; }
+    } else back = null;
+    if (back) { /* going back to the disk copy */ }
+    else if (pv && pc && pv !== VERSION) { localStorage.setItem('mega-next-code', pc); localStorage.setItem('mega-next-ver', pv); localStorage.setItem('mega-next-try', '0'); }
+    else { pv = null; localStorage.removeItem('mega-next-code'); localStorage.removeItem('mega-next-ver'); }
+    return pv;
+  }
   async function firstTest() {
     if (!Engine.ready()) { setTimeout(firstTest, 30_000); return; }
     let r = null; try { r = await Health.selfTest('first run of ' + VERSION); } catch (e) { r = { failed: 1, results: [{ name: 'self-test', detail: String(e?.message || e) }] }; }
@@ -14099,10 +14195,8 @@ const Updater = (() => {
       try { Notify.send('problem', `Mega ${VERSION} failed its self-test`, `${r.failed} check(s) failed: ${why}. It keeps running; tell Claude.`); } catch (__e) { __h('79-update:93', __e); }
       localStorage.setItem('mega-tested-ver', VERSION); return;
     }
-    const pv = localStorage.getItem('mega-prev-ver'), pc = localStorage.getItem('mega-prev-code');
     localStorage.setItem('mega-next-bad', VERSION);
-    if (pv && pc && pv !== VERSION) { localStorage.setItem('mega-next-code', pc); localStorage.setItem('mega-next-ver', pv); localStorage.setItem('mega-next-try', '0'); }
-    else { localStorage.removeItem('mega-next-code'); localStorage.removeItem('mega-next-ver'); }
+    const pv = await rollBack();
     try { Log.add(`rolling back: Mega ${VERSION} failed its self-test (${why}) - going back to ${pv || 'the Tampermonkey copy'}`); } catch (__e) { __h('79-update:100', __e); }
     try { Notify.send('problem', `Mega ${VERSION} rolled back`, `It failed its self-test (${why}), so Mega went back to ${pv || 'the Tampermonkey copy'} by itself. Tell Claude.`); } catch (__e) { __h('79-update:101', __e); }
     reloadNow('reloading into the version before');
@@ -14133,7 +14227,8 @@ const Updater = (() => {
     setTimeout(tick, 1500);
   }
   function boot() {
-    autoContinue(); setTimeout(afterLoad, 5_000); setTimeout(check, 15_000); setInterval(check, 10 * 60_000); setInterval(autoReload, 60_000); }
+    autoContinue(); setTimeout(afterLoad, 5_000); setTimeout(moveToDisk, 12_000); setTimeout(check, 15_000);
+    try { const de = JSON.parse(localStorage.getItem('mega-disk-err') || 'null'); if (de) { localStorage.removeItem('mega-disk-err'); setTimeout(() => { try { Log.add(`the starter for ${de.v} reloaded the game at ${new Date(de.at).toLocaleTimeString()}: ${de.why}`); } catch (__e) { __h('79-update:de', __e); } }, 6_000); } } catch (__e) { __h('79-update:de0', __e); } setInterval(check, 10 * 60_000); setInterval(autoReload, 60_000); }
   // after you click Update: Tampermonkey's page opens in a new tab; when you come back to the game tab
   // (you pressed Update there), Mega reloads the game so the new version runs
   function install() {
@@ -14143,7 +14238,7 @@ const Updater = (() => {
     setTimeout(() => { document.addEventListener('visibilitychange', back); window.addEventListener('focus', back); }, 800);
   }
   function reloadNow(why) { try { Decisions.save(); } catch (__e) { __h('79-update:139', __e); } try { Log.add(why || 'reloading the game'); } catch (__e) { __h('79-update:139', __e); } try { E.call('Game.save'); } catch (__e) { __h('79-update:139', __e); } setTimeout(() => location.reload(), 1500); }
-  return { boot, check, install, reloadNow, setAuto, setContinue, get autoContinue() { return contOn() !== false; }, get downloaded() { return got; }, get auto() { return autoOn() !== false; }, get available() { return latest && newer(latest, VERSION) ? latest : null; }, get info() { return { latest, checkedAt, err }; } };
+  return { boot, check, install, reloadNow, setAuto, setContinue, get autoContinue() { return contOn() !== false; }, get downloaded() { return got; }, get auto() { return autoOn() !== false; }, get available() { return latest && newer(latest, VERSION) ? latest : null; }, get info() { return { latest, checkedAt, err }; }, moveToDisk, rollBack, diskStatus: async () => { const n = await diskGet('next').catch(() => null), p = await diskGet('prev').catch(() => null); const c = localStorage.getItem('mega-next-code') || ''; return { next: n && { v: n.v, chars: n.code.length }, prev: p && { v: p.v, chars: p.code.length }, pageCopy: c ? (isStarter(c) ? 'starter' : 'full') : 'none', pageChars: c.length }; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -14847,7 +14942,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
