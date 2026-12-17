@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.94
+// @version      4.0.0-beta.95
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.94';
+const VERSION = '4.0.0-beta.95';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3953,7 +3953,7 @@ const NeedCard = (() => {
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
   return `<select class="sel" data-act="${actFrom}"${d}><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' ? 'selected' : ''}>Start at floor ${f}</option>`).join('')}</select>`
-    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (raises your record)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
+    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
  * The options for one kind of goal (what used to sit under "Add a goal" on the Plan tab); the Tasks
@@ -10039,7 +10039,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // runs = 2 while searching (fast); the finalists get FINAL_RUNS and are judged on a BAD run, not the average
   // (Jimmy 2026-11-22: estimates ran ~13 floors high - 5 of 10 teams stopped at 99, in front of floor 100's guard).
   // With: deep / cleared = the 25th percentile (one run in four does worse), med = the middle run.
-  const FINAL_RUNS = 12, FINALISTS = 4;
+  // 4.0.0-beta.95 (Jimmy tapped "Fix both, then go deep"): Deepest Floor plays 6 finalists x 40 runs (most loot stays 4 x 12)
+  const FINAL_RUNS = 12, FINALISTS = 4, DEEP_RUNS = 40, DEEP_FINALISTS = 6;
   const q = (a, p) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; };
   async function depth(team, theme, from, runs = 2) {
     const deeps = [], cls = []; let value = 0;
@@ -10059,7 +10060,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // A run that clears nothing (a start above what the team can handle: it loses to that floor's guard) is never
   // picked. "Deepest": floors past your record count most, then floors cleared (loot and XP on every one of them).
   const record = () => { try { return +U().best() || 0; } catch { return 0; } };
-  const scoreOf = (d, aim) => (d.cleared < 1 ? -1e9 + d.cleared : aim === 'loot' ? d.value + d.deep : Math.max(0, d.deep - record()) * 1e6 + d.cleared * 1000 + d.value / 1e6);
+  // beta.95: "Deepest" = the highest floor reached (a bad run's, 1 in 4 does worse, once the finalists are played) and
+  // nothing else - before, floors past the record counted first and floors cleared broke ties, so a lower start could win
+  const scoreOf = (d, aim) => (d.cleared < 1 ? -1e9 + d.cleared : aim === 'loot' ? d.value + d.deep : d.deep * 1000 + d.cleared + d.value / 1e9);
   // the Pokémon worth trying for this bay: the strongest, plus the best against the theme's types and the guards of
   // the floors the run starts at (a guard every GUARD_EVERY floors, x GUARD_MULT strength - the start floor's
   // guard is the first wall: a plain Lv 100 team lost to it on floor 100)
@@ -10157,8 +10160,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!better) break;
     }
     let fin = null;
-    for (const { t } of [...seen.values()].sort((a, b) => b.v - a.v).slice(0, FINALISTS)) {
-      const d = await depth(t, theme, from, FINAL_RUNS), v = scoreOf(d, aim);
+    const deep = aim !== 'loot';
+    for (const { t } of [...seen.values()].sort((a, b) => b.v - a.v).slice(0, deep ? DEEP_FINALISTS : FINALISTS)) {
+      const d = await depth(t, theme, from, deep ? DEEP_RUNS : FINAL_RUNS), v = scoreOf(d, aim);
       if (!fin || v > fin.v) fin = { t, d, v };
     }
     if (fin) { team = fin.t; bestD = fin.d; }
@@ -10179,6 +10183,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     return win;
   }
 
+  // beta.95: Jimmy's choice on the publish card - switch his Underground task to Deepest Floor once (UG_DEEP_ONCE)
+  const UG_DEEP_ONCE = true; // Jimmy tapped "Publish and use Deepest" (Dec 17, 3:52 PM)
+  setTimeout(() => { try { if (!UG_DEEP_ONCE || localStorage.getItem('mega-ug-deep95') === '1') return; localStorage.setItem('mega-ug-deep95', '1'); const gs = Plan.goals.filter((g) => !g.done && g.type === 'under' && g.aim === 'loot'); if (!gs.length) return; for (const g of gs) g.aim = 'deep'; Plan.save(); Log.add('Underground: aim switched to Deepest Floor (Jimmy\'s tap on the beta.95 card)'); } catch (__e) { __h('70-plan-under:deep95', __e); } }, 20_000);
   const under = {
     uses: 'background',
     label: (g) => `Underground · ${g.from === 'auto' ? 'best start floor' : 'from floor ' + (g.from || 1)} · ${g.aim === 'loot' ? 'most loot' : 'deepest floor'}`,
@@ -15120,13 +15127,15 @@ const UgLab = (() => {
       saveHist();
     });
   }
-  // "Best for this theme": the same kind of search as the Underground task, over ALL your Pokémon (a what-if: used-today
-  // and away ones count too, and are marked), judged on a bad run (1 in 4 does worse), then the average
+  // "Best for this theme": the same kind of search as the Underground task, judged on a bad run (1 in 4 does worse), then
+  // the average. beta.95 (Jimmy tapped "Fix both, then go deep"): Pokémon used today (Underground.today().used) or out on
+  // an expedition now (S.under.slots) are skipped - the game won't send them again today; Pick by Hand still marks them
   async function best() {
     return job('Searching your Pokémon', async () => {
       const key = st.theme, from = st.from, size = +(E.get('CONFIG')?.UNDERGROUND?.TEAM) || 3;
-      const pool = mons().slice().sort((a, b) => b.level - a.level || power(b) - power(a));
-      if (pool.length < size) throw new Error(`only ${pool.length} Pokémon`);
+      const U0 = used(), away = inBay(), all = mons(), pool = all.filter((m) => !U0[m.uid] && !away.has(m.uid)).sort((a, b) => b.level - a.level || power(b) - power(a));
+      const skipped = all.length - pool.length; st.skipped = skipped;
+      if (pool.length < size) throw new Error(`only ${pool.length} Pokémon free today (${skipped} used today or out underground)`);
       const norm = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
       const by = new Map(); for (const m of pool) { const k = norm(nm(m.id)); const o = by.get(k); if (!o || m.level > o.level || (m.level === o.level && (m.rank || 0) > (o.rank || 0))) by.set(k, m); }
       const guide = (safe(() => GemFocus.LISTS.UG[key], []) || []).map((n) => by.get(norm(n))).filter(Boolean);
@@ -15156,7 +15165,7 @@ const UgLab = (() => {
       for (const { t } of [...seen.values()].sort((a, b) => b.v - a.v).slice(0, FINALISTS)) { if (st.stop) break; const v = await score(t, FINAL_RUNS); if (!fin || v > fin.v) fin = { t, v }; }
       if (fin) team = fin.t;
       st.team = team.map((m) => m.uid); st.res = null; st.whatif = null;
-      st.note = `Best for ${themeName(key)} from floor ${from}: searched ${short.length} of your Pokémon in the game's simulator`;
+      st.note = `Best for ${themeName(key)} from floor ${from}: searched ${short.length} of your Pokémon in the game's simulator${skipped ? ` · skipped ${skipped} used today or out underground (the game won't send them again today)` : ''}`;
     });
   }
   // the levers, each a what-if on copies, against the same team at the same runs
