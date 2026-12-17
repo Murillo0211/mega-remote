@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.87
+// @version      4.0.0-beta.88
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.87';
+const VERSION = '4.0.0-beta.88';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6569,7 +6569,7 @@ const GemFocus = (() => {
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in hand'}</h3>`;
         h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
-          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button></div>`; }).join('');
+          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return (Engine.get('Underground').rankOf(r.m)?.kinds || []).length > 1; } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
           const by = new Map(); for (const r of wait) { const k = /level 100/i.test(r.why) ? 'Lv 100' : /underground/i.test(r.why) ? 'it to come back from the Underground' : r.why; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -6764,15 +6764,7 @@ function eliteSheetsCard(esc) {
     // rank up
     if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ Rank V - nothing to rank</div>`;
     else {
-      const ro = (() => { try { return U.rankOf(m); } catch { return null; } })();
-      if (!ro || ro.why) h += `<div class="warn" style="margin-top:4px">Rank up: ${esc(ro?.why || 'the game won\'t say')}</div>`;
-      else {
-        const one = (ro.kinds || []).filter((k) => k.have >= ro.need);
-        const mix = !one.length ? (() => { try { return U.rankSplit(m); } catch { return null; } })() : null;
-        const btn = (split, label) => { const sp = Object.entries(split).map(([k, n]) => `${k}=${n}`).join(','), txt = Object.entries(split).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + '); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(sp)}" data-rank="${r}" data-id="${m.id}" style="width:auto;margin:4px 6px 0 0">Rank ${ROM[ro.next]} · ${esc(label || txt)}</button>`; };
-        h += `<div style="margin-top:4px">Rank ${ROM[r]} → ${ROM[ro.next]}: needs ${ro.need} gem${ro.need === 1 ? '' : 's'} (you have ${ro.have})</div>`;
-        if (one.length) h += one.map((k) => btn({ [k.key]: ro.need })).join(''); else if (mix) h += btn(mix); else h += `<div class="warn">Not enough gems yet - fuse or buy them in Rank Up › Gems.</div>`;
-      }
+      h += tlRankPanel(m, 'es|' + m.uid, esc); // beta.88: the same gem picker as everywhere (whole-type buttons, or +/- per gem type)
     }
     // taste
     const tr = (() => { try { return Tastes.rowOf({ m }); } catch { return null; } })();
