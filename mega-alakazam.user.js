@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.76
+// @version      4.0.0-beta.77
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.76';
+const VERSION = '4.0.0-beta.77';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6678,21 +6678,41 @@ function eliteSheetsCard(esc) {
   const dpp = (v, b) => { if (v == null || b == null) return ''; const d = Math.round((v - b) * 1000) / 10; return `<span class="${d > 0 ? 'ok' : d < 0 ? 'warn' : 'dim'}" style="font-size:var(--t-xs)"> ${d > 0 ? '+' : ''}${d} pp</span>`; };
   const ST = [[1, 'I'], [2, 'II'], [3, 'III'], [4, 'IV'], [5, 'V'], [6, 'Capture']];
   const tag = (m) => m.normalLegend ? '<span class="warn">Normal legendary</span>' : 'Shiny';
-  const team = (T) => `${T.team.map((m) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div></div></div>`).join('')}
+  // 4.0.0-beta.77 (Jimmy: "make it easy to see if any of my pokemon and their rank are on that list. Like check mark or
+  // some way to know I already got that one to its rank"): your best copy of each sheet Pokémon, wherever it is (box, Day
+  // Care, Underground, trades). A Mega counts the Pokémon it comes from (your Gyarados, Mega or not). Done = Rank V, and
+  // shiny unless the sheet uses a normal legendary there.
+  const mons = (() => { try { return everyMon(); } catch { return []; } })();
+  const F = E.get('FORMS'), baseOf = (id) => { try { return +F.baseOf(+id) || +id; } catch { return +id; } };
+  const ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  const mine = (id, shinyNeeded) => {
+    const want = new Set([+id, baseOf(id)]);
+    const L = mons.filter((m) => want.has(+m.id) || want.has(baseOf(m.id)));
+    const score = (m) => (+m.rank || 0) * 10 + ((!shinyNeeded || m.shiny) ? 5 : 0) + (+m.level || 0) / 100;
+    return L.sort((a, b) => score(b) - score(a))[0] || null;
+  };
+  const badge = (id, shinyNeeded) => {
+    const m = mine(id, shinyNeeded); if (!m) return '<span class="dim">○ not owned</span>';
+    const r = +m.rank || 0, sh = !!m.shiny, done = r >= 5 && (sh || !shinyNeeded);
+    const what = `${r ? 'Rank ' + ROM[r] : 'Rank 0'}${sh ? ' ✨' : ''}`;
+    return done ? `<span class="ok" style="font-weight:800">✓ yours: ${what}</span>` : `<span class="warn">◐ yours: ${what}${shinyNeeded && !sh ? ' (not shiny)' : ''}${r < 5 ? ` · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go` : ''}</span>`;
+  };
+  const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
+  const team = (T) => `<div style="font-size:var(--t-xs);margin-top:2px" class="${doneN(T) === T.team.length ? 'ok' : 'dim'}">You have ${doneN(T)} of ${T.team.length} at the sheet's rank</div>${T.team.map((m) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div><div style="font-size:var(--t-xs)">${badge(m.id, !m.normalLegend)}</div></div></div>`).join('')}
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
-  const repl = (L, base) => L.length ? L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
-  const megas = (L, base) => L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('');
+  const repl = (L, base, legShiny) => L.length ? L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
+  const megas = (L, base) => L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('');
   const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
   return `<div class="card"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
-    ${keys.length > 1 ? `<select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ELITE_SHEETS[x] === S ? 'selected' : ''}>${esc(ELITE_SHEETS[x].boss)}</option>`).join('')}</select>` : ''}
+    <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ELITE_SHEETS[x] === S ? 'selected' : ''}>Shiny ${esc(ELITE_SHEETS[x].boss)}</option>`).join('')}</select>${keys.length === 1 ? '<div class="dim" style="font-size:var(--t-xs);margin-top:2px">New sheets show up in this list as they are made.</div>' : ''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
     ${sec('Main team · all shiny')}${team(S.teams.main)}
-    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st)}
+    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true)}
     ${sec('Team A · no shiny legendary (Mega allowed)')}${team(S.teams.A)}
-    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st)}
+    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st, false)}
     ${sec('Team B · no shiny legendary or Mega')}${team(S.teams.B)}
-    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st)}
+    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st, false)}
     ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st) : ''}
     ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st) : ''}</div>`;
 }
