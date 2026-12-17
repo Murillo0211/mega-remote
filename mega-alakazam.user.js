@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.81
+// @version      4.0.0-beta.82
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.81';
+const VERSION = '4.0.0-beta.82';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5214,7 +5214,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
-      if (e.target.matches('select[data-act="es-pick"]')) { try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
+      if (e.target.matches('select[data-act="es-pick"]')) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="tl-pick"]')) { try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
@@ -5425,6 +5425,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
       renderBody(true); return;
     }
+    if (act === 'es-open') { ES_OPEN = ES_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
     if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes on the plan ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
@@ -6669,6 +6670,7 @@ function tierListsCard(esc) {
  * copy, given a copy of the save with these Pokémon added - nothing written to the real save). Shiny bonuses are Jimmy's
  * own Shiny Pokédex bonuses. Capture = winning the shiny stage, not the 1% catch.
  * ------------------------------------------------------------------------------------------- */
+var ES_OPEN = '';
 var ELITE_SHEETS = {"385": {"id": 385, "boss": "Jirachi", "at": "Dec 16, 2026", "game": "0.6.252", "bonuses": {"Kanto": 12, "Johto": 8, "Hoenn": 8, "Sinnoh": 8, "Unova": 6, "Kalos": 2}, "teams": {"main": {"team": [{"id": 250, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "A": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "B": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 229, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 0.995, "4": 1, "5": 0.975, "6": 0.99}}}, "repl": {"main": [{"from": 635, "to": 555, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 157, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 55501, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}], "A": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 555, "st": {"4": 1, "5": 1, "6": 0.99}}, {"from": 635, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 250, "to": 485, "st": {"4": 1, "5": 0.985, "6": 0.945}}], "B": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 0.995}}, {"from": 635, "to": 248, "st": {"4": 1, "5": 0.985, "6": 0.965}}, {"from": 530, "to": 136, "st": {"4": 1, "5": 0.99, "6": 0.995}}, {"from": 229, "to": 555, "st": {"4": 0.995, "5": 1, "6": 0.965}}]}, "megas": {"main": [{"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70061, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72571, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}], "A": [{"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72291, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 74451, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 0.98, "6": 0.985}}]}}};
 function eliteSheetsCard(esc) {
   const E = Engine, ALL = Object.assign({}, ELITE_SHEETS, (() => { try { return SheetMaker.made(); } catch { return {}; } })()), D = E.get('Game.DEX') || {};
@@ -6703,25 +6705,63 @@ function eliteSheetsCard(esc) {
     return done ? `<span class="ok" style="font-weight:800">✓ yours: ${what}</span>` : `<span class="warn">◐ yours: ${what}${shinyNeeded && !sh ? ' (not shiny)' : ''}${r < 5 ? ` · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go` : ''}</span>`;
   };
   const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
-  const team = (T) => `<div style="font-size:var(--t-xs);margin-top:2px" class="${doneN(T) === T.team.length ? 'ok' : 'dim'}">You have ${doneN(T)} of ${T.team.length} at the sheet's rank</div>${T.team.map((m) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div><div style="font-size:var(--t-xs)">${badge(m.id, !m.normalLegend)}</div></div></div>`).join('')}
+  // 4.0.0-beta.82 (Jimmy: "allow me to tap the pokemon on the list and allow to rank it from there or adjust the taste"):
+  // a tap opens your best copy's Rank Up and Taste buttons right on the sheet. They are the same buttons as Rank Up and
+  // Tastes (gem-rank / taste-rainbow / taste-feed), so each one still asks first with the exact cost.
+  const G = E.get('Game'), U = E.get('Underground'), TT = E.get('TASTES');
+  const STAT = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' }, COLOR = { atk: 'Red', def: 'Yellow', spa: 'Blue', spd: 'Green', spe: 'Pink' };
+  const cnt = (k) => { try { return +G.itemCount(k) || 0; } catch { return 0; } };
+  const openKey = (typeof ES_OPEN === 'string') ? ES_OPEN : '';
+  const panel = (id, shinyNeeded) => {
+    const m = mine(id, shinyNeeded);
+    if (!m) return `<div class="dim" style="font-size:var(--t-s);padding:6px 0 2px 44px">You don't have one yet${D[id]?.legendary || D[id]?.mythical ? '' : ' - the Trades tab can tell you how to ask for it'}.</div>`;
+    const r = +m.rank || 0, nmm = `${nm(m.id)}${m.shiny ? ' ✨' : ''}`;
+    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div class="dim">Your ${esc(nmm)} · Rank ${ROM[r]} · Lv ${m.level}</div>`;
+    // rank up
+    if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ Rank V - nothing to rank</div>`;
+    else {
+      const ro = (() => { try { return U.rankOf(m); } catch { return null; } })();
+      if (!ro || ro.why) h += `<div class="warn" style="margin-top:4px">Rank up: ${esc(ro?.why || 'the game won\'t say')}</div>`;
+      else {
+        const one = (ro.kinds || []).filter((k) => k.have >= ro.need);
+        const mix = !one.length ? (() => { try { return U.rankSplit(m); } catch { return null; } })() : null;
+        const btn = (split, label) => { const sp = Object.entries(split).map(([k, n]) => `${k}=${n}`).join(','), txt = Object.entries(split).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + '); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(sp)}" data-rank="${r}" data-id="${m.id}" style="width:auto;margin:4px 6px 0 0">Rank ${ROM[ro.next]} · ${esc(label || txt)}</button>`; };
+        h += `<div style="margin-top:4px">Rank ${ROM[r]} → ${ROM[ro.next]}: needs ${ro.need} gem${ro.need === 1 ? '' : 's'} (you have ${ro.have})</div>`;
+        if (one.length) h += one.map((k) => btn({ [k.key]: ro.need })).join(''); else if (mix) h += btn(mix); else h += `<div class="warn">Not enough gems yet - fuse or buy them in Rank Up › Gems.</div>`;
+      }
+    }
+    // taste
+    const tr = (() => { try { return Tastes.rowOf({ m }); } catch { return null; } })();
+    if (!TT || !tr) h += `<div class="dim" style="margin-top:6px">Tastes aren't open yet.</div>`;
+    else {
+      const like = tr.a.like, hate = tr.a.hate, t = m.taste || {};
+      h += `<div style="margin-top:6px">Taste: likes ${esc(tr.likeNow)} · hates ${esc(tr.hateNow)} <span class="dim">(sheet: +${STAT[like]} / -${STAT[hate]})</span></div>`;
+      if (t.h !== hate) { const rb = cnt('mystery-candy'); h += rb ? `<button class="btn sm gold" data-act="taste-rainbow" data-uid="${esc(m.uid)}" data-want="${hate}" data-n="10" data-ask="${esc(`Feed ${nmm} Rainbows until it hates ${STAT[hate]} (up to 10, it's random each time)? You have ${rb}.`)}" style="width:auto;margin:4px 6px 0 0">Step 1: Rainbow until it hates ${STAT[hate]}</button>` : `<div class="warn">Step 1 needs Rainbows (you have none).</div>`; }
+      else if (tr.need > 0) { const it = TT.ITEM?.[like], have = cnt(it), n = Math.min(tr.need, have); h += n ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(m.uid)}" data-stat="${like}" data-n="${n}" data-ask="${esc(`Feed ${nmm} ${n} ${COLOR[like]} Pokéblocks (${STAT[like]})? You have ${have}.`)}" style="width:auto;margin:4px 6px 0 0">Step 2: feed ${n} ${COLOR[like]} Pokéblock${n === 1 ? '' : 's'}</button>${n < tr.need ? `<span class="warn"> ${tr.need - n} short</span>` : ''}` : `<div class="warn">Step 2 needs ${tr.need} ${COLOR[like]} Pokéblocks (you have none).</div>`; }
+      else h += `<div class="ok">✓ taste matches the sheet</div>`;
+    }
+    return h + `</div>`;
+  };
+  const row = (key, id, shinyNeeded, inner) => `<div data-act="es-open" data-k="${esc(key)}" style="cursor:pointer">${inner}</div>${openKey === key ? panel(id, shinyNeeded) : ''}`;
+  const team = (T) => `<div style="font-size:var(--t-xs);margin-top:2px" class="${doneN(T) === T.team.length ? 'ok' : 'dim'}">You have ${doneN(T)} of ${T.team.length} at the sheet's rank</div>${T.team.map((m, i) => row(`${T.key}:t${i}`, m.id, !m.normalLegend, `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div style="flex:1"><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div><div style="font-size:var(--t-xs)">${badge(m.id, !m.normalLegend)}</div></div><span class="dim">${openKey === `${T.key}:t${i}` ? '▴' : '▾'}</span></div>`)).join('')}
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
-  const repl = (L, base, legShiny) => L.length ? L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
-  const megas = (L, base) => L.map((r) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`).join('');
+  const repl = (L, base, legShiny, tk) => L.length ? L.map((r, i) => row(`${tk}:r${i}`, r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`)).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
+  const megas = (L, base, tk) => L.map((r, i) => row(`${tk}:m${i}`, r.id, true, `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`)).join('');
   const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
-    <div class="dim" style="font-size:var(--t-s)">Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
+    <div class="dim" style="font-size:var(--t-s)">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
     ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
       return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
-    ${sec('Main team · all shiny')}${team(S.teams.main)}
-    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true)}
-    ${sec('Team A · no shiny legendary (Mega allowed)')}${team(S.teams.A)}
-    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st, false)}
-    ${sec('Team B · no shiny legendary or Mega')}${team(S.teams.B)}
-    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st, false)}
-    ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st) : ''}
-    ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st) : ''}</div>`;
+    ${sec('Main team · all shiny')}${team({ ...S.teams.main, key: 'main' })}
+    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true, 'main')}
+    ${sec('Team A · no shiny legendary (Mega allowed)')}${team({ ...S.teams.A, key: 'A' })}
+    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st, false, 'A')}
+    ${sec('Team B · no shiny legendary or Mega')}${team({ ...S.teams.B, key: 'B' })}
+    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st, false, 'B')}
+    ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st, 'mm') : ''}
+    ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st, 'ma') : ''}</div>`;
 }
 // beta.78: in Sim > Elite, right under the mode bar, tagged for the Elite Legendaries sub-tab (cards there need data-sec="el")
 { const base = Views.legends; Views.legends = (w, ui, esc) => {
