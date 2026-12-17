@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.88
+// @version      4.0.0-beta.89
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.88';
+const VERSION = '4.0.0-beta.89';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6787,8 +6787,8 @@ function eliteSheetsCard(esc) {
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
-    ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
-      return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
+    ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
+      return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''}${wt.length ? ` · waiting for their zone to open: ${wt.map((x) => `${esc(D[x]?.name || '#' + x)} (${esc(M.opensAt(x))})`).join(', ')}` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
     ${sec('Main team · all shiny')}${team({ ...S.teams.main, key: 'main' })}
     ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true, 'main')}
@@ -6827,12 +6827,22 @@ const SheetMaker = (() => {
   const eff = (a, def) => def.reduce((m, t) => m * ((CH[a] || {})[t] ?? 1), 1);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // the list: every Elite legendary zone of the game (not the Legendary Mega Raids), the ones you haven't finished first
+  function fix89() {
+    try { if (localStorage.getItem('mega-es-fix89') !== '1') { const sk = skipped(), LZ = Engine.get('LegendZones'); if (LZ) { localStorage.setItem('mega-es-fix89', '1'); let n = 0; for (const id of Object.keys(sk)) { const z = LZ.get(+id); if (z && (z.when || z.moon || z.noElite)) { delete sk[id]; n++; } } if (n) { wr(SKIP, sk); Log.add(`Elite sheets: ${n} skipped bosses back in the list (zone hours) or dropped (no Elite in the game)`); } } } } catch (__e) { __h('sheetmaker:fix89', __e); }
+  }
   function queue() {
+    fix89();
     const LZ = Engine.get('LegendZones'), S = Engine.get('Game.S') || {}, m = made(), sk = skipped();
-    const z = (LZ?.ZONES || []).filter((x) => !x.mega && !x.wb && !m[x.id] && !ELITE_SHEETS[x.id] && !sk[x.id]);
+    const z = (LZ?.ZONES || []).filter((x) => !x.mega && !x.wb && !x.noElite && !m[x.id] && !ELITE_SHEETS[x.id] && !sk[x.id]);
     const prog = (id) => +(S.elite?.[id]?.r?.t ?? S.elite?.[id]?.t ?? 0);
     return z.sort((a, b) => prog(a.id) - prog(b.id)).map((x) => +x.id);
   }
+  // beta.89 (Jimmy 2026-12-17): a zone with opening hours (day, night, full or new moon - LegendZones.eliteOpen,
+  // v0.6.252) can't start its Elite while it's closed, in the game or in the sealed copy: wait for it, never skip it
+  const zoneOf = (foe) => { try { return Engine.get('LegendZones').get(+foe) || null; } catch { return null; } };
+  const closedNow = (foe) => { try { const z = zoneOf(foe); return !!z && !!(z.when || z.moon) && !Engine.get('LegendZones').eliteOpen(z); } catch { return false; } };
+  const opensAt = (foe) => { const z = zoneOf(foe) || {}; return z.moon ? `a ${z.moon}-moon night` : z.when === 'day' ? 'daytime (8 AM)' : z.when === 'night' ? 'night (8 PM)' : 'its zone to open'; };
+  const waiting = () => queue().filter(closedNow);
   function cands(foe) {
     const G = Engine.get('Game'), D = Engine.get('Game.DEX') || {}, F = Engine.get('FORMS'), EV = Engine.get('EVOLUTIONS') || {};
     const further = new Set(Object.keys(EV).filter((k) => (EV[k] || []).length).map(Number));
@@ -6869,6 +6879,7 @@ const SheetMaker = (() => {
     // does the game start this Elite in your save at all?
     let probe = await evalT([{ id: C.L[0], shiny: true }, { id: C.N[0], shiny: true }], 1, 4);
     if (!probe) { await sleep(60_000); probe = await evalT([{ id: C.L[0], shiny: true }, { id: C.N[0], shiny: true }], 1, 4); }
+    if (!probe && closedNow(foe)) return { wait: true };
     if (!probe) return { skip: 'the game would not start this Elite fight in a copy of your save' };
     const search = async (kind) => {
       const legShiny = kind === 'main', slots = kind === 'B' ? ['L', 'N', 'N', 'N', 'N', 'N'] : ['L', 'M', 'N', 'N', 'N', 'N'];
@@ -6919,8 +6930,11 @@ const SheetMaker = (() => {
         if (!Lab.usable()) { st.phase = 'waiting for the sealed copy'; await sleep(30_000); continue; }
         const q = queue(); st.total = Object.keys(made()).length + q.length + Object.keys(ELITE_SHEETS).length; st.done = Object.keys(made()).length + Object.keys(ELITE_SHEETS).length;
         if (!q.length) { st.boss = null; st.phase = 'all done'; Log.add('Elite sheets: every Elite legendary has a sheet now'); try { localStorage.setItem(RUN, '0'); } catch (__e) { __h('sheetmaker:end', __e); } break; }
-        const foe = q[0], D = Engine.get('Game.DEX') || {}; st.boss = foe; st.at = Date.now();
+        const D = Engine.get('Game.DEX') || {}, foe = q.find((x) => !closedNow(x));
+        if (foe == null) { st.boss = null; st.phase = 'waiting: ' + q.map((x) => `${D[x]?.name || '#' + x} for ${opensAt(x)}`).join(', '); await sleep(5 * 60_000); continue; }
+        st.boss = foe; st.at = Date.now();
         let r = null; try { r = await make(foe); } catch (e) { if (String(e?.message) === 'stopped') break; __h('sheetmaker:make', e); r = { skip: 'error: ' + String(e?.message || e).slice(0, 80) }; }
+        if (r?.wait) { Log.add(`Elite sheets: ${D[foe]?.name} waits for ${opensAt(foe)} - its zone closed`); continue; }
         if (r?.skip) { const s = skipped(); s[foe] = r.skip; wr(SKIP, s); Log.add(`Elite sheets: skipped ${D[foe]?.name} - ${r.skip}`); continue; }
         const m = made(); m[foe] = r; wr(MADE, m);
         st.last = D[foe]?.name; Log.add(`Elite sheets: ${D[foe]?.name} done in ${Math.round((Date.now() - st.at) / 60000)} min - main team ${Math.round((r.teams.main.st[6] || 0) * 100)}% on the shiny stage (${st.done + 1} of ${st.total})`);
@@ -6930,7 +6944,7 @@ const SheetMaker = (() => {
   function setOn(v) { try { localStorage.setItem(RUN, v ? '1' : '0'); } catch (__e) { __h('sheetmaker:run', __e); } if (v) setTimeout(loop, 500); }
   try { if (localStorage.getItem('mega-es-fix81') !== '1') { localStorage.setItem('mega-es-fix81', '1'); const m = made(); if (Object.keys(m).length) { wr(MADE, {}); } } } catch (__e) { __h('sheetmaker:fix81', __e); } // beta.80 sheets could list a Pokémon as its own replacement: made again
   setTimeout(() => { if (on()) loop(); }, 90_000); // after a reload: carry on once the page has settled
-  return { st, on, setOn, made, skipped, queue, loop };
+  return { st, on, setOn, made, skipped, queue, waiting, opensAt, loop };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -14053,6 +14067,7 @@ const Updater = (() => {
       const a = E.get('Game.S')?.adv || {};
       if (a.zone || a.tower || a.league || a.event) return false;
       if (GameMode.on()) return false; // never reload under Jimmy's thumb in Game Mode
+      if ([...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length)) return false; // beta.89: never while a trade window is open (a reload once closed Jimmy's trade)
       const busy = (Plan.goals || []).some((g) => !g.done && Plan.live(g.id)?.state === 'running' && ['raid', 'wboss', 'candy', 'tower', 'trade'].includes(g.type)); // 2.16.5: Elite, League and legendary goals keep their state in the plan, so the gap between two of their fights (checked above: no zone or League open) is a safe moment - a chain of them used to hold an update back for hours
       return !busy;
     } catch { return false; }
