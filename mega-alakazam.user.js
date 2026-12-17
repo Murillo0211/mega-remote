@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.90
+// @version      4.0.0-beta.91
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.90';
+const VERSION = '4.0.0-beta.91';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1352,10 +1352,27 @@ const Lab = (() => {
     return r;
   }
   /* eslint-enable */
+  // 4.0.0-beta.91 (Jimmy 2026-12-17, "Step 1 and 2"): what a copy of the game sees on a copy of the save - its clock
+  // (Game.now), day or night (DAYTIME.phase: night = 8 PM-8 AM, Ghost and Dark +10%) and this hour's weather at its
+  // chapter step (WEATHER.current: a fixed hash of place + hour, so the same hour gives the same weather). The same text
+  // runs on the page and in the box, so a mismatch can say whether the two copies saw a different time or weather.
+  /* eslint-disable */
+  function labEnv(a, sandbox, save) {
+    var G = a.Game, o = {};
+    var read = function () {
+      o.t = G && typeof G.now === 'function' ? +G.now() : Date.now(); o.hour = new Date(o.t).getHours();
+      try { o.phase = a.DAYTIME.phase().key; } catch (e) { o.phase = '?'; }
+      // the weather the damage uses: the copy's current chapter step (WEATHER.current(node)), not the legendary zone
+      try { var st = a.Adventure.state, nd = st && st.nodes && st.nodes[st.node]; o.wx = nd ? String(a.WEATHER.current(nd) || 'clear') : 'no step'; } catch (e) { o.wx = '?'; }
+    };
+    try { if (save && sandbox) sandbox(structuredClone(save), read); else read(); } catch (e) { read(); }
+    return o;
+  }
+  /* eslint-enable */
 
   // ---- runs INSIDE the box, before anything of the game ------------------------------------------------------------
   /* eslint-disable */
-  function pre(id, origin, chunkMs, core) {
+  function pre(id, origin, chunkMs, core, labEnv) {
     var P = window.parent;
     var say = function (k, d) { try { P.postMessage({ megaLab: id, k: k, d: d }, origin); } catch (e) {} };
     var errs = 0; window.addEventListener('error', function (e) { if (errs++ < 6) say('err', String((e && e.message) || e).slice(0, 160)); });
@@ -1434,6 +1451,12 @@ const Lab = (() => {
       return (slimOk[key] = out);
     };
     var stopAt = 0;
+    // 4.0.0-beta.91 (Jimmy OK'd 2026-12-17, step 2): the BOX's own copy of the game is set to the game page's time for each
+    // batch (Game.setClock = a fixed override of Game.now, the box's copy only) and cleared after. A box can't ask the
+    // game's server for the time, so on its own it runs on the clock file it was given (0-5 s behind, more after the
+    // Mac sleeps). The real game's clock, Date.now and the page's Game.setClock (forbidden in Engine) are never touched.
+    var clockOn = function (a, now) { try { if (now != null && isFinite(+now) && a && a.Game && typeof a.Game.setClock === 'function') { a.Game.setClock(+now); return true; } } catch (e) {} return false; };
+    var clockOff = function (a, on) { if (on) { try { a.Game.setClock(null); } catch (e) {} } };
     var netTest = function (done) {
       var o = { origin: String(location.origin), href: String(location.href).slice(0, 14) };
       var real = function (f) { try { f(); return 'OPEN'; } catch (e) { return 'blocked'; } };
@@ -1459,16 +1482,19 @@ const Lab = (() => {
           fin();
         }
         else if (d.k === 'stop') { stopAt = d.j; }
+        else if (d.k === 'env') { say('env', { j: d.j, o: a && save ? labEnv(a, boxSandbox(a), save) : null }); }
         else if (d.k === 'probe') { netTest(function (o) { o.ver = (a && a.CONFIG && a.CONFIG.VERSION) || null; o.keys = Object.keys(ls); say('probe', { j: d.j, o: o }); }); }
         else if (d.k === 'det') {   // seeded fights on the full copy, for the comparison with the game's page
-          var rows = [], sb0 = boxSandbox(a);
-          if (a && save) d.seeds.forEach(function (seed) { var q = core(a, sb0, save, d.kind, d.foe, d.tier, d.uids, seed); rows.push([q.ok ? 1 : 0, q.win ? 1 : 0, q.ev, q.h]); });
+          var rows = [], sb0 = boxSandbox(a), fx0 = clockOn(a, d.now);
+          try { if (a && save) d.seeds.forEach(function (seed) { var q = core(a, sb0, save, d.kind, d.foe, d.tier, d.uids, seed); rows.push([q.ok ? 1 : 0, q.win ? 1 : 0, q.ev, q.h]); }); } finally { clockOff(a, fx0); }
           say('ran', { j: d.j, rows: rows });
         }
         else if (d.k === 'run') {
           var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0, slim: false }, t0 = performance.now();
           if (!a || !save) { out.err = 'not ready'; say('ran', out); return; }
           if (megaOver(a, d.uids)) { out.n = d.n; for (var z = 0; z < d.n; z++) out.left.push(1); say('ran', out); return; }
+          var fx = clockOn(a, d.now);
+          try {
           var c = copyFor(a, d.kind, d.foe, d.tier, d.uids), sb = boxSandbox(a); out.slim = c.slim;
           while (out.n + out.bad < d.n && performance.now() - t0 < chunkMs && stopAt < d.j) {
             var r = core(a, sb, c.save, d.kind, d.foe, d.tier, d.uids, null);
@@ -1476,6 +1502,7 @@ const Lab = (() => {
             out.n++; if (r.cut) out.cut++;
             if (r.win) { out.w++; out.steps += r.steps; } else out.left.push(Math.round(r.left * 1000) / 1000);
           }
+          } finally { clockOff(a, fx); }
           out.ms = Math.round(performance.now() - t0);
           say('ran', out);
         }
@@ -1494,7 +1521,7 @@ const Lab = (() => {
   function docOf(a, id) {
     const seed = {}; for (const k of SEED) { try { const v = localStorage.getItem(k); if (v != null) seed[k] = v; } catch (__e) { __h('35-lab:seed', __e); } }
     if (!seed[SEED[0]]) throw new Error('no save to copy');
-    const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ',' + core.toString() + ')';
+    const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ',' + core.toString() + ',' + labEnv.toString() + ')';
     if (/<\/script/i.test(preSrc)) throw new Error('box start-up code would break its own tag');
     const head = '<meta http-equiv="Content-Security-Policy" content="' + CSP + '"><base href="' + location.origin + '/">'
       + '<script type="application/json" id="lab-bundle">' + esc(a.bundle) + '</' + 'script>'
@@ -1517,7 +1544,7 @@ const Lab = (() => {
     if (d.k === 'ready') { b.ready = true; b.mons = d.d?.mons || 0; b.bootMs = d.d?.ms || 0; b.onReady?.(true); }
     else if (d.k === 'dead') { b.onReady?.(false); kill(b, 'a box did not start: ' + d.d + (b.errs.length ? ' (' + b.errs.slice(-2).join('; ').slice(0, 200) + ')' : '')); }
     else if (d.k === 'err') { b.errs.push(String(d.d)); if (b.errs.length > 8) b.errs.shift(); }
-    else if (d.k === 'saved' || d.k === 'ran' || d.k === 'probe') { const w = b.wait.get(d.d?.j); if (w) { b.wait.delete(d.d.j); w(d.d); } }
+    else if (d.k === 'saved' || d.k === 'ran' || d.k === 'probe' || d.k === 'env') { const w = b.wait.get(d.d?.j); if (w) { b.wait.delete(d.d.j); w(d.d); } }
   }
   let listening = false;
   function makeBox(a) {
@@ -1567,24 +1594,32 @@ const Lab = (() => {
 
   // n fights of one team, shared between the boxes. base = the copy of the save to fight on (stamp: reuse it while the
   // same). Returns { n, w, left: [boss HP share of each loss], steps, cut } or null (-> the caller uses the page).
+  // the game page's own time (Game.now: its clock, synced with the game's server) - read only, handed to the box
+  const gameNow = () => { try { const G = window.__MEGA_NS?.Game; const t = G && typeof G.now === 'function' ? +G.now() : NaN; return isFinite(t) ? t : Date.now(); } catch { return Date.now(); } };
   const weekNow = () => { try { const w = Engine.get('MegaRaid')?.week?.(); return w && w.boss ? { week: String(w.week), boss: +w.boss } : null; } catch { return null; } };
   // the same seeded fights in the box and on the game's page (on the same copy of the save): true = identical
-  async function agree(b, kind, foe, tier, uids, base, stamp, n) {
+  const envText = (o) => (o ? `${new Date(o.t).toLocaleTimeString([], { hour12: false })}, ${o.phase === 'night' ? 'night' : o.phase === '?' ? 'day/night unknown' : 'day (' + o.phase + ')'}, weather ${o.wx || '?'}` : 'no answer');
+  async function agree(b, kind, foe, tier, uids, base, stamp, n, again) {
     const name = (() => { try { return Engine.get('Game').DEX[+foe]?.name || '#' + foe; } catch { return '#' + foe; } })();
     const what = (kind === 'elite' ? 'Elite tier ' + tier : 'legendary zone') + ' vs ' + name;
     try {
       if (b.saveStamp !== stamp) { const wk0 = weekNow(); const s = await ask(b, { k: 'save', save: base, week: wk0 }, 8000); if (!s) return null; b.saveStamp = stamp; if (wk0 && !b.weekBoss) b.weekBoss = wk0.boss; }
       const seeds = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 2e9));
-      const boxP = ask(b, { k: 'det', kind, foe: +foe, tier: +tier, uids, seeds }, 20_000);
+      const boxP = ask(b, { k: 'det', kind, foe: +foe, tier: +tier, uids, seeds, now: gameNow() }, 20_000);
       const ns = window.__MEGA_NS, page = [];
       for (const seed of seeds) { const q = core(ns, GameSim.sandbox, base, kind, +foe, +tier, uids, seed); page.push([q.ok ? 1 : 0, q.win ? 1 : 0, q.ev, q.h]); await new Promise((r) => setTimeout(r, 25)); }
       const box = (await boxP)?.rows; if (!box || box.length !== n) return null;
       if (page.every((r) => !r[0])) return null;   // the game would not start this fight at all: compared with a later one
       const same = page.filter((r, i) => r.join() === box[i].join()).length;
       stats.agree = { at: Date.now(), same, n, what, wins: page.filter((r) => r[1]).length };
+      if (same === n && again) tell(`sealed copy: ${what} matched the game's engine on the second test (${n} of ${n}) - the sealed copy is used for it again`);
       if (same === n) { if (!stats.agreeTold) { stats.agreeTold = true; tell(`sealed copy: checked against the game's engine - ${n} of ${n} seeded test fights (${what}) came out identical, event for event. Every other boss and tier gets the same test before its first simulation there.`); } stats.agreeOk = (stats.agreeOk || 0) + 1; return true; }
       stats.agreeBad = (stats.agreeBad || 0) + 1;
-      tell(`sealed copy: ${what} stays on the game's page - only ${same} of ${n} seeded test fights matched the game's engine (page: ${page.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}; box: ${box.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}). Tell Claude.`);
+      // what each copy saw, read right after the test fights
+      let envP = null, envB = null; try { envP = labEnv(ns, GameSim.sandbox, base); } catch (__e) { __h('35-lab:envP', __e); } try { envB = (await ask(b, { k: 'env', foe: +foe }, 4000))?.o || null; } catch (__e) { __h('35-lab:envB', __e); }
+      const saw = `game: ${envText(envP)}; sealed copy: ${envText(envB)}${envP && envB ? ` (its own clock ${(() => { const d = Math.abs(envP.t - envB.t) / 1000; return d < 120 ? Math.round(d) + ' s' : d < 7200 ? Math.round(d / 60) + ' min' : Math.round(d / 360) / 10 + ' h'; })()} ${envB.t < envP.t ? 'behind' : 'ahead'}; set to the game's time for the test)` : ''}`;
+      stats.agreeEnv = { at: Date.now(), what, page: envP, box: envB };
+      tell(`sealed copy: ${what} - only ${same} of ${n} seeded test fights matched the game's engine (page: ${page.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}; box: ${box.map((r) => (!r[0] ? 'would not start' : (r[1] ? 'win' : 'loss') + ' ' + r[2] + ' events')).join(', ')}). They saw: ${saw}. ${again ? 'Second test failed too: this boss stays on the game\'s page until the next reload. Tell Claude.' : 'It stays on the game\'s page for now and is tested once more in 1 minute.'}`);
       return false;
     } catch (e) { __h('35-lab:agree', e); return null; }
   }
@@ -1606,7 +1641,7 @@ const Lab = (() => {
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
       const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview ? { ok: true } : agreedK.get(ak);
-      if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4); av = ag === true ? { ok: true } : ag === false ? { ok: false } : { ok: false, wait: Date.now() + 2 * 60_000 }; agreedK.set(ak, av); } // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
+      if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const again = !!av?.retry; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4, again); av = ag === true ? { ok: true } : ag === false ? (again ? { ok: false } : { ok: false, wait: Date.now() + 60_000, retry: 1 }) : { ok: false, wait: Date.now() + 2 * 60_000, retry: av?.retry }; agreedK.set(ak, av); } // 4.0.0-beta.91: a mismatch is tested once more a minute later before the boss stays on the page // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
       const want = Math.ceil(n / bs.length);
@@ -1616,7 +1651,7 @@ const Lab = (() => {
           if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
-            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left }, CHUNK_MS + 9000);
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
             out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
