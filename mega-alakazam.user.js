@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.73
+// @version      4.0.0-beta.74
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.73';
+const VERSION = '4.0.0-beta.74';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6945,6 +6945,26 @@ var MegaStones;
     if (!safe(() => M.found('kangaskhanite', false), false)) { const egg = (S.pension?.eggs || []).some((e) => +e.id === 115 || +e.k === 115); out.push({ key: 'kangaskhanite', t: `Kangaskhanite: ${egg ? 'a Kangaskhan egg is in the Day Care - the stone comes at the game\'s next check' : 'no Kangaskhan egg yet - board a Kangaskhan at the Day Care'}`, left: egg ? 0 : 97 }); }
     return out.sort((a, b) => a.left - b.left);
   }
+  // Mega or keep normal (beta.74): is the Mega on a Discord list, is the Pokémon itself on one, and do you have a spare
+  // copy (same shiny-ness as the stone) so one can stay normal? keep = the copy to leave normal when it matters.
+  function megaAdvice(x, esc) {
+    const mon0 = x.c[0] || (safe(() => Mg().bases(x.k, x.sh), []) || []).map((b) => b.m || b.mon).filter(Boolean)[0];
+    if (!mon0) return { html: '' };
+    const sp = +mon0.id, d = safe(() => TierList.detail(sp), null); if (!d) return { html: '' };
+    const suf = /-x$/.test(x.k) ? ' X' : /-y$/.test(x.k) ? ' Y' : '';
+    const mg = d.megas.find((m) => suf ? m.name.endsWith(suf) : true);
+    const megaL = mg?.labels || [], self = d.self.find((e) => String(e.name).toLowerCase() === String(nm(sp)).toLowerCase()) || null, baseL = self?.labels || [];
+    const copies = (safe(() => everyMon(), []) || []).filter((m) => +m.id === sp && (!x.sh || m.shiny)).sort((a, b) => (+b.rank || 0) - (+a.rank || 0) || (+b.level || 0) - (+a.level || 0));
+    const spare = copies.length >= 2, best = copies[0] || null, short = (L) => L.slice(0, 2).join('; ');
+    let cls, txt;
+    if (megaL.length && !baseL.length) { cls = 'ok'; txt = `Mega Evolve: ${mg.name} is on ${short(megaL)}; ${nm(sp)} itself isn't on a list.`; }
+    else if (!megaL.length && baseL.length) {
+      cls = 'warn'; txt = spare ? `Use a spare: ${nm(sp)} is on ${short(baseL)} and ${mg ? mg.name + ' is not' : 'its Mega is not'} - keep your best one normal (${copies.length} copies).` : `Wait - don't Mega Evolve: ${nm(sp)} is on ${short(baseL)} and it's your only ${x.sh ? 'shiny ' : ''}one. Use the stone once you have a spare.`;
+    } else if (megaL.length && baseL.length) {
+      cls = 'ok'; txt = spare ? `Both are on lists - Mega Evolve a spare, keep your best one normal: ${mg.name} (${short(megaL)}) · ${nm(sp)} (${short(baseL)}).` : `Both are on lists and you have one ${x.sh ? 'shiny ' : ''}copy - your call: ${mg.name} (${short(megaL)}) or ${nm(sp)} (${short(baseL)}). A spare gives you both.`;
+    } else { cls = 'dim'; txt = `Neither ${mg ? mg.name : 'the Mega'} nor ${nm(sp)} is on a Discord tier list.`; }
+    return { html: `<div class="${cls}" style="font-size:var(--t-s);margin:2px 0 3px">${esc(txt)}</div>`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };
+  }
   function board(id) {
     const g = G(), mons = (g.S.mons || []).filter((m) => +m.id === +id && !(m.rank > 0) && !(g.S.team || []).includes(m.uid)).sort((a, b) => (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
     if (!mons.length) return `no free Rank 0 ${nm(id)} to board (not in your team, on this side)`;
@@ -6985,8 +7005,11 @@ var MegaStones;
       if (ev.length) {
         h += `<div style="margin-top:6px;font-weight:700">Stones ready to use</div>`;
         for (const x of ev) {
-          h += `<div style="font-size:var(--t-s);margin-top:2px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}`;
-          for (const m of x.c) h += `<button class="btn sm gold" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg || '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}</button>`;
+          // 4.0.0-beta.74 (Jimmy: "indicate which one to megastone (if it's in the tier list) or which one to wait and no
+          // megastone (because the non megastone is in a tier list) until I have a spare"): the Discord lists decide.
+          const adv = megaAdvice(x, esc);
+          h += `<div style="font-size:var(--t-s);margin-top:6px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}${adv.html}`;
+          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg || '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${m.rank ? ' R' + m.rank : ''} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
           h += `</div>`;
         }
       }
