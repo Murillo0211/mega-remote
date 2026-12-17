@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.79
+// @version      4.0.0-beta.80
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.79';
+const VERSION = '4.0.0-beta.80';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5425,6 +5425,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
       renderBody(true); return;
     }
+    if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
     if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes on the plan ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
     if (act === 'berry-open') { prefs.berry = prefs.berry === t.dataset.k ? '' : t.dataset.k; Berries.clearLast(); savePrefs(); renderBody(true); return; }
@@ -6670,9 +6671,10 @@ function tierListsCard(esc) {
  * ------------------------------------------------------------------------------------------- */
 var ELITE_SHEETS = {"385": {"id": 385, "boss": "Jirachi", "at": "Dec 16, 2026", "game": "0.6.252", "bonuses": {"Kanto": 12, "Johto": 8, "Hoenn": 8, "Sinnoh": 8, "Unova": 6, "Kalos": 2}, "teams": {"main": {"team": [{"id": 250, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "A": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "B": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 229, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 0.995, "4": 1, "5": 0.975, "6": 0.99}}}, "repl": {"main": [{"from": 635, "to": 555, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 157, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 55501, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}], "A": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 555, "st": {"4": 1, "5": 1, "6": 0.99}}, {"from": 635, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 250, "to": 485, "st": {"4": 1, "5": 0.985, "6": 0.945}}], "B": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 0.995}}, {"from": 635, "to": 248, "st": {"4": 1, "5": 0.985, "6": 0.965}}, {"from": 530, "to": 136, "st": {"4": 1, "5": 0.99, "6": 0.995}}, {"from": 229, "to": 555, "st": {"4": 0.995, "5": 1, "6": 0.965}}]}, "megas": {"main": [{"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70061, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72571, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}], "A": [{"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72291, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 74451, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 0.98, "6": 0.985}}]}}};
 function eliteSheetsCard(esc) {
-  const E = Engine, keys = Object.keys(ELITE_SHEETS); if (!keys.length) return '';
+  const E = Engine, ALL = Object.assign({}, ELITE_SHEETS, (() => { try { return SheetMaker.made(); } catch { return {}; } })()), D = E.get('Game.DEX') || {};
+  const keys = Object.keys(ALL).sort((a, b) => String(D[a]?.name).localeCompare(String(D[b]?.name))); if (!keys.length) return '';
   let k = ''; try { k = localStorage.getItem('mega-es-pick') || ''; } catch (__e) { __h('es:pick', __e); }
-  const S = ELITE_SHEETS[k] || ELITE_SHEETS[keys[0]], D = E.get('Game.DEX') || {};
+  const S = ALL[k] || ALL[keys[0]];
   const nm = (id) => D[id]?.name || '#' + id, sp = (id, w = 40) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
   const pc = (v) => v == null ? '-' : `${Math.round(v * 1000) / 10}%`;
   const dpp = (v, b) => { if (v == null || b == null) return ''; const d = Math.round((v - b) * 1000) / 10; return `<span class="${d > 0 ? 'ok' : d < 0 ? 'warn' : 'dim'}" style="font-size:var(--t-xs)"> ${d > 0 ? '+' : ''}${d} pp</span>`; };
@@ -6708,7 +6710,9 @@ function eliteSheetsCard(esc) {
   const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
-    <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ELITE_SHEETS[x] === S ? 'selected' : ''}>Shiny ${esc(ELITE_SHEETS[x].boss)}</option>`).join('')}</select>${keys.length === 1 ? '<div class="dim" style="font-size:var(--t-xs);margin-top:2px">New sheets show up in this list as they are made.</div>' : ''}
+    <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
+    ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
+      return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
     ${sec('Main team · all shiny')}${team(S.teams.main)}
     ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true)}
@@ -6726,6 +6730,129 @@ function eliteSheetsCard(esc) {
   const a = h.indexOf('<div class="snav">'), b = a >= 0 ? h.indexOf('</div>', a) : -1;
   return b >= 0 ? h.slice(0, b + 6) + c + h.slice(b + 6) : c + h;
 }; }
+
+/* ---------------------------------------------------------------------------------------------
+ * Elite sheet maker (4.0.0-beta.80, Jimmy 2026-12-16: "let it rip... do the rest of the elites!"). Makes an Elite Team
+ * Sheet for every Elite legendary, one after another, in the background: the same method as the Jirachi sheet -
+ * hypothetical Rank V, Lv 100, shiny Pokémon with a taste on the attacking stat, one legendary and one Mega per team,
+ * a targeted search on the shiny stage (24 fights per try, up to 2 passes), then 200 fights per shown stage. Everything
+ * runs in the sealed copy on a COPY of the save with those Pokémon added (Lab.batch with a base save) - the real save is
+ * never touched. Finished sheets are kept in localStorage (mega-es-made, ~2 KB each) so a reload loses at most the boss
+ * in progress; on/off in mega-es-run. A boss whose Elite the game won't start in your save is skipped and noted.
+ * ------------------------------------------------------------------------------------------- */
+const SheetMaker = (() => {
+  const RUN = 'mega-es-run', MADE = 'mega-es-made', SKIP = 'mega-es-skip';
+  const st = { on: false, boss: null, phase: '', done: 0, total: 0, last: '', at: 0 };
+  const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (__e) { __h('sheetmaker:save', __e); } };
+  const made = () => rd(MADE, {}), skipped = () => rd(SKIP, {});
+  const on = () => { try { return localStorage.getItem(RUN) === '1'; } catch { return false; } };
+  const CH = { normal: { rock: .5, steel: .5, ghost: 0 }, fire: { fire: .5, water: .5, grass: 2, ice: 2, bug: 2, rock: .5, dragon: .5, steel: 2 }, water: { fire: 2, water: .5, grass: .5, ground: 2, rock: 2, dragon: .5 }, electric: { water: 2, electric: .5, grass: .5, ground: 0, flying: 2, dragon: .5 }, grass: { fire: .5, water: 2, grass: .5, poison: .5, ground: 2, flying: .5, bug: .5, rock: 2, dragon: .5, steel: .5 }, ice: { fire: .5, water: .5, grass: 2, ice: .5, ground: 2, flying: 2, dragon: 2, steel: .5 }, fighting: { normal: 2, ice: 2, poison: .5, flying: .5, psychic: .5, bug: .5, rock: 2, ghost: 0, dark: 2, steel: 2, fairy: .5 }, poison: { grass: 2, poison: .5, ground: .5, rock: .5, ghost: .5, steel: 0, fairy: 2 }, ground: { fire: 2, electric: 2, grass: .5, poison: 2, flying: 0, bug: .5, rock: 2, steel: 2 }, flying: { electric: .5, grass: 2, fighting: 2, bug: 2, rock: .5, steel: .5 }, psychic: { fighting: 2, poison: 2, psychic: .5, dark: 0, steel: .5 }, bug: { fire: .5, grass: 2, fighting: .5, poison: .5, flying: .5, psychic: 2, ghost: .5, dark: 2, steel: .5, fairy: .5 }, rock: { fire: 2, ice: 2, fighting: .5, ground: .5, flying: 2, bug: 2, steel: .5 }, ghost: { normal: 0, psychic: 2, ghost: 2, dark: .5 }, dragon: { dragon: 2, steel: .5, fairy: 0 }, dark: { fighting: .5, psychic: 2, ghost: 2, dark: .5, fairy: .5 }, steel: { fire: .5, water: .5, electric: .5, ice: 2, rock: 2, steel: .5, fairy: 2 }, fairy: { fire: .5, fighting: 2, poison: .5, dragon: 2, dark: 2, steel: .5 } };
+  const eff = (a, def) => def.reduce((m, t) => m * ((CH[a] || {})[t] ?? 1), 1);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // the list: every Elite legendary zone of the game (not the Legendary Mega Raids), the ones you haven't finished first
+  function queue() {
+    const LZ = Engine.get('LegendZones'), S = Engine.get('Game.S') || {}, m = made(), sk = skipped();
+    const z = (LZ?.ZONES || []).filter((x) => !x.mega && !x.wb && !m[x.id] && !ELITE_SHEETS[x.id] && !sk[x.id]);
+    const prog = (id) => +(S.elite?.[id]?.r?.t ?? S.elite?.[id]?.t ?? 0);
+    return z.sort((a, b) => prog(a.id) - prog(b.id)).map((x) => +x.id);
+  }
+  function cands(foe) {
+    const G = Engine.get('Game'), D = Engine.get('Game.DEX') || {}, F = Engine.get('FORMS'), EV = Engine.get('EVOLUTIONS') || {};
+    const further = new Set(Object.keys(EV).filter((k) => (EV[k] || []).length).map(Number));
+    const megaSet = new Set(); for (const f of F?.LIST || []) if (f.mega || /primal/.test(f.slug || '')) megaSet.add(+f.id);
+    const isLeg = (id) => { try { return !!G.isLegend(id); } catch { return false; } };
+    const baseOf = (id) => { try { return +F.baseOf(id) || id; } catch { return id; } };
+    const ft = D[foe].types;
+    const score = (id) => { const d = D[id], s = d.stats; const off = Math.max(...d.types.map((t) => eff(t, ft))) * 1.5 * Math.max(s.atk, s.spa); const m = ft.reduce((a, t) => a + eff(t, d.types), 0) / ft.length; const bulk = (s.hp + (s.def + s.spd) / 2) / (m + 0.25); return off * Math.sqrt(bulk) * (1 + s.spe / 400); };
+    const all = Object.keys(D).map(Number).filter((id) => D[id]?.stats && D[id]?.types && baseOf(id) !== baseOf(foe));
+    const uniq = (arr) => { const seen = new Set(), out = []; for (const id of arr) { const k = D[id].name; if (!seen.has(k)) { seen.add(k); out.push(id); } } return out; };
+    return {
+      N: uniq(all.filter((id) => !megaSet.has(id) && !isLeg(id) && !isLeg(baseOf(id)) && !further.has(id) && !(id >= 1e4 && further.has(baseOf(id)))).sort((a, b) => score(b) - score(a))).slice(0, 40),
+      L: uniq(all.filter((id) => !megaSet.has(id) && (isLeg(id) || isLeg(baseOf(id)))).sort((a, b) => score(b) - score(a))).slice(0, 12),
+      M: uniq(all.filter((id) => megaSet.has(id) && !isLeg(baseOf(id))).sort((a, b) => score(b) - score(a))).slice(0, 14),
+    };
+  }
+  async function make(foe) {
+    const G = Engine.get('Game'), D = Engine.get('Game.DEX') || {};
+    const skel = structuredClone(Engine.get('Game.S')), C = cands(foe), cache = new Map();
+    const tasteOf = (id) => { const s = D[id].stats; return s.atk >= s.spa ? ['atk', 'spa'] : ['spa', 'atk']; };
+    const mon = (id, shiny) => { const k = id + (shiny ? 's' : 'n'); if (cache.has(k)) return cache.get(k); const [up, h] = tasteOf(id); const m = G.makeMon(id, 100, { shiny }); m.shiny = !!shiny; m.uid = 'hx' + k; m.rank = 5; m.taste = { h, up: { [up]: 25 }, sw: {}, n: 25 }; cache.set(k, m); return m; };
+    const prev = (() => { try { const b = Engine.get('MegaRaid').boss(); return +(b?.id || b) || 73821; } catch { return 73821; } })();
+    const evalT = async (team, w, n) => {
+      if (!on()) throw new Error('stopped');
+      const mons = team.map((x) => mon(x.id, x.shiny));
+      const b = Object.assign({}, skel); b.mons = skel.mons.concat(mons); b.elite = Object.assign({}, skel.elite); const tt = Math.min(5, w - 1);
+      b.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } });
+      const r = await Lab.batch('elite', foe, w, mons.map((m) => m.uid), n, b, { preview: prev });
+      await sleep(15);
+      if (!r || !r.n) return null;
+      const meanLeft = r.left.reduce((a, x) => a + x, 0) / r.n, steps = r.w ? r.steps / r.w : 0;
+      return { rate: r.w / r.n, metric: r.w / r.n - 0.25 * meanLeft - steps / 1e6 };
+    };
+    // does the game start this Elite in your save at all?
+    let probe = await evalT([{ id: C.L[0], shiny: true }, { id: C.N[0], shiny: true }], 1, 4);
+    if (!probe) { await sleep(60_000); probe = await evalT([{ id: C.L[0], shiny: true }, { id: C.N[0], shiny: true }], 1, 4); }
+    if (!probe) return { skip: 'the game would not start this Elite fight in a copy of your save' };
+    const search = async (kind) => {
+      const legShiny = kind === 'main', slots = kind === 'B' ? ['L', 'N', 'N', 'N', 'N', 'N'] : ['L', 'M', 'N', 'N', 'N', 'N'];
+      const pool = (t) => C[t], mk = (t, id) => ({ id, shiny: t === 'L' ? legShiny : true, t });
+      let team = []; const used = new Set();
+      for (const t of slots) { const id = pool(t).find((x) => !used.has(D[x].name)); used.add(D[id].name); team.push(mk(t, id)); }
+      let cur = await evalT(team, 6, 24); const alts = {};
+      for (let pass = 0; pass < 2; pass++) {
+        let changed = false;
+        for (let i = 0; i < slots.length; i++) {
+          st.phase = `${kind === 'main' ? 'main team' : 'Team ' + kind} · pass ${pass + 1} · slot ${i + 1}`;
+          const t = slots[i], names = new Set(team.filter((_, j) => j !== i).map((x) => D[x.id].name)), res = [];
+          for (const id of pool(t)) { if (names.has(D[id].name) || id === team[i].id) continue; const trial = team.slice(); trial[i] = mk(t, id); const r = await evalT(trial, 6, 24); if (r) res.push({ id, ...r }); }
+          res.sort((a, b) => b.metric - a.metric); alts[i] = res.slice(0, 6);
+          if (res[0] && cur && res[0].metric > cur.metric + 0.08) { team[i] = mk(t, res[0].id); cur = await evalT(team, 6, 48); changed = true; }
+        }
+        if (!changed) break;
+      }
+      return { team, alts, cur };
+    };
+    const stages = async (team, ks) => { const o = {}; for (const w of ks) { const r = await evalT(team, w, 200); o[w] = r ? Math.round(r.rate * 1000) / 1000 : null; } return o; };
+    const TST = { atk: '+20% Atk / -20% SpA', spa: '+20% SpA / -20% Atk' };
+    const out = { id: foe, boss: D[foe].name, at: new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }), game: String(Engine.get('CONFIG')?.VERSION || ''), bonuses: {}, teams: {}, repl: {}, megas: { main: [], A: [] } };
+    for (const r of ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos']) { try { out.bonuses[r[0].toUpperCase() + r.slice(1)] = Math.round(G.shinyDex(r).bonus * 1000) / 10; } catch (__e) { __h('sheetmaker:bonus', __e); } }
+    for (const k of ['main', 'A', 'B']) {
+      const R = await search(k); if (!R.cur) return { skip: 'no team could be scored' };
+      st.phase = `${k === 'main' ? 'main team' : 'Team ' + k} · 200 fights per stage`;
+      const stv = await stages(R.team, [1, 2, 3, 4, 5, 6]);
+      out.teams[k] = { team: R.team.map((x) => ({ id: x.id, shiny: x.shiny, normalLegend: x.t === 'L' && !x.shiny, taste: TST[tasteOf(x.id)[0]] })), st: stv };
+      const opts = []; for (const [i, L] of Object.entries(R.alts)) { const a = (L || [])[0]; if (a && (k === 'B' || +i !== 1)) opts.push({ i: +i, a }); }
+      opts.sort((x, y) => y.a.metric - x.a.metric);
+      const seen = new Set(); out.repl[k] = [];
+      for (const o of opts) { if (seen.has(o.a.id) || out.repl[k].length >= 4) continue; seen.add(o.a.id); const t = R.team.slice(); t[o.i] = { ...R.team[o.i], id: o.a.id }; out.repl[k].push({ from: R.team[o.i].id, to: o.a.id, st: await stages(t, [4, 5, 6]) }); }
+      if (k !== 'B') {
+        const L = (R.alts[1] || []).filter((x) => x.rate >= (R.cur ? R.cur.rate : 1) - 0.15).slice(0, 4);
+        for (const x of L) { const t = R.team.slice(); t[1] = { id: x.id, shiny: true, t: 'M' }; out.megas[k].push({ id: x.id, note: 'replaces ' + D[R.team[1].id].name, st: await stages(t, [4, 5, 6]) }); }
+      }
+    }
+    return out;
+  }
+  let running = false;
+  async function loop() {
+    if (running) return; running = true;
+    try {
+      while (on()) {
+        if (!Lab.usable()) { st.phase = 'waiting for the sealed copy'; await sleep(30_000); continue; }
+        const q = queue(); st.total = Object.keys(made()).length + q.length + Object.keys(ELITE_SHEETS).length; st.done = Object.keys(made()).length + Object.keys(ELITE_SHEETS).length;
+        if (!q.length) { st.boss = null; st.phase = 'all done'; Log.add('Elite sheets: every Elite legendary has a sheet now'); try { localStorage.setItem(RUN, '0'); } catch (__e) { __h('sheetmaker:end', __e); } break; }
+        const foe = q[0], D = Engine.get('Game.DEX') || {}; st.boss = foe; st.at = Date.now();
+        let r = null; try { r = await make(foe); } catch (e) { if (String(e?.message) === 'stopped') break; __h('sheetmaker:make', e); r = { skip: 'error: ' + String(e?.message || e).slice(0, 80) }; }
+        if (r?.skip) { const s = skipped(); s[foe] = r.skip; wr(SKIP, s); Log.add(`Elite sheets: skipped ${D[foe]?.name} - ${r.skip}`); continue; }
+        const m = made(); m[foe] = r; wr(MADE, m);
+        st.last = D[foe]?.name; Log.add(`Elite sheets: ${D[foe]?.name} done in ${Math.round((Date.now() - st.at) / 60000)} min - main team ${Math.round((r.teams.main.st[6] || 0) * 100)}% on the shiny stage (${st.done + 1} of ${st.total})`);
+      }
+    } finally { running = false; st.boss = null; }
+  }
+  function setOn(v) { try { localStorage.setItem(RUN, v ? '1' : '0'); } catch (__e) { __h('sheetmaker:run', __e); } if (v) setTimeout(loop, 500); }
+  setTimeout(() => { if (on()) loop(); }, 90_000); // after a reload: carry on once the page has settled
+  return { st, on, setOn, made, skipped, queue, loop };
+})();
 
 /* ---------------------------------------------------------------------------------------------
  * Underground card on Now (Jimmy 2026-12-01; first in Tasks, moved to Now the same day): all 4 bays - who's down there, the floor they're on, the time
@@ -14569,7 +14696,7 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, UgLoot, TradePlan, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
