@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.93
+// @version      4.0.0-beta.94
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.93';
+const VERSION = '4.0.0-beta.94';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1797,9 +1797,12 @@ const GameSim = (() => {
     return { win, left, steps };
   }
   // n tries: { ko (win share), left (median boss HP share on losses), n }
+  const pvMemo = new WeakMap();
+  const pvBase = (b, foe) => { const m = pvMemo.get(b); if (m && m.foe === foe) return m.x; const e = b.elite?.[foe] || {}; const x = { ...b, elite: { ...(b.elite || {}), [foe]: { ...e, mc: { ...(e.mc || {}), caught: true } } } }; pvMemo.set(b, { foe, x }); return x; };
   async function elite(foe, tier, uids, n = 40, { budgetMs = 30, preview = 0 } = {}) {
     // 4.0.0-beta.93: next week's Legendary Mega Raid boss - the game's page can't start it, so only the sealed copy plays it
-    if (preview) { if (!labOn()) throw new Error('the sealed copy is not running'); const b0 = snapLab(); if (megaOver(uids, b0)) return { ko: 0, left: 1, n }; const v = await labRun('elite', foe, tier, uids, n, b0, preview); if (!v) throw new Error('the sealed copy did not answer'); delete v.steps; return v; }
+    // preview = the boss, or { boss, stage }: a later stage (an Elite tier or the shiny) is played on a copy marked as caught
+    if (preview) { if (!labOn()) throw new Error('the sealed copy is not running'); const pb = +(preview?.boss ?? preview), stg = +(preview?.stage || 0); let b0 = snapLab(); if (stg && stg !== 7) b0 = pvBase(b0, foe); if (megaOver(uids, b0)) return { ko: 0, left: 1, n }; const v = await labRun('elite', foe, tier, uids, n, b0, pb); if (!v) throw new Error('the sealed copy did not answer'); delete v.steps; return v; }
     const base = labOn() ? snapLab() : snapshot();
     { const viaLab = await labRun('elite', foe, tier, uids, n, base); if (viaLab) { delete viaLab.steps; return viaLab; } }
     let w = 0, t0 = performance.now(); const L = [];
@@ -5305,7 +5308,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     root.addEventListener('input', inputH = (e) => { if (phoneSwap && e.target.dataset?.act === 'berry-keep' && e.target.dataset.k) { Berries.setPref(e.target.dataset.k, { keep: +e.target.value || 0 }); Log.add(`phone: keep ${Berries.pref(e.target.dataset.k).keep} ${e.target.dataset.k.replace(/-/g, ' ')}`); renderBody(true); return; } if (e.target.dataset.mq) { const k = e.target.dataset.mq; Mirror.ui[k].q = e.target.value; renderBody(true); return; } if (e.target.matches('input.q')) { prefs.q = e.target.value; savePrefs(); renderBody(true); } });
     legUi.pick = prefs.leg || null; legUi.elitePick = prefs.elitePick || null;
     legUi.asMax = !!prefs.asMax; legUi.hideLocked = !!prefs.legHideLocked; legUi.hideCaught = !!prefs.legHideCaught;
-    legUi.mode = ['elite', 'league'].includes(prefs.simMode) ? prefs.simMode : 'legendary';
+    legUi.mode = ['elite', 'league', 'lmraid'].includes(prefs.simMode) ? prefs.simMode : 'legendary';
     if (legUi.pick) setTimeout(() => loadReal(legUi.pick), 1500);
     Plan.boot();
     Notify.boot();
@@ -5383,6 +5386,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-discord' && t.dataset.spot) { Plan.add('discord', { spot: t.dataset.spot }); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-night') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set the End of Night plan?')) return; if (!Plan.hasType('night')) { Plan.add('night', {}); Log.add('End of Night set (your tap): waits for the Underground, then geodes, up to 5 rank-ups, Axsiom Plan'); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-bloc') { Plan.add('bloc', {}); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'lmr-find') { Promise.resolve(LmrNext.tick(true)).finally(() => renderBody(true)); setTimeout(() => renderBody(true), 300); return; } // beta.94: Sim › Legendary Mega Raid's Find Team Now (a simulation only)
     if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
     const id = legUi.pick;
     if (act === 'asmax') { legUi.asMax = !!t.checked; prefs.asMax = legUi.asMax; savePrefs(); }
@@ -6441,12 +6445,13 @@ Views.gems = (esc) => {
   const legendary = Views.legends;
   Views.legends = (w, ui, esc) => {
     const mode = ui.mode || 'legendary';
-    const MODES = [['legendary', 'Legendary'], ['elite', 'Elite'], ['league', 'Gyms & League']];
+    const MODES = [['legendary', 'Legendary'], ['elite', 'Elite'], ['lmraid', 'Legendary Mega Raid'], ['league', 'Gyms & League']]; // beta.94: Legendary Mega Raid (Jimmy: "put that in Sim")
     const bar = `<div class="snav">${MODES.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="sim-mode" data-mode="${k}">${l}</button>`).join('')}</div>`;
     if (!w.ok) return bar + '<div class="note">Waiting for the game engine.</div>';
     // Sim › Elite (2.16.9, Jimmy 2026-11-25): everything Elite, as two cards - Elite Legendaries and Elite League,
     // each one card with its parts as sections. Sim › Gym / League keeps the story gyms only.
     const oneCard = (html, cls) => html.trim() ? `<div class="card ${cls}" data-sec="${cls === 'elite-lg' ? 'lg' : 'el'}">${html.replace(/<div class="card"( data-sec="[^"]*")?( style="[^"]*")?>/g, '<div class="csec">')}</div>` : '';
+    if (mode === 'lmraid') return bar + (() => { try { return LmrNext.card(esc); } catch (e) { return `<div class="note">Could not draw this (${esc(String(e?.message || e))}).</div>`; } })();
     if (mode === 'elite') return bar + oneCard(Views.elite(esc, ui), 'elite-leg') + oneCard((() => { try { return Views.eliteLeague(esc); } catch { return ''; } })(), 'elite-lg');
     return bar + (mode === 'league' ? Views.league(esc) : legendary(w, ui, esc));
   };
@@ -15314,50 +15319,97 @@ const LmrNext = (() => {
   const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' });
   const hr = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric' });
   const stageTxt = (s) => (s === 7 ? 'capture' : s === 6 ? 'shiny stage' : s ? 'Elite tier ' + s : '');
-  // what the screens show
+  // every stage of the raid, in the order you meet them (beta.94, Jimmy: "Does the Sim tell me all the fight stages? each
+  // rank and the shiny fight too?"): 7 = its capture, 1-5 = Elite I-V, 6 = its shiny. Done = already beaten in your save.
+  const ORDER = [7, 1, 2, 3, 4, 5, 6];
+  const NAME = { 7: 'Capture', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny' };
+  function doneSet(boss) {
+    const r = R(), ns = +safe(() => r.nextStep(boss), 0) || 0, best = +safe(() => r.best(boss), 0) || 0, out = new Set();
+    if (ns !== 7) out.add(7);
+    if (ns !== 7) for (let t = 1; t <= 5; t++) if (t <= best) out.add(t);
+    if (ns === 0) for (const s of ORDER) out.add(s);
+    return out;
+  }
+  let prog = null; // { stage, i, of } while searching
   function info() {
     const n = next(); if (!n) return null;
     const at = opensAt(), base = baseOf(n.boss), own = owned(n.boss), stage = +safe(() => R().nextStep(n.boss), 0) || 0;
-    const s = read(), team = s && s.week === n.week && +s.boss === n.boss ? s : null;
-    return { ...n, name: nameOf(n.boss), types: types(n.boss), base, baseName: nameOf(base), owned: own, stage, at, team, busy, err,
+    const s = read(), res = s && s.week === n.week && +s.boss === n.boss && s.st ? s : null;
+    return { ...n, name: nameOf(n.boss), types: types(n.boss), base, baseName: nameOf(base), owned: own, stage, at, res, done: doneSet(n.boss), busy, prog, err,
       wait: `Next raid: ${nameOf(n.boss)} · ${when(at)} → ${hr(at + 86_400_000)} · you ${own ? 'own' : 'don\'t own'} ${nameOf(base)}` };
   }
-  function teamTxt(t) { return `${t.names.join(', ')} · ${Math.round(t.win * 100)}% win on its ${stageTxt(t.stage)} (game engine in the sealed copy, ${t.n} fights, ${new Date(t.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})`; }
-  // the line on the Tasks picker's Legendary Mega Raid card
+  // the line on the Tasks picker's Legendary Mega Raid card (beta.94, Jimmy: the team "shouldn't be in the task, maybe put
+  // that in Sim" - the card keeps one line about next week's boss and points to Sim › Legendary Mega Raid)
   function row(esc) {
     const x = info();
-    if (!x) {
-      const b = safe(() => R().boss(), null);
-      return b ? '' : `<div class="note" style="margin-top:6px"><b>Next Raid:</b> not announced yet (the game announces it Wednesday).</div>`;
+    if (!x) { const b = safe(() => R().boss(), null); return b ? '' : `<div class="note" style="margin-top:6px"><b>Next Raid:</b> not announced yet (the game announces it Wednesday).</div>`; }
+    return `<div class="note" style="margin-top:6px"><b>Next Raid:</b> ${esc(x.name)} (${esc(x.types)}) · opens ${esc(when(x.at))} · suggested teams in Sim › Legendary Mega Raid</div>`;
+  }
+  // Sim › Legendary Mega Raid (beta.94)
+  function card(esc) {
+    const r = R(), Dx = D(), x = info(), now = safe(() => r.boss(), null), sp = (id, z = 28) => (id ? `<img src="${safe(() => E.sprite(id), '')}" width="${z}" height="${z}" style="image-rendering:pixelated;flex:none">` : '');
+    const kv = (k, v) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    if (!r || !safe(() => r.unlocked(), false)) return `<div class="card"><h3>Legendary Mega Raid</h3><div class="note">Opens once the Kalos League is beaten.</div></div>`;
+    const mine = E.read('Game.allMons', []) || [];
+    const ownsSp = (id) => mine.some((m) => baseOf(m.id) === baseOf(id));
+    let h = `<div class="card"><h3>Legendary Mega Raid</h3>`;
+    if (now) { const st = +safe(() => r.nextStep(now), 0) || 0; h += kv('This week', `${esc(nameOf(now))} · ${st === 7 ? 'not caught yet' : st === 0 ? 'all done' : `${NAME[st]} next`} · open until ${esc(hr(opensAt() - 6 * 86_400_000))}`) + `<div class="dim" style="font-size:var(--t-s)">This week's raid is fought by its Elite task, which finds its own team in the game's engine.</div>`; }
+    if (!x) { h += now ? kv('Next raid', 'announced Wednesday') : `<div class="note">Next raid: not announced yet (the game announces it Wednesday).</div>`; return h + '</div>'; }
+    h += `<div class="row" style="gap:8px;align-items:center;margin-top:6px">${sp(x.boss, 32)}<div style="flex:1"><b>Next week: ${esc(x.name)}</b> <span class="dim">(${esc(x.types)})</span><div class="dim" style="font-size:var(--t-s)">opens ${esc(when(x.at))} → ${esc(hr(x.at + 86_400_000))} (the game's raid day, Tuesday in Paris)</div></div></div>`;
+    h += kv('Entry', x.owned ? `you own ${esc(x.baseName)}` : `you need ${esc(x.baseName)} (the game's rule)`);
+    h += `<div class="bslot" style="margin-top:10px">Every stage · suggested team</div>`;
+    for (const s of ORDER) {
+      const v = x.res?.st?.[s], isDone = x.done.has(s), live = x.busy && x.prog?.stage === s;
+      let body;
+      if (isDone) body = `<span class="ok">done ✓</span>${v ? ` <span class="dim">· last search ${Math.round(v.w * 100)}%</span>` : ''}`;
+      else if (v) body = `<b>${Math.round(v.w * 100)}% win</b> <span class="dim">· ${v.n} fights</span><div style="display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;margin-top:2px">${v.nm.map((n, k) => `<span style="display:inline-flex;gap:3px;align-items:center">${sp(v.id?.[k])}${esc(n)}</span>`).join('')}</div>`;
+      else body = `<span class="dim">${live ? 'searching now…' : !x.owned ? `waits until you own ${esc(x.baseName)}` : x.busy ? 'in the queue' : 'not searched yet'}</span>`;
+      h += `<div style="margin-top:6px"><b>${NAME[s]}</b>${s === 7 ? ' <span class="dim">(each win throws one Ball, 1% each)</span>' : s === 6 ? ' <span class="dim">(its shiny, after Elite V)</span>' : ''} · ${body}</div>`;
     }
-    const ts = x.stage === 0 ? 'nothing left to fight on this Mega (capture, Elite I-V and its shiny are done)' : !x.owned ? `waits until you own ${esc(x.baseName)} (the game's entry rule)` : x.team ? esc(teamTxt(x.team)) : x.busy ? 'running in the sealed copy…' : x.err ? `not yet - ${esc(x.err)}` : 'runs once a day in the sealed copy (soon)';
-    return `<div class="note" style="margin-top:6px"><b>Next Raid:</b> ${esc(x.name)} (${esc(x.types)}) · opens ${esc(when(x.at))} · you ${x.owned ? 'own' : 'don\'t own'} ${esc(x.baseName)}<div style="margin-top:3px"><b>Team search:</b> ${ts}</div></div>`;
+    const todo = ORDER.filter((s) => !x.done.has(s));
+    if (x.res) h += `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Searched ${esc(new Date(x.res.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} in the game's engine (sealed copy).</div>`;
+    if (x.err && !x.busy) h += `<div class="note warn" style="margin-top:6px">${esc(x.err)}</div>`;
+    const can = x.owned && todo.length && !x.busy;
+    h += `<button class="btn" style="margin-top:8px" data-act="lmr-find" ${can ? '' : 'disabled'}>${x.busy ? `Searching ${x.prog ? `${NAME[x.prog.stage]} (${x.prog.i} of ${x.prog.of})` : ''}…` : x.res ? 'Search Again Now' : 'Find Teams Now'}</button>`;
+    if (todo.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">A few minutes a stage (${todo.length} to do), in the background on the Mac.</div>`;
+    const tips = (safe(() => r.tips(x.boss), []) || []).map(Number).filter((id) => Dx[id]);
+    if (tips.length) { const have = tips.filter(ownsSp); h += `<div class="bslot" style="margin-top:10px">The game's ${tips.length} suggested Pokémon · you have ${have.length}</div><div style="font-size:var(--t-s);margin-top:2px">${tips.map((id) => ownsSp(id) ? `<b>${esc(nameOf(id))}</b>` : `<span class="dim">${esc(nameOf(id))}</span>`).join(', ')}</div>`; }
+    h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Each stage is played in the sealed copy on a copy of your save, told this boss is this week's (the game itself can't start it until Tuesday); for a later stage the copy is set as if the earlier ones were beaten. It's a preview: nothing is sent, spent or changed, and Mega's tasks don't use it. Once the raid opens, its Elite task finds its own team in the game's engine.</div>`;
+    return h + '</div>';
   }
   // for the phone
-  const state = () => { const x = info(); return x ? { boss: x.boss, name: x.name, week: x.week, owned: x.owned, stage: x.stage, at: x.at, team: x.team ? x.team.names : null, win: x.team ? x.team.win : null } : null; };
+  const state = () => { const x = info(); return x ? { boss: x.boss, name: x.name, week: x.week, owned: x.owned, stage: x.stage, at: x.at, stages: ORDER.map((s) => ({ s, done: x.done.has(s), win: x.res?.st?.[s]?.w ?? null, team: x.res?.st?.[s]?.nm || null })) } : null; };
   const fighting = () => { const a = E.get('Game.S')?.adv || {}; return !!(a.league || a.tower || +a.zone?.elite || (a.zone && a.battle)); };
-  async function tick() {
+  async function tick(force) {
     if (busy) return;
     const n = next(); if (!n) return;
-    // once a week in the log
     if (safe(() => localStorage.getItem(LOGK), '') !== n.week) { try { localStorage.setItem(LOGK, n.week); } catch (__e) { __h('lmrnext:log', __e); } Log.add(`Legendary Mega Raid next week: ${nameOf(n.boss)} (announced by the game) - opens ${when(opensAt())}`); }
     if (!owned(n.boss)) return;
-    const stage = +safe(() => R().nextStep(n.boss), 0) || 0; if (!stage) return;
-    const s = read(); if (s && s.week === n.week && +s.boss === n.boss && s.stage === stage && Date.now() - s.at < 20 * 3600_000) return;
-    if (!safe(() => Lab.usable(), false)) { err = 'waiting for the sealed copy'; return; }
-    if (fighting()) return;
+    const done = doneSet(n.boss), todo = ORDER.filter((s) => !done.has(s)); if (!todo.length) return;
+    const s0 = read(); const same = s0 && s0.week === n.week && +s0.boss === n.boss && s0.st;
+    if (!force && same && Date.now() - s0.at < 20 * 3600_000 && todo.every((s) => s0.st[s])) return;
+    if (!safe(() => Lab.usable(), false)) { err = 'Waiting for the sealed copy (it starts on the Mac a minute after the game loads).'; return; }
+    if (fighting()) { if (force) err = 'An Elite, League or Tower fight is on - try again after it.'; return; }
     busy = true; err = '';
+    const rec = { week: n.week, boss: n.boss, at: Date.now(), st: same ? { ...s0.st } : {} };
     try {
-      const tier = stage === 7 ? 1 : stage; // the capture is fought like tier 1 (the game: step 7 = S 1)
-      const r = await Sim.search(n.boss, { tier, preview: n.boss });
-      if (!r?.engine || !r.team?.length) { err = 'the sealed copy did not finish it - trying again in 30 minutes'; return; }
-      const t = { week: n.week, boss: n.boss, stage, uids: r.team.map((m) => m.uid), names: r.team.map((m) => nameOf(m.id) + (m.shiny ? ' ✨' : '')), win: Math.round((+r.final.ko || 0) * 1000) / 1000, n: +r.final.rounds || 0, at: Date.now() };
-      write(t);
-      Log.add(`Legendary Mega Raid next week (${nameOf(n.boss)}): team found ahead of time for its ${stageTxt(stage)} - ${teamTxt(t)}`);
-    } catch (e) { err = 'the sealed copy could not run it (' + String(e?.message || e).slice(0, 60) + ') - trying again in 30 minutes'; __h('lmrnext:search', e); } finally { busy = false; }
+      let k = 0;
+      for (const s of todo) {
+        k++; prog = { stage: s, i: k, of: todo.length };
+        const nn = next(); if (!nn || nn.week !== n.week || nn.boss !== n.boss) break;
+        if (fighting()) { err = 'Stopped for a fight - the rest runs later.'; break; }
+        const tier = s === 7 ? 1 : s; // the capture is fought like tier 1 (the game: step 7 = S 1)
+        let r = null; try { r = await Sim.search(n.boss, { tier, preview: { boss: n.boss, stage: s } }); } catch (e) { err = `${NAME[s]}: the sealed copy could not run it (${String(e?.message || e).slice(0, 60)}) - trying again in 30 minutes.`; __h('lmrnext:search', e); break; }
+        if (!r?.engine || !r.team?.length) { err = `${NAME[s]}: the sealed copy did not finish it - trying again in 30 minutes.`; break; }
+        rec.st[s] = { w: Math.round((+r.final.ko || 0) * 1000) / 1000, n: +r.final.rounds || 0, nm: r.team.map((m) => nameOf(m.id) + (m.shiny ? ' ✨' : '')), id: r.team.map((m) => +m.id) };
+        rec.at = Date.now(); write(rec);
+      }
+      const got = todo.filter((s) => rec.st[s]);
+      if (got.length) Log.add(`Legendary Mega Raid next week (${nameOf(n.boss)}): teams found ahead of time - ${got.map((s) => `${NAME[s]} ${Math.round(rec.st[s].w * 100)}%`).join(', ')} (Sim › Legendary Mega Raid)`);
+    } finally { busy = false; prog = null; }
   }
   setTimeout(() => { tick(); setInterval(tick, 30 * 60_000); }, 3 * 60_000);
-  return { next, info, row, state, tick, opensAt, read };
+  return { next, info, row, card, state, tick, opensAt, read };
 })();
 
 window.__MEGA = { VERSION, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
