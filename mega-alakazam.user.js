@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.84
+// @version      4.0.0-beta.85
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.84';
+const VERSION = '4.0.0-beta.85';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6904,6 +6904,59 @@ const SheetMaker = (() => {
   setTimeout(() => { if (on()) loop(); }, 90_000); // after a reload: carry on once the page has settled
   return { st, on, setOn, made, skipped, queue, loop };
 })();
+
+/* ---------------------------------------------------------------------------------------------
+ * Day Care shiny breeding priorities (4.0.0-beta.85, Jimmy 2026-12-16: "in the daycare tab. Give me a priority list of
+ * what shinies I should put in there to get copies. Mainly the one mega ones that both the mega and non mega are in the
+ * tier list"). The game's rule (CONFIG.PENSION, v0.6.252): an egg from a shiny parent is shiny 1 time in 16
+ * (SHINY_PARENT_RATE 0.0625) instead of 1 in 512, a Belue Berry doubles it; one egg per parent every EGG_MIN (4 h), it
+ * hatches as the family's first stage (a Mega lays its regular species' egg). One Pokémon per family in the Day Care.
+ * Listed: families where the Mega AND the regular Pokémon are both on a Discord list - a second shiny lets one be Mega
+ * and one stay normal. Your shinies are counted wherever they are (box, Day Care, Underground, trades).
+ * ------------------------------------------------------------------------------------------- */
+function dcShinyCard(esc) {
+  const E = Engine, D = E.get('Game.DEX') || {}, F = E.get('FORMS'), C = E.get('CONFIG')?.PENSION || {}, S = E.get('Game.S') || {};
+  const megaIds = ((F && F.LIST) || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => ({ id: +f.id, base: +f.base }));
+  const baseOf = (id) => { try { return +F.baseOf(+id) || +id; } catch { return +id; } };
+  const isMega = new Set(megaIds.map((x) => x.id)), sp0 = (id) => isMega.has(+id) ? baseOf(id) : +id;
+  const mons = (() => { try { return everyMon(); } catch { return []; } })();
+  const par = new Map(); for (const [from, arr] of Object.entries(E.get('EVOLUTIONS') || {})) for (const e of arr || []) if (+e?.to && !par.has(+e.to)) par.set(+e.to, +from);
+  const rootOf = (id) => { let x = +id, g = 0; while (par.has(x) && g++ < 6) x = par.get(x); return x; };
+  const num = (l) => { let m; if ((m = /score (\d+)/.exec(l))) return +m[1]; if ((m = /Best Megas: #(\d+)/.exec(l))) return 100 - 2 * +m[1]; if (/raid team/.test(l)) return 95; if ((m = /tier list: \S+ #(\d+)/.exec(l))) return 90 - +m[1]; if (/Underground/.test(l)) return 70; return 50; };
+  const seen = new Set(), rows = [];
+  for (const mg of megaIds) {
+    const base = mg.base; if (seen.has(base) || !D[base] || D[base].legendary || D[base].mythical) continue; seen.add(base);
+    let d = null; try { d = TierList.detail(base); } catch { d = null; } if (!d) continue;
+    const self = d.self.find((x) => String(x.name).toLowerCase() === String(D[base].name).toLowerCase());
+    const megasOn = d.megas.filter((x) => x.labels.length);
+    if (!self || !self.labels.length || !megasOn.length) continue;
+    const egg = rootOf(base); // the family's first stage, which is what hatches
+    if ((C.NO_EGG || []).includes(egg) || (C.NO_EGG || []).includes(base)) continue;
+    const sh = mons.filter((m) => m.shiny && sp0(m.id) === base);
+    const score = Math.max(...self.labels.map(num)) + Math.max(...megasOn.flatMap((x) => x.labels.map(num)));
+    const inCare = (S.pension?.mons || []).some((x) => sp0(x?.mon?.id) === base && x.mon.shiny);
+    rows.push({ base, egg, sh, score, self, megasOn, inCare });
+  }
+  const fam = {}; for (const r of rows) (fam[r.egg] ||= []).push(D[r.base].name);
+  const need = rows.filter((r) => r.sh.length === 1).sort((a, b) => b.score - a.score);
+  const none = rows.filter((r) => !r.sh.length).sort((a, b) => b.score - a.score);
+  const done = rows.filter((r) => r.sh.length >= 2).sort((a, b) => b.score - a.score);
+  const rk = (m) => `${m.rank ? 'Rank ' + ['0', 'I', 'II', 'III', 'IV', 'V'][m.rank] : 'Rank 0'} Lv ${m.level}`;
+  const short = (L) => L.slice(0, 2).join('; ');
+  const sp = (id) => `<img src="${E.sprite(id)}" width="34" height="34" style="image-rendering:pixelated;flex:none">`;
+  const p = Math.round(1 / (+C.SHINY_PARENT_RATE || 0.0625)), hrs = Math.round((+C.EGG_MIN || 240) / 60);
+  const line = (r, i) => `<div style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">${sp(r.base)}<div style="flex:1;min-width:0"><b>${i != null ? (i + 1) + '. ' : ''}${esc(D[r.base].name)}</b>${r.inCare ? ' <span class="ok">· in the Day Care now</span>' : ''}
+    <div style="font-size:var(--t-xs)">${esc(r.megasOn.map((x) => x.name).join(' / '))}: ${esc(short(r.megasOn[0].labels))}</div>
+    <div style="font-size:var(--t-xs)">${esc(D[r.base].name)}: ${esc(short(r.self.labels))}</div>
+    <div class="dim" style="font-size:var(--t-xs)">${r.sh.length ? `Your shiny${r.sh.length > 1 ? 's' : ''}: ${r.sh.map((m) => `${esc(D[m.id]?.name || '')} ${rk(m)}`).join(', ')}` : 'No shiny yet'} · eggs hatch as ${esc(D[r.egg]?.name || '')}${fam[r.egg].length > 1 ? ` (same family as ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))} - one Day Care spot for both)` : ''}</div></div></div>`;
+  let h = `<div class="card"><h3>Shiny Breeding Priorities</h3>
+    <div class="dim" style="font-size:var(--t-s)">Families whose Mega and regular form are both on a Discord tier list: a second shiny lets you Mega one and keep one normal. The game's rule: an egg from a shiny parent is shiny 1 in ${p} (1 in ${Math.round(1 / (+C.SHINY_RATE || 0.00195))} otherwise), and a Belue Berry doubles that. Each parent lays an egg about every ${hrs} h, so a shiny takes about ${p * hrs} h per parent on average, or about ${p * hrs / 2} h with Belue. A boarded Pokémon can't fight while it's there, so board a copy your teams can spare.</div>`;
+  h += need.length ? `<div class="bslot" style="margin-top:10px">Board these - you have one shiny</div>${need.map(line).join('')}` : '<div class="ok" style="margin-top:8px">Every listed family where you have a shiny already has two.</div>';
+  if (none.length) h += `<div class="bslot" style="margin-top:12px">No shiny yet - get one first (Trades tab), then breed</div>${none.map((r) => line(r)).join('')}`;
+  if (done.length) h += `<div class="bslot" style="margin-top:12px">Done - two or more shinies</div><div style="font-size:var(--t-s);margin-top:4px">${done.map((r) => `✓ ${esc(D[r.base].name)} (${r.sh.length})`).join(' · ')}</div>`;
+  return h + `</div>`;
+}
+{ const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = dcShinyCard(esc); } catch (__e) { __h('dc:shiny', __e); } return h + c; }; }
 
 /* ---------------------------------------------------------------------------------------------
  * Underground card on Now (Jimmy 2026-12-01; first in Tasks, moved to Now the same day): all 4 bays - who's down there, the floor they're on, the time
