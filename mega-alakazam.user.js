@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.91
+// @version      4.0.0-beta.92
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.91';
+const VERSION = '4.0.0-beta.92';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5160,7 +5160,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   const phoneFoot = (w) => { const can = w.ok && Tasks.canGo(w, planUi, esc); return `<div class="btns" style="margin-top:4px"><button class="btn gold${can ? '' : ' dimb'}" data-act="task-go" data-now="1">Start Now</button><button class="btn${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button></div><button class="btn${Plan.running ? ' danger' : ''}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button>`; };
   const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), tplan: (w) => Views.tplan(w, esc), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
     dex: (w) => Views.dex(w, prefs, esc, dexUi), box: (w) => (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>'),
-    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc) };
+    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc), uglab: () => UgLab.view(esc) }; // 4.0.0-beta.92: the Underground Lab (Kinesis opens it from its header)
   // ---- the phone has its own screen state: the open Pokémon, searches, filters and picks it changes
   // don't move Mega's panel on the PC (and the other way round). Swapped in only around a phone draw
   // or tap; the PC panel doesn't redraw while it's swapped. Shared on purpose: running simulations.
@@ -5187,6 +5187,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   }
   async function mvAct(d) {
     const data = { ...(d.data || {}) }, act = data.act;
+    if (/^ugl-/.test(act || '')) return UgLab.act(data, d.value); // the Underground Lab: simulations on copies only
     const cls = { contains: () => false, toggle() {}, add() {}, remove() {} };
     const t = { dataset: data, checked: !!d.checked, value: d.value ?? '', classList: cls, tagName: (d.tag || 'BUTTON').toUpperCase(),
       closest: (sel) => (sel === '[data-act]' ? t : null), matches: (sel) => !!act && sel.includes(`[data-act="${act}"]`) && sel.toLowerCase().startsWith((d.tag || 'button').toLowerCase()) };
@@ -5286,6 +5287,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     Guard.boot();
     Calib.boot();
     Updater.boot();
+    try { UgLab.boot(); } catch (__e) { __h('uglab:boot', __e); }
     GameGuard.boot();
     Remote.boot();
     render();
@@ -5625,7 +5627,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
+  return { css: () => CSS, mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
 /* 4.0.0-beta.4: the Trades section is gone (Jimmy 2026-12-10: "I don't use it at all"). This stub keeps the old phone
@@ -14977,7 +14979,255 @@ function start() {
 start();
 Recorder.start();
 // debug handle (read-only use from the console / Claude)
-window.__MEGA = { VERSION, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+/* ===================================================================================================
+ * Underground Lab (4.0.0-beta.92, Jimmy 2026-12-17: "Build it, Mac and phone") - which team and setup gets deepest.
+ * Its own small window on the game page, opened by its own button (not a Mega tab), and the same screen in Kinesis.
+ * It only plays the game's own Underground simulator (Underground.simulate) on COPIES of Pokémon, and only on a tap:
+ * it never sends an expedition, spends anything, changes a taste or rank, or touches Mega's tasks or settings.
+ * Facts from the game's code (app.c2ff35abc4): simulate(team, theme, from) deep-copies the team it's given, plays in
+ * Game.sandbox and never saves; floors = the floor reached (floors below the start count as passed); it doesn't read
+ * berries, the record or used-today. An expedition team is a copy of the 3 plus your Link; berries don't come along.
+ * The next empty bay's theme is read from the save (S.under.next[bay]); Underground.theme(i) is never called, because
+ * it picks and saves one when none is set - then the Lab says the game hasn't picked it yet.
+ * History (your real floors beside the predictions) is kept in localStorage mega-uglab, 60 rows at most.
+ * =================================================================================================== */
+const UgLab = (() => {
+  const E = Engine, U = () => E.get('Underground'), KEY = 'mega-uglab';
+  const ORDER = ['galleries', 'flooded', 'crystal', 'volcanic', 'dark', 'ancient'];
+  const EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
+  const RUNS = 200, MORE = 200, WHATIF = 60, SEARCH_RUNS = 2, FINAL_RUNS = 12, FINALISTS = 4;
+  const safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const S = () => E.get('Game.S') || {};
+  const nm = (id) => safe(() => Casing.names(E.get('Game.DEX')[id].name), '#' + id);
+  const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
+  const st = { theme: null, team: [], from: 1, res: null, whatif: null, busy: null, stop: false, err: null, pick: false, q: '', note: '' };
+  let hist = (() => { try { const h = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(h) ? h.slice(-60) : []; } catch { return []; } })();
+  const saveHist = () => { hist = hist.slice(-60); try { localStorage.setItem(KEY, JSON.stringify(hist)); } catch (__e) { __h('uglab:save', __e); } };
+  let redraw = () => {};
+
+  // ---- what the game offers ------------------------------------------------------------------------------------
+  const themeList = () => { const L = safe(() => E.get('CONFIG').UNDERGROUND.THEMES, null); const keys = Array.isArray(L) ? L.map((t) => t.key) : ORDER; return ORDER.filter((k) => keys.includes(k)).concat(keys.filter((k) => !ORDER.includes(k))); };
+  const themeObj = (k) => safe(() => U().themeOf(k), null);
+  const themeName = (k) => EN[k] || cap(themeObj(k)?.name || k);
+  const typesOf = (k) => (themeObj(k)?.types || []).map(cap);
+  // the next empty bay and its theme, read straight from the save (S.under.next[bay], a theme key). Underground.theme(i)
+  // is never called: when nothing is stored it picks one and saves it, so the Lab says "not picked yet" instead
+  function nextBay() {
+    const max = +safe(() => U().slotsMax(), 0) || 0, busy = new Set((safe(() => U().slots(), []) || []).map((s) => +s.bay));
+    for (let i = 0; i < max; i++) { if (busy.has(i)) continue; const k = S().under?.next?.[i]; return { bay: i, key: k && themeList().includes(k) ? k : null }; }
+    return null;
+  }
+  const starts = () => { const s = safe(() => U().starts(), null); return Array.isArray(s) && s.length ? s.map(Number) : [1]; };
+  const mons = () => everyMon();
+  const monOf = (uid) => mons().find((m) => m.uid === uid) || null;
+  const used = () => safe(() => U().today().used, null) || S().under?.used || {};
+  const inBay = () => { const a = new Set(); for (const s of safe(() => U().slots(), []) || []) for (const u of s.team || []) a.add(u); for (const sl of S().under?.slots || []) for (const m of sl?.mons || []) a.add(m.uid); return a; };
+  const power = (m) => { const s = E.read('Game.statsOf', null, m) || {}; return (s.hp || 0) + (s.atk || 0) + (s.def || 0) + (s.spa || 0) + (s.spd || 0) + (s.spe || 0); };
+  const RMAX = () => +(E.get('CONFIG')?.UNDERGROUND?.RANK_MAX ?? E.get('CONFIG')?.RANK_MAX ?? 5) || 5;
+  const TMAX = () => +(E.get('CONFIG')?.TASTES?.MAX ?? 25) || 25;
+  const hitStat = (m) => { try { const mv = E.get('Game').bestMoveAgainst(m, ['normal']); if (mv?.cat) return mv.cat === 'spec' ? 'spa' : 'atk'; } catch (__e) { __h('uglab:hit', __e); } const s = E.get('Game.DEX')?.[m.id]?.stats || {}; return (+s.spa || 0) > (+s.atk || 0) ? 'spa' : 'atk'; };
+  const tasteUp = (m) => { try { return E.get('TASTES').mult(m.taste, hitStat(m)) - 1; } catch { return 0; } };
+
+  // ---- the game's own simulator, on copies -----------------------------------------------------------------------
+  const q = (a, p) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; };
+  const sum = (fl) => ({ avg: fl.reduce((a, b) => a + b, 0) / Math.max(1, fl.length), bad: q(fl, 0.25), n: fl.length });
+  async function play(team, key, from, n, tick) {
+    const th = themeObj(key); if (!th) throw new Error('the game has no theme ' + key);
+    const fl = [];
+    for (let i = 0; i < n && !st.stop; i++) {
+      const r = await U().simulate(team.map((m) => structuredClone(m)), th, from);
+      fl.push(+r?.floors || 0);
+      if (tick && (i % 10 === 9)) { tick(); await new Promise((x) => setTimeout(x, 0)); }
+    }
+    return fl;
+  }
+  const teamNow = () => st.team.map(monOf).filter(Boolean);
+  async function job(label, fn) {
+    if (st.busy) return 'already working';
+    st.busy = { label, done: 0, of: 0 }; st.stop = false; st.err = null; redraw();
+    try { await fn(); } catch (e) { st.err = String(e?.message || e).slice(0, 200); __h('uglab:job', e); }
+    st.busy = null; redraw(); return 'ok';
+  }
+  const step = () => { if (st.busy) { st.busy.done++; redraw(); } };
+
+  async function simulate(more) {
+    const team = teamNow(); if (team.length !== 3) { st.err = 'pick 3 Pokémon first'; redraw(); return 'pick 3 first'; }
+    const same = st.res && st.res.theme === st.theme && st.res.from === st.from && st.res.uids.join() === st.team.join();
+    return job(more ? 'More runs' : 'Simulating', async () => {
+      const n = more ? MORE : RUNS; st.busy.of = n;
+      const fl = await play(team, st.theme, st.from, n, step);
+      if (more && same) st.res.fl = st.res.fl.concat(fl);
+      else { st.res = { theme: st.theme, from: st.from, uids: st.team.slice(), fl, at: Date.now() }; st.whatif = null; }
+      const s = sum(st.res.fl), row = { at: st.res.at, theme: st.theme, from: st.from, uids: st.team.slice(), names: team.map((m) => nm(m.id)), avg: Math.round(s.avg), bad: s.bad, n: s.n, real: null };
+      const last = hist[hist.length - 1];
+      if (last && last.at === row.at) Object.assign(last, { avg: row.avg, bad: row.bad, n: row.n }); else hist.push(row);
+      saveHist();
+    });
+  }
+  // "Best for this theme": the same kind of search as the Underground task, over ALL your Pokémon (a what-if: used-today
+  // and away ones count too, and are marked), judged on a bad run (1 in 4 does worse), then the average
+  async function best() {
+    return job('Searching your Pokémon', async () => {
+      const key = st.theme, from = st.from, size = +(E.get('CONFIG')?.UNDERGROUND?.TEAM) || 3;
+      const pool = mons().slice().sort((a, b) => b.level - a.level || power(b) - power(a));
+      if (pool.length < size) throw new Error(`only ${pool.length} Pokémon`);
+      const norm = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+      const by = new Map(); for (const m of pool) { const k = norm(nm(m.id)); const o = by.get(k); if (!o || m.level > o.level || (m.level === o.level && (m.rank || 0) > (o.rank || 0))) by.set(k, m); }
+      const guide = (safe(() => GemFocus.LISTS.UG[key], []) || []).map((n) => by.get(norm(n))).filter(Boolean);
+      const foes = [], every = +(E.get('CONFIG')?.UNDERGROUND?.GUARD_EVERY) || 10, lv = (f) => +safe(() => U().levelOf(f), 50) || 50;
+      for (let f = Math.ceil(Math.max(1, from) / every) * every, k = 0; k < 2; f += every, k++) (safe(() => U().guardsOf(f), []) || []).slice(0, 5).forEach((id) => foes.push({ id: +id, level: lv(f), w: 2 }));
+      const cov = (m) => { try { return Sim.coverage(m, foes).reduce((a, v, i) => a + Math.log1p(v) * foes[i].w, 0); } catch { return 0; } };
+      const short = [...new Set([...guide.slice(0, 8), ...pool.map((m) => ({ m, v: cov(m) })).sort((a, b) => b.v - a.v).slice(0, 14).map((x) => x.m), ...pool.slice(0, 16)])];
+      const sp = (m) => safe(() => Sim.species(m), m.id), key3 = (t) => t.map((m) => m.uid).sort().join(',');
+      const pick3 = (list) => { const t = []; for (const m of list) { if (t.length >= size) break; if (!t.some((x) => sp(x) === sp(m))) t.push(m); } return t; };
+      const seen = new Map();
+      const score = async (t, n) => { const s = sum(await play(t, key, from, n)); step(); return s.bad * 1000 + s.avg; };
+      st.busy.of = 3 + 2 * size * short.length + FINALISTS;
+      let team = pick3(short.slice().sort((a, b) => cov(b) - cov(a))), bestV = await score(team, SEARCH_RUNS); seen.set(key3(team), { t: team, v: bestV });
+      const g = pick3(guide); if (g.length === size && key3(g) !== key3(team)) { const v = await score(g, SEARCH_RUNS); seen.set(key3(g), { t: g, v }); if (v > bestV) { team = g; bestV = v; } }
+      for (let pass = 0; pass < 2 && !st.stop; pass++) {
+        let better = false;
+        for (let slot = 0; slot < size && !st.stop; slot++) for (const c of short) {
+          if (st.stop) break;
+          if (team.some((t, k) => t.uid === c.uid || (k !== slot && sp(t) === sp(c)))) continue;
+          const trial = team.slice(); trial[slot] = c; const v = await score(trial, SEARCH_RUNS);
+          const k = key3(trial); if (!seen.has(k) || seen.get(k).v < v) seen.set(k, { t: trial, v });
+          if (v > bestV * 1.005 + 0.5) { bestV = v; team = trial; better = true; }
+        }
+        if (!better) break;
+      }
+      let fin = null;
+      for (const { t } of [...seen.values()].sort((a, b) => b.v - a.v).slice(0, FINALISTS)) { if (st.stop) break; const v = await score(t, FINAL_RUNS); if (!fin || v > fin.v) fin = { t, v }; }
+      if (fin) team = fin.t;
+      st.team = team.map((m) => m.uid); st.res = null; st.whatif = null;
+      st.note = `Best for ${themeName(key)} from floor ${from}: searched ${short.length} of your Pokémon in the game's simulator`;
+    });
+  }
+  // the levers, each a what-if on copies, against the same team at the same runs
+  async function whatIfs() {
+    const team = teamNow(); if (team.length !== 3) { st.err = 'pick 3 Pokémon first'; redraw(); return 'pick 3 first'; }
+    return job('Testing what-ifs', async () => {
+      const key = st.theme, from = st.from, rows = [], R = RMAX(), T = TMAX();
+      const plan = [];
+      plan.push({ g: 'base', label: `As they are, from floor ${from}`, team, from });
+      for (const f of starts()) if (f !== from) plan.push({ g: 'start', label: `Start at floor ${f}${f >= 150 ? ' (x1.3 loot)' : ''}`, team, from: f });
+      team.forEach((m, i) => {
+        if (tasteUp(m) < 0.199) { const hs = hitStat(m), other = hs === 'atk' ? 'spa' : 'atk', h = m.taste?.h && m.taste.h !== hs ? m.taste.h : other;
+          plan.push({ g: 'taste', label: `${nm(m.id)} with +20% ${hs === 'atk' ? 'Attack' : 'Sp. Atk'} (${T} Pokéblocks${m.taste?.h === hs ? ', after a Rainbow' : ''})`, team: team.map((x, k) => (k === i ? Object.assign(structuredClone(x), { taste: { h, up: { [hs]: T }, sw: {}, n: T } }) : x)), from }); }
+        const r = +m.rank || 0;
+        for (let k = 1; k <= 2 && r + k <= R; k++) { let gems = 0; for (let x = r; x < r + k; x++) gems += x + 1;
+          plan.push({ g: 'rank', label: `${nm(m.id)} at Rank ${r + k} (+${k}, ${gems} gem${gems === 1 ? '' : 's'}, back at Lv 100)`, gems, team: team.map((x, j) => (j === i ? Object.assign(structuredClone(x), { rank: r + k, level: 100 }) : x)), from }); }
+      });
+      if (team.some((m) => m.level < 100)) plan.push({ g: 'level', label: `Your under-100s at Lv 100 (${team.filter((m) => m.level < 100).map((m) => nm(m.id) + ' Lv ' + m.level).join(', ')})`, team: team.map((x) => (x.level < 100 ? Object.assign(structuredClone(x), { level: 100 }) : x)), from });
+      st.busy.of = plan.length * WHATIF;
+      let base = null;
+      for (const p of plan) {
+        if (st.stop) break;
+        const s = sum(await play(p.team, key, p.from, WHATIF, () => { st.busy.done += 10; redraw(); }));
+        if (p.g === 'base') base = s;
+        rows.push({ g: p.g, label: p.label, avg: Math.round(s.avg), bad: s.bad, n: s.n, gain: base ? Math.round(s.avg - base.avg) : 0, perGem: p.gems ? Math.round(((s.avg - (base?.avg || 0)) / p.gems) * 10) / 10 : null });
+      }
+      st.whatif = { theme: key, from, uids: st.team.slice(), rows, at: Date.now() };
+    });
+  }
+
+  // ---- the screen (the same html in the window and in Kinesis) -------------------------------------------------
+  function view(esc) {
+    if (!U() || !safe(() => U().unlocked(), true)) return '<div class="card"><h3>Underground Lab</h3><div class="dim">The Underground isn\'t open yet.</div></div>';
+    const keys = themeList(), nb = nextBay(); if (!st.theme) st.theme = nb?.key || keys[0];
+    const ss = starts(); if (!ss.includes(st.from)) st.from = ss[0];
+    const U0 = used(), away = inBay(), fmt = (n) => Math.round(n).toLocaleString();
+    let h = `<div class="card"><h3>Underground Lab</h3><div class="dim" style="font-size:var(--t-s)">Simulations only, on copies of your Pokémon: nothing is sent, spent or changed, and Mega's Underground task is untouched.</div></div>`;
+    // 1. theme
+    h += `<div class="card"><h3>1 · Theme</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">`;
+    for (const k of keys) { const on = k === st.theme, next = nb && nb.key === k;
+      h += `<button class="btn sm${on ? ' gold' : ''}" data-act="ugl-theme" data-k="${esc(k)}" style="text-align:left;display:block;${next && !on ? 'border-color:var(--ok)' : ''}"><b>${esc(themeName(k))}</b>${next ? ' <span class="ok">· next bay</span>' : ''}<br><span style="font-weight:400">${esc(typesOf(k).join(', '))}</span></button>`; }
+    h += `</div><div class="dim" style="font-size:var(--t-s);margin-top:4px">${nb ? (nb.key ? `Your next empty bay (Bay ${nb.bay + 1}) gets ${esc(themeName(nb.key))}. The game picks it; you can't change it.` : `Bay ${nb.bay + 1} is empty and the game hasn't picked its theme yet.`) : 'No empty bay right now.'}</div></div>`;
+    // 2. team
+    const team = teamNow();
+    h += `<div class="card"><h3>2 · Team</h3>`;
+    h += team.length ? team.map((m) => `<div class="row" style="display:flex;justify-content:space-between;gap:6px"><span><b>${esc(nm(m.id))}</b>${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level} · Rank ${m.rank || 0}${U0[m.uid] ? ' · <span class="warn">used today</span>' : ''}${away.has(m.uid) ? ' · <span class="warn">in a bay now</span>' : ''}</span></span><button class="btn sm ugl-in" data-act="ugl-drop" data-uid="${esc(m.uid)}" style="width:auto;flex:none;margin:0">Remove</button></div>`).join('') : '<div class="dim">No team yet.</div>';
+    h += `<div class="btns"><button class="btn${st.busy ? ' dimb' : ' gold'}" data-act="ugl-best">Best for ${esc(themeName(st.theme))}</button><button class="btn" data-act="ugl-pick">${st.pick ? 'Close the List' : 'Pick by Hand'}</button></div>`;
+    if (st.note) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">${esc(st.note)}</div>`;
+    if (st.pick) {
+      const qq = st.q.trim().toLowerCase();
+      const list = mons().filter((m) => !qq || nm(m.id).toLowerCase().includes(qq)).sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0) || power(b) - power(a)).slice(0, 60);
+      h += `<input class="q" type="text" placeholder="Search your Pokémon" value="${esc(st.q)}" data-act="ugl-q" style="width:100%;margin-top:6px">`;
+      h += list.map((m) => { const on = st.team.includes(m.uid); return `<div class="row" data-act="ugl-toggle" data-uid="${esc(m.uid)}" style="display:flex;justify-content:space-between;cursor:pointer;gap:6px"><span>${on ? '<b class="ok">✓</b> ' : ''}${esc(nm(m.id))}${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level} · Rank ${m.rank || 0}</span></span><span class="dim" style="font-size:var(--t-xs)">${U0[m.uid] ? 'used today' : ''}${away.has(m.uid) ? ' in a bay' : ''}</span></div>`; }).join('');
+    }
+    h += `</div>`;
+    // 3. simulate
+    h += `<div class="card"><h3>3 · Simulate</h3><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span class="dim">Start floor:</span>${ss.map((f) => `<button class="btn sm${f === st.from ? ' gold' : ''}" data-act="ugl-from" data-f="${f}" style="width:auto;flex:none;margin:0">${f}</button>`).join('')}</div>`;
+    h += `<div class="btns"><button class="btn gold${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-sim">Simulate</button><button class="btn${st.res && !st.busy ? '' : ' dimb'}" data-act="ugl-more">More Runs</button><button class="btn${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-whatif">Test What-Ifs</button></div>`;
+    if (st.busy) h += `<div style="margin-top:6px">${esc(st.busy.label)}… ${st.busy.of ? Math.min(100, Math.round((st.busy.done / st.busy.of) * 100)) + '%' : ''} <button class="btn sm ugl-in" data-act="ugl-stop" style="width:auto;display:inline-block;margin:0 0 0 6px">Stop</button></div>`;
+    if (st.err) h += `<div class="warn" style="margin-top:6px">${esc(st.err)}</div>`;
+    const r = st.res && st.res.theme === st.theme && st.res.uids.join() === st.team.join() && st.res.from === st.from ? st.res : null;
+    if (r) { const s = sum(r.fl); h += `<div style="margin-top:8px;font-size:var(--t-l)">Average floor <b>${fmt(s.avg)}</b> · bad run <b>${fmt(s.bad)}</b></div><div class="dim" style="font-size:var(--t-s)">${s.n} runs, game engine (Underground.simulate) · bad run = 1 run in 4 ends lower · ${esc(themeName(r.theme))}, from floor ${r.from}${r.from >= 150 ? ' (x1.3 loot)' : ''}</div>`; }
+    const w = st.whatif && st.whatif.theme === st.theme && st.whatif.uids.join() === st.team.join() ? st.whatif : null;
+    if (w) {
+      h += `<div style="margin-top:10px"><b>What-ifs</b> <span class="dim" style="font-size:var(--t-s)">(${WHATIF} runs each, game engine; copies only)</span></div>`;
+      h += w.rows.map((x) => `<div class="row" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.label)}</span><span style="white-space:nowrap">avg <b>${fmt(x.avg)}</b> · bad ${fmt(x.bad)}${x.g === 'base' ? '' : ` · <span class="${x.gain > 0 ? 'ok' : x.gain < 0 ? 'warn' : 'dim'}">${x.gain > 0 ? '+' : ''}${x.gain}</span>`}${x.perGem != null ? ` <span class="dim">(${x.perGem > 0 ? '+' : ''}${x.perGem} a gem)</span>` : ''}</span></div>`).join('');
+      h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">A rank-up resets to Lv 5 in the game, so the rank rows assume you level it back to 100. Berries don't go on expeditions and aren't tested. Differences of a few floors are within the noise of ${WHATIF} runs.</div>`;
+    }
+    h += `</div>`;
+    // 4. history
+    h += `<div class="card"><h3>4 · History</h3>`;
+    if (!hist.length) h += '<div class="dim">Your simulations land here. Type the floor a real run reached next to its prediction.</div>';
+    else h += hist.slice(-12).reverse().map((x) => { const i = hist.indexOf(x); return `<div class="row" style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span style="font-size:var(--t-s)">${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${esc(themeName(x.theme))} · from ${x.from} · ${esc((x.names || []).join(', '))}<br>predicted avg <b>${x.avg}</b>, bad ${x.bad} (${x.n} runs)${x.real != null ? ` · real <b>${x.real}</b> <span class="${x.real >= x.bad ? 'ok' : 'warn'}">(${x.real - x.avg >= 0 ? '+' : ''}${x.real - x.avg})</span>` : ''}</span><input class="q" type="number" min="1" max="1000" placeholder="real floor" value="${x.real ?? ''}" data-act="ugl-real" data-i="${i}" style="width:96px"></div>`; }).join('');
+    h += `</div>`;
+    return h;
+  }
+  // a tap or a typed value, from the window or from Kinesis
+  function act(d, value) {
+    const a = d.act;
+    if (a === 'ugl-theme' && !st.busy) { st.theme = String(d.k); st.note = ''; }
+    else if (a === 'ugl-from' && !st.busy) st.from = +d.f || 1;
+    else if (a === 'ugl-pick') st.pick = !st.pick;
+    else if (a === 'ugl-q') st.q = String(value ?? '').slice(0, 30);
+    else if (a === 'ugl-toggle' && !st.busy) { const u = String(d.uid); if (st.team.includes(u)) st.team = st.team.filter((x) => x !== u); else if (st.team.length < 3) st.team = [...st.team, u]; st.note = ''; }
+    else if (a === 'ugl-drop' && !st.busy) st.team = st.team.filter((x) => x !== String(d.uid));
+    else if (a === 'ugl-best') { best(); return 'searching'; }
+    else if (a === 'ugl-sim') { simulate(false); return 'simulating'; }
+    else if (a === 'ugl-more') { simulate(true); return 'simulating'; }
+    else if (a === 'ugl-whatif') { whatIfs(); return 'testing'; }
+    else if (a === 'ugl-stop') st.stop = true;
+    else if (a === 'ugl-real') { const i = +d.i, v = String(value ?? '').trim(); if (hist[i]) { hist[i].real = v === '' ? null : Math.max(1, Math.min(1000, Math.round(+v) || 0)) || null; saveHist(); } }
+    else return 'unknown';
+    redraw(); return 'ok';
+  }
+
+  // ---- the window on the game page: its own button, its own box (Mega's look) -----------------------------------
+  let host = null, rootEl = null, open = false;
+  function mount() {
+    if (host || !document.body) return;
+    host = document.createElement('div'); host.id = 'mega-uglab';
+    const sh = host.attachShadow({ mode: 'open' });
+    sh.innerHTML = `<style>${safe(() => UI.css(), '')}
+      .ugl-btn{all:unset;position:fixed;right:12px;bottom:12px;z-index:2147483000;cursor:pointer;background:var(--acc);color:var(--acc-ink);font:800 13px/18px var(--font);padding:7px 12px;border-radius:9px;box-shadow:0 2px 8px #0006}
+      .ugl-win{position:fixed;right:12px;bottom:52px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.4 var(--font)}
+      .ugl-win[hidden]{display:none}.ugl-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ugl-win .btn.sm.ugl-in{width:auto;flex:none;margin:0}</style>
+      <div class="wrap th-night th-zg"><button class="ugl-btn" data-act="ugl-open">Underground Lab</button><div class="ugl-win" hidden><div class="ugl-top"><button class="btn sm ugl-in" data-act="ugl-close">Close</button></div><div class="ugl-body"></div></div></div>`;
+    rootEl = sh;
+    sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
+      if (a === 'ugl-open') { open = !open; redraw(); return; } if (a === 'ugl-close') { open = false; redraw(); return; }
+      if (a === 'ugl-q' || a === 'ugl-real') return; act({ ...t.dataset }); });
+    sh.addEventListener('input', (e) => { const t = e.target; if (t.dataset?.act === 'ugl-q') { st.q = t.value; clearTimeout(mount.qt); mount.qt = setTimeout(() => redraw(true), 300); } });
+    sh.addEventListener('change', (e) => { const t = e.target; if (t.dataset?.act === 'ugl-real') act({ ...t.dataset }, t.value); });
+    document.documentElement.appendChild(host);
+    redraw = (keepFocus) => {
+      const win = rootEl.querySelector('.ugl-win'); win.hidden = !open; if (!open) return;
+      const body = rootEl.querySelector('.ugl-body'), fa = rootEl.activeElement, focusQ = fa && fa.dataset?.act === 'ugl-q', pos = focusQ ? fa.selectionStart : 0;
+      if (rootEl.activeElement && rootEl.activeElement.dataset?.act === 'ugl-real') return; // don't redraw under a typing thumb
+      try { body.innerHTML = Icons.swap(Casing.names(view(esc)).replace(/&#39;/g, "'")); } catch (e) { body.innerHTML = `<div class="warn">The Lab could not draw: ${esc(String(e?.message || e))}</div>`; }
+      if (focusQ || keepFocus) { const el = body.querySelector('[data-act="ugl-q"]'); if (el) { el.focus(); try { el.setSelectionRange(pos || el.value.length, pos || el.value.length); } catch (__e) { /* number inputs */ } } }
+    };
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  function boot() { const t = setInterval(() => { if (!Engine.ready()) return; clearInterval(t); try { mount(); } catch (e) { __h('uglab:mount', e); } }, 2000); }
+  return { boot, view, act, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
+})();
+
+window.__MEGA = { VERSION, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
