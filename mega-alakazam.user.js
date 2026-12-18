@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.112
+// @version      4.0.0-beta.113
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.112';
+const VERSION = '4.0.0-beta.113';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2729,7 +2729,7 @@ const Views = (() => {
       const now = reg ? null : DexInfo.availableNow(id);
       return `<div class="mon ${now ? 'now' : d.legendary || d.mythical ? 'leg' : ''} ${reg ? '' : st ? 'seen' : 'unk'}" data-act="dexinfo" data-id="${id}" style="cursor:pointer" title="${esc(now ? 'Can be caught right now: ' + now : 'Tap for how to get it')}"><img src="${Engine.sprite(id)}" loading="lazy">${esc(d.name || '#' + id)}${extra}</div>`; };
     const q = (prefs.q || '').trim().toLowerCase();
-    let h = `<input class="q" placeholder="Search a Pokémon - tap one to see how to get it" value="${esc(prefs.q || '')}">`;
+    let h = `<input class="q" data-act="dex-q" list="dex-list" autocomplete="off" placeholder="Search a Pokémon - tap one to see how to get it" value="${esc(prefs.q || '')}"><datalist id="dex-list">${[...new Set(Object.values(D).map((p) => p.name).filter(Boolean))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
     if (q) {
       const hits = Object.values(D).filter((p) => (p.name || '').toLowerCase().includes(q)).slice(0, 24);
       if (!hits.length) h += `<div class="note">No Pokémon called "${esc(prefs.q)}".</div>`;
@@ -4965,7 +4965,7 @@ const Tasks = (() => {
     let h = `<div class="card taskopts" data-sec="lead"><h3>${esc(T.name)}</h3>`;
     if (T.t === 'daily') {
       h += DAILY.map(([k, l]) => `<label class="chk"><input type="checkbox" data-act="task-daily" data-k="${k}" ${ui.daily[k] ? 'checked' : ''} ${inPlan(k) ? 'disabled' : ''}>${esc(l)}${inPlan(k) ? ' <span class="dim">· already in your queue</span>' : ''}</label>`).join('')
-        + `<div class="note dim" style="margin-top:10px">Dailies go ahead of your other tasks when they're due, then hand the screen back.</div></div>`;
+        + `<div class="note dim" style="margin-top:10px">Dailies go ahead of your other tasks when they're due, then hand the screen back. Once a daily is done for today it leaves the Queue; it shows here again after the 3 PM reset.</div></div>`;
       return h;
     }
     if (T.t === 'shiny') return h + `<div class="note dim">Shiny hunts start from a Pokémon's page in the Pokédex: open the one you want and press its shiny hunt button. Mega breeds it when you own a shiny of its family, otherwise it hunts the wild spot where it's most common.</div><button class="btn gold" data-act="tab" data-tab="dex">Open the Pokédex</button></div>`;
@@ -5455,7 +5455,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
     if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
@@ -5494,6 +5494,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     layout();
     root.addEventListener('click', onClick); root.addEventListener('click', detTap, true); // beta.110: remember sections you open
     root.addEventListener('change', changeH = (e) => {
+      if (e.target.dataset?.act === 'dex-q') { if (!swapping && e.target.isConnected) inputH?.(e); return; } // beta.113: a pick from the Pokedex name list (not the box being moved by a redraw)
       if (e.target.dataset?.act === 'eliteall-min') { planUi.eliteAllMin = +e.target.value || 10; return; }
       if (e.target.matches('input[data-act="restore-file"]')) {
         const f = e.target.files?.[0]; if (!f) return;
@@ -5536,7 +5537,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-reg"]')) { planUi.addReg = e.target.value || null; renderBody(true); return; }
       if (e.target.matches('select[data-act="elite-pick"]')) { legUi.elitePick = +e.target.value || null; prefs.elitePick = legUi.elitePick; savePrefs(); renderBody(true); return; }
       if (e.target.matches('select.sel') || e.target.matches('select[data-act="pick"]')) { legUi.pick = +e.target.value || null; prefs.leg = legUi.pick; savePrefs(); legUi.real = null; renderBody(true); if (legUi.pick) loadReal(legUi.pick); } });
-    root.addEventListener('input', inputH = (e) => { if (e.target.dataset?.act === 'tpin' && !phoneSwap) { const v = String(e.target.value || '').trim().toLowerCase(); if (v && TraineePins.choices().some((c) => c.text.toLowerCase() === v) && changeH) changeH(e); return; } /* beta.101: a pick from the list counts at once */ if (phoneSwap && e.target.dataset?.act === 'berry-keep' && e.target.dataset.k) { Berries.setPref(e.target.dataset.k, { keep: +e.target.value || 0 }); Log.add(`phone: keep ${Berries.pref(e.target.dataset.k).keep} ${e.target.dataset.k.replace(/-/g, ' ')}`); renderBody(true); return; } if (e.target.dataset.mq) { const k = e.target.dataset.mq; Mirror.ui[k].q = e.target.value; renderBody(true); return; } if (e.target.matches('input.q')) { prefs.q = e.target.value; savePrefs(); renderBody(true); } });
+    root.addEventListener('input', inputH = (e) => { if (e.target.dataset?.act === 'tpin' && !phoneSwap) { const v = String(e.target.value || '').trim().toLowerCase(); if (v && TraineePins.choices().some((c) => c.text.toLowerCase() === v) && changeH) changeH(e); return; } /* beta.101: a pick from the list counts at once */ if (phoneSwap && e.target.dataset?.act === 'berry-keep' && e.target.dataset.k) { Berries.setPref(e.target.dataset.k, { keep: +e.target.value || 0 }); Log.add(`phone: keep ${Berries.pref(e.target.dataset.k).keep} ${e.target.dataset.k.replace(/-/g, ' ')}`); renderBody(true); return; } if (e.target.dataset.mq) { const k = e.target.dataset.mq; Mirror.ui[k].q = e.target.value; renderBody(true); return; } if (e.target.dataset?.act === 'dex-q' || e.target.matches('input.q')) { let v = String(e.target.value || ''), D = Engine.get('Game.DEX') || {}, lv = v.trim().toLowerCase(), hit = lv && Object.values(D).find((d) => (d.name || '').toLowerCase() === lv); /* beta.113: "Mew" waits while "Mewtwo" still fits; a pick or Enter opens it */ if (hit && e.type !== 'change' && Object.values(D).some((d) => d !== hit && (d.name || '').toLowerCase().startsWith(lv))) hit = null; if (hit) { prefs.q = ''; dexUi.dexOpen = +hit.id; } else prefs.q = v; savePrefs(); renderBody(true); } });
     legUi.pick = prefs.leg || null; legUi.elitePick = prefs.elitePick || null;
     legUi.asMax = !!prefs.asMax; legUi.hideLocked = !!prefs.legHideLocked; legUi.hideCaught = !!prefs.legHideCaught;
     legUi.mode = ['elite', 'league', 'lmraid'].includes(prefs.simMode) ? prefs.simMode : 'legendary';
@@ -5689,6 +5690,10 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'chains-on') { Chains.setOn(t.checked); renderBody(true); return; }
     if (act === 'health-test') { Health.selfTest('on demand').then(() => renderBody(true)); return; }
     if (act === 'health-clear') { Health.clear(); renderBody(true); return; }
+    if (act === 'geo-open-all') { // beta.113: your tap + one confirm (Mac or phone), then the game's Open All
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Open all your geodes?')) return;
+      const r = Geodes.openAll(); if (r?.err) Log.add('geodes: ' + r.err); renderBody(true); return;
+    }
     if (act === 'gem-fuse') {
       const k = t.dataset.key, n = Math.max(1, +t.dataset.n || 1), f = GemFocus.fuseFor(k); if (!f?.can) return;
       if (!t.dataset.sure && !window.confirm(`Fuse ${n * f.per} ${f.lowerLabel}s into ${n} ${GemFocus.label(k)}${n === 1 ? '' : 's'}?\n\nThis can't be undone.`)) return;
@@ -5757,7 +5762,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'gem-rank') {
       // your click + a confirm with the exact gems; the game's rank-up (rank +1, back to Lv 5). Mega never does this by itself.
       // game v0.5.21: the payment is a split {gem type: count} - all one type, or a mix of a two-type Pokémon's types
-      const m = Engine.read('Game.getMon', null, t.dataset.uid), U = Engine.get('Underground'); if (!m || !U) return;
+      const m = Engine.read('Game.getMon', null, t.dataset.uid), U = Engine.get('Underground'); if (!m || !U) { Log.add(`gem: rank-up didn't start · ${(() => { const x = everyMon().find((y) => y.uid === t.dataset.uid); return (Engine.get('Game.DEX')?.[x?.id]?.name || 'that Pokémon') + ' - ' + (awayTxt(t.dataset.uid) || 'not found in your PC'); })()}`); renderBody(true); return; } // beta.113: logged, never silent
       const split = Object.fromEntries(String(t.dataset.split || '').split(',').filter(Boolean).map((x) => { const i = x.lastIndexOf('='); return [x.slice(0, i), +x.slice(i + 1)]; }) /* key = "type:tier", count after "=" */);
       const ro = (() => { try { return U.rankOf(m); } catch { return null; } })(); if (!ro || ro.why) { Log.add('gem: ' + (ro?.why || 'that gem does not fit')); renderBody(true); return; }
       if (+t.dataset.rank !== (+m.rank || 0) || !(() => { try { return U.rankSplit(m, split); } catch { return null; } })()) { Log.add('gem: its rank or your gems changed - check Rank Up and tap again'); renderBody(true); return; }
@@ -5868,6 +5873,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // beta.111 (Kinesis Reviewer): the Underground Lab and Elite Prep windows draw on their own - same folds and open sections
   function winDrawn(body, vt) { try { for (const [d, k] of detK(body, vt)) if (k && DET_OPEN.has(k) && d.open !== DET_OPEN.get(k)) d.open = DET_OPEN.get(k); foldCards(body, vt); } catch (__e) { __h('60-ui:win', __e); } }
   function winFold(h3, vt) { const c = h3.closest('.card'); if (!c) return; const k = foldKey(vt, h3), shut = new Set(prefs.foldSet || []); c.classList.toggle('folded'); if (c.classList.contains('folded')) shut.add(k); else shut.delete(k); prefs.foldSet = [...shut]; savePrefs(); }
+  let swapping = false; // beta.113: a redraw moving the box you type in must not count as a pick
   function renderBody(force, w = World.build()) {
     if (phoneSwap) return;
     const body = root?.querySelector('.body');
@@ -5875,6 +5881,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // keep the search box focused while typing
     const focused = root.activeElement && root.activeElement.matches('input.q, select.sel, input[data-act="tpin"]');
     if (focused && !force) return;
+    // beta.113 (Helper Reviewer: searches redraw on every letter): the box you're typing in is kept, the page is redrawn around it
+    const TXT = 'input.q, input[data-act="tpin"]', ae = focused && root.activeElement.matches(TXT) && body.contains(root.activeElement) ? root.activeElement : null;
+    const aeAt = ae && { act: ae.dataset.act || '', mq: ae.dataset.mq || '', i: ae.dataset.i || '', n: [...body.querySelectorAll(TXT)].indexOf(ae), a: ae.selectionStart, b: ae.selectionEnd };
     const vt = view();
     const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'berries' ? Views.berries(w, esc, prefs) : vt === 'tplan' ? Views.tplan(w, esc) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
     const top = (vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' ? '' : statusHtml(w)) + (GROUPS[prefs.tab] ? `<div class="snav">${GROUPS[prefs.tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div>` : '');
@@ -5886,13 +5895,17 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const st = body.scrollTop, hh = body.scrollHeight;
     // a section you opened (How It Works and the like) stays open through the refresh - it used to snap shut every few seconds
     // (Kinesis Review, Dec 18; Kinesis keeps them the same way). Sections Mega opens itself (summary with data-act) follow Mega.
-    body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); body.dataset.html = key;
+    swapping = true; try { body.innerHTML = top + Icons.swap(vt === 'now' ? Sub.apply('now', html, prefs, esc, { pick: 'main' }) : Sub.apply(vt, html, prefs, esc)); } finally { swapping = false; } body.dataset.html = key;
     { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:521', __e); } }, 1500); } }
     for (const [d, k] of detK(body, vt)) if (k && DET_OPEN.has(k) && d.open !== DET_OPEN.get(k)) d.open = DET_OPEN.get(k);
     body.scrollTop = st;
     foldCards(body, vt);
     try { footer(w); } catch (__e) { __h('60-ui:524', __e); }
     try { Casing.apply(body); } catch (__e) { __h('60-ui:525', __e); }
+    if (ae) {
+      const all = [...body.querySelectorAll(TXT)], same = all.find((x) => (x.dataset.act || '') === aeAt.act && (x.dataset.mq || '') === aeAt.mq && (x.dataset.i || '') === aeAt.i && (aeAt.act || aeAt.mq || aeAt.i)) || all[aeAt.n];
+      if (same && same.tagName === ae.tagName) { swapping = true; try { same.replaceWith(ae); } finally { swapping = false; } ae.focus(); try { ae.setSelectionRange(aeAt.a, aeAt.b); } catch (__e) { /* not a text box */ } return; }
+    }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
@@ -6969,22 +6982,36 @@ var TL_OPEN = '', TL_COPY = new Map(), TL_SPLIT = new Map();
 // the gem choice under a Tier Lists row (beta.87): one button per gem type you have enough of, and for a Pokémon that
 // takes more than one type, +/- per type (they must add up to the rank's cost) - then the same rank-up as everywhere
 // (the game's rankUp with that split, after a confirm with the exact gems)
+// beta.113 (Game Reader, Dec 18: Jimmy's Lugia said "Not found."): the game ranks up only Pokémon in the PC (Game.getMon
+// searches S.mons). One on an Underground run, in the Day Care or in a trade says where it is and when it's back, no button.
+function awayTxt(uid) {
+  try {
+    const S0 = Engine.get('Game.S') || {}, has = (l) => (l || []).some((x) => (x?.mon || x)?.uid === uid);
+    if (has(S0.mons)) return '';
+    const sl = (S0.under?.slots || []).find((x) => has(x?.mons));
+    if (sl) { const end = +sl.end || 0; return end > Date.now() ? `Away in the Underground · back about ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Away in the Underground · its run is over - bring it home in the Underground'; }
+    if (has(S0.pension?.mons)) return 'In the Day Care · take it out first';
+    if (has(Engine.read('Game.underMons', []))) return 'Away in the Underground';
+    return 'Away in a trade · back when the trade ends';
+  } catch { return ''; }
+}
 function tlRankPanel(m, rk, esc) {
   const U = Engine.get('Underground'), D = Engine.get('Game.DEX') || {}; let ro = null; try { ro = U.rankOf(m); } catch { ro = null; }
   const box = (x) => `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${x}</div>`;
+  { const aw = awayTxt(m.uid); if (aw) return box(`<span class="warn">${esc(aw)}</span> <span class="dim">· the game ranks up only Pokémon in your PC</span>`); }
   if (!ro || ro.why) return box(`<span class="warn">${esc(ro?.why || "the game won't say what it needs")}</span>`);
   const nm = `${D[m.id]?.name || ''}${m.shiny ? ' ✨' : ''}`;
   let h = `<div>${esc(nm)} · Rank ${ROMAN[+m.rank || 0] || 0} → ${ROMAN[ro.next]}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} (it goes back to Lv 5)</div>`;
   const kinds = ro.kinds || [];
   const whole = kinds.filter((k) => k.have >= ro.need);
-  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
+  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(`${ro.need} ${GemFocus.label(k.key)}`)}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
   if (kinds.length > 1) {
     let sp = TL_SPLIT.get(rk);
     if (!sp || Object.keys(sp).some((k) => !kinds.some((x) => x.key === k))) { let d = null; try { d = U.rankSplit(m); } catch { d = null; } sp = d || Object.fromEntries(kinds.map((k, i) => [k.key, i === 0 ? Math.min(k.have, ro.need) : 0])); TL_SPLIT.set(rk, sp); }
     const sum = kinds.reduce((a, k) => a + (+sp[k.key] || 0), 0), ok = sum === ro.need && kinds.every((k) => (+sp[k.key] || 0) <= k.have);
     h += `<div style="margin-top:8px">Or pick the mix:</div>` + kinds.map((k) => { const v = +sp[k.key] || 0; return `<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="-1" style="width:34px;margin:0" ${v <= 0 ? 'disabled' : ''}>−</button><b style="min-width:22px;text-align:center">${v}</b><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="1" style="width:34px;margin:0" ${v >= k.have || sum >= ro.need ? 'disabled' : ''}>+</button><span>${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></span></div>`; }).join('');
     const spStr = kinds.filter((k) => +sp[k.key] > 0).map((k) => `${k.key}=${+sp[k.key]}`).join(',');
-    h += `<div style="margin-top:6px"><button class="btn sm${ok ? ' gold' : ''}" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(spStr)}" data-rank="${+m.rank || 0}" data-id="${m.id}" style="width:auto;margin:0" ${ok ? '' : 'disabled'}>${ok ? `Rank Up with this mix (${sum})` : `Pick ${ro.need - sum > 0 ? ro.need - sum + ' more' : sum - ro.need + ' fewer'} (${sum} of ${ro.need})`}</button></div>`;
+    h += `<div style="margin-top:6px"><button class="btn sm${ok ? ' gold' : ''}" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(spStr)}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(kinds.filter((k) => +sp[k.key] > 0).map((k) => `${+sp[k.key]} ${GemFocus.label(k.key)}`).join(' + '))}" style="width:auto;margin:0" ${ok ? '' : 'disabled'}>${ok ? `Rank Up with this mix (${sum})` : `Pick ${ro.need - sum > 0 ? ro.need - sum + ' more' : sum - ro.need + ' fewer'} (${sum} of ${ro.need})`}</button></div>`;
   }
   if (!whole.length && kinds.reduce((a, k) => a + k.have, 0) < ro.need) h += `<div class="warn" style="margin-top:4px">Not enough gems yet (${ro.have} of ${ro.need}) - combine or buy them in the Gems section below.</div>`;
   return box(h);
@@ -7019,7 +7046,8 @@ function tierListsCard(esc) {
     // (your best shiny one if you have one, else your best; a menu picks another copy); +/- set how many of each gem type.
     const rk = `${cur.key}|${r.name}`, pickUid = TL_COPY.get(rk);
     const copyOf = mine.find((m) => m.uid === pickUid) || shBest || best;
-    const rBtn = copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? '<span class="ok" style="flex:none;font-size:var(--t-s)">Rank V ✓</span>' : '';
+    const aw = copyOf && (+copyOf.rank || 0) < 5 ? awayTxt(copyOf.uid) : '';
+    const rBtn = aw ? `<span class="warn" style="flex:none;max-width:45%;font-size:var(--t-xs);text-align:right">${esc(aw)}</span>` : copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? '<span class="ok" style="flex:none;font-size:var(--t-s)">Rank V ✓</span>' : '';
     const copies = mine.length > 1 ? `<select class="sel" data-act="tl-copy" data-k="${esc(rk)}" style="margin-top:4px;font-size:var(--t-xs)">${mine.slice().sort((a, b) => (b.shiny - a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0))).map((m) => `<option value="${esc(m.uid)}" ${m === copyOf ? 'selected' : ''}>${esc(D[m.id]?.name || '')}${m.shiny ? ' ✨' : ''} · ${esc(cp(m))}</option>`).join('')}</select>` : '';
     return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${esc(cp(best))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div>${copies}</div>${rBtn}</div>${TL_OPEN === rk && copyOf ? tlRankPanel(copyOf, rk, esc) : ''}`;
   }).join('');
@@ -8034,6 +8062,62 @@ var MegaStones;
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * Geodes (beta.113, Jimmy Dec 18: "In rank up > gems, I want to be able to open all my geodes there and then give me a
+ * summary of what I got, including if a mega stone was found"). One button, one confirm (Mac or phone), then the game's
+ * own Underground.openAll() (Supreme first, down to Common; it saves once; what's inside is fixed by the game). The
+ * summary is counted from your save before and after (geodes by tier, gems by kind), Mega Stones from openAll's answer.
+ * Mega Stones come only from Supreme geodes (CONFIG.UNDERGROUND.MEGA_STONES, 10% each + the game's pity count).
+ * ------------------------------------------------------------------------------------------- */
+const Geodes = (() => {
+  const E = Engine, TN = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Supreme'];
+  const S = () => E.get('Game.S') || {};
+  const counts = () => { const g = S().under?.geodes || {}; return TN.map((_, i) => Math.max(0, +g[i] || 0)); };
+  const gems = () => ({ ...(S().under?.gems || {}) });
+  const ttl = (k) => String(k || '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const glabel = (k) => { try { return GemFocus.label(k); } catch { return k; } };
+  let last = null; try { last = JSON.parse(localStorage.getItem('mega-geo-last') || 'null'); } catch (__e) { __h('geo:last', __e); }
+  function openAll() {
+    const U = E.get('Underground'); if (!U || typeof U.openAll !== 'function') return { err: "the game's Open All isn't there (maybe a game update) - nothing opened" };
+    const c0 = counts(), g0 = gems(); if (!c0.some(Boolean)) return { err: 'no geodes to open' };
+    let res = []; try { res = U.openAll() || []; } catch (e) { return { err: `the game said no (${e?.message || e}) - nothing changed` }; }
+    const c1 = counts(), g1 = gems(), got = {};
+    for (const k of new Set([...Object.keys(g0), ...Object.keys(g1)])) { const d = (+g1[k] || 0) - (+g0[k] || 0); if (d > 0) got[k] = d; }
+    const stones = []; for (const r of res) { const st = r && r.stone; if (st) stones.push({ key: st.key || String(st), shiny: !!st.shiny }); }
+    const fresh = [...new Set(res.filter((r) => r && r.isNew && r.key).map((r) => r.key))];
+    const opened = c0.map((n, i) => Math.max(0, n - c1[i]));
+    last = { at: Date.now(), opened, n: opened.reduce((a, b) => a + b, 0), got, fresh, stones };
+    try { localStorage.setItem('mega-geo-last', JSON.stringify(last)); } catch (__e) { __h('geo:save', __e); }
+    Log.add(`geodes (your tap): opened ${last.n} - ${Object.values(got).reduce((a, b) => a + b, 0)} gems${stones.length ? ` + Mega Stone: ${stones.map((x) => ttl(x.key) + (x.shiny ? ' ✨' : '')).join(', ')}` : ''}`);
+    if (stones.length) try { Notify.send('win', 'Mega Stone found!', stones.map((x) => ttl(x.key) + (x.shiny ? ' ✨' : '')).join(', ') + ' from a Supreme geode'); } catch (__e) { __h('geo:notify', __e); }
+    return last;
+  }
+  function card(esc) {
+    const c = counts(), n = c.reduce((a, b) => a + b, 0), cfg = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES || {}, rate = Math.round((+cfg.RATE || 0.1) * 100);
+    const list = TN.map((t, i) => `${c[i]} ${t}`).join(' · ');
+    let h = `<div class="card"><h3>Geodes</h3><div>You have <b>${n}</b> geode${n === 1 ? '' : 's'}: ${list}</div>`;
+    h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega Stones come only from Supreme geodes (${rate}% each, the game's own rate) · you have ${c[4]}</div>`;
+    h += n ? `<button class="btn gold" style="margin-top:8px" data-act="geo-open-all" data-ask="${esc(`Open all ${n} geodes (${TN.map((t, i) => c[i] ? `${c[i]} ${t}` : '').filter(Boolean).join(', ')})? They're used up; the game decides what's inside.`)}">Open All Geodes (${n})</button>`
+      : `<div class="dim" style="margin-top:6px">No geodes to open. They come home with your Underground runs.</div>`;
+    if (last) {
+      const L = last, when = new Date(L.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+      const tierOf = (k) => +String(k).split(':')[1] || 0;
+      h += `<div style="margin-top:10px;padding:8px;border-left:2px solid var(--gold)"><div><b>Last opened: ${L.n} geode${L.n === 1 ? '' : 's'}</b> <span class="dim">· ${esc(when)}</span></div>`;
+      h += `<div class="dim" style="font-size:var(--t-s)">${TN.map((t, i) => L.opened[i] ? `${L.opened[i]} ${t}` : '').filter(Boolean).join(' · ') || 'none'}</div>`;
+      h += L.stones.length ? `<div class="ok" style="font-weight:700;margin-top:6px">Mega Stone found: ${L.stones.map((x) => esc(ttl(x.key)) + (x.shiny ? ' ✨' : '')).join(', ')}</div>`
+        : `<div style="margin-top:6px">No Mega Stone <span class="dim">· ${L.opened[4] ? `${L.opened[4]} Supreme opened, ${rate}% each` : 'no Supreme geodes were opened'}</span></div>`;
+      const ks = Object.keys(L.got).sort((a, b) => tierOf(b) - tierOf(a) || L.got[b] - L.got[a]), tot = ks.reduce((a, k) => a + L.got[k], 0);
+      h += `<div style="margin-top:6px"><b>${tot} gem${tot === 1 ? '' : 's'}</b></div>`;
+      for (let t = 4; t >= 0; t--) { const T = ks.filter((k) => tierOf(k) === t); if (!T.length) continue;
+        h += `<div style="font-size:var(--t-s);margin-top:2px">${T.map((k) => `${L.got[k]} ${esc(glabel(k))}${L.fresh.includes(k) ? ' <span class="ok">new</span>' : ''}`).join(' · ')}</div>`; }
+      h += `<div class="dim" style="font-size:var(--t-xs);margin-top:6px">Source: your save, counted before and after the game's Open All; Mega Stones as the game reported them.</div></div>`;
+    }
+    return h + `</div>`;
+  }
+  return { openAll, card, counts, get last() { return last; } };
+})();
+{ const gv = Views.gems; Views.gems = (esc) => { let g = ''; try { g = Geodes.card(esc); } catch (e) { g = `<div class="card"><h3>Geodes</h3><div class="dim">Couldn't read your geodes: ${esc(String(e?.message || e))}</div></div>`; } return g + gv(esc); }; }
+
+/* ---------------------------------------------------------------------------------------------
  * Simulate → Gyms & League (read-only for now).
  *
  * Elite League (LegendZones.league*): once a region's League is won, its Elite Four + Champion can
@@ -8974,7 +9058,7 @@ const Mirror = (() => {
     const ic = { t: '⚔️', u: '⛏️', d: '🥚' };
     let h = detail(esc);
     h += `<div class="card"><h3>PC Box · ${all.length} Pokémon</h3><div class="dim">✨ ${all.filter((x) => x.m.shiny).length} shiny · Lv 100: ${all.filter((x) => x.m.level >= 100).length} · ★ ranked: ${all.filter((x) => x.m.rank).length}</div>
-      <input class="q" data-mq="box" value="${esc(B.q)}" placeholder="Search by name…" style="margin-top:8px">
+      <input class="q" data-mq="box" list="box-list" autocomplete="off" value="${esc(B.q)}" placeholder="Search by name…" style="margin-top:8px"><datalist id="box-list">${[...new Set(all.map(({ m }) => nmRaw(m.id)))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
       ${chips([['all', 'All'], ['shiny', '✨ Shiny'], ['l100', 'Lv 100'], ['under100', 'Under 100'], ['ranked', '★ Ranked'], ['busy', 'Team / Away']], B.f, 'm-box-f')}
       <div style="display:flex;gap:8px"><select class="sel" data-msel="sort">${[['level', 'Sort: Level'], ['newest', 'Sort: Newest'], ['rank', 'Sort: Rank'], ['name', 'Sort: Name'], ['dex', 'Sort: Pokédex No.']].map(([k, l]) => `<option value="${k}" ${B.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select class="sel" data-msel="type"><option value="">All types</option>${TYPES.map((t) => `<option value="${t}" ${B.type === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></div>
@@ -9083,7 +9167,7 @@ const Mirror = (() => {
       <button class="btn gold" data-act="m-tm-save" ${T.draft.filter(Boolean).length ? '' : 'disabled'}>Save Team</button><button class="btn" data-act="m-tm-cancel">Cancel</button></div>`;
     const q = T.q.trim().toLowerCase();
     const opts = GoalTypes.here().filter((m) => !T.draft.includes(m.uid) && (!q || nmRaw(m.id).toLowerCase().includes(q))).sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0)).slice(0, 120);
-    h += `<div class="card"><input class="q" data-mq="tm" value="${esc(T.q)}" placeholder="Search your Pokémon…"><div class="grid">${opts.map((m) => `<div class="mon" data-act="m-tm-pick" data-uid="${esc(m.uid)}" style="cursor:pointer">${cell(m)}</div>`).join('') || '<div class="dim">Nothing matches.</div>'}</div></div>`;
+    h += `<div class="card"><input class="q" data-mq="tm" list="tm-list" autocomplete="off" value="${esc(T.q)}" placeholder="Search your Pokémon…"><datalist id="tm-list">${[...new Set(GoalTypes.here().filter((m) => !T.draft.includes(m.uid)).map((m) => nmRaw(m.id)))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><div class="grid">${opts.map((m) => `<div class="mon" data-act="m-tm-pick" data-uid="${esc(m.uid)}" style="cursor:pointer">${cell(m)}</div>`).join('') || '<div class="dim">Nothing matches.</div>'}</div></div>`;
     return h;
   }
   function teamSave() {
@@ -12653,7 +12737,11 @@ const Plan = (() => {
         if (g.done) continue;
         const T = type(g);
         if (!T) { live[g.id] = { state: 'wait', why: 'unknown goal type' }; continue; }
-        const c = (() => { try { return T.check(g); } catch (e) { Health.goalErr(g, e, name(g)); return { state: 'wait', why: 'error: ' + (e?.message || e) }; } })();
+        let c = (() => { try { return T.check(g); } catch (e) { Health.goalErr(g, e, name(g)); return { state: 'wait', why: 'error: ' + (e?.message || e) }; } })();
+        // beta.113 (Jimmy: "The dailies, once they are done for today, the tasks in the queue should complete. No need to stay
+        // there. That way at 3pm I can prep everything before the day starts"): a daily the game says is done for today leaves
+        // the Queue; Tasks shows it again from the 3 PM reset. Weekly tasks (Battle Tower, World Boss) are not touched.
+        if (['raid', 'candy', 'bloc', 'noel'].includes(g.type) && c.state === 'wait' && /^(won today|done today|today's gift is opened)/.test(c.why || '')) c = { state: 'done', why: `${c.why} · back on Tasks after the 3 PM reset` };
         if (c.state === 'done') { g.done = Date.now(); save(); Log.add(`done: ${name(g)}`); try { const k = 'mega-week-done', l = JSON.parse(localStorage.getItem(k) || '[]'); l.push(name(g)); localStorage.setItem(k, JSON.stringify(l.slice(-40))); } catch (__e) { __h('70-plan-20-engine:166', __e); } finish(g);
           if (['region', 'loot', 'souls', 'level'].includes(g.type)) Notify.send('win', `Done: ${name(g)}`, g.type === 'region' ? 'Every Pokémon of that region is in your Pokédex!' : c.why || 'goal finished'); live[g.id] = { state: 'done', why: c.why }; continue; }
         if (g.paused) { live[g.id] = { state: 'paused', why: null }; continue; }
@@ -16391,7 +16479,7 @@ const ElitePrep = (() => {
     return { ro, k, split: `${k.key}=${ro.need}`, txt: `${ro.need} ${type} Gem${ro.need === 1 ? '' : 's'}`, full: `${ro.need} ${full}${ro.need === 1 ? '' : 's'}` };
   }
   function rankNow(uid, sig) {
-    const m = E.read('Game.getMon', null, uid), U = E.get('Underground'); if (!m || !U) return 'that Pokémon is gone';
+    const m = E.read('Game.getMon', null, uid), U = E.get('Underground'); if (!m || !U) return `${nm((everyMon().find((x) => x.uid === uid) || {}).id)}: ${awayTxt(uid) || 'not in your PC'} - nothing spent`;
     const [rk, sp] = String(sig).split('|'), i = sp.lastIndexOf('='), split = { [sp.slice(0, i)]: +sp.slice(i + 1) };
     if (+rk !== (+m.rank || 0) || (+m.level || 0) < 100 || !safe(() => U.rankSplit(m, split), null)) return `${nm(m.id)}: its rank, level or your gems changed - nothing spent, check Elite Prep`;
     const r = safe(() => U.rankUp(m.uid, split), null); if (!r) return `the game said no to ranking up ${nm(m.id)}`;
@@ -16583,6 +16671,8 @@ const ElitePrep = (() => {
           const pc0 = cu && cu.give ? candNow(m.uid) : null;
           if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, Lv 90 and up only)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
           note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank 4–5'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+        } else if (y.step === 'rank' && awayTxt(m.uid)) {
+          note = `<span class="warn">${esc(awayTxt(m.uid))}</span> <span class="dim">· Rank Up when it's back in your PC</span>`; // beta.113 (Lugia "Not found.")
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
           // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
@@ -16659,7 +16749,7 @@ const ElitePrep = (() => {
   return { boot, view, act, has, add, remove, rows, round, tell, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
-window.__MEGA = { VERSION, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
