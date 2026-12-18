@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.126
+// @version      4.0.0-beta.127
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.126';
+const VERSION = '4.0.0-beta.127';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5517,12 +5517,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const raw = String(asPhone(() => Sub.apply(tab, MV[tab](w), prefs, esc)) ?? '');
     // beta.97 (UI audit fix 2): the same Title Case pass as Mega's own panel (Casing.apply: names, game terms, headings,
     // buttons, tabs, options), run on a detached copy, so the phone reads exactly like the Mac
-    try { const t = document.createElement('template'); t.innerHTML = raw; Casing.apply(t.content); return Icons.swap(t.innerHTML); }
+    try { const t = document.createElement('template'); t.innerHTML = raw; Casing.apply(t.content); try { NoGame.dim(t.content); } catch (__e) { __h('60-ui:mvdim', __e); } return Icons.swap(t.innerHTML); }
     catch (__e) { __h('60-ui:mvcase', __e); }
     return Icons.swap(Casing.names(raw.replace(/&#39;/g, "'")).replace(/'/g, '&#39;'));
   }
   async function mvAct(d) {
     const data = { ...(d.data || {}) }, act = data.act;
+    if (NoGame.blocks(act)) { Log.add('No game yet: start a New Game first - nothing was changed'); return 'No game yet: start a New Game first'; } // beta.127
     if (/^ugl-/.test(act || '')) return UgLab.act(data, d.value); // the Underground Lab: simulations on copies only
     const cls = { contains: () => false, toggle() {}, add() {}, remove() {} };
     const t = { dataset: data, checked: !!d.checked, value: d.value ?? '', classList: cls, tagName: (d.tag || 'BUTTON').toUpperCase(),
@@ -5643,6 +5644,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const t = e.target.closest('[data-act]');
     if (!t) return;
     const act = t.dataset.act;
+    if (NoGame.blocks(act) && act !== 'stop-all' && act !== 'task-go') { Log.add('No game yet: start a New Game first - nothing was changed'); renderBody(true); return; } // beta.127 (those two answer for themselves)
     // the Kinesis mirror (Activity, PC, Pokédex grid + shiny, Change Team, hatch, raid re-pick)
     if (act === 'team-edit') { Mirror.ui.tm.draft = null; Mirror.ui.tm.q = ''; prefs.tab = 'team'; savePrefs(); render(); return; }
     if (act === 'egg-auto') { DayCare.setAuto(!!t.checked); renderBody(true); return; }
@@ -5985,6 +5987,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     foldCards(body, vt);
     try { footer(w); } catch (__e) { __h('60-ui:524', __e); }
     try { Casing.apply(body); } catch (__e) { __h('60-ui:525', __e); }
+    try { NoGame.dim(body); } catch (__e) { __h('60-ui:dim', __e); }
     if (ae) {
       const all = [...body.querySelectorAll(TXT)], same = all.find((x) => (x.dataset.act || '') === aeAt.act && (x.dataset.mq || '') === aeAt.mq && (x.dataset.i || '') === aeAt.i && (aeAt.act || aeAt.mq || aeAt.i)) || all[aeAt.n];
       if (same && same.tagName === ae.tagName) { swapping = true; try { same.replaceWith(ae); } finally { swapping = false; } ae.focus(); try { ae.setSelectionRange(aeAt.a, aeAt.b); } catch (__e) { /* not a text box */ } return; }
@@ -12886,6 +12889,10 @@ const CarryEng = (() => {
 const NoGame = {
   on() { try { if (!Engine.ready()) return false; const S = Engine.get('Game.S'); return !!S && Array.isArray(S.mons) && !S.mons.length; } catch { return false; } },
   line: 'Start a New Game and Mega will plan your first region.',
+  // beta.127 (UI Reviewer): the buttons and switches that start, change or spend something. Looking around stays open.
+  ACT: /^(task-go|stop-all|egg-|dc-|tp-|es-run|es-guide|ep-(?!show)|berry-(open|use)|gem-|geo-|candy-|taste-|mstone-|need-|plan-add|lmr-find|rg-test|tr-|m-egg|sim$|use$)/,
+  blocks(act) { return !!act && NoGame.ACT.test(String(act)) && NoGame.on(); },
+  dim(root) { if (!NoGame.on()) return; for (const el of root.querySelectorAll('[data-act]')) { if (!/^(BUTTON|INPUT|SELECT)$/.test(el.tagName) || !NoGame.ACT.test(el.dataset.act || '')) continue; el.setAttribute('disabled', ''); if (el.tagName === 'BUTTON') { el.classList.add('dimb'); el.title = 'No game yet: start a New Game first'; } } },
   card: () => `<div class="card"><h3>No Game Yet</h3><div>${NoGame.line}</div><div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega does nothing until your game has its first Pokémon: no tasks, no dailies, no Trade Wishes.</div></div>`,
 };
 // Journey: where you are in Jimmy's loop, from the game's own data (story chapters, badges, League chapters, legendary
@@ -12920,7 +12927,7 @@ const Journey = (() => {
         { label: i === 0 ? 'Chapters' : 'Beat the League', detail: d1 + (i > 0 && !done1 && S.link && S.link.to === r.key ? ' · the League links your earlier regions back in' : ''), done: done1 },
         { label: 'Legendaries', detail: `${haveL} of ${L.length}` + (F.length ? ` · other forms ${haveF} of ${F.length}` : '') + (nextL ? ` · next: ${nmz(nextL.name)}${nextL.state === 'locked' ? ' (locked' + (nextL.progress?.text ? ': ' + nmz(nextL.progress.text) + (nextL.progress.need ? ` ${nextL.progress.have} of ${nextL.progress.need}` : '') : '') + ')' : ''}` : ''), done: haveL >= L.length },
         { label: 'Pokédex', detail: `${haveD} of ${ids.length}`, done: ids.length > 0 && haveD >= ids.length },
-        nx ? { label: `Move to ${nmz(nx.name)}`, detail: moved ? 'started' : `${nmz(nx.name)} is next`, done: moved } : { label: 'Elite challenges and the weekly Mega raid', detail: safe(() => EliteBoard.line(), '') || 'the newest region: this is the endgame', done: false, end: true },
+        nx ? { label: `Move to ${nmz(nx.name)}`, detail: moved ? 'started' : `${nmz(nx.name)} is next`, done: moved } : { label: 'Elite Challenges and the Weekly Mega Raid', detail: safe(() => EliteBoard.line(), '') || 'The newest region: this is the endgame', done: false, end: true },
       ];
     };
     let i = 0, steps = null;
@@ -12933,7 +12940,7 @@ const Journey = (() => {
     const J = info(); if (!J) return '';
     return `<div class="card"><h3>Region Journey</h3><div><b>${esc(J.head)}</b></div>${J.line ? `<div>${esc(J.line)}</div>` : ''}
       ${J.steps.map((x, k) => `<div class="row"${k === J.cur ? '' : ' style="opacity:.75"'}><span class="k">${x.done ? '✓' : k === J.cur ? '▶' : '○'} ${k + 1} · ${esc(x.label)}</span><span class="v dim" style="font-size:var(--t-s)">${esc(k === J.cur ? 'now' : x.detail)}</span></div>`).join('')}
-      <div class="dim" style="font-size:var(--t-s);margin-top:6px">From the game's own data: badges, League chapters, legendary zones and the region's Pokédex. No time is shown, because the game's engine has no clock for a whole region.</div></div>`;
+      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">From the game's own data: badges, League chapters, legendary zones and the region's Pokédex. No time is shown, because the game's engine has no clock for a whole region.</div></details></div>`;
   }
   return { info, card };
 })();
@@ -12984,11 +12991,11 @@ const Stuck = (() => {
     // levels as they are now (the list is from the story task's last turn; a catch for the gym plan can be playing meanwhile)
     const low = (Array.isArray(g.lvLow) ? g.lvLow : []).map(([id, lv, cap, uid]) => { const m = uid != null ? E.read('Game.getMon', null, uid) : null; return [id, m ? m.level : lv, cap]; }).filter((x) => x[1] < x[2]);
     const chk = safe(() => GoalTypes.story.check(g), null), first = chk && chk.state === 'wait' && chk.why ? nmz(String(chk.why)).replace(/^./, (c) => c.toUpperCase()) : '';
-    const lvl = low.length ? `evel ${low.map(([id, lv]) => `${nm(id)} (Lv ${lv})`).join(', ')} to Lv ${low[0][2]}${P && P.need ? ` · ${Math.max(0, P.need - low.length)} of the ${P.need} in the gym team ${P.need - low.length === 1 ? 'is' : 'are'} there` : ''}.` : '';
+    const lvl = low.length ? `evel ${low.map(([id, lv]) => `${nm(id)} (Lv ${lv})`).join(', ')} to Lv ${low[0][2]}${P && P.need ? ` · ${Math.max(0, P.need - low.length)} of ${P.need} on the gym team ${P.need === 1 ? 'is' : 'are'} at Lv ${low[0][2]}` : ''}.` : '';
     const training = first ? `${first}.${lvl ? ' Then l' + lvl : ''}` : lvl ? 'L' + lvl : plan ? 'Fight again with the planned team, in the planned order.' : 'Working out the gym plan.';
     const eta = low.length && g.xpEta && Date.now() - g.xpEta.at < 10 * 60_000 ? g.xpEta : null, at = eta ? eta.at + eta.ms : 0;
     const retry = first ? `After that${low.length ? `, once they are all at Lv ${low[0][2]}` : ''}.` : low.length ? `As soon as they are all at Lv ${low[0][2]}${eta ? ` · about ${mins(Math.max(0, at - Date.now()))}, around ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (XP still needed from the game's XP table; speed measured over the last ${mins(eta.over)})` : ' · no time yet: Mega measures the XP speed for 3 minutes first'}.` : 'Right away.';
-    const odds = plan?.plan?.engine && plan.plan.win != null ? `${Math.round(plan.plan.win * 100)}% (game's engine, the planned team at the level cap)` : plan?.now?.engine && plan.now.win != null && !low.length ? `${Math.round(plan.now.win * 100)}% (game's engine, your team as it is now)` : "not played in the game's engine yet, so no number";
+    const odds = plan?.plan?.engine && plan.plan.win != null ? `${Math.round(plan.plan.win * 100)}% (game's engine, the planned team at the level cap)` : plan?.now?.engine && plan.now.win != null && !low.length ? `${Math.round(plan.now.win * 100)}% (game's engine, your team as it is now)` : 'No prediction yet';
     return { g, n, ch, leader, title: atLeader ? `Stuck at ${leader}` : `Stuck in ${ch}`, lostLine: `Lost ${n} times in ${ch}${who ? ': ' + who : ''}.`, training, retry, odds };
   }
   function card(esc) {
