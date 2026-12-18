@@ -2786,7 +2786,7 @@ const Views = (() => {
         <label class="chk" style="margin-top:6px"><input type="checkbox" data-act="update-auto" ${Updater.auto ? 'checked' : ''}> Reload the game by itself to run an update (at a safe moment)</label>
         <label class="chk"><input type="checkbox" data-act="update-continue" ${Updater.autoContinue ? 'checked' : ''}> Press Continue on the title screen after a reload</label>
         <button class="btn" data-act="update-tm">Install in Tampermonkey too</button>
-        <div class="note dim" style="margin-top:8px">Mega checks every 10 minutes and downloads a new version by itself; it runs the next time the game reloads (Mega reloads it at a safe moment - not during a zone, raid, Battle Tower, Candy Factory or league - or use Reload Game on Kinesis). A version that fails to start is skipped and this one keeps running. "Install in Tampermonkey too" makes it permanent there (optional - Tampermonkey also catches up by itself).</div></div>`; }
+        <div class="note dim" style="margin-top:8px">Mega checks every 10 minutes and downloads a new version by itself; it runs the next time the game reloads (Mega reloads it at a safe moment - not during a zone, raid, Battle Tower, Candy Factory or league - or use Reload Game on Helper). A version that fails to start is skipped and this one keeps running. "Install in Tampermonkey too" makes it permanent there (optional - Tampermonkey also catches up by itself).</div></div>`; }
     try { h += `<div class="card"><h3>Task Chains</h3><label class="chk"><input type="checkbox" data-act="chains-on" ${Chains.on ? 'checked' : ''}> When a legendary is locked, add the tasks it needs (catches, items, a Pokédex, a League)</label><div class="dim" style="font-size:var(--t-s)">Checked every 30 minutes. A task you remove isn't added back for the same legendary. Things Mega can't do (braille doors, trainer counts) show as "needs you" on the task.</div></div>`; } catch (__e) { __h('50-views:79', __e); }
     { // text size (2.13.5: moved here from the header, so the header keeps its fold button inside the panel)
       let i = 2; try { i = JSON.parse(localStorage.getItem('mega-alakazam-ui') || '{}').scaleIdx ?? 2; } catch (__e) { __h('50-views:81', __e); }
@@ -2805,7 +2805,7 @@ const Views = (() => {
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
       h += `<div class="card"><h3>Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
-      h += `<div class="card"><h3>Kinesis (Phone App)</h3>
+      h += `<div class="card"><h3>Helper (Phone App)</h3>
       <label class="chk"><input type="checkbox" data-act="rm-on" ${R.on ? 'checked' : ''}> Let my phone see and control Mega</label>
       ${R.on ? `<div style="margin-top:6px">${R.lastErr ? `<span class="warn">${esc(R.lastErr)}</span>` : ago != null ? `<span class="ok">●</span> ${R.relay ? 'live (every second)' : R.watched ? 'phone open - live' : 'phone closed - updates every hour'} · last update ${ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'starting…'}</div>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-act="rm-relay" ${R.relay ? 'checked' : ''}> Use Mega Relay on this Mac (no outside service, no limits)</label>
@@ -2813,7 +2813,7 @@ const Views = (() => {
       ${R.relay ? '' : `<div class="dim" style="font-size:var(--t-s)">ntfy messages today: ${R.used} of ${R.budget} for the remote (ntfy's free limit is about 250 a day, shared with phone alerts). For live updates with no limit, use Mega Relay above.</div>`}
       <button class="btn gold" data-act="rm-pair" ${Notify.cfg.topic ? '' : 'disabled'}>Send Setup Link to My Phone</button>
       <button class="btn" data-act="rm-rekey">New Keys (Unpair Every Phone)</button>` : ''}
-      <div class="note dim" style="margin-top:8px">Kinesis is a web page for your phone (${esc(R.page)}). It shows every Mega tab, the same as here, while the game keeps running on this Mac. Everything goes through ntfy.sh encrypted with a key only this Mac and your phone have. Trades and gems still need the game window. The setup link arrives as a phone alert: tap it once on your iPhone, then add the page to your Home Screen.</div></div>`; }
+      <div class="note dim" style="margin-top:8px">Helper is a web page for your phone (${esc(R.page)}). It shows every Mega tab, the same as here, while the game keeps running on this Mac. Everything goes through ntfy.sh encrypted with a key only this Mac and your phone have. Trades and gems still need the game window. The setup link arrives as a phone alert: tap it once on your iPhone, then add the page to your Home Screen.</div></div>`; }
     try { h += TraineePins.card(esc); } catch (__e) { __h('50-views:pins', __e); }
     h += `<div class="card"><h3>When the Queue Is Idle</h3>
       <label class="chk"><input type="checkbox" data-act="idle-level" ${Plan.idleOn ? 'checked' : ''}> Level Pokémon when every task is done or waiting</label>
@@ -2877,7 +2877,7 @@ const Views = (() => {
   }
 
   // 4.0.0-beta.12: Settings titles without emojis and with plainer names (the cards themselves are unchanged)
-  const RENAME = { 'Phone alerts': 'Phone Alerts', 'Text size': 'Text Size', 'Popups that stop the game': 'Game Popups', 'Never called (safety rules)': 'Safety Rules', 'Kinesis (Phone App)': 'Kinesis' };
+  const RENAME = { 'Phone alerts': 'Phone Alerts', 'Text size': 'Text Size', 'Popups that stop the game': 'Game Popups', 'Never called (safety rules)': 'Safety Rules', 'Helper (Phone App)': 'Helper' };
   const engineClean = (w, esc) => String(engine(w, esc)).replace(/<h3>\s*[^\p{L}\p{N}<]+/gu, '<h3>').replace(/<h3>([^<]+)/g, (m, t) => `<h3>${RENAME[t.trim()] ? RENAME[t.trim()] + (/\s$/.test(t) ? ' ' : '') : t}`);
   return { dex, engine: engineClean, fights };
 })();
@@ -4810,7 +4810,7 @@ const Sub = (() => {
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
     // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
     legends: [['el', 'Elite Legendaries', /^\0$/], ['lg', 'Elite League', /^\0$/], ['all', 'All', null]],
-    engine: [['plan', 'Queue', /trainee override|when the queue is idle|when the plan is idle|task chains|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
+    engine: [['plan', 'Queue', /trainee override|when the queue is idle|when the plan is idle|task chains|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|helper|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
   };
   const title = (card) => {
@@ -5107,7 +5107,7 @@ const UI = (() => {
 }
 
 /* 2.13 night for Mega's panel (Jimmy 2026-11-23: the ZGRay helper's look) - navy screen, mint accent.
-   Kinesis keeps th-night until it gets the same layout. */
+   Helper keeps th-night until it gets the same layout. */
 .wrap.th-zg {
   --shell-hi:#21364a; --shell:#1d2c41; --shell-lo:#1b263d; --seam:#2c3b50; --on-shell:#e6edf8; --on-shell-dim:#93a8c2;
   --gold:#79dcba; --gold-lo:#5fc9a4; --on-gold:#102d29;
@@ -5416,7 +5416,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   const phoneFoot = (w) => { const can = w.ok && Tasks.canGo(w, planUi, esc); return `<div class="btns" style="margin-top:4px"><button class="btn gold${can ? '' : ' dimb'}" data-act="task-go" data-now="1">Start Now</button><button class="btn${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button></div><button class="btn${Plan.running ? ' danger' : ''}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button>`; };
   const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), tplan: (w) => Views.tplan(w, esc), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
     dex: (w) => Views.dex(w, prefs, esc, dexUi), box: (w) => (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>'),
-    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc), uglab: () => UgLab.view(esc), eprep: () => ElitePrep.view(esc) }; // 4.0.0-beta.92: the Underground Lab (Kinesis opens it from its header)
+    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc), uglab: () => UgLab.view(esc), eprep: () => ElitePrep.view(esc) }; // 4.0.0-beta.92: the Underground Lab (Helper opens it from its header)
   // ---- the phone has its own screen state: the open Pokémon, searches, filters and picks it changes
   // don't move Mega's panel on the PC (and the other way round). Swapped in only around a phone draw
   // or tap; the PC panel doesn't redraw while it's swapped. Shared on purpose: running simulations.
@@ -5908,7 +5908,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   async function frenchLeft() {
     const out = new Set();
     try { const b = root && root?.querySelector('.body'); if (b) for (const k of Casing.leftover(b.textContent + ' ' + [...b.querySelectorAll('[title]')].map((e) => e.title).join(' '))) out.add('Mega: ' + k); } catch (__e) { __h('60-ui:540', __e); }
-    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Kinesis ' + t + ': ' + k); } catch (__e) { __h('60-ui:541', __e); } }
+    for (const t of Object.keys(MV)) { try { for (const k of Casing.leftover((await mvHtml(t)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'"))) out.add('Helper ' + t + ': ' + k); } catch (__e) { __h('60-ui:541', __e); } }
     return [...out];
   }
   // the top-bar status line opens Mega on a tab
@@ -7414,7 +7414,7 @@ const DcCycle = (() => {
     for (const m of plainLayers()) {
       if (st.asked.includes(m.uid)) continue;
       st.asked.push(m.uid); save();
-      try { Notify.send('egg', `Take ${nm(m)} out of the Day Care?`, `${nm(m)} isn't shiny and is laying, so some eggs come from it at 1 in 512 instead of 1 in 16. Tap Take ${nm(m)} Out on Day Care Auto-Cycle (Mac or Kinesis › Day Care).`); } catch (__e) { __h('dccycle:ask', __e); }
+      try { Notify.send('egg', `Take ${nm(m)} out of the Day Care?`, `${nm(m)} isn't shiny and is laying, so some eggs come from it at 1 in 512 instead of 1 in 16. Tap Take ${nm(m)} Out on Day Care Auto-Cycle (Mac or Helper › Day Care).`); } catch (__e) { __h('dccycle:ask', __e); }
     }
   }
   function prep() {
@@ -7476,7 +7476,7 @@ const DcCycle = (() => {
     if (st.okMac && st.okPhone) setOn(true); else {
       save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`);
       // beta.108 (Jimmy: "keeps unchecking itself"): it was half on - tell the phone it's waiting there
-      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis › Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
+      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Helper', 'You turned it on on the Mac. Open Helper › Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
     }
     return 'ok';
   }
@@ -7495,7 +7495,7 @@ const DcCycle = (() => {
     const half = !st.on && (st.okMac || st.okPhone), mine = half && (onPh ? st.okPhone : st.okMac);
     const pend = half ? `Half on · waiting for the ${st.okMac ? 'phone' : 'Mac'}` : '';
     const halfBox = !half ? '' : mine
-      ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega › Day Care tab) to finish' : '(Kinesis › Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
+      ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega › Day Care tab) to finish' : '(Helper › Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : eggs >= c ? `Incubator full (${eggs} of ${c}) · the shinies go in again when an egg is ready` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : `${c - eggs} free incubator slot${c - eggs === 1 ? '' : 's'} · boards on the next check (every 30 s)`;
     const plain = safe(() => plainLayers(), []);
@@ -14329,7 +14329,7 @@ const Notify = (() => {
     if (await relaySend(kind, title, body)) { cfg.last = { at: Date.now(), ok: true, what: clean(title), via: 'relay' }; save(); return true; }
     if (!cfg.topic) { cfg.last = { at: Date.now(), ok: false, err: 'Mega Relay could not deliver it' + (viaRelay?.err ? ' (' + viaRelay.err + ')' : viaRelay?.subs === 0 ? ' - no phone has turned alerts on yet' : '') }; save(); return false; }
     try {
-      const click = (() => { try { return Remote.on ? Remote.pairLink() : null; } catch { return null; } })(); // tap the alert -> Kinesis
+      const click = (() => { try { return Remote.on ? Remote.pairLink() : null; } catch { return null; } })(); // tap the alert -> Helper
       const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: cfg.topic, title: clean(title).slice(0, 90), message: clean(body).slice(0, 300), priority: kind === 'problem' ? 4 : 3, tags: [{ win: 'trophy', dex: 'book', daily: 'calendar', problem: 'warning', trade: 'arrows_counterclockwise' }[kind] || 'sparkles'], ...(click ? { click } : {}) }) });
       if (!r.ok) throw new Error('ntfy said ' + r.status);
       cfg.last = { at: Date.now(), ok: true, what: clean(title), via: 'ntfy' }; save();
@@ -15360,7 +15360,7 @@ const Remote = (() => {
     // ---- actions from Kinesis ----
     // Mega's own screens on the phone (Settings, Fights): the HTML, and a button press on them
     'ui.html': async (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab)) } }; return 'ok'; },
-    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Kinesis page? close and reopen Kinesis`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Kinesis page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return 'ok'; },
+    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Helper page? close and reopen Helper`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Helper page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return 'ok'; },
     // rank up a Pokémon with a gem - only from your tap and a confirmation on the phone; the game's own
     // rank-up (Underground.rankUp): rank +1, back to Lv 5. Mega never spends gems by itself.
     'gem.rank': (a) => {
@@ -15507,7 +15507,7 @@ const Remote = (() => {
   function soon() { if (!relay() || !cfg.on || soonT) return; soonT = setTimeout(() => { soonT = null; push(true); }, 500); }
   async function push(force = false) {
     if (pushing && force) { again = true; return; }
-    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Kinesis: an update to the phone never finished - Mega started over (Kinesis may have shown "Loading from your Mac")'); } catch (__e) { __h('80-remote:389', __e); } }
+    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Helper: an update to the phone never finished - Mega started over (Helper may have shown "Loading from your Mac")'); } catch (__e) { __h('80-remote:389', __e); } }
     if (!cfg.on || !cfg.status || pushing || !E.ready()) return;
     if (relay() && (relayOk !== true || Date.now() - lastPair > 60_000)) { lastPair = Date.now(); await pairRelay(); if (relayOk && es?.readyState === 2) listen(); }
     const watched = Date.now() - watchedAt < 4 * 60_000;
@@ -15611,7 +15611,7 @@ const Remote = (() => {
     // the setup link goes to the phone through its ntfy app (your alert topic), tap it to pair
     async sendPair() {
       const link = Remote.pairLink(); if (!link || !Notify.cfg.topic) return false;
-      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: Notify.cfg.topic, title: 'Kinesis: tap to pair this phone', message: 'Opens Kinesis and pairs it with your Mac. Delete this alert afterwards.', click: link, tags: ['iphone'], priority: 3 }) });
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: Notify.cfg.topic, title: 'Helper: tap to pair this phone', message: 'Opens Helper and pairs it with your Mac. Delete this alert afterwards.', click: link, tags: ['iphone'], priority: 3 }) });
       return r.ok;
     },
   };
