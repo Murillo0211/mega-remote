@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.101
+// @version      4.0.0-beta.102
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.101';
+const VERSION = '4.0.0-beta.102';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1331,6 +1331,42 @@ const Lab = (() => {
     // copy (team = the Pokémon objects for uids, boost = tier: 1, 1.5 or 2; roll = foe / 1000, or the game's own random roll
     // when foe < 0). Nothing is sent: plan only works the numbers out (WorldBoss.attack is what sends). r.left = damage.
     if (kind === 'wboss') { var wr = { ok: false, win: false, left: 0, steps: 0, cut: false, ev: 0, h: 0 }; sandbox(x, function () { try { var S0 = G.S, ms = uids.map(function (u) { return (S0.mons || []).find(function (m) { return m.uid === u; }); }).filter(Boolean); if (!ms.length || !a.WorldBoss || typeof a.WorldBoss.plan !== 'function') return; var p = foe < 0 ? a.WorldBoss.plan(ms, +tier || 1) : a.WorldBoss.plan(ms, +tier || 1, foe / 1000); wr.left = Math.round(+p.dmg || 0); wr.steps = Math.round(+p.dur || 0); wr.ok = isFinite(wr.left); } catch (e) {} }); return wr; }
+    // 4.0.0-beta.102 (Jimmy's engine-only rule, for the Axsiom Plan's 60% carrier rule): kind 'wild' = ONE wild fight of
+    // carrier uids[0] alone in chapter foe (Game Reader, v0.6.26): setChapter, ad.node on a wild step (picked at random),
+    // Adventure.step() one action at a time. The species and level come from the game's own seeded roll (S.wildN, a random
+    // start each fight); hordes off (CONFIG.HORDE.CHANCE 0 for the fight). r.win = one-hit: our first attack hit (no miss,
+    // no status move) and left the foe at 0 HP. A fresh copy each fight, so no XP or evolution carries over.
+    if (kind === 'wild') {
+      var wr2 = { ok: false, win: false, left: 1, steps: 0, cut: false, ev: 0, h: 0 }, HZ = a.CONFIG && a.CONFIG.HORDE, oHC = HZ ? HZ.CHANCE : undefined;
+      var mw = (x.mons || []).find(function (m) { return m.uid === uids[0]; }); if (!mw) return wr2;
+      x.team = [uids[0]]; x.autoSwitch = false; x.wildN = Math.floor(Math.random() * 1e9); x.road = null;
+      try {
+        if (HZ) HZ.CHANCE = 0;
+        sandbox(x, function () {
+          try {
+            var ad0 = A.ensure(); Object.assign(ad0, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
+            if (A.setChapter(+foe) === false) return;
+            var ad = A.ensure(), wn = []; (ad.nodes || []).forEach(function (nd, i) { if (nd && nd.type === 'wild') wn.push(i); });
+            if (!wn.length) return;
+            ad.node = wn[Math.floor(Math.random() * wn.length)]; ad.battle = null;
+            var started = false;
+            for (var st = 0; st < 400; st++) {
+              var evw = A.step() || [];
+              for (var q = 0; q < evw.length; q++) {
+                var e2 = evw[q];
+                if (e2.type === 'battleStart') { if (e2.kind && e2.kind !== 'wild') return; started = true; continue; }
+                if (!started) continue;
+                if (e2.type === 'attack' && e2.side === 'ally') { wr2.ok = true; wr2.win = !e2.miss && !e2.statusMove && +e2.hp === 0; wr2.left = wr2.win ? 0 : 1; wr2.steps = st + 1; return; }
+                if (e2.type === 'allyKo' || e2.type === 'victory' || e2.type === 'capture' || e2.type === 'defeat') { wr2.ok = true; wr2.win = false; return; }
+              }
+              if (started && !ad.battle) { wr2.ok = true; return; }
+            }
+            wr2.cut = true;
+          } catch (e) {}
+        });
+      } finally { if (HZ) HZ.CHANCE = oHC; }
+      return wr2;
+    }
     if (kind === 'candy') { x.candy = Object.assign({}, x.candy || {}); cday = x.candy.__day || null; delete x.candy.__day; x.candy.played = null; x.candy.runs = 0; x.candy.run = null; x.eventTeams = x.eventTeams || {}; x.eventTeams.candy = uids.slice(); }
     else if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
     else if (x.dex) delete x.dex[foe];
@@ -1485,7 +1521,7 @@ const Lab = (() => {
     };
     // which copy to fight on for this team: light when 2 seeded fights match the full copy event for event
     var copyFor = function (a, kind, foe, tier, uids) {
-      if (kind === 'candy' || kind === 'tower' || kind === 'wboss') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
+      if (kind === 'candy' || kind === 'tower' || kind === 'wboss' || kind === 'wild') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
       var key = saveN + '|' + kind + '|' + foe + '|' + tier + '|' + uids.join(',');
       if (key in slimOk) return slimOk[key];
       var out = { save: save, slim: false };
@@ -1680,7 +1716,7 @@ const Lab = (() => {
   // fights can be played ahead of time. The game's page cannot start that fight, so there is no same-engine test for a
   // preview - the result says preview: true and is never used by Mega's own tasks.
   async function batch(kind, foe, tier, uids, n, base, opt = {}) {
-    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower' && kind !== 'wboss') return null;
+    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower' && kind !== 'wboss' && kind !== 'wild') return null;
     const run = lock.then(async () => {
       let bs = await pool(); if (!bs) return null;
       const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
@@ -1691,7 +1727,7 @@ const Lab = (() => {
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
-      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' || kind === 'tower' || kind === 'wboss' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' || kind === 'tower' || kind === 'wboss' || kind === 'wild' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
       if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const again = !!av?.retry; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4, again); av = ag === true ? { ok: true } : ag === false ? (again ? { ok: false } : { ok: false, wait: Date.now() + 60_000, retry: 1 }) : { ok: false, wait: Date.now() + 2 * 60_000, retry: av?.retry }; agreedK.set(ak, av); } // 4.0.0-beta.91: a mismatch is tested once more a minute later before the boss stays on the page // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
@@ -2161,7 +2197,14 @@ const GameSim = (() => {
     if (!lo?.n || !hi?.n || !rr?.n) return null;
     return { n: rr.n, avg: rr.left.reduce((t, x) => t + x, 0) / rr.left.length, lo: lo.left[0], hi: hi.left[0], boost };
   }
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, tower, wboss, sandbox, sealLog, labRaw, labOn };
+  // beta.102: how often a carrier knocks out chapter ch's wild Pokémon with its first attack, in the sealed copy (game's
+  // engine, n fights). Returns { ko, n } or null when the sealed copy is off or couldn't play it.
+  async function wildKo(ch, uid, n = 40) {
+    if (!labOn()) return null;
+    const r = await labRaw('wild', +ch, 1, [uid], n, { ...snapLab() }); if (!r || !r.n) return null;
+    return { ko: r.w / r.n, n: r.n };
+  }
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, tower, wboss, wildKo, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -10038,8 +10081,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       }
       // carriers: the fully-leveled Pokémon that clear this chapter fastest (simulated against its wild
       // Pokémon and boss); re-picked when the chapter changes or the picker itself improved (CARRIER_V)
-      if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V || (g.force?.carrier || null) !== (g.carrierWas || null) || !!g.axWas !== AX) {
-        g.axWas = AX;
+      if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V || (g.force?.carrier || null) !== (g.carrierWas || null) || !!g.axWas !== AX || (g.ceWait && CarryEng.v !== g.ceV)) {
+        g.axWas = AX; g.ceWait = false; g.ceV = CarryEng.v;
         g.carrierWas = g.force?.carrier || null;
         let picks = [];
         try { picks = Sim.carriers(best.ch, { exclude: [...g.uids, ...list, ...(g.refused || [])], n: 10 }).picks.filter((p) => p.m.level >= capOf(p.m.uid)); } catch (e) { Log.add('could not rate carriers: ' + (e?.message || e)); }
@@ -10062,7 +10105,13 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           // a fixed spot (the Discord's way): ONE carrier that sweeps it and 5 leveling, when the simulator says one
           // alone still gives more XP per hour (every team member gets the full XP of each win)
           // beta.100: the Axsiom Plan rule - 1 carrier; a 2nd in slot 2 only when the first knocks out under 60% of the chapter in one hit
-          if (AX && picks.length) { const k0 = +(picks[0].kill ?? Sim.clearScore(picks[0].m, foes).kill) || 0; g.nCarry = k0 < AxsiomRule.CUT && picks[1] ? 2 : 1; why = ` - Axsiom Plan${g.nCarry === 2 ? `: ${name(picks[0].m.id)} alone doesn't knock out most of the chapter in one hit, so a 2nd carrier joins` : ''}`; }
+          if (AX && picks.length) {
+            // beta.102: the one-hit check in the game's engine (sealed copy); 2 carriers while it's still checking
+            const ce = mine ? { off: true } : CarryEng.pick(best.ch, picks);
+            if (ce.pending) { g.ceWait = true; g.nCarry = 2; why = CarryEng.why(ce); }
+            else if (mine) { g.nCarry = 1; why = ' · your chosen carrier, alone'; }
+            else { if (ce.order) { picks = CarryEng.reorder(picks, ce); g.carriers = picks.map((p) => p.m.uid); } const k0 = ce.order ? ce.ko : +(picks[0].kill ?? Sim.clearScore(picks[0].m, foes).kill) || 0; g.nCarry = k0 < AxsiomRule.CUT && picks[1] ? 2 : 1; why = CarryEng.why(ce, name(picks[0].m.id), picks[1] ? name(picks[1].m.id) : '', g.nCarry === 2); }
+          }
           else if (g.force?.carrier && picks[0]?.m.uid === g.force.carrier) { g.nCarry = 1; why = ' - your chosen carrier, alone'; }
           else if (g.force?.carry1 && mons.length >= 2) {
             const c1 = cost(mons.slice(0, 1)), c2 = cost(mons.slice(0, 2)), x1 = 5 / c1, x2 = 4 / c2;
@@ -10071,7 +10120,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           }
         } catch (__e) { __h('70-plan-03-level:138', __e); }
         Plan.save();
-        if (picks.length) Log.add(`${g.nCarry === 1 ? 'Carrier' : 'Carriers'} for ${best.name}: ${picks.slice(0, g.nCarry).map((p) => name(p.m.id)).join(', ')}${why}`);
+        if (picks.length) Log.add(`${g.nCarry === 1 ? 'Carrier' : 'Carriers'} for ${best.name}: ${picks.slice(0, g.nCarry).map((p) => name(p.m.id)).join(' + ')}${why.replace(/^ - /, ' · ')}`);
       }
       const trainees = list.slice(0, 6 - (g.nCarry || 2));
       const extra = trainees.filter((u) => !g.uids.includes(u));
@@ -10570,19 +10619,21 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     // beta.100: with the Axsiom rule (Jimmy 2026-12-17) - 1 carrier, a 2nd only when the first knocks out under 60%
     const AX = AxsiomRule.on();
     let n;
-    if (AX) n = kill([picks[0].m]) < AxsiomRule.CUT && picks[1] ? 2 : 1;
+    let ce = null;
+    if (AX) { ce = CarryEng.pick(+g.ch, picks); if (ce.pending) return { pending: true }; picks = CarryEng.reorder(picks, ce); n = (ce.order ? ce.ko : kill([picks[0].m])) < AxsiomRule.CUT && picks[1] ? 2 : 1; } // beta.102: engine check
     else { const c1 = cost([picks[0].m]), c2 = picks[1] ? cost([picks[0].m, picks[1].m]) : Infinity; n = c1 <= c2 * 1.05 ? 1 : 2; }
     const carry = picks.slice(0, n).map((p) => p.m);
     const k = kill(carry);
     if (k < 0.6 && !AX) return { n: 0, kill: k }; // they don't clear most of it: keep the 6 best
-    return { n, kill: k, carry: carry.map((m) => m.uid), team: [...carry.map((m) => m.uid), ...trainees(6 - n, carry.map((m) => m.uid))] };
+    return { n, kill: k, eng: ce ? CarryEng.why(ce, name(picks[0].m.id), picks[1] ? name(picks[1].m.id) : '', n === 2) : '', carry: carry.map((m) => m.uid), team: [...carry.map((m) => m.uid), ...trainees(6 - n, carry.map((m) => m.uid))] };
   }
   function huntTeam(g) {
     const a = S().adv || {};
     if (+a.chapter !== +g.ch || (a.battle && !a.battle.over)) return ''; // only between fights, in the chapter
     if (!g.ht || g.ht.ch !== g.ch || Date.now() - g.ht.at > HT_EVERY || !!g.ht.ax !== AxsiomRule.on()) {
-      const p = huntPlan(g); g.ht = { ch: g.ch, at: Date.now(), ax: AxsiomRule.on(), ...(p || { n: 0 }) }; Plan.save();
-      if (p?.n) Log.add(`${shinyWild.label(g)}: ${p.carry.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' + ')} lead every fight; leveling: ${p.team.slice(p.n).map((u) => { const m = E.read('Game.getMon', {}, u); return `${name(m?.id)} Lv ${m?.level}`; }).join(', ') || 'nobody'}`);
+      const p = huntPlan(g); if (p?.pending) return ' · checking carriers in the game\'s engine (sealed copy)…';
+      g.ht = { ch: g.ch, at: Date.now(), ax: AxsiomRule.on(), ...(p || { n: 0 }) }; Plan.save();
+      if (p?.n) Log.add(`${shinyWild.label(g)}: ${p.carry.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' + ')} lead every fight${p.eng || ''} · leveling: ${p.team.slice(p.n).map((u) => { const m = E.read('Game.getMon', {}, u); return `${name(m?.id)} Lv ${m?.level}`; }).join(', ') || 'nobody'}`);
       else Log.add(`${shinyWild.label(g)}: no 1-2 Pokémon clear this chapter alone (${p ? Math.round((p.kill || 0) * 100) + '%' : 'no data'}) - the 6 best play`);
     }
     const ht = g.ht; if (!ht.n) return '';
@@ -12024,6 +12075,41 @@ const AxsiomRule = (() => {
   const why = () => { try { const L = Engine.get('Game.S')?.link; return L ? `on once the ${L.to} League is beaten (the game gives back every Pokémon then)` : 'on: every Pokémon is usable'; } catch { return ''; } };
   return { on, why, CUT: 0.6 };
 })();
+// beta.102 (Jimmy's engine-only rule): the Axsiom Plan's carrier check in the game's engine. For Mega's shortlist (the first 3
+// of Sim.carriers) the sealed copy plays 40 wild fights each in that chapter (GameSim.wildKo); the carrier is the one with
+// the most one-hit knockouts, and a 2nd joins in slot 2 when it's under 60%. Kept 6 h per chapter + Pokémon. While the
+// copy works, the task waits ("checking carriers in the game's engine"); with the Sealed Copy Engine off, Mega's own pick
+// is used and no number is shown.
+const CarryEng = (() => {
+  const cache = new Map(), q = [], TTL = 6 * 3600_000; let v = 0, busy = false;
+  const key = (ch, u) => `${ch}|${u}`;
+  const get = (ch, u) => { const c = cache.get(key(ch, u)); return c && Date.now() - c.at < TTL ? c : null; };
+  async function pump() {
+    if (busy) return; busy = true;
+    try { while (q.length) { const [ch, u] = q.shift(); let r = null; try { r = await GameSim.wildKo(ch, u, 40); } catch (__e) { __h('carryeng:run', __e); } cache.set(key(ch, u), r ? { ...r, at: Date.now() } : { fail: true, at: Date.now() - TTL + 15 * 60_000 }); v++; } }
+    finally { busy = false; }
+  }
+  const want = (ch, u) => { if (get(ch, u) || q.some(([c, x]) => c === ch && x === u)) return; q.push([ch, u]); pump(); };
+  // picks: Sim.carriers picks ({ m }); returns { off } | { pending } | { order: uids best first, ko, n, two }
+  function pick(ch, picks) {
+    const top = (picks || []).slice(0, 3); if (!top.length) return { off: true };
+    let on = false; try { on = GameSim.labOn(); } catch { on = false; } if (!on) return { off: true };
+    top.forEach((p) => want(+ch, p.m.uid));
+    const rs = top.map((p, i) => ({ u: p.m.uid, i, r: get(+ch, p.m.uid) }));
+    if (rs.some((x) => !x.r)) return { pending: true };
+    const ok = rs.filter((x) => !x.r.fail); if (!ok.length) return { off: true, failed: true };
+    ok.sort((a, b) => b.r.ko - a.r.ko || a.i - b.i);
+    const order = [...ok.map((x) => x.u), ...rs.filter((x) => x.r.fail).map((x) => x.u)];
+    return { order, ko: ok[0].r.ko, n: ok[0].r.n, two: ok[0].r.ko < AxsiomRule.CUT && order.length > 1 };
+  }
+  const reorder = (picks, ce) => (ce && ce.order ? [...ce.order.map((u) => picks.find((p) => p.m.uid === u)).filter(Boolean), ...picks.filter((p) => !ce.order.includes(p.m.uid))] : picks);
+  const txt = (ce) => (ce && ce.order ? ` · one-hit knockouts ~${Math.round(ce.ko * 100)}% (game engine, ${ce.n} fights)` : '');
+  // the Log's reason after "Carrier(s) for X: A (+ B)" (UI Reviewer, beta.102)
+  const why = (ce, n0, n1, two) => ce && ce.pending ? ' · checking carriers in the game\'s engine (sealed copy), 2 carriers meanwhile'
+    : ce && ce.order ? (two ? ` · ${n0} alone one-hit knockouts ~${Math.round(ce.ko * 100)}% (game engine, ${ce.n} fights), under 60%, so ${n1} joins` : ` · Axsiom Plan · one-hit knockouts ~${Math.round(ce.ko * 100)}% (game engine, ${ce.n} fights)`)
+    : ` · Axsiom Plan · ${two ? `${n1} joins · ` : ''}no knockout check (Sealed Copy Engine is off)`;
+  return { pick, reorder, txt, why, get v() { return v; }, get };
+})();
 const TraineePins = (() => {
   const KEY = 'mega-trainee-pins', N = 5, E = Engine;
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && Array.isArray(v.slots) ? v : null; } catch { return null; } };
@@ -13095,10 +13181,13 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
     if (g.carriersFor !== sp.ch || g.carryV !== Sim.CARRIER_V || !(g.carry || []).length || !g.carry.every(carryOk)) {
       let picks = []; try { picks = Sim.carriers(sp.ch, { n: 4 }).picks.filter((p) => p.m.level >= capFor(p.m) && !refused.has(p.m.uid)); } catch (__e) { __h('70-plan-23-discord:md2', __e); }
       if (!picks.length) return ' · no fully leveled Pokémon can carry here';
-      const two = (+picks[0].kill || 0) < 0.6 && picks[1];
+      // beta.102: the one-hit check in the game's engine (sealed copy); Mega's own estimate only when the copy is off
+      const ce = CarryEng.pick(sp.ch, picks); if (ce.pending) return ' · checking carriers in the game\'s engine (sealed copy)…';
+      picks = CarryEng.reorder(picks, ce);
+      const two = ce.order ? ce.two && picks[1] : (+picks[0].kill || 0) < 0.6 && picks[1];
       const sameCh = g.carriersFor === sp.ch; // a new carrier in the same area keeps the trainees (beta.28)
       g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.carryV = Sim.CARRIER_V; g.drTrain = sameCh && g.drTrain ? g.drTrain.filter((u) => !g.carry.includes(u)) : null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
-      Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)}${two ? ` - ${name(picks[0].m.id)} alone doesn't knock out most of the chapter in one hit, so a 2nd carrier joins` : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
+      Log.add(`${tag}: ${two ? 'carriers' : 'carrier'} at ${safe(() => Casing.names(sp.chName), sp.chName)}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')}${CarryEng.why(ce, name(picks[0].m.id), picks[1] ? name(picks[1].m.id) : '', !!two)} · the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
     const baseId = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id;
     const needU = [];
@@ -15952,7 +16041,7 @@ const Predict = (() => {
   return { line, num };
 })();
 
-window.__MEGA = { VERSION, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
