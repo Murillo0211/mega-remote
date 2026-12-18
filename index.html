@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1797576229">
+<meta name="kbuild" content="1797577013">
 <meta name="theme-color" content="#120f24">
 <title>Kinesis</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -69,6 +69,7 @@ a{color:var(--acc)}
 .card h3.foldh,.mv .card > h3{cursor:pointer;user-select:none}
 .card h3.foldh::after,.mv .card > h3::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--faint);border-bottom:2px solid var(--faint);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
 .card.folded h3.foldh::after,.mv .card.folded > h3::after{transform:rotate(-45deg)}
+.mv .card > h3.nofold{cursor:default}.mv .card > h3.nofold::after{display:none}
 .note{font-size:var(--t-s);color:var(--ink);background:var(--well);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--s2) var(--s3);margin:0 0 var(--s3)}
 .note.warn,.card.warn{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
 .card.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
@@ -752,8 +753,12 @@ function mvBox(tab) {
 }
 const foldPlain = (t) => t.replace(/\s+·\s+.*$/, '').replace(/\([^)]*\)/g, '').replace(/[\d,.:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 const MV_FOLD = new Set(JSON.parse(localStorage.getItem('mr-mvfold') || '[]').map((k) => { const i = k.indexOf('|'); return k.slice(0, i + 1) + foldPlain(k.slice(i + 1)); })); // a heading's count or time no longer reopens a card you closed
-const foldKey = (tab, h3) => tab + '|' + foldPlain(h3.textContent.trim());
-function mvFolds() { for (const h of document.querySelectorAll('.mv .card > h3')) if (MV_FOLD.has(foldKey(h.closest('.mv').dataset.mvtab, h))) h.parentElement.classList.add('folded'); }
+// Mega 4.0.0-beta.111 (same rules on the Mac): the key is the heading's own words - a status or count drawn in a tag inside it
+// ("Today ● running · 3 tasks") doesn't count, so a fold survives Running/Paused. Alert cards never fold.
+const headText = (h3) => { const own = [...h3.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\b(running|paused)\b/gi, ''); return foldPlain(own).replace(/[^\p{L}]/gu, '') ? own : h3.textContent.replace(/\b(running|paused)\b/gi, ''); };
+const foldKey = (tab, h3) => tab + '|' + foldPlain(headText(h3).trim());
+const noFold = (h3) => /needs you|mega is paused|prediction misses/i.test(h3.textContent || '');
+function mvFolds() { for (const h of document.querySelectorAll('.mv .card > h3')) { if (noFold(h)) { h.classList.add('nofold'); continue; } if (MV_FOLD.has(foldKey(h.closest('.mv').dataset.mvtab, h))) h.parentElement.classList.add('folded'); } }
 function mvTab(tab) { return mvBox(tab); } // 2.14.1: exactly Mega's screen (refreshes by itself)
 // keep the open screen fresh: every 20 s, and every 3 s for a minute after a tap (sim progress, a run starting)
 setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', uglab: 'uglab', eprep: 'eprep' }[view()] || null; if (!t || document.hidden) return;
@@ -782,7 +787,7 @@ function mvSend(el, kind) {
   cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } });
 }
 document.addEventListener('click', (e) => {
-  const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]')) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
+  const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
   const el = e.target.closest('.mv [data-act]'); if (!el) return;
   if (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'checkbox')) return;
   if (el.tagName !== 'INPUT') e.preventDefault();
