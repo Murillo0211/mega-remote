@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.99
+// @version      4.0.0-beta.100
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.99';
+const VERSION = '4.0.0-beta.100';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2747,6 +2747,7 @@ const Views = (() => {
       <button class="btn gold" data-act="rm-pair" ${Notify.cfg.topic ? '' : 'disabled'}>Send Setup Link to My Phone</button>
       <button class="btn" data-act="rm-rekey">New Keys (Unpair Every Phone)</button>` : ''}
       <div class="note dim" style="margin-top:8px">Kinesis is a web page for your phone (${esc(R.page)}). It shows every Mega tab, the same as here, while the game keeps running on this Mac. Everything goes through ntfy.sh encrypted with a key only this Mac and your phone have. Trades and gems still need the game window. The setup link arrives as a phone alert: tap it once on your iPhone, then add the page to your Home Screen.</div></div>`; }
+    try { h += TraineePins.card(esc); } catch (__e) { __h('50-views:pins', __e); }
     h += `<div class="card"><h3>When the Queue Is Idle</h3>
       <label class="chk"><input type="checkbox" data-act="idle-level" ${Plan.idleOn ? 'checked' : ''}> Level Pokémon when every task is done or waiting</label>
       <div class="note dim" style="margin-top:8px">After 2 minutes with nothing to run, Mega levels three at a time: Pokémon that took a gem first, then shinies, then the ones closest to Lv 100 (up to your level cap). It uses the best training chapter with carriers and a Pinap Berry, keeps that chapter looping so the story never moves on by itself, sends a phone alert, and puts your team, buddy and chapter back as soon as a real goal is ready.</div></div>`;
@@ -4733,7 +4734,7 @@ const Sub = (() => {
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
     // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
     legends: [['el', 'Elite Legendaries', /^\0$/], ['lg', 'Elite League', /^\0$/], ['all', 'All', null]],
-    engine: [['plan', 'Queue', /when the queue is idle|when the plan is idle|task chains|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
+    engine: [['plan', 'Queue', /trainee override|when the queue is idle|when the plan is idle|task chains|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
   };
   const title = (card) => {
@@ -5426,6 +5427,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="es-pick"]')) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="tl-pick"]')) { TL_OPEN = ''; try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
+      if (e.target.matches('select[data-act="tpin"]')) { const i = +e.target.dataset.i, v = e.target.value; const m = (Engine.read('Game.allMons', []) || []).find((x) => String(x.uid) === v); TraineePins.set(i, m ? m.uid : null); Log.add(`Trainee Override: slot ${i + 1} is ${m ? (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'that Pokémon'; } })() + ' (your pick)' : 'Default'}`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tpin', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
         if (g) { GoalTypes.setCarrier(g, e.target.value || null); Log.add(`${Plan.label(g)}: carrier ${g.carrier ? (() => { try { return Casing.names(Engine.get('Game.DEX')[Engine.read('Game.getMon', {}, g.carrier)?.id].name); } catch { return 'that Pokémon'; } })() : 'picked by Mega'}`); }
@@ -10025,14 +10027,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // Fewer than 4 left in this goal: the free trainee slots go to the idle order (prestiged, then
       // shinies, then closest to Lv 100) - they level along for free, the goal still ends with its own.
       const pending = needs(g), list = [...pending];
-      const room = g.force?.carry1 ? 5 : 4; // a fixed spot can run 1 carrier: then 5 level (trimmed below if it ends up 2)
+      const AX = AxsiomRule.on(); // beta.100 (Jimmy 2026-12-17): every farming task on the Axsiom Plan team
+      const room = g.force?.carry1 || AX ? 5 : 4; // a fixed spot can run 1 carrier: then 5 level (trimmed below if it ends up 2)
       if (list.length < room) {
         const sp = (u) => Sim.species(E.read('Game.getMon', {}, u));
         for (const u of GoalTypes.idlePick(40)) { if (list.length >= room) break; if (!list.includes(u) && !g.uids.includes(u) && !(g.refused || []).includes(u) && !slowNow(g, u) && !list.some((x) => sp(x) === sp(u))) list.push(u); }
       }
       // carriers: the fully-leveled Pokémon that clear this chapter fastest (simulated against its wild
       // Pokémon and boss); re-picked when the chapter changes or the picker itself improved (CARRIER_V)
-      if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V || (g.force?.carrier || null) !== (g.carrierWas || null)) {
+      if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V || (g.force?.carrier || null) !== (g.carrierWas || null) || !!g.axWas !== AX) {
+        g.axWas = AX;
         g.carrierWas = g.force?.carrier || null;
         let picks = [];
         try { picks = Sim.carriers(best.ch, { exclude: [...g.uids, ...list, ...(g.refused || [])], n: 10 }).picks.filter((p) => p.m.level >= capOf(p.m.uid)); } catch (e) { Log.add('could not rate carriers: ' + (e?.message || e)); }
@@ -10054,7 +10058,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           }
           // a fixed spot (the Discord's way): ONE carrier that sweeps it and 5 leveling, when the simulator says one
           // alone still gives more XP per hour (every team member gets the full XP of each win)
-          if (g.force?.carrier && picks[0]?.m.uid === g.force.carrier) { g.nCarry = 1; why = ' - your chosen carrier, alone'; }
+          // beta.100: the Axsiom Plan rule - 1 carrier; a 2nd in slot 2 only when the first knocks out under 60% of the chapter in one hit
+          if (AX && picks.length) { const k0 = +(picks[0].kill ?? Sim.clearScore(picks[0].m, foes).kill) || 0; g.nCarry = k0 < AxsiomRule.CUT && picks[1] ? 2 : 1; why = ` - Axsiom Plan${g.nCarry === 2 ? `: ${name(picks[0].m.id)} alone doesn't knock out most of the chapter in one hit, so a 2nd carrier joins` : ''}`; }
+          else if (g.force?.carrier && picks[0]?.m.uid === g.force.carrier) { g.nCarry = 1; why = ' - your chosen carrier, alone'; }
           else if (g.force?.carry1 && mons.length >= 2) {
             const c1 = cost(mons.slice(0, 1)), c2 = cost(mons.slice(0, 2)), x1 = 5 / c1, x2 = 4 / c2;
             if (x1 > x2 * 1.02) { g.nCarry = 1; why = ` - 1 carrier ${Math.round(x1 / x2 * 100)}% of 2 carriers' XP/h (it sweeps alone)`; }
@@ -10062,7 +10068,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           }
         } catch (__e) { __h('70-plan-03-level:138', __e); }
         Plan.save();
-        if (picks.length) Log.add(`carriers for ${best.name}: ${picks.slice(0, g.nCarry).map((p) => name(p.m.id)).join(', ')}${why}`);
+        if (picks.length) Log.add(`${g.nCarry === 1 ? 'Carrier' : 'Carriers'} for ${best.name}: ${picks.slice(0, g.nCarry).map((p) => name(p.m.id)).join(', ')}${why}`);
       }
       const trainees = list.slice(0, 6 - (g.nCarry || 2));
       const extra = trainees.filter((u) => !g.uids.includes(u));
@@ -10077,9 +10083,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // auto-switch orders the team by TYPE matchup only - not level - so a Lv 30 trainee with a type edge went out
       // before a Lv 100 carrier and fainted. While a 1-carrier spot runs: auto-switch off (your team order decides)
       // and the carrier first. Your setting comes back when the goal stops.
-      const lead = g.force && g.nCarry === 1 ? (g.carriers || []).find((u) => want.includes(u)) : null;
+      const lead = (g.force && g.nCarry === 1) || AX ? (g.carriers || []).find((u) => want.includes(u)) : null;
       if (lead) {
-        want.splice(want.indexOf(lead), 1); want.unshift(lead);
+        // beta.100: with the Axsiom rule every carrier goes first (slot 1, and slot 2 for a 2nd one), auto-switch off
+        const cs = AX ? (g.carriers || []).filter((u) => want.includes(u)).slice(0, g.nCarry || 1) : [lead];
+        for (const c of cs.slice().reverse()) { want.splice(want.indexOf(c), 1); want.unshift(c); }
         const S0 = S();
         if (S0.autoSwitch !== false) { if (g.restore.autoSwitch === undefined) g.restore.autoSwitch = S0.autoSwitch ?? true; S0.autoSwitch = false; try { E.call('Game.save'); } catch (__e) { __h('70-plan-03-level:159', __e); } Plan.save(); Log.add(`${name(E.read('Game.getMon', {}, lead)?.id)} leads every fight: the game's auto-switch is off while this runs (it picks by type matchup, not strength) - it comes back on after`); }
       } else if (g.restore.autoSwitch !== undefined && S().autoSwitch === false) { S().autoSwitch = g.restore.autoSwitch; delete g.restore.autoSwitch; try { E.call('Game.save'); } catch (__e) { __h('70-plan-03-level:160', __e); } Plan.save(); }
@@ -10556,18 +10564,22 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     // time per win ~ hits to KO + 1, +2 per KO it risks taking (the leveling job's measure)
     const cost = (ms) => foes.reduce((t, f) => t + (f.w || 1) * (1 + Math.min(...ms.map((m) => { const c = Sim.clearScore(m, [{ ...f, w: 1 }]); return 1 / Math.max(c.kill, 0.02) + 2 * c.hurt; }))), 0) / W;
     const kill = (ms) => foes.reduce((t, f) => t + (f.w || 1) * Math.max(...ms.map((m) => Sim.clearScore(m, [{ ...f, w: 1 }]).kill)), 0) / W;
-    const c1 = cost([picks[0].m]), c2 = picks[1] ? cost([picks[0].m, picks[1].m]) : Infinity;
-    const n = c1 <= c2 * 1.05 ? 1 : 2, carry = picks.slice(0, n).map((p) => p.m);
+    // beta.100: with the Axsiom rule (Jimmy 2026-12-17) - 1 carrier, a 2nd only when the first knocks out under 60%
+    const AX = AxsiomRule.on();
+    let n;
+    if (AX) n = kill([picks[0].m]) < AxsiomRule.CUT && picks[1] ? 2 : 1;
+    else { const c1 = cost([picks[0].m]), c2 = picks[1] ? cost([picks[0].m, picks[1].m]) : Infinity; n = c1 <= c2 * 1.05 ? 1 : 2; }
+    const carry = picks.slice(0, n).map((p) => p.m);
     const k = kill(carry);
-    if (k < 0.6) return { n: 0, kill: k }; // they don't clear most of it: keep the 6 best
+    if (k < 0.6 && !AX) return { n: 0, kill: k }; // they don't clear most of it: keep the 6 best
     return { n, kill: k, carry: carry.map((m) => m.uid), team: [...carry.map((m) => m.uid), ...trainees(6 - n, carry.map((m) => m.uid))] };
   }
   function huntTeam(g) {
     const a = S().adv || {};
     if (+a.chapter !== +g.ch || (a.battle && !a.battle.over)) return ''; // only between fights, in the chapter
-    if (!g.ht || g.ht.ch !== g.ch || Date.now() - g.ht.at > HT_EVERY) {
-      const p = huntPlan(g); g.ht = { ch: g.ch, at: Date.now(), ...(p || { n: 0 }) }; Plan.save();
-      if (p?.n) Log.add(`${shinyWild.label(g)}: ${p.carry.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' + ')} lead every fight (one-hit KO on ~${Math.round(p.kill * 100)}% of the chapter); leveling: ${p.team.slice(p.n).map((u) => { const m = E.read('Game.getMon', {}, u); return `${name(m?.id)} Lv ${m?.level}`; }).join(', ') || 'nobody'}`);
+    if (!g.ht || g.ht.ch !== g.ch || Date.now() - g.ht.at > HT_EVERY || !!g.ht.ax !== AxsiomRule.on()) {
+      const p = huntPlan(g); g.ht = { ch: g.ch, at: Date.now(), ax: AxsiomRule.on(), ...(p || { n: 0 }) }; Plan.save();
+      if (p?.n) Log.add(`${shinyWild.label(g)}: ${p.carry.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' + ')} lead every fight; leveling: ${p.team.slice(p.n).map((u) => { const m = E.read('Game.getMon', {}, u); return `${name(m?.id)} Lv ${m?.level}`; }).join(', ') || 'nobody'}`);
       else Log.add(`${shinyWild.label(g)}: no 1-2 Pokémon clear this chapter alone (${p ? Math.round((p.kill || 0) * 100) + '%' : 'no data'}) - the 6 best play`);
     }
     const ht = g.ht; if (!ht.n) return '';
@@ -10575,7 +10587,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     // still have all of them? (a trainee that hit its cap, or one sent to the Underground, gets replaced)
     const live = ht.team.filter((u) => { const m = E.read('Game.getMon', null, u); return m && !awayNow().has(u); });
     const tr = live.slice(ht.n).filter((u) => { const m = E.read('Game.getMon', null, u); return m.level < capOf(u); });
-    let want = [...ht.carry.filter((u) => live.includes(u)), ...tr];
+    let want = [...ht.carry.filter((u) => live.includes(u)), ...TraineePins.front(tr).filter((u) => !ht.carry.includes(u))].slice(0, 6); // beta.100: Trainee Override picks first
     if (want.length < ht.carry.length) { g.ht = null; Plan.save(); return ''; }
     if (want.length < 6) want = [...want, ...trainees(6 - want.length, want)];
     if (want.join() !== ht.team.join()) { ht.team = want; Plan.save(); }
@@ -11609,8 +11621,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!g.restore) { g.restore = { team: [...(s.team || [])], chapter: s.adv?.chapter, loopAdded: null }; Plan.save(); Log.add(`${money.label(g)}: farming in ${best.name} (Lv ${best.top}). Your team and chapter come back when it's done.`); }
       const w = goChapter(g, best.ch, money.label(g)); if (w) return w;
       try { XpChap.tick(best.ch); } catch (__e) { __h('70-plan-14-money:83', __e); } // fights per hour here feed the ₽/hour ranking too
+      // beta.100 (Jimmy 2026-12-17): with the Axsiom rule on, the Axsiom Plan team (1 carrier, a 2nd under 60%, the rest trainees)
+      let axTxt = '';
+      if (AxsiomRule.on() && GoalTypes.axTeam) { if (g.moneyAx !== best.ch) { g.moneyAx = best.ch; g.carriersFor = null; Plan.save(); } axTxt = GoalTypes.axTeam(g, { ch: best.ch, chName: best.name }, money.label(g)) || ''; }
       // carriers: the fastest clearers of this chapter
-      if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V) {
+      else if (g.carriersFor !== best.ch || g.carriersV !== Sim.CARRIER_V) {
         let picks = []; try { picks = Sim.carriers(best.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-14-money:86', __e); }
         g.carriersFor = best.ch; g.carriersV = Sim.CARRIER_V; g.carriers = picks.map((p) => p.m.uid); Plan.save();
         if (picks.length && setChapterTeam(g.carriers)) Log.add(`money team for ${best.name}: ${picks.map((p) => name(p.m.id)).join(', ')}`);
@@ -11626,11 +11641,12 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         g.done = Date.now(); Plan.save(); this.finish?.(g); return 'money test done';
       }
       if (best.scout) return `measuring ${best.name}: ${Math.round((real[best.ch]?.ms || 0) / 60_000)}/10 min · ₽${Math.round((real[best.ch]?.g || 0)).toLocaleString()} so far (estimate ₽${Math.round(best.est || best.perHr).toLocaleString()}/h)${berry}`;
-      return `₽${have.toLocaleString()} of ₽${(+g.target).toLocaleString()} · ${best.name}${rate ? ` · ~₽${Math.round(rate).toLocaleString()}/h, about ${Math.max(0, Math.ceil((g.target - have) / Math.max(1, rate)))} h to go` : ''}${berry}`;
+      return `₽${have.toLocaleString()} of ₽${(+g.target).toLocaleString()} · ${best.name}${rate ? ` · ~₽${Math.round(rate).toLocaleString()}/h, about ${Math.max(0, Math.ceil((g.target - have) / Math.max(1, rate)))} h to go` : ''}${berry}${axTxt}`;
     },
     finish(g) {
       const r = g.restore; if (!r) return;
       const back = (r.team || []).filter((u) => E.read('Game.getMon', null, u)); if (back.length) setChapterTeam(back);
+      if (r.autoSwitch !== undefined && S().autoSwitch === false) { try { S().autoSwitch = r.autoSwitch; E.call('Game.save'); } catch (__e) { __h('70-plan-14-money:as', __e); } }
       putBack(g);
     },
   };
@@ -11987,6 +12003,78 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   Object.assign(GoalTypes, { wboss });
 })();
 
+/* ---------------------------------------------------------------------------------------------
+ * TraineePins (4.0.0-beta.100, Jimmy 2026-12-17: "i want to be able to temporarily override the trainee choices ... a
+ * dropdown that is set to default ... or other pokemon i want to override currently ... right now i ranked escavalier and
+ * bisharp, so they should be on the team right now"; he picked "Five trainee slots"). Five slots, each Default (Mega's
+ * trainee order: Discord tier list, favourites by rank, the rest by rank, shinies first) or a Pokémon of yours. Picked
+ * ones train first in every farming task (they go to the front of the trainee order everywhere it is used). A pick ends
+ * by itself at its level cap (the slot goes back to Default, with a Log line). Away (Underground / Day Care) = skipped
+ * until it is back. With a 2nd carrier only 4 train, so slot 5 waits. localStorage mega-trainee-pins.
+ * Also AxsiomRule: once no region link is open (Game Reader: S.link holds the side of an "aside" region run and
+ * Game.reconnect deletes it once regionDone(link.to); then sideMons = allMons), every farming task uses the Axsiom Plan
+ * team: auto-switch off, 1 carrier that one-shots the chapter (a 2nd in slot 2 when it knocks out under 60%, game's
+ * engine), the rest trainees.
+ * ------------------------------------------------------------------------------------------- */
+const AxsiomRule = (() => {
+  const on = () => { try { const S0 = Engine.get('Game.S'); if (!S0) return false; const L = S0.link; return !L || !!Engine.read('Game.regionDone', false, L.to); } catch { return false; } };
+  const why = () => { try { const L = Engine.get('Game.S')?.link; return L ? `on once the ${L.to} League is beaten (the game gives back every Pokémon then)` : 'on: every Pokémon is usable'; } catch { return ''; } };
+  return { on, why, CUT: 0.6 };
+})();
+const TraineePins = (() => {
+  const KEY = 'mega-trainee-pins', N = 5, E = Engine;
+  const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && Array.isArray(v.slots) ? v : null; } catch { return null; } };
+  let st = load();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (__e) { __h('pins:save', __e); } };
+  // the Underground ones aren't in getMon: look in every list
+  const mon = (u) => E.read('Game.getMon', null, u) || (E.read('Game.underMons', []) || []).find((m) => m.uid === u) || (E.read('Game.ownedMons', []) || []).find((m) => m.uid === u) || null;
+  const cap = (m) => Math.min(100, +E.read('Game.capFor', 100, m) || 100);
+  const nm = (m) => { try { return Casing.names(E.get('Game.DEX')[m.id].name); } catch { return '#' + m?.id; } };
+  const away = () => new Set([...(E.read('Game.underMons', []) || []), ...((() => { try { return GoalKit.careSet ? [...GoalKit.careSet()].map((u) => ({ uid: u })) : []; } catch { return []; } })())].map((m) => m.uid));
+  // first run: Jimmy's two (2026-12-17) - his highest-ranked copy still under its cap
+  function seed() {
+    const mons = E.read('Game.allMons', null); if (!Array.isArray(mons) || !mons.length) return false;
+    const best = (id) => mons.filter((m) => +m.id === id && m.level < cap(m)).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0]?.uid ?? null;
+    st = { slots: [best(589), best(625), null, null, null], at: Date.now() }; save();
+    try { Log.add(`Trainee Override: set to ${st.slots.filter(Boolean).map((u) => `${nm(mon(u))} Lv ${mon(u)?.level}`).join(', ') || 'Default'} (Settings › Queue › Trainee Override)`); } catch (__e) { __h('pins:seed', __e); }
+    return true;
+  }
+  // a pick at its level cap (or gone) goes back to Default
+  function tidy() {
+    if (!st) { if (!seed()) return; }
+    let ch = false;
+    st.slots = st.slots.map((u, i) => { if (u == null) return null; const m = mon(u); if (!m) { if (!E.read('Game.allMons', null)) return u; ch = true; Log.add(`Trainee Override: slot ${i + 1} - that Pokémon is gone, back to Default`); return null; } if (m.level >= cap(m)) { ch = true; Log.add(`Trainee Override: ${nm(m)} reached Lv ${m.level} (its cap) - slot ${i + 1} back to Default`); return null; } return u; });
+    if (ch) save();
+  }
+  const slots = () => { try { tidy(); } catch (__e) { __h('pins:tidy', __e); } return (st?.slots || []).slice(0, N).concat(Array(N).fill(null)).slice(0, N); };
+  // the picks that can train right now, in slot order (one per species, home, under their cap)
+  function active() {
+    const out = [], seen = new Set(), aw = away();
+    for (const u of slots()) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
+    return out;
+  }
+  function set(i, u) { slots(); st.slots[i] = u || null; st.at = Date.now(); save(); }
+  const front = (list) => { const a = active(); return [...a, ...list.filter((u) => !a.includes(u))]; };
+  // dropdown choices: your ranked, favourite or shiny Pokémon under their cap, plus whatever a slot holds now
+  function choices() {
+    const cur = new Set(slots().filter(Boolean));
+    return (E.read('Game.allMons', []) || []).filter((m) => cur.has(m.uid) || (m.level < cap(m) && ((m.rank || 0) > 0 || m.fav || m.shiny)))
+      .map((m) => ({ uid: m.uid, name: nm(m), text: `${nm(m)}${m.shiny ? ' ✨' : ''}${m.rank ? ` · Rank ${m.rank}` : ''} · Lv ${m.level}` }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.text.localeCompare(b.text)).slice(0, 150);
+  }
+  function card(esc) {
+    const sl = slots(), ch = choices(), act = active(), aw = away();
+    const spOf = (m) => { try { return Sim.species(m); } catch { return m.id; } };
+    const rows = sl.map((u, i) => { const m = u != null ? mon(u) : null;
+      const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
+      const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : '';
+      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><select class="sel" style="flex:1;min-width:0" data-act="tpin" data-i="${i}"><option value="">Default (Mega's order)</option>${ch.map((c) => `<option value="${esc(String(c.uid))}" ${String(c.uid) === String(u) ? 'selected' : ''}>${esc(c.text)}</option>`).join('')}</select></div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}`; }).join('');
+    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Pokémon to train first in every farming task. A pick goes back to Default at its level cap.</div>${rows}
+      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks first in slot order, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
+  }
+  return { slots, active, set, front, choices, card, N };
+})();
+
 // goal module: idlePick (takes shared helpers from GoalKit, registers itself in GoalTypes)
 (() => {
   const { E, S, capOf, dexHold } = GoalKit;
@@ -11994,7 +12082,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // Jimmy's order (2026-12-01): Discord tier-list picks first (Discord order); then (2026-11-25) favourites first, highest rank to lowest; then the rest, highest rank to lowest;
   // within the same rank shinies before non-shinies; then the ones closest to Lv 100. Only below their level cap, in the PC (not the Underground /
   // Day Care). Four at a time; the level goal adds two carriers and picks the chapter.
-  function idlePick(n = 4) {
+  function idlePick0(n = 4) {
     const away = new Set((E.read('Game.underMons', []) || []).map((m) => m.uid));
     // Jimmy 2026-12-01: the Discord tier-list picks go first, in the Discord order; then the order below
     const disc = new Map(); try { GemFocus.watchRows().forEach((r, i) => { if (r.m?.uid && !disc.has(r.m.uid)) disc.set(r.m.uid, i); }); } catch (__e) { __h('70-plan-19-idle:11', __e); }
@@ -12004,6 +12092,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       .sort((a, b) => (dk(a) - dk(b) || 0) || (!!b.fav - !!a.fav) || ((b.rank || 0) - (a.rank || 0)) || (!!b.shiny - !!a.shiny) || b.level - a.level)
       .slice(0, n).map((m) => m.uid);
   }
+  // beta.100: Trainee Override picks go first (TraineePins)
+  const idlePick = (n = 4) => { let a = []; try { a = TraineePins.active(); } catch (__e) { __h('70-plan-19-idle:pins', __e); } const L = idlePick0(Math.max(n, n + a.length)); return [...a, ...L.filter((u) => !a.includes(u))].slice(0, n); };
   Object.assign(GoalTypes, { idlePick });
 })();
 
@@ -12618,7 +12708,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
         const atCap = (j) => j.uids.every((u) => (E.read('Game.getMon', null, u)?.level ?? 999) >= Math.min(100, E.read('Game.capFor', 100, E.read('Game.getMon', null, u)) || 100));
         if (!g.job) { g.job = { id: g.id + ':job', type: 'level', uids: pick, target: 100, idle: true, started: Date.now(), force }; Plan.save(); Log.add(`${discord.label(g)}: leveling ${pick.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')}`); }
         else if (cand && !past && g.job.uids.some((u) => !pick.includes(u))) { const keep = g.job.uids.filter((u) => pick.includes(u)); g.job.uids = [...keep, ...pick.filter((u) => !keep.includes(u))].slice(0, pick.length); g.job.startLv = null; Plan.save(); Log.add(`${discord.label(g)}: now ${g.job.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')} (the others reached ${(g.candyAt / 1e6).toFixed(1)} M XP per level - ready for candy)`); }
-        else if ((steady || atCap(g.job) || (low && g.job.candyAt)) && pick.join() !== g.job.uids.join()) { g.job.uids = pick; g.job.carriersFor = null; g.job.startLv = null; const was = g.job.uids; Plan.save(); { const nmU = (u) => name(E.read('Game.getMon', {}, u)?.id), out = was.filter((u) => !pick.includes(u)), inn = pick.filter((u) => !was.includes(u)); const whyOut = (u) => { const m = E.read('Game.getMon', null, u); return !m ? 'gone' : m.level >= capFor(m) ? `Lv ${m.level}` : awaySet().has(u) ? 'away' : 'left'; }; Log.add(steady && out.length ? `${discord.label(g)}: ${out.map((u) => `${nmU(u)} (${whyOut(u)})`).join(', ')} out - ${inn.length ? inn.map(nmU).join(', ') + ' in' : 'nobody to add'}; party now ${pick.map(nmU).join(', ')}` : `${discord.label(g)}: now ${pick.map(nmU).join(', ')}`); } }
+        else if ((steady || atCap(g.job) || (low && g.job.candyAt) || TraineePins.active().some((u) => pick.includes(u) && !g.job.uids.includes(u))) && pick.join() !== g.job.uids.join()) { g.job.uids = pick; g.job.carriersFor = null; g.job.startLv = null; const was = g.job.uids; Plan.save(); { const nmU = (u) => name(E.read('Game.getMon', {}, u)?.id), out = was.filter((u) => !pick.includes(u)), inn = pick.filter((u) => !was.includes(u)); const whyOut = (u) => { const m = E.read('Game.getMon', null, u); return !m ? 'gone' : m.level >= capFor(m) ? `Lv ${m.level}` : awaySet().has(u) ? 'away' : 'left'; }; Log.add(steady && out.length ? `${discord.label(g)}: ${out.map((u) => `${nmU(u)} (${whyOut(u)})`).join(', ')} out - ${inn.length ? inn.map(nmU).join(', ') + ' in' : 'nobody to add'}; party now ${pick.map(nmU).join(', ')}` : `${discord.label(g)}: now ${pick.map(nmU).join(', ')}`); } }
         g.job.force = force; g.job.candyAt = cand && !past ? g.candyAt : null;
         if (sp.berry === 'xp' && g.spot === 'mix') Berries.keep('money', 'farming Giant Chasm');
         let kept = '';
@@ -12659,8 +12749,12 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       // route who can 1 shot everything and then 5 trainees"): the same team rule as Farm Mega Wild Drops - one carrier that
       // knocks out the most of the chapter in one hit (game's engine; a 2nd only under 60%), auto-switch off so it leads,
       // and 5 trainees in the Axsiom Plan's party order (newest rank-ups first)
-      const zTeam = g.spot === 'zcell' ? dropTeam(g, { ch: sp.ch, chName: sp.where }, 'Zygarde Cells') : '';
-      if (g.spot !== 'zcell' && (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V)) {
+      // beta.100 (Jimmy 2026-12-17): with the Axsiom rule on, every sweep spot (money, berries...) uses the same team
+      const axT = g.spot === 'zcell' || AxsiomRule.on();
+      if (axT && g.spot !== 'zcell' && g.sweepAx !== true) { g.sweepAx = true; g.carriersFor = null; Plan.save(); }
+      if (!axT && g.sweepAx) { g.sweepAx = false; g.carriersFor = null; Plan.save(); }
+      const zTeam = axT ? dropTeam(g, { ch: sp.ch, chName: sp.where }, g.spot === 'zcell' ? 'Zygarde Cells' : discord.label(g)) : '';
+      if (!axT && (g.carriersFor !== sp.ch || g.carriersV !== Sim.CARRIER_V)) {
         let picks = []; try { picks = Sim.carriers(sp.ch, { n: 6 }).picks; } catch (__e) { __h('70-plan-23-discord:133', __e); }
         g.carriersFor = sp.ch; g.carriersV = Sim.CARRIER_V; g.carriers = picks.map((p) => p.m.uid); Plan.save();
         if (picks.length && setChapterTeam(g.carriers)) Log.add(`${discord.label(g)}: team ${picks.map((p) => name(p.m.id)).join(', ')} (fastest to clear it)`);
@@ -12672,7 +12766,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const money = hrs > 0.05 ? ` · ~₽${Math.round((have - g.from) / hrs).toLocaleString()}/h so far` : '';
       const cd = candyNow() - (g.candy0 || 0), candy = g.spot === 'candy' && hrs > 0.05 ? ` · ${cd} Exp. Candies so far` : '';
       if (g.spot === 'zcell') { const c = +safe(() => E.read('Game.itemCount', 0, 'zygarde-cell'), 0) || 0; if (g.cell0 == null) { g.cell0 = c; Plan.save(); } const per = hrs > 0.1 ? ` · ~${Math.round((c - g.cell0) / hrs)}/h` : ''; return `farming Zygarde Cells in ${sp.where} · ${c}/100${per} · restarting after the last wild route${zTeam}`; }
-      return `farming ${sp.where}${money}${candy}${berry}`;
+      return `farming ${sp.where}${money}${candy}${berry}${zTeam}`;
     },
     finish(g) {
       if (g.job) { try { GoalTypes.level.finish(g.job); } catch (__e) { __h('70-plan-23-discord:146', __e); } g.job = null; }
@@ -12816,7 +12910,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   function steadyPick(g) {
     const ok = (u) => { const m = E.read('Game.getMon', null, u); return m && m.level < capFor(m) && u !== g.carrier && !awaySet().has(u); };
     const other = Plan.goals.find((x) => x !== g && !x.done && x.type === 'discord' && ['xp', 'axsiom'].includes(x.spot) && x.job?.uids?.length);
-    const base = g.job?.uids?.length ? g.job.uids : g.seedUids?.length ? g.seedUids : (other?.job?.uids || []); // seedUids: End of Night's freshly ranked five
+    const base = TraineePins.front(g.job?.uids?.length ? g.job.uids : g.seedUids?.length ? g.seedUids : (other?.job?.uids || [])); // seedUids: End of Night's freshly ranked five; beta.100: Trainee Override picks first
     const keep = [], seen = new Set();
     for (const u of base) { const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (ok(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
     for (const u of xpPick(g, 40, Infinity)) { if (keep.length >= 5) break; const m = E.read('Game.getMon', null, u); const sp = m && safe(() => Sim.species(m), m.id); if (!keep.includes(u) && !seen.has(sp)) { seen.add(sp); keep.push(u); } }
@@ -12975,6 +13069,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
   // fights. Picked again when the chapter changes or the carrier leaves; trainees checked each minute.
   // 4.0.0-beta.30: need = species the stone's map spot wants on the team (Gengar for Gengarite; Gallade AND Gardevoir for
   // Galladite) - your strongest free copy of each takes a trainee slot (the carry counts when it is one of them)
+  GoalTypes.axTeam = (g, sp, tag) => dropTeam(g, sp, tag); // beta.100: the Axsiom Plan team for any farming task
   function dropTeam(g, sp, tag = 'Mega Wild Drops', need = []) { // 4.0.0-beta.27: also Farm Zygarde Cells (tag = whose log line it is)
     const mon = (u) => E.read('Game.getMon', null, u), sp_ = (m) => safe(() => Sim.species(m), m?.id);
     const away = awaySet(), refused = new Set(g.drRefused || []);
@@ -12985,7 +13080,7 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       const two = (+picks[0].kill || 0) < 0.6 && picks[1];
       const sameCh = g.carriersFor === sp.ch; // a new carrier in the same area keeps the trainees (beta.28)
       g.carry = (two ? picks.slice(0, 2) : picks.slice(0, 1)).map((p) => p.m.uid); g.carryKill = +picks[0].kill || 0; g.carriersFor = sp.ch; g.carryV = Sim.CARRIER_V; g.drTrain = sameCh && g.drTrain ? g.drTrain.filter((u) => !g.carry.includes(u)) : null; g.drSpare = picks.slice(g.carry.length).map((p) => p.m.uid); Plan.save();
-      Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)} - ${name(picks[0].m.id)} knocks out ~${Math.round(g.carryKill * 100)}% of the chapter in one hit (game's engine)${two ? ', under 60%, so a 2nd carrier joins' : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
+      Log.add(`${tag}: ${g.carry.map((u) => name(mon(u)?.id)).join(' + ')} carr${two ? 'y' : 'ies'} at ${safe(() => Casing.names(sp.chName), sp.chName)}${two ? ` - ${name(picks[0].m.id)} alone doesn't knock out most of the chapter in one hit, so a 2nd carrier joins` : ''}; the other ${6 - g.carry.length} slots level like the Axsiom Plan`);
     }
     const baseId = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id;
     const needU = [];
@@ -13009,8 +13104,9 @@ var MegaDrops; // set by the discord module (Farm Mega Wild Drops), read by the 
       else Plan.save();
     }
     if (g.drTrain && g.drTrain.length > nT) g.drTrain = g.drTrain.slice(0, nT); // the spot's Pokémon took a slot
-    if (!g.drTrain || !g.drTrain.every(trainOk) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
-      const base = (g.drTrain || []).filter(trainOk);
+    const pins = TraineePins.active().filter(trainOk).slice(0, nT); // beta.100: Trainee Override picks first
+    if (!g.drTrain || !g.drTrain.every(trainOk) || pins.some((u, i) => g.drTrain[i] !== u) || (g.drTrain.length < nT && Date.now() - (g.drTrainAt || 0) > 60_000)) {
+      const base = [...pins, ...(g.drTrain || []).filter((u) => trainOk(u) && !pins.includes(u))].slice(0, nT);
       let pick = []; try { pick = steadyPick({ carrier: g.carry[0], job: base.length ? { uids: base } : null }); } catch (__e) { __h('70-plan-23-discord:md4', __e); }
       const tr = [...base, ...pick.filter((u) => !base.includes(u))].filter(trainOk).slice(0, nT);
       const was = (g.drTrain || []).join(); g.drTrain = tr; g.drTrainAt = Date.now(); Plan.save();
@@ -15838,7 +15934,7 @@ const Predict = (() => {
   return { line, num };
 })();
 
-window.__MEGA = { VERSION, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
