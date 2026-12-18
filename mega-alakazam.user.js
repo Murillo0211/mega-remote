@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.122
+// @version      4.0.0-beta.123
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.122';
+const VERSION = '4.0.0-beta.123';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -63,7 +63,8 @@ const Health = (() => {
   const msgOf = (e) => String(e?.message || e || 'error').slice(0, 160);
   function record(site, e) {
     const s = sites[site] || (sites[site] = { n: 0, first: Date.now() });
-    s.n++; s.last = Date.now(); s.msg = msgOf(e); s.v = VERSION; dirty = true;
+    if (s.n && s.v !== VERSION) { s.old = { n: s.n, msg: s.msg, v: s.v, last: s.last }; s.nv = 0; } // beta.123: keep what older versions left apart
+    s.n++; s.nv = (s.nv || 0) + 1; s.last = Date.now(); s.msg = msgOf(e); s.v = VERSION; dirty = true;
   }
   function flush() {
     if (!dirty) return; dirty = false;
@@ -75,6 +76,18 @@ const Health = (() => {
   setInterval(flush, 60_000);
   // the places that failed since a time, newest first
   function recent(since = Date.now() - 86_400_000) { return Object.entries(sites).filter(([, s]) => s.last >= since).map(([site, s]) => ({ site, ...s })).sort((a, b) => b.last - a.last); }
+  // beta.123 (Jimmy 2026-12-18: "there are 51 errors in 2 places" - all from before beta.120): the errors of the version
+  // running now, and apart from them what older versions left (kept 7 days)
+  function split() {
+    const cur = [], old = [];
+    for (const [site, s] of Object.entries(sites)) {
+      const c = s.v === VERSION ? (s.nv ?? s.n ?? 0) : 0, o = (s.n || 0) - c;
+      if (c > 0) cur.push({ site, n: c, msg: s.msg, last: s.last });
+      if (o > 0) { const b = s.v === VERSION ? (s.old || {}) : s; old.push({ site, n: o, msg: b.msg, v: b.v, last: b.last }); }
+    }
+    const by = (a, b) => (b.last || 0) - (a.last || 0);
+    return { cur: cur.sort(by), old: old.sort(by) };
+  }
   function clear() { sites = {}; dirty = true; flush(); }
 
   // ---- goals that keep failing ----
@@ -159,7 +172,7 @@ const Health = (() => {
     try { Log.add(failed.length ? `self-test (${why}): ${failed.length} of ${out.length} checks failed - ${failed.slice(0, 3).map((x) => x.name + ': ' + x.detail).join(' | ')}` : `self-test (${why}): all ${out.length} checks passed`); } catch (x) {}
     return test;
   }
-  return { record, recent, clear, flush, goalErr, goalOk, selfTest, get test() { return test; }, get sites() { return sites; } };
+  return { record, recent, split, clear, flush, goalErr, goalOk, selfTest, get test() { return test; }, get sites() { return sites; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -2828,7 +2841,7 @@ const Views = (() => {
       h += `<div class="card"><h3>Leveling Chapters</h3><div class="dim" style="font-size:var(--t-s)">XP per hour = the game's XP formula for each chapter's wild Pokémon x the wins per hour Mega measures while training there. Close calls (within 10%) get a 10-minute check before Mega settles. Estimates for chapters with a leader you might lose to count less (your strongest six simulated against that leader).</div>${r.map((x) => `<div class="row"><span class="k">${x === best ? '⭐ ' : ''}${esc(x.name)} <span class="dim">Lv ${x.top}</span></span><span class="v">${XpChap.fmt(x.xpHr)} XP/h <span class="dim">· ${XpChap.fmt(x.perWin)}/win · ${Math.round(x.rate)} wins/h ${x.real ? 'measured' : x.learned ? `wins measured (${x.min} min)` : 'estimated'}${x.risk < 0.995 ? ` · <span class="warn">x${x.risk.toFixed(2)} for the chance of losing to the leader</span>` : ''}</span></span></div>`).join('') || '<div class="dim">No chapters yet.</div>'}</div>`; } catch (__e) { __h('50-views:56', __e); }
     // ---- health: self-test + every swallowed error, by place ----
     try {
-      const T = Health.test, R = Health.recent(), when = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+      const T = Health.test, HS = Health.split(), R = HS.cur, RO = HS.old, vShort = (v) => String(v || '').replace(/^\d+\.\d+\.\d+-/, '') || 'an older version', sum = (L) => L.reduce((t, x) => t + (x.n || 0), 0), when = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
       // restore Mega's own data from a file (2026-11-23: the game moved to pokecatch-online.app and the browser keeps each
       // address's storage apart, so the plan, phone pairing and settings stayed behind on the old address)
       h += `<div class="card"><h3>Restore Mega Data</h3><div class="dim">Load a saved copy of Mega's data (a .json file of its entries): your queue, phone pairing and settings. Only Mega's own entries are written (the ones starting with "mega-"); the game's save is never touched. The page reloads afterwards.</div>
@@ -2836,9 +2849,10 @@ const Views = (() => {
       h += `<div class="card"><h3>Health</h3>`;
       h += T ? `<div class="row"><span class="k">Self-test</span><span class="v ${T.failed ? 'bad' : 'ok'}">${T.failed ? `${T.failed} of ${T.n} failed` : `all ${T.n} passed`}${T.warns ? ` <span class="warn">· ${T.warns} warning${T.warns === 1 ? '' : 's'}</span>` : ''}</span></div><div class="row"><span class="k">Last run</span><span class="v dim">${esc(when(T.at))} · v${esc(T.v)} · ${esc(T.why)}</span></div>${(T.results || []).map((r) => `<div class="note ${r.warn ? '' : 'bad'}" style="margin-top:4px"><b>${r.warn ? '⚠' : '✖'} ${esc(r.name)}</b><br>${esc(r.detail || '')}</div>`).join('')}` : '<div class="dim">The self-test hasn\'t run yet.</div>';
       h += `<button class="btn" data-act="health-test">Run Self-Test</button>`;
-      h += `<div class="row" style="margin-top:8px"><span class="k">Errors (24 h)</span><span class="v ${R.length ? 'warn' : 'ok'}">${R.length ? `${R.reduce((t, x) => t + (x.n || 0), 0)} in ${R.length} place${R.length === 1 ? '' : 's'}` : 'none'}</span></div>`;
+      h += `<div class="row" style="margin-top:8px"><span class="k">Errors since ${esc(vShort(VERSION))}</span><span class="v ${R.length ? 'warn' : 'ok'}">${R.length ? `${sum(R)} in ${R.length} place${R.length === 1 ? '' : 's'}` : 'none'}</span></div>`;
       h += R.slice(0, 8).map((x) => `<div class="row"><span class="k" style="font-size:var(--t-s)">${esc(x.site)} ×${x.n}</span><span class="v dim" style="font-size:var(--t-s)">${esc(x.msg || '')} · ${esc(when(x.last))}</span></div>`).join('');
-      if (R.length) h += `<button class="btn" data-act="health-clear">Clear the Error List</button>`;
+      if (RO.length) h += `<details style="margin-top:6px"><summary>Before This Version · ${sum(RO)} in ${RO.length} place${RO.length === 1 ? '' : 's'}</summary><div class="dim" style="font-size:var(--t-s)">These happened on older versions of Mega, not on this one. They stay here for 7 days after the last one.</div>${RO.slice(0, 12).map((x) => `<div class="row"><span class="k" style="font-size:var(--t-s)">${esc(x.site)} ×${x.n}</span><span class="v dim" style="font-size:var(--t-s)">${esc(x.msg || '')} · last on ${esc(vShort(x.v))}${x.last ? ', ' + esc(when(x.last)) : ''}</span></div>`).join('')}</details>`;
+      if (R.length || RO.length) h += `<button class="btn" data-act="health-clear">Clear the Error List</button>`;
       h += `<div class="note dim" style="margin-top:8px">Mega checks every goal, planner and screen against your save after each update. A new version that fails is rolled back to the one before by itself, and your phone gets an alert. A goal that keeps failing (5 errors in 30 min) alerts you too.</div></div>`;
     } catch (__e) { __h('50-views:71', __e); }
     { const U = Updater.info, av = Updater.available;
@@ -5580,7 +5594,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
       if (e.target.matches('input[data-act="tpin"]')) { const i = +e.target.dataset.i, f = TraineePins.find(e.target.value); delete TraineePins.miss[i]; delete TraineePins.typed[i];
         if (f.none || f.many) { const q = String(e.target.value).slice(0, 30); TraineePins.typed[i] = q; TraineePins.miss[i] = f.none ? { warn: true, text: `No Pokémon under its level cap matches "${q}"` } : { text: `"${q}" matches ${f.many.join(', ')}${f.many.length > 3 ? '…' : ''} · type more or pick from the list` }; renderBody(true); return; }
-        const m = f.uid != null ? (Engine.read('Game.allMons', []) || []).find((x) => x.uid === f.uid) : null; if ((m ? m.uid : null) === (TraineePins.slots()[i] ?? null)) { renderBody(true); return; } TraineePins.set(i, m ? m.uid : null); Log.add(`Trainee Override: slot ${i + 1} is ${m ? (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'that Pokémon'; } })() + ' (your pick)' : 'Default'}`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tpin', __e); } renderBody(true); return; }
+        const m = f.uid != null ? (Engine.read('Game.allMons', []) || []).find((x) => x.uid === f.uid) : null; if ((m ? m.uid : null) === (TraineePins.slots()[i] ?? null)) { renderBody(true); return; } TraineePins.set(i, m ? m.uid : null); Log.add(`Trainee Override: slot ${i + 1} is ${m ? (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'that Pokémon'; } })() + ' (your pick, locked until Rank 5 Lv 100)' : 'Default'}`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tpin', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
         if (g) { GoalTypes.setCarrier(g, e.target.value || null); Log.add(`${Plan.label(g)}: carrier ${g.carrier ? (() => { try { return Casing.names(Engine.get('Game.DEX')[Engine.read('Game.getMon', {}, g.carrier)?.id].name); } catch { return 'that Pokémon'; } })() : 'picked by Mega'}`); }
@@ -5677,6 +5691,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'elite-add') { Plan.add('elite', { foe: +t.dataset.id, upTo: 5 }); renderBody(true); }
     if (act === 'league-add') { Plan.add('league', { reg: t.dataset.reg, upTo: 5 }); renderBody(true); }
     if (act === 'plan-add-wboss') { Plan.add('wboss', {}); renderBody(true); }
+    if (act === 'tpin-lock') { const i = +t.dataset.i, on = t.dataset.on === '1' || t.dataset.on === 1; if (TraineePins.lock(i, on)) { const u = TraineePins.slots()[i], m = u != null ? (Engine.read('Game.allMons', []) || []).find((x) => x.uid === u) : null, nm = (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'slot ' + (i + 1); } })(); Log.add(on ? `Trainee Override: ${nm} is locked in slot ${i + 1} until Rank 5 Lv 100` : `Trainee Override: ${nm} is unlocked · slot ${i + 1} goes back to Default at Lv 100`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tlock', __e); } } renderBody(true); return; }
     if (act === 'tpin-clear') { const i = +t.dataset.i; delete TraineePins.miss[i]; delete TraineePins.typed[i]; TraineePins.set(i, null); Log.add(`Trainee Override: slot ${i + 1} is Default`); renderBody(true); return; }
     if (act === 'plan-add-train') { Plan.add('train', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-discord' && t.dataset.spot) { Plan.add('discord', { spot: t.dataset.spot }); planUi.addType = 'legend'; renderBody(true); }
@@ -12850,6 +12865,10 @@ const TraineePins = (() => {
   const KEY = 'mega-trainee-pins', N = 5, E = Engine;
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && Array.isArray(v.slots) ? v : null; } catch { return null; } };
   let st = load();
+  // beta.123 (Jimmy 2026-12-18: "put like a lock system next to each field. If it's locked, then they always stay in that
+  // field, until they reach level 100 rank 5 or i personally remove them"): st.locks[i]; the picks he had become locked
+  const TOP_RANK = 5;
+  const lockFix = () => { if (st && !Array.isArray(st.locks)) { st.locks = st.slots.map((u) => u != null); return true; } return false; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (__e) { __h('pins:save', __e); } };
   // the Underground ones aren't in getMon: look in every list
   const mon = (u) => E.read('Game.getMon', null, u) || (E.read('Game.underMons', []) || []).find((m) => m.uid === u) || (E.read('Game.ownedMons', []) || []).find((m) => m.uid === u) || null;
@@ -12860,15 +12879,18 @@ const TraineePins = (() => {
   function seed() {
     const mons = E.read('Game.allMons', null); if (!Array.isArray(mons) || !mons.length) return false;
     const best = (id) => mons.filter((m) => +m.id === id && m.level < cap(m)).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0]?.uid ?? null;
-    st = { slots: [best(589), best(625), null, null, null], at: Date.now() }; save();
+    st = { slots: [best(589), best(625), null, null, null], at: Date.now() }; st.locks = st.slots.map((u) => u != null); save();
     try { Log.add(`Trainee Override: set to ${st.slots.filter(Boolean).map((u) => `${nm(mon(u))} Lv ${mon(u)?.level}`).join(', ') || 'Default'} (Settings › Queue › Trainee Override)`); } catch (__e) { __h('pins:seed', __e); }
     return true;
   }
   // a pick at its level cap (or gone) goes back to Default
   function tidy() {
     if (!st) { if (!seed()) return; }
-    let ch = false;
-    st.slots = st.slots.map((u, i) => { if (u == null) return null; const m = mon(u); if (!m) { if (!E.read('Game.allMons', null)) return u; ch = true; Log.add(`Trainee Override: slot ${i + 1} - that Pokémon is gone, back to Default`); return null; } if (m.level >= cap(m)) { ch = true; Log.add(`Trainee Override: ${nm(m)} reached Lv ${m.level} (its cap) - slot ${i + 1} back to Default`); return null; } return u; });
+    let ch = lockFix();
+    st.slots = st.slots.map((u, i) => { if (u == null) { if (st.locks[i]) { st.locks[i] = false; ch = true; } return null; } const m = mon(u); if (!m) { if (!E.read('Game.allMons', null)) return u; ch = true; st.locks[i] = false; Log.add(`Trainee Override: slot ${i + 1} - that Pokémon is gone, back to Default`); return null; }
+      if (m.level >= cap(m)) { const lk = !!st.locks[i]; if (lk && (m.rank || 0) < TOP_RANK) return u; // locked: keeps its slot through the Rank Up (it trains again from Lv 5)
+        ch = true; st.locks[i] = false; Log.add(lk ? `Trainee Override: ${nm(m)} reached Rank ${m.rank} Lv ${m.level} - its lock is done, slot ${i + 1} back to Default` : `Trainee Override: ${nm(m)} reached Lv ${m.level} (its cap) - slot ${i + 1} back to Default`); return null; }
+      return u; });
     if (ch) save();
   }
   const slots = () => { try { tidy(); } catch (__e) { __h('pins:tidy', __e); } return (st?.slots || []).slice(0, N).concat(Array(N).fill(null)).slice(0, N); };
@@ -12881,7 +12903,9 @@ const TraineePins = (() => {
     for (const u of [...slots(), ...ep]) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
     return out;
   }
-  function set(i, u) { slots(); st.slots[i] = u || null; st.at = Date.now(); save(); }
+  function set(i, u) { slots(); st.slots[i] = u || null; st.locks[i] = !!u; st.at = Date.now(); save(); } // a new pick starts locked
+  const locks = () => { slots(); return (st?.locks || []).slice(0, N).concat(Array(N).fill(false)).slice(0, N).map(Boolean); };
+  function lock(i, on) { slots(); if (!st || st.slots[i] == null) return false; st.locks[i] = !!on; st.at = Date.now(); save(); return true; }
   const front = (list) => { const a = active(); return [...a, ...list.filter((u) => !a.includes(u))]; };
   // choices (beta.101, Jimmy: "i want to start typing lu and have it start showing me lucario"): every Pokémon of yours under
   // its cap - ranked, favourite and shiny ones first if the list has to be cut - plus whatever a slot holds now
@@ -12906,16 +12930,16 @@ const TraineePins = (() => {
   }
   const miss = {}, typed = {}; // slot -> what didn't match (shown under the slot) and the text typed, kept in the box
   function card(esc) {
-    const sl = slots(), ch = choices(), act = active(), aw = away();
+    const sl = slots(), lk = locks(), ch = choices(), act = active(), aw = away();
     const spOf = (m) => { try { return Sim.species(m); } catch { return m.id; } };
     const rows = sl.map((u, i) => { const m = u != null ? mon(u) : null;
       const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
-      const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : act.includes(u) ? (i === N - 1 ? 'Always on the team · waits only while a 2nd carrier is needed' : 'Always on the team') : '';
-      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-clear" data-i="${i}" title="Back to Default">✕</button>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
-    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Your picks are always on the team in every farming task. A pick goes back to Default at its level cap.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep fills the slots your picks leave free · ${n} Pokémon from your Elite teams in line. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
-      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks in slot order (always on the team), then Pokémon on their leveling step in Elite Prep, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
+      const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : m.level >= cap(m) ? `At Lv ${m.level} · keeps this slot and trains again after its Rank Up` : act.includes(u) && i === N - 1 ? 'Waits only while a 2nd carrier is needed' : '';
+      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1 1 250px;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<span style="display:flex;gap:8px;flex:0 0 auto;margin-left:auto"><button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-lock" data-i="${i}" data-on="${lk[i] ? 0 : 1}" title="${lk[i] ? 'Locked: keeps this slot until Rank 5 Lv 100, or until you remove it. Tap to unlock.' : 'Unlocked: goes back to Default at Lv 100. Tap to lock.'}">${lk[i] ? '🔒 Locked' : '🔓 Unlocked'}</button><button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-clear" data-i="${i}" title="Remove · back to Default">✕</button></span>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
+    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Your picks train in every farming task. 🔒 Locked: keeps its slot through every Rank Up until Rank 5 Lv 100, or until you remove it. 🔓 Unlocked: goes back to Default at Lv 100.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep fills the slots your picks leave free · ${n} Pokémon from your Elite teams in line. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
+      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks in slot order (always on the team), then Pokémon on their leveling step in Elite Prep, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. A pick you type in starts locked. A locked Pokémon at Lv 100 keeps its slot while it waits for its Rank Up (Rank Up tab or Elite Prep); another Pokémon trains in its place until then. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
   }
-  return { slots, active, set, front, choices, find, card, miss, typed, N };
+  return { slots, locks, lock, active, set, front, choices, find, card, miss, typed, N };
 })();
 
 // goal module: idlePick (takes shared helpers from GoalKit, registers itself in GoalTypes)
