@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797577350">
+<meta name="kbuild" content="1797577411">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -1067,8 +1067,8 @@ function render() {
   setSub();
   if (GM.on) { gmShow(); return; }
   $('#tabs').innerHTML = pair ? tabList().map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'rank' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : '';
-  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Helper</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
-  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Helper</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
+  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam › <b>Settings</b> › <b>Phone</b> › <b>Helper</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
+  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam › <b>Settings</b> › <b>Phone</b> › <b>Helper</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
     <div class="dim" style="margin-top:10px">Or long-press the alert, copy its link and paste it here:</div><input type="text" id="pastePair" placeholder="https://murillo0211.github.io/mega-remote/#pair-…"><button class="btn gold" data-x="pastePair">Pair</button>
     <div class="dim" style="margin-top:10px">Once paired, bookmark this page or Share → Add to Home Screen: the pairing is saved in the link.</div></div>`; return; }
   if (!snap) { $('#main').innerHTML = `<div class="card">Waiting for the first update from your Mac… (Mega must be running with Phone Remote switched on)</div>${tab === 'set' ? vSet() : ''}`; return; }
