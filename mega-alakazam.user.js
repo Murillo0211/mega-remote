@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.125
+// @version      4.0.0-beta.126
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.125';
+const VERSION = '4.0.0-beta.126';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -6722,6 +6722,7 @@ Views.elite = (esc, ui = {}) => {
     <div class="note dim" style="margin-top:8px">Odds come from the game's own battle engine (real tries played in a throwaway copy of your save). "Add: Beat Its Tiers" - Mega fights tier after tier, simulating each new tier first; a tier under 10% waits, and one not beaten in 15 min is set aside for 2 h so the next Elite goal can run. Your phone hears when one falls.</div></div>`;
   // Easiest Next Tier (Jimmy 2026-11-23, like the League screen): every legendary's next tier simulated in the
   // background, one at a time (~2 s each, kept 3 h), best odds first. Tap one to open it below.
+  try { h += EliteBoard.card(esc); } catch (__e) { __h('63-eliteview:board', __e); } // beta.126
   {
     const runs = EliteSim.leagueRunning, nx = d.rows.filter((r) => r.next);
     const rer = () => { const n = Date.now(); if (n - (Views.__elRer || 0) < 2500 && runs.size) return; Views.__elRer = n; setTimeout(() => { try { UI.refresh(); } catch (__e) { __h('63-eliteview:145', __e); } }, 0); };
@@ -12919,19 +12920,19 @@ const Journey = (() => {
         { label: i === 0 ? 'Chapters' : 'Beat the League', detail: d1 + (i > 0 && !done1 && S.link && S.link.to === r.key ? ' · the League links your earlier regions back in' : ''), done: done1 },
         { label: 'Legendaries', detail: `${haveL} of ${L.length}` + (F.length ? ` · other forms ${haveF} of ${F.length}` : '') + (nextL ? ` · next: ${nmz(nextL.name)}${nextL.state === 'locked' ? ' (locked' + (nextL.progress?.text ? ': ' + nmz(nextL.progress.text) + (nextL.progress.need ? ` ${nextL.progress.have} of ${nextL.progress.need}` : '') : '') + ')' : ''}` : ''), done: haveL >= L.length },
         { label: 'Pokédex', detail: `${haveD} of ${ids.length}`, done: ids.length > 0 && haveD >= ids.length },
-        nx ? { label: `Move to ${nmz(nx.name)}`, detail: moved ? 'started' : `${nmz(nx.name)} is next`, done: moved } : { label: 'Elite challenges and the weekly Mega raid', detail: 'the newest region: this is the endgame', done: false, end: true },
+        nx ? { label: `Move to ${nmz(nx.name)}`, detail: moved ? 'started' : `${nmz(nx.name)} is next`, done: moved } : { label: 'Elite challenges and the weekly Mega raid', detail: safe(() => EliteBoard.line(), '') || 'the newest region: this is the endgame', done: false, end: true },
       ];
     };
     let i = 0, steps = null;
     for (; i < R.length; i++) { steps = stepsOf(R[i], i); if (steps.some((x) => !x.done)) break; }
     if (i >= R.length) { i = R.length - 1; steps = stepsOf(R[i], i); }
     const cur = Math.max(0, steps.findIndex((x) => !x.done)), c = steps[cur];
-    return { region: nmz(R[i].name), i, last: i === R.length - 1, steps, cur, head: `${nmz(R[i].name)} · Step ${cur + 1} of ${steps.length}: ${c.label}`, line: c.end ? '' : c.detail };
+    return { region: nmz(R[i].name), i, last: i === R.length - 1, steps, cur, head: `${nmz(R[i].name)} · Step ${cur + 1} of ${steps.length}: ${c.label}`, line: c.detail };
   }
   function card(esc) {
     const J = info(); if (!J) return '';
     return `<div class="card"><h3>Region Journey</h3><div><b>${esc(J.head)}</b></div>${J.line ? `<div>${esc(J.line)}</div>` : ''}
-      ${J.steps.map((x, k) => `<div class="row"${k === J.cur ? '' : ' style="opacity:.75"'}><span class="k">${x.done ? '✓' : k === J.cur ? '▶' : '○'} ${k + 1} · ${esc(x.label)}</span><span class="v dim" style="font-size:var(--t-s)">${esc(k === J.cur && !x.end ? 'now' : x.detail)}</span></div>`).join('')}
+      ${J.steps.map((x, k) => `<div class="row"${k === J.cur ? '' : ' style="opacity:.75"'}><span class="k">${x.done ? '✓' : k === J.cur ? '▶' : '○'} ${k + 1} · ${esc(x.label)}</span><span class="v dim" style="font-size:var(--t-s)">${esc(k === J.cur ? 'now' : x.detail)}</span></div>`).join('')}
       <div class="dim" style="font-size:var(--t-s);margin-top:6px">From the game's own data: badges, League chapters, legendary zones and the region's Pokédex. No time is shown, because the game's engine has no clock for a whole region.</div></div>`;
   }
   return { info, card };
@@ -17343,6 +17344,47 @@ const ElitePrep = (() => {
  * win opens the shiny capture, then 1% a Ball again. What is not done waits for the boss's return.
  * Reads and simulates only: nothing is sent, spent or changed. Kept in localStorage mega-raid-goal (under 1K).
  * ------------------------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------------------------
+ * EliteBoard (4.0.0-beta.126; the Player Tester's endgame idea 5, Jimmy picked "All 6" 2026-12-18): how far along the
+ * Elite endgame is, in one place. Counts are the game's own records in your save (LegendZones.eliteBest / chromaStage:
+ * 1 = its shiny is open, 2 = its qualifying fight is won, 3 = its shiny is caught). "Next best" is the next tier with
+ * the highest win chance among the ones the game's engine has played (the Easiest Next Tier list), nothing else.
+ * ------------------------------------------------------------------------------------------- */
+const EliteBoard = (() => {
+  const E = Engine, safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const nm = (id) => { const n = (E.get('Game.DEX') || {})[+id]?.name; return n ? safe(() => Casing.names(n), n) : '#' + id; };
+  const ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  let memo = null;
+  function sum() {
+    if (memo && Date.now() - memo.at < 5000) return memo.v;
+    const v = safe(build, null); memo = { at: Date.now(), v }; return v;
+  }
+  function build() {
+    const d = EliteInfo.elite(); if (!d.on || !d.rows.length) return null;
+    const LZ = E.get('LegendZones'), per = (d.tiers || []).length || 5, chroma = !!safe(() => LZ.chromaOn(), false);
+    const st = (id) => (chroma ? +safe(() => LZ.chromaStage(+id), 0) || 0 : 0);
+    const cleared = d.rows.reduce((t, r) => t + Math.min(per, r.best), 0), all = d.rows.length * per;
+    const caught = d.rows.filter((r) => st(r.id) >= 3), openS = d.rows.filter((r) => { const x = st(r.id); return x === 1 || x === 2; });
+    let best = null;
+    for (const r of d.rows) { if (!r.next) continue; const sim = safe(() => EliteSim.legendFresh(r.id, r.next), null); if (!sim || sim.engine === false || typeof sim.ko !== 'number') continue; if (!best || sim.ko > best.ko || (sim.ko === best.ko && r.next < best.r.next)) best = { r, ko: sim.ko }; }
+    const played = d.rows.filter((r) => r.next && safe(() => EliteSim.legendFresh(r.id, r.next), null)).length, left = d.rows.filter((r) => r.next).length;
+    return { zones: d.rows.length, per, cleared, all, chroma, caught: caught.length, openS: openS.map((r) => nm(r.foe)), best, played, left };
+  }
+  const pcS = (x) => (x >= 0.995 ? '99+%' : x > 0 && x < 0.01 ? 'under 1%' : Math.round(x * 100) + '%');
+  const line = () => { const B = sum(); return B ? `Elite stages ${B.cleared} of ${B.all}${B.chroma ? ` · shinies ${B.caught} of ${B.zones}` : ''}` : ''; };
+  function card(esc) {
+    const B = sum(); if (!B) return '';
+    const bar = (a, b) => `<div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${b ? Math.round((a / b) * 100) : 0}%;background:var(--ok)"></div></div>`;
+    const b = B.best, note = b ? (!b.r.open ? ' · closed now' : !b.r.can ? ' · locked for now' : '') : '';
+    return `<div class="card"><h3>Elite Progress</h3>
+      <div class="row"><span class="k">Elite stages cleared</span><span class="v"><b>${B.cleared} of ${B.all}</b></span></div>${bar(B.cleared, B.all)}
+      ${B.chroma ? `<div class="row"><span class="k">Shinies caught</span><span class="v"><b>${B.caught} of ${B.zones}</b></span></div>${bar(B.caught, B.zones)}${B.openS.length ? `<div style="font-size:var(--t-s)">Open to catch now (their Elite V is beaten): ${B.openS.slice(0, 8).map(esc).join(', ')}${B.openS.length > 8 ? ` and ${B.openS.length - 8} more` : ''}</div>` : ''}` : ''}
+      <div class="row"><span class="k">Next best</span><span class="v">${b ? `<b>${esc(nm(b.r.foe))} · Elite ${ROM[b.r.next] || b.r.next}</b> · ${pcS(b.ko)} <span class="dim">(game's engine)${note}</span>` : `<span class="dim">not played in the game's engine yet</span>`}</span></div>
+      <div class="dim" style="font-size:var(--t-s);margin-top:6px">${B.zones} Elite legendaries, ${B.per} stages each, from the game's own records in your save.${B.left ? ` Next best is picked from the ${B.played} of ${B.left} next stages the game's engine has played so far (Easiest Next Tier, below).` : ''}</div></div>`;
+  }
+  return { sum, line, card };
+})();
+
 const RaidGoal = (() => {
   const E = Engine, KEY = 'mega-raid-goal', RUNS = 200, ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
   const safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
@@ -17551,7 +17593,7 @@ const RaidGoal = (() => {
   return { raid, plan, isPlan, hasPlan, stage, fit, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
 })();
 
-window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
