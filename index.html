@@ -160,6 +160,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
 .ic-pick{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14.8 3.2C10.6 1.6 6 2.3 2.5 5c4-.9 8-.3 11.4 1.6L3 17.5 6.5 21 17.4 10.1c1.9 3.4 2.5 7.4 1.6 11.4 2.7-3.5 3.4-8.1 1.8-12.3l1.2-1.2-6-6z'/%3E%3C/svg%3E")}
 .ic-tower{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 2h2v2h1V2h2v2h1V2h2v4l-1 2v12h2v2H7v-2h2V8L8 6zm3 9v4h2v-4z'/%3E%3C/svg%3E")}
 .ic-candy{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM6.3 8.6 1.5 6.5 3 12l-1.5 5.5 4.8-2.1a7.4 7.4 0 0 1 0-6.8zm11.4 0 4.8-2.1L21 12l1.5 5.5-4.8-2.1a7.4 7.4 0 0 0 0-6.8z'/%3E%3C/svg%3E")}
+.ic-berry{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 9a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM12 9c.2-2.6 1.6-4.6 4.6-5.6-.4 3-2 4.9-4.6 5.6zM12 9C10.9 7 9.2 6 6.6 6.2 7.8 8.2 9.6 9.1 12 9z'/%3E%3C/svg%3E")}
 .ic-globe{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 9h-3a15 15 0 0 0-1.4-6.3A8 8 0 0 1 18.9 11zM12 4.1c.9 1.3 1.8 3.7 1.9 6.9h-3.8c.1-3.2 1-5.6 1.9-6.9zM9.5 4.7A15 15 0 0 0 8.1 11h-3a8 8 0 0 1 4.4-6.3zM5.1 13h3a15 15 0 0 0 1.4 6.3A8 8 0 0 1 5.1 13zm6.9 6.9c-.9-1.3-1.8-3.7-1.9-6.9h3.8c-.1 3.2-1 5.6-1.9 6.9zm2.5-.6a15 15 0 0 0 1.4-6.3h3a8 8 0 0 1-4.4 6.3z'/%3E%3C/svg%3E")}
 .ic-book{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2h13a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm2 4v2h9V6zm0 4v2h7v-2z'/%3E%3C/svg%3E")}
 .ic-gift{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 8h18v4H3zm1 5h7v9H4zm9 0h7v9h-7zM11 8h2v14h-2zm-4.5-6C8.6 2 10.8 4.6 12 7c1.2-2.4 3.4-5 5.5-5A2.5 2.5 0 0 1 20 4.5C20 6.4 17 7 12 7 7 7 4 6.4 4 4.5A2.5 2.5 0 0 1 6.5 2z'/%3E%3C/svg%3E")}
@@ -313,10 +314,13 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
   body.corner .tabs{padding-right:78px}
   body.corner .tabs::after{content:'';flex:0 0 78px}
   body.corner .gmbar{padding-right:78px}
+  /* Mega 4.0.0-beta.97 (UI audit fix 28, "Underground Lab" spelled out): on a phone the header buttons get their own
+     row under the name, so nothing overlaps the status line */
+  @media (max-width:560px){header,body.corner header{flex-wrap:wrap;row-gap:8px;padding-right:12px} header .t{flex:1 1 calc(100% - 48px)} header .zbtn{white-space:nowrap;font-size:14px;padding:6px 10px}}
 </style>
 </head>
 <body>
-<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Kinesis</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">🎮 Game</button><button class="zbtn" data-x="uglab" title="Underground Lab: simulate teams on copies (nothing is sent)">UG Lab</button><button class="zbtn" data-x="refresh" title="Ask your PC for an update now">⟳</button></header>
+<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Kinesis</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="uglab" title="Underground Lab: simulate teams on copies (nothing is sent)">Underground Lab</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
 <div class="tabs" id="tabs"></div>
 <main id="main"></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
@@ -368,8 +372,8 @@ if (location.hash.startsWith('#pair-')) {
 }
 let pair = store.get('mr-pair', null);
 if (pair?.a) { delete pair.a; store.set('mr-pair', pair); } // Ably is gone: forget the old key
-// Mega Relay mode: this page was opened from Jimmy's PC (its Tailscale address), not GitHub. Then
-// everything goes through the PC - no outside relay, no message limits - and pairing is automatic.
+// Mega Relay mode: this page was opened from Jimmy's Mac (its Tailscale address), not GitHub. Then
+// everything goes through the Mac - no outside relay, no message limits - and pairing is automatic.
 const RELAY = /github\.io$/.test(location.hostname) || location.protocol === 'file:' ? null : location.origin;
 const fast = () => !!RELAY;
 async function relayPair() {
@@ -401,7 +405,7 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 
 // ---- status stream ----
 let snap = store.get('mr-snap', null), parts = new Map(), es = null;
-// Two relays: Mega Relay on Jimmy's PC (when this page is opened from the PC's Tailscale address),
+// Two relays: Mega Relay on Jimmy's Mac (when this page is opened from the Mac's Tailscale address),
 // or ntfy.sh (slow, limited per day). Either way messages are sealed with the pairing key.
 function listen() {
   if (!pair) return;
@@ -413,7 +417,7 @@ function listen() {
 }
 let relayErr = null, relayWhy = '';
 let mode = 'stream';
-// Mega Relay (on the PC): live stream of {t, d} events; if the phone keeps cutting it, ask every 1 s.
+// Mega Relay (on the Mac): live stream of {t, d} events; if the phone keeps cutting it, ask every 1 s.
 function relayStream() {
   let stopped = false, ctl = null, tries = 0;
   async function run() {
@@ -421,7 +425,7 @@ function relayStream() {
       ctl = new AbortController();
       try {
         const r = await fetch(`${RELAY}/sub/${encodeURIComponent(pair.s)}?rewind=12`, { signal: ctl.signal, headers: { Accept: 'text/event-stream' }, cache: 'no-store' });
-        if (!r.ok || !r.body) { relayWhy = `your PC said ${r.status}`; throw new Error('bad status'); }
+        if (!r.ok || !r.body) { relayWhy = `your Mac said ${r.status}`; throw new Error('bad status'); }
         relayErr = null; relayWhy = ''; tries = 0; mode = 'stream'; setSub();
         const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', data = [];
         for (;;) {
@@ -434,7 +438,7 @@ function relayStream() {
           }
         }
         relayWhy = 'the live stream was closed by the phone or network';
-      } catch (e) { if (stopped) return; if (!relayWhy) relayWhy = `can't reach your PC (${e.message || e}) - is Mega Relay running and Tailscale on?`; }
+      } catch (e) { if (stopped) return; if (!relayWhy) relayWhy = `can't reach your Mac (${e.message || e}) - is Mega Relay running and Tailscale on?`; }
       if (stopped) return;
       relayErr = Date.now(); setSub();
       if (++tries >= 3) { store.set('mr-poll', 1); stopped = true; es = relayPoll(); render(); return; }
@@ -452,10 +456,10 @@ function relayPoll() {
     if (!document.hidden) {
       try {
         const r = await fetch(`${RELAY}/recent/${encodeURIComponent(pair.s)}?since=${since}`, { cache: 'no-store' });
-        if (!r.ok) throw new Error(`your PC said ${r.status}`);
+        if (!r.ok) throw new Error(`your Mac said ${r.status}`);
         for (const m of await r.json()) { since = Math.max(since, m.t); lastT = since; onPart(String(m.d || '')); }
         fails = 0; relayErr = null; relayWhy = ''; mode = 'poll'; setSub();
-      } catch (e) { if (++fails >= 2) { relayErr = Date.now(); relayWhy = `can't reach your PC (${e.message || e}) - is Mega Relay running and Tailscale on?`; setSub(); } }
+      } catch (e) { if (++fails >= 2) { relayErr = Date.now(); relayWhy = `can't reach your Mac (${e.message || e}) - is Mega Relay running and Tailscale on?`; setSub(); } }
     }
     if (!stopped) { let quick = false; try { quick = GM.on; } catch {} timer = setTimeout(once, quick ? 250 : 1000); } // Game Mode: ask 4 times a second
   }
@@ -475,7 +479,7 @@ async function onPart(text) {
     } catch {}
   }
 }
-// "I'm open": the PC sends live updates (about one a minute) only while this app is open, to stay
+// "I'm open": the Mac sends live updates (about one a minute) only while this app is open, to stay
 // inside ntfy's free daily limit. Sent on open, every 2 minutes while visible, and by Refresh.
 let lastWatch = 0;
 function watchNow(force) { if (!pair || document.hidden) return; if (!force && Date.now() - lastWatch < (fast() ? 55000 : 115000)) return; lastWatch = Date.now(); cmd('watch', {}, '', null, true); }
@@ -498,9 +502,9 @@ async function cmd(name, args = {}, label = '', cb = null, quiet = false) {
       const r = RELAY
         ? await fetch(`${RELAY}/pub/${encodeURIComponent(pair.c)}`, { method: 'POST', body: msg })
         : await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pair.c, message: msg, priority: 1 }) });
-      if (!r.ok) throw new Error(RELAY ? 'your PC said ' + r.status : r.status === 429 ? 'too many messages today - try again later' : 'relay said ' + r.status);
+      if (!r.ok) throw new Error(RELAY ? 'your Mac said ' + r.status : r.status === 429 ? 'too many messages today - try again later' : 'relay said ' + r.status);
     }
-    if (!quiet) toast(`Sent: ${label || name} - waiting for your PC…`);
+    if (!quiet) toast(`Sent: ${label || name} - waiting for your Mac…`);
   } catch (e) { if (!quiet) toast('Could not send: ' + e.message); pending.delete(id); }
   return id;
 }
@@ -537,7 +541,7 @@ let toastT = null;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (el.style.opacity = 0), 4500); }
 
 // ---- views ----
-// Kinesis follows the tab order you set in Mega on the PC (Mega's Simulate and Settings tabs are 'legends' and 'engine'
+// Kinesis follows the tab order you set in Mega on the Mac (Mega's Simulate and Settings tabs are 'legends' and 'engine'
 // there; tabs only one side has go at the end)
 const MEGA_TAB = { legends: 'sim', engine: 'set' };
 const tabList = () => TABS; // one fixed order (Mega's tab reorder is gone)
@@ -553,11 +557,11 @@ const ui = { sub: store.get('mr-sub', {}), simMode: store.get('mr-sm', 'legendar
 if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'uglab') goTab(tab);
 function setSub() {
   const el = $('#sub'); if (!pair) { el.textContent = 'not paired'; return; }
-  if (relayErr && Date.now() - relayErr < 20000) { el.innerHTML = `<span class="bad">● can't reach ${RELAY ? 'your PC' : 'ntfy'}</span> - retrying`; return; }
+  if (relayErr && Date.now() - relayErr < 20000) { el.innerHTML = `<span class="bad">● can't reach ${RELAY ? 'your Mac' : 'ntfy'}</span> - retrying`; return; }
   relayWhy = relayErr && Date.now() - relayErr < 20000 ? relayWhy : '';
-  if (!snap) { el.textContent = 'waiting for your PC…'; return; }
+  if (!snap) { el.textContent = 'waiting for your Mac…'; return; }
   const s = Math.round((Date.now() - Math.max(snap.at, snap.live?.at || 0)) / 1000);
-  el.innerHTML = s < (fast() ? 60 : 150) ? `<span class="ok">● live${RELAY ? ' from your PC' + (mode === 'poll' ? ' · every 1 s' : '') : ' (slow relay)'}</span> · updated ${s < 10 ? 'just now' : s + ' s ago'}` : `<span class="warn">● last update ${s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'} ago</span> · tap ⟳`;
+  el.innerHTML = s < (fast() ? 60 : 150) ? `<span class="ok">● live${RELAY ? ' from your Mac' + (mode === 'poll' ? ' · every 1 s' : '') : ' (slow relay)'}</span> · updated ${s < 10 ? 'just now' : s + ' s ago'}` : `<span class="warn">● last update ${s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'} ago</span> · tap ⟳`;
 }
 setInterval(setSub, 5000);
 const row = (k, v) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
@@ -567,7 +571,7 @@ const ICON = { under: '⛏️', region: '📘', candy: '🍬', tower: '🗼', ra
 const N = (id) => esc(snap?.nm?.[id] || '#' + id);
 // rank badge like the game's: a Roman numeral in its pixel font (Jersey 15), gold with a dark outline (style: .rkn)
 const RK = (n) => (+n > 0 ? `<span class="rkn" title="Rank ${+n}">${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][+n] || +n}</span>` : '');
-// Battle XP goal: each Pokémon it levels - level, a bar to Lv 100, time left (minutes from the PC; null = still measuring)
+// Battle XP goal: each Pokémon it levels - level, a bar to Lv 100, time left (minutes from the Mac; null = still measuring)
 // Axsiom Plan / Giant Chasm: what this run brought in (money earned, berries collected)
 const at = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
@@ -584,7 +588,7 @@ const tm = { data: null, draft: [], slot: 0, q: '', loading: false };
 function loadTeam() { tm.loading = true; cmd('team.get', {}, 'Load your Pokémon', (r, data) => { tm.loading = false; if (data) { tm.data = data; Object.assign(snap.nm || (snap.nm = {}), data.nm || {}); tm.draft = data.team.map((x) => x[0]); tm.slot = Math.min(tm.draft.length, 5);
   if (tm.add && !tm.draft.includes(tm.add)) { if (tm.draft.length < 6) { tm.draft.push(tm.add); tm.add = null; tm.slot = Math.min(tm.draft.length, 5); } else { tm.slot = -1; toast('Tap the slot it should replace'); } } } render(); }, true); }
 function vTeam() {
-  if (!tm.data) { if (!tm.loading) loadTeam(); return `<div class="card"><h3>Change Team</h3><div class="dim">Loading your Pokémon from your PC…</div><button class="btn" data-tab="now">← Back</button></div>`; }
+  if (!tm.data) { if (!tm.loading) loadTeam(); return `<div class="card"><h3>Change Team</h3><div class="dim">Loading your Pokémon from your Mac…</div><button class="btn" data-tab="now">← Back</button></div>`; }
   const by = new Map(tm.data.opts.map((x) => [x[0], x])); for (const x of tm.data.team) by.set(x[0], x);
   const card = (x, big) => `${img(x[1], big ? 48 : 40)}<div style="font-size:12px;line-height:1.2">${N(x[1])}${x[4] ? ' ✨' : ''}${RK(x[3])}</div><div class="dim" style="font-size:11px">Lv ${x[2]}</div>`;
   let h = `<div class="tmwrap"><div class="card"><h3>Change Team</h3><div class="dim" style="font-size:13px">Tap a slot, then tap a Pokémon below to put it there. Pokémon in the Underground aren't listed.</div>
@@ -624,13 +628,13 @@ function animateHp() {
 }
 // sub-tabs on Kinesis's own tabs (Now, Plan) - the same idea as Mega's (its mirrored tabs come split already)
 // shiny eggs coming (Mega's EggPredict, the game's own egg math)
-// Underground: start floor + aim (on the add form: id ''; on a goal: its id, sent to the PC on change)
+// Underground: start floor + aim (on the add form: id ''; on a goal: its id, sent to the Mac on change)
 // ---- Pokédex: every Pokémon of your open regions, with shiny hunting ----
 const dx = { all: null, at: 0, loading: false, reg: store.get('mr-dxr', null), f: 'all', q: '', show: 200 };
 function loadDexAll(user) { dx.loading = true; cmd('dex.all', {}, 'Load the Pokédex', (r, data) => { dx.loading = false; if (data?.regs) { dx.all = data; dx.at = Date.now(); Object.assign(snap.nm || (snap.nm = {}), data.nm || {}); if (!dx.reg || !data.regs.some((x) => x[1] === dx.reg)) dx.reg = data.regs[data.regs.length - 1]?.[1]; } render(); }, !user); }
 // ---- Trades: the board, each species' offers with what you'd give and pay, accept and post ----
 // Nothing trades unless you tap Trade / Post here AND confirm the summary; Mega then makes the same
-// taps in the game on your PC and checks the game's own confirmation matches before the last tap.
+// taps in the game on your Mac and checks the game's own confirmation matches before the last tap.
 const tr = { sel: null, data: null, loading: false, give: {}, mode: null, want: null, wq: '', hits: null, opts: null, friends: false };
 function openTrades(id, sh) { tr.sel = { id, sh }; tr.data = null; tr.give = {}; if (!wideNow()) window.scrollTo({ top: 0, behavior: 'smooth' }); render(); loadOffers(); }
 function loadOffers() { if (!tr.sel) return; tr.loading = true; cmd('trade.offers', { id: tr.sel.id, shiny: !!tr.sel.sh }, 'Load offers', (r, data) => { tr.loading = false; if (data) { tr.data = data; Object.assign(snap.nm || (snap.nm = {}), data.nm || {}); } render(); }, true); }
@@ -639,7 +643,7 @@ function offerList() {
   if (!tr.sel) return wideNow() ? `<div class="card"><div class="dim">Tap a Pokémon on the board to see its offers and trade.</div></div>` : '';
   const D = tr.data, o = D?.o, { id, sh } = tr.sel;
   let h = `<div class="card"><div class="flex">${img(id, 64)}<div class="grow"><b style="font-size:19px">${sh ? '✨ ' : ''}${N(id)}</b>${o ? `<div class="dim">${o.list.length} offer${o.list.length === 1 ? '' : 's'}${o.newGet ? ' · <span class="ok">new for your Pokédex</span>' : o.newTo ? ` · becomes ${N(o.to)} (new)` : ''}</div>` : ''}</div><button class="btn sm" style="width:auto;padding:8px 12px" data-x="trClose">✕</button></div></div>`;
-  if (!D) return h + `<div class="card dim">Loading offers from your PC…</div>`;
+  if (!D) return h + `<div class="card dim">Loading offers from your Mac…</div>`;
   if (!o) return h + `<div class="card dim">This one isn't on the board any more. Tap ⟳ Refresh.</div>`;
   for (const x of o.list) {
     const opts = x.give, pick = tr.give[x.tid] ?? 0, g = opts[pick];
@@ -706,7 +710,7 @@ async function tradeAccept(tid) {
     <div class="flex" style="justify-content:space-around;text-align:center;margin:8px 0"><div>${img(g.id, 64)}<div class="lbl">YOU GIVE</div><b>${N(g.id)} Lv ${g.lv}${g.shiny ? ' ✨' : ''}</b></div><div style="font-size:26px">⇄</div><div>${img(o.id, 64)}<div class="lbl">YOU GET</div><b>${o.shiny ? '✨ ' : ''}${N(o.id)}${x.lv ? ' Lv ' + x.lv : ''}</b></div></div>
     ${row('Fee', x.fee ? `₽${x.fee.toLocaleString()}` : 'none')}${row('Your money after', `₽${after.toLocaleString()}`)}
     ${g.rank ? `<div class="warn">Your ${N(g.id)} is rank ${RK(g.rank)}: the rank does not go with it.</div>` : ''}${g.team ? `<div class="warn">It's on your team.</div>` : ''}${x.kind === 'last' ? `<div class="warn">It's your only ${N(g.id)}.</div>` : ''}${after < 0 ? `<div class="bad">Not enough money for the fee.</div>` : ''}
-    <div class="dim" style="font-size:13px;margin-top:8px">Mega makes the trade in the game on your PC and checks the game's own confirmation matches this before the last tap. A trade can't be undone.</div>`;
+    <div class="dim" style="font-size:13px;margin-top:8px">Mega makes the trade in the game on your Mac and checks the game's own confirmation matches this before the last tap. A trade can't be undone.</div>`;
   if (after < 0 || !await confirmSheet(html, '⇄ Trade')) return;
   cmd('trade.accept', { ok: true, id: o.id, shiny: o.shiny, tid: x.tid, who: x.who, want: x.want, give: g.uid, fee: x.fee || 0 }, `Trade with ${x.who}`, () => { loadOffers(); });
 }
@@ -716,23 +720,23 @@ async function tradePost(uid) {
     <div class="flex" style="justify-content:space-around;text-align:center;margin:8px 0"><div>${img(m.id, 64)}<div class="lbl">YOU OFFER</div><b>${N(m.id)} Lv ${m.lv}</b></div><div style="font-size:26px">⇄</div><div>${img(tr.want, 64)}<div class="lbl">YOU WANT</div><b>${N(tr.want)}</b></div></div>
     ${row('While it\'s live', `your ${N(m.id)} leaves your PC (3 days)`)}${row('Who sees it', tr.friends ? 'friends only' : 'everyone')}
     ${m.rank ? `<div class="warn">Your ${N(m.id)} is rank ${RK(m.rank)}: the rank does not go with it if it's traded.</div>` : ''}${m.team ? `<div class="warn">It's on your team.</div>` : ''}
-    <div class="dim" style="font-size:13px;margin-top:8px">Mega posts it in the game on your PC and checks the game's confirmation names this Pokémon before the last tap.</div>`;
+    <div class="dim" style="font-size:13px;margin-top:8px">Mega posts it in the game on your Mac and checks the game's confirmation names this Pokémon before the last tap.</div>`;
   if (!await confirmSheet(html, '＋ Post Trade')) return;
   cmd('trade.post', { ok: true, want: tr.want, give: m.uid, friends: tr.friends }, 'Post trade', (res) => { if (/^posted/.test(res)) { tr.mode = null; tr.want = null; tr.opts = null; render(); } });
 }
 
-// ---- Mega's own screens (Settings, Fights), shown as Mega draws them; buttons press Mega's buttons on the PC.
+// ---- Mega's own screens (Settings, Fights), shown as Mega draws them; buttons press Mega's buttons on the Mac.
 // This keeps Kinesis and Mega the same: anything those screens get, the phone gets too.
 const MV = { html: {}, at: {}, busy: {} };
 // keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
 let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel', 'scroll']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
 const scrolling = () => Date.now() - touchAt < 900;
 let lastJumpNote = 0;
-function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ cmd('ui.html', { tab }, 'Load from your PC', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
+function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ cmd('ui.html', { tab }, 'Load from your Mac', (r, d) => { MV.busy[tab] = 0; if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
 function mvRedraw() { if (scrolling()) { clearTimeout(mvRedraw.t); mvRedraw.t = setTimeout(mvRedraw, 400); return; } render(); }
 function mvBox(tab) {
   if (!MV.html[tab] || Date.now() - (MV.at[tab] || 0) > 60_000) mvLoad(tab);
-  if (!MV.html[tab]) { const old = snap?.at && Date.now() - snap.at > 60_000; return `<div class="card dim">Loading from your PC…${old ? `<div style="margin-top:6px">No full update from Mega since ${new Date(snap.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. If this stays, tap Reload Game in Settings or reload the game tab on the PC.</div>` : ''}</div>`; }
+  if (!MV.html[tab]) { const old = snap?.at && Date.now() - snap.at > 60_000; return `<div class="card dim">Loading from your Mac…${old ? `<div style="margin-top:6px">No full update from Mega since ${new Date(snap.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. If this stays, tap Reload Game in Settings or reload the game tab on the Mac.</div>` : ''}</div>`; }
   return `<div class="mv" data-mvtab="${tab}">${MV.html[tab]}</div>`;
 }
 const MV_FOLD = new Set(JSON.parse(localStorage.getItem('mr-mvfold') || '[]'));
@@ -774,14 +778,14 @@ const cornerApply = () => document.body.classList.toggle('corner', cornerOn());
 document.addEventListener('DOMContentLoaded', cornerApply); try { cornerApply(); } catch {}
 function vSet() {
   const s = snap?.set || {};
-  // 2.14.1: Mega's own Settings first, exactly as on the PC (its Text Size buttons size this phone's text);
+  // 2.14.1: Mega's own Settings first, exactly as on the Mac (its Text Size buttons size this phone's text);
   // then what only the phone has: its alerts and its pairing
   return `${mvTab('engine')}
   <div class="lbl" style="margin:16px 2px 6px">This phone</div>
   ${alertsCard()}
     <div class="card"><h3>Screen Corner</h3><div>Keep the top-right corner clear (the iPhone's floating status pill covers it): the header, the tabs and the Game Mode bar leave room there.</div>
     <div class="btns"><button class="btn ${cornerOn() ? 'gold' : ''}" data-x="corner">${cornerOn() ? 'On - tap to turn off' : 'Off - tap to turn on'}</button></div></div>
-    <div class="card"><h3>This Phone</h3><div>Paired with your PC.${snap ? ` Mega ${esc(snap.ver)}.` : ''}</div>
+    <div class="card"><h3>This Phone</h3><div>Paired with your Mac.${snap ? ` Mega ${esc(snap.ver)}.` : ''}</div>
     <div class="btns"><button class="btn" data-c="ping" data-l="Test the connection">Test the Connection</button><button class="btn" data-c="game.reload" data-l="Reload the game">⟳ Reload Game</button></div>
     <button class="btn danger" data-x="unpair">Unpair This Phone</button>
     <div class="dim" style="margin-top:8px">The pairing is saved in this page's link, so a bookmark or Share → Add to Home Screen made from here keeps working (make it from this page, not from an old link). Keep the link to yourself: it's the key to your Mega.</div></div>`;
@@ -790,7 +794,7 @@ function vSet() {
 const push = { st: null, busy: false };
 const standalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 async function pushState() {
-  if (!RELAY) return { can: false, why: 'Open Kinesis from your PC\'s Tailscale address to use these alerts.' };
+  if (!RELAY) return { can: false, why: 'Open Kinesis from your Mac\'s Tailscale address to use these alerts.' };
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { can: false, why: standalone() ? 'This phone\'s browser can\'t get web alerts (iPhone needs iOS 16.4 or newer).' : 'On iPhone, alerts only work in the Home Screen app: in Safari tap Share → Add to Home Screen, then open Mega from that icon.' };
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -804,9 +808,9 @@ function alertsCard() {
   const P = push.st;
   return `<div class="card"><h3>🔔 Alerts on This Phone</h3>
     ${!P.can ? `<div>${esc(P.why)}</div>`
-      : P.on ? `<div class="ok">● On - Mega's alerts come straight from your PC (no ntfy, no daily limit).</div><div class="dim" style="margin-top:4px">${P.subs ?? '?'} phone${P.subs === 1 ? '' : 's'} getting alerts.</div><button class="btn" data-x="pushTest">Send a Test Alert</button><button class="btn" data-x="pushOff">Turn Off on This Phone</button>`
+      : P.on ? `<div class="ok">● On - Mega's alerts come straight from your Mac (no ntfy, no daily limit).</div><div class="dim" style="margin-top:4px">${P.subs ?? '?'} phone${P.subs === 1 ? '' : 's'} getting alerts.</div><button class="btn" data-x="pushTest">Send a Test Alert</button><button class="btn" data-x="pushOff">Turn Off on This Phone</button>`
       : P.perm === 'denied' ? `<div class="warn">Alerts are blocked for this app. iPhone: Settings → Notifications → Mega → Allow Notifications, then come back here.</div>`
-      : `<div>Get Mega's alerts (eggs ready, raids, problems, catches…) straight from your PC - no ntfy and no daily limit. Which alerts you get is still set in Mega's Settings on the PC.</div><button class="btn gold" data-x="pushOn" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning On…' : '🔔 Turn On Alerts'}</button>`}
+      : `<div>Get Mega's alerts (eggs ready, raids, problems, catches…) straight from your Mac - no ntfy and no daily limit. Which alerts you get is still set in Mega's Settings on the Mac.</div><button class="btn gold" data-x="pushOn" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning On…' : '🔔 Turn On Alerts'}</button>`}
   </div>`;
 }
 async function pushOn() {
@@ -820,14 +824,14 @@ async function pushOn() {
     if (sub) { try { await sub.unsubscribe(); } catch {} }
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
     const r = await fetch(RELAY + '/push/sub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
-    if (!r.ok) throw new Error('your PC said ' + r.status + ' ' + (await r.text()));
+    if (!r.ok) throw new Error('your Mac said ' + r.status + ' ' + (await r.text()));
     toast('Alerts are on ✓ - sending a test…'); await pushTest(true);
   } catch (e) { toast('Could not turn alerts on: ' + (e.message || e)); }
   push.busy = false; refreshPush();
 }
 async function pushTest(quiet) {
-  try { const r = await (await fetch(RELAY + '/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Kinesis test alert ✓', body: 'Alerts from your PC work on this phone.', tag: 'test' }) })).json(); if (!quiet || !r.sent) toast(r.sent ? `Test sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}` : 'Test not delivered: ' + (r.err || 'no phones')); }
-  catch (e) { toast('Could not reach your PC: ' + (e.message || e)); }
+  try { const r = await (await fetch(RELAY + '/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Kinesis test alert ✓', body: 'Alerts from your Mac work on this phone.', tag: 'test' }) })).json(); if (!quiet || !r.sent) toast(r.sent ? `Test sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}` : 'Test not delivered: ' + (r.err || 'no phones')); }
+  catch (e) { toast('Could not reach your Mac: ' + (e.message || e)); }
 }
 async function pushOff() {
   try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await fetch(RELAY + '/push/unsub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }); await sub.unsubscribe(); } toast('Alerts off on this phone'); } catch (e) { toast('Could not turn off: ' + (e.message || e)); }
@@ -1040,21 +1044,21 @@ function render() {
   setSub();
   if (GM.on) { gmShow(); return; }
   $('#tabs').innerHTML = pair ? tabList().map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'rank' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : '';
-  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your PC, open Mega Alakazam → <b>Settings</b> → <b>📱 Kinesis (Phone App)</b> and tick <b>Use Mega Relay on this PC</b>. This page pairs itself a few seconds later.</div></div>`; return; }
-  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your PC, open Mega Alakazam → <b>Settings</b> → <b>📱 Kinesis (Phone App)</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
+  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Kinesis</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
+  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Kinesis</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
     <div class="dim" style="margin-top:10px">Or long-press the alert, copy its link and paste it here:</div><input type="text" id="pastePair" placeholder="https://murillo0211.github.io/mega-remote/#pair-…"><button class="btn gold" data-x="pastePair">Pair</button>
     <div class="dim" style="margin-top:10px">Once paired, bookmark this page or Share → Add to Home Screen: the pairing is saved in the link.</div></div>`; return; }
-  if (!snap) { $('#main').innerHTML = `<div class="card">Waiting for the first update from your PC… (Mega must be running with Phone Remote switched on)</div>${tab === 'set' ? vSet() : ''}`; return; }
+  if (!snap) { $('#main').innerHTML = `<div class="card">Waiting for the first update from your Mac… (Mega must be running with Phone Remote switched on)</div>${tab === 'set' ? vSet() : ''}`; return; }
   // 1.0: Pokédex, PC, Simulate, Gems and Activity are Mega's own screens (Now, Plan and Trades keep their phone shape)
   // 2.14: Tasks, Queue and Day Care are Mega's own screens too; Now keeps its phone shape (live numbers), overview only
   const vt = view();
   const V0 = { uglab: () => mvTab('uglab'), box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), tplan: () => mvTab('tplan'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
   // the status card (Mega's own, from the snapshot) and the section row, like Mega's panel
   const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'set' || vt === 'team' || vt === 'uglab' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
-  const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your PC's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
+  const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your Mac's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
   const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   const ae = document.activeElement, mvFocus = ae && ae.closest?.('.mv') && ae.matches('input') ? { tab: ae.closest('.mv').dataset.mvtab, sel: ae.className ? 'input.' + ae.className.trim().split(/\s+/)[0] : 'input', pos } : null;
-  const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the PC is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
+  const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the Mac is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
   $('#main').className = ['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '';
   { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
     M0.innerHTML = Icons.swap(why + (tab === 'set' ? '' : banner) + V()); if (y) window.scrollTo(0, y);
@@ -1132,7 +1136,7 @@ document.addEventListener('click', async (e) => {
     catch { toast('That isn\'t a Kinesis setup link'); }
     return;
   }
-  if (x === 'refresh') { lastWatch = 0; watchNow(true); toast('Asked your PC for an update…'); return; }
+  if (x === 'refresh') { lastWatch = 0; watchNow(true); toast('Asked your Mac for an update…'); return; }
   if (x === 'loadDex') cmd('dex.missing', {}, 'Load missing Pokémon', (r, data) => { ui.dex = data || []; render(); });
   if (x === 'dexOpen') { openDex(+t.dataset.id); return; }
   if (x === 'dxReg') { dx.reg = t.dataset.v; dx.q = ''; dx.show = 200; store.set('mr-dxr', dx.reg); render(); return; }
