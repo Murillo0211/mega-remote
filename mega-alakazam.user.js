@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.100
+// @version      4.0.0-beta.101
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.100';
+const VERSION = '4.0.0-beta.101';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5094,7 +5094,7 @@ a{color:var(--acc)}
 /* ---- inputs ---- */
 input.q,select.sel,.field{all:unset;box-sizing:border-box;display:block;width:100%;font:var(--t-m)/20px var(--font);color:var(--ink);background:var(--well);border:1px solid var(--line-2);border-radius:var(--r-m);padding:9px var(--s3);margin:0 0 var(--s3)}
 input.q:focus,select.sel:focus,.field:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--focus)}
-input.q::placeholder{color:var(--faint)}
+input.q::placeholder,.field::placeholder{color:var(--faint)}
 select.sel{appearance:auto;-webkit-appearance:menulist}
 label.chk{display:flex;gap:var(--s2);align-items:flex-start;margin:var(--s2) 0 0;color:var(--ink);cursor:pointer;line-height:1.4}
 label.chk input{flex:none;margin:2px 0 0;width:17px;height:17px;accent-color:var(--acc)}
@@ -5427,7 +5427,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="es-pick"]')) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="tl-pick"]')) { TL_OPEN = ''; try { localStorage.setItem('mega-tl-pick', e.target.value); } catch (__e) { __h('60-ui:tl', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="gem-tier"]')) { try { localStorage.setItem('mega-gem-tier', e.target.value); } catch (__e) { __h('60-ui:202', __e); } renderBody(true); return; }
-      if (e.target.matches('select[data-act="tpin"]')) { const i = +e.target.dataset.i, v = e.target.value; const m = (Engine.read('Game.allMons', []) || []).find((x) => String(x.uid) === v); TraineePins.set(i, m ? m.uid : null); Log.add(`Trainee Override: slot ${i + 1} is ${m ? (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'that Pokémon'; } })() + ' (your pick)' : 'Default'}`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tpin', __e); } renderBody(true); return; }
+      if (e.target.matches('input[data-act="tpin"]')) { const i = +e.target.dataset.i, f = TraineePins.find(e.target.value); delete TraineePins.miss[i]; delete TraineePins.typed[i];
+        if (f.none || f.many) { const q = String(e.target.value).slice(0, 30); TraineePins.typed[i] = q; TraineePins.miss[i] = f.none ? { warn: true, text: `No Pokémon under its level cap matches "${q}"` } : { text: `"${q}" matches ${f.many.join(', ')}${f.many.length > 3 ? '…' : ''} · type more or pick from the list` }; renderBody(true); return; }
+        const m = f.uid != null ? (Engine.read('Game.allMons', []) || []).find((x) => x.uid === f.uid) : null; if ((m ? m.uid : null) === (TraineePins.slots()[i] ?? null)) { renderBody(true); return; } TraineePins.set(i, m ? m.uid : null); Log.add(`Trainee Override: slot ${i + 1} is ${m ? (() => { try { return Casing.names(Engine.get('Game.DEX')[m.id].name); } catch { return 'that Pokémon'; } })() + ' (your pick)' : 'Default'}`); try { Plan.poke?.(); } catch (__e) { __h('60-ui:tpin', __e); } renderBody(true); return; }
       if (e.target.matches('select[data-act="disc-carrier"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
         if (g) { GoalTypes.setCarrier(g, e.target.value || null); Log.add(`${Plan.label(g)}: carrier ${g.carrier ? (() => { try { return Casing.names(Engine.get('Game.DEX')[Engine.read('Game.getMon', {}, g.carrier)?.id].name); } catch { return 'that Pokémon'; } })() : 'picked by Mega'}`); }
@@ -5445,7 +5447,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-reg"]')) { planUi.addReg = e.target.value || null; renderBody(true); return; }
       if (e.target.matches('select[data-act="elite-pick"]')) { legUi.elitePick = +e.target.value || null; prefs.elitePick = legUi.elitePick; savePrefs(); renderBody(true); return; }
       if (e.target.matches('select.sel') || e.target.matches('select[data-act="pick"]')) { legUi.pick = +e.target.value || null; prefs.leg = legUi.pick; savePrefs(); legUi.real = null; renderBody(true); if (legUi.pick) loadReal(legUi.pick); } });
-    root.addEventListener('input', inputH = (e) => { if (phoneSwap && e.target.dataset?.act === 'berry-keep' && e.target.dataset.k) { Berries.setPref(e.target.dataset.k, { keep: +e.target.value || 0 }); Log.add(`phone: keep ${Berries.pref(e.target.dataset.k).keep} ${e.target.dataset.k.replace(/-/g, ' ')}`); renderBody(true); return; } if (e.target.dataset.mq) { const k = e.target.dataset.mq; Mirror.ui[k].q = e.target.value; renderBody(true); return; } if (e.target.matches('input.q')) { prefs.q = e.target.value; savePrefs(); renderBody(true); } });
+    root.addEventListener('input', inputH = (e) => { if (e.target.dataset?.act === 'tpin' && !phoneSwap) { const v = String(e.target.value || '').trim().toLowerCase(); if (v && TraineePins.choices().some((c) => c.text.toLowerCase() === v) && changeH) changeH(e); return; } /* beta.101: a pick from the list counts at once */ if (phoneSwap && e.target.dataset?.act === 'berry-keep' && e.target.dataset.k) { Berries.setPref(e.target.dataset.k, { keep: +e.target.value || 0 }); Log.add(`phone: keep ${Berries.pref(e.target.dataset.k).keep} ${e.target.dataset.k.replace(/-/g, ' ')}`); renderBody(true); return; } if (e.target.dataset.mq) { const k = e.target.dataset.mq; Mirror.ui[k].q = e.target.value; renderBody(true); return; } if (e.target.matches('input.q')) { prefs.q = e.target.value; savePrefs(); renderBody(true); } });
     legUi.pick = prefs.leg || null; legUi.elitePick = prefs.elitePick || null;
     legUi.asMax = !!prefs.asMax; legUi.hideLocked = !!prefs.legHideLocked; legUi.hideCaught = !!prefs.legHideCaught;
     legUi.mode = ['elite', 'league', 'lmraid'].includes(prefs.simMode) ? prefs.simMode : 'legendary';
@@ -5522,6 +5524,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'elite-add') { Plan.add('elite', { foe: +t.dataset.id, upTo: 5 }); renderBody(true); }
     if (act === 'league-add') { Plan.add('league', { reg: t.dataset.reg, upTo: 5 }); renderBody(true); }
     if (act === 'plan-add-wboss') { Plan.add('wboss', {}); renderBody(true); }
+    if (act === 'tpin-clear') { const i = +t.dataset.i; delete TraineePins.miss[i]; delete TraineePins.typed[i]; TraineePins.set(i, null); Log.add(`Trainee Override: slot ${i + 1} is Default`); renderBody(true); return; }
     if (act === 'plan-add-train') { Plan.add('train', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-discord' && t.dataset.spot) { Plan.add('discord', { spot: t.dataset.spot }); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-night') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set the End of Night plan?')) return; if (!Plan.hasType('night')) { Plan.add('night', {}); Log.add('End of Night set (your tap): waits for the Underground, then geodes, up to 5 rank-ups, Axsiom Plan'); } planUi.addType = 'legend'; renderBody(true); return; }
@@ -5766,7 +5769,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const body = root?.querySelector('.body');
     if (!body) return;
     // keep the search box focused while typing
-    const focused = root.activeElement && root.activeElement.matches('input.q, select.sel');
+    const focused = root.activeElement && root.activeElement.matches('input.q, select.sel, input[data-act="tpin"]');
     if (focused && !force) return;
     const vt = view();
     const html = vt === 'care' ? Views.daycare(w, esc) : vt === 'berries' ? Views.berries(w, esc, prefs) : vt === 'tplan' ? Views.tplan(w, esc) : vt === 'now' ? Views.now(w, esc, fmtIn) : vt === 'tasks' ? Views.tasks(w, planUi, esc) : vt === 'act' ? Views.activity(esc) : vt === 'box' ? (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'team' ? Views.teamEdit(esc) : vt === 'plan' ? Views.queue(w, planUi, esc) : vt === 'legends' ? Views.legends(w, legUi, esc) : vt === 'dex' ? Views.dex(w, prefs, esc, dexUi) : vt === 'engine' ? Views.engine(w, esc) : vt === 'fights' ? Views.fights(w, fightData, prefs, esc) : vt === 'trades' ? Views.trades(esc) : vt === 'gems' ? (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>') : vt === 'blocs' ? (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>') : Views.now(w, esc, fmtIn);
@@ -12055,24 +12058,39 @@ const TraineePins = (() => {
   }
   function set(i, u) { slots(); st.slots[i] = u || null; st.at = Date.now(); save(); }
   const front = (list) => { const a = active(); return [...a, ...list.filter((u) => !a.includes(u))]; };
-  // dropdown choices: your ranked, favourite or shiny Pokémon under their cap, plus whatever a slot holds now
-  function choices() {
+  // choices (beta.101, Jimmy: "i want to start typing lu and have it start showing me lucario"): every Pokémon of yours under
+  // its cap - ranked, favourite and shiny ones first if the list has to be cut - plus whatever a slot holds now
+  const label = (m) => `${nm(m)}${m.shiny ? ' (shiny)' : ''} · Rank ${m.rank || 0} · Lv ${m.level}`;
+  function choices(max = 400) {
     const cur = new Set(slots().filter(Boolean));
-    return (E.read('Game.allMons', []) || []).filter((m) => cur.has(m.uid) || (m.level < cap(m) && ((m.rank || 0) > 0 || m.fav || m.shiny)))
-      .map((m) => ({ uid: m.uid, name: nm(m), text: `${nm(m)}${m.shiny ? ' ✨' : ''}${m.rank ? ` · Rank ${m.rank}` : ''} · Lv ${m.level}` }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.text.localeCompare(b.text)).slice(0, 150);
+    const L = (E.read('Game.allMons', []) || []).filter((m) => cur.has(m.uid) || m.level < cap(m))
+      .sort((a, b) => cur.has(b.uid) - cur.has(a.uid) || (+!!(b.rank || b.fav || b.shiny)) - (+!!(a.rank || a.fav || a.shiny)) || (b.rank || 0) - (a.rank || 0) || b.level - a.level).slice(0, max);
+    const out = L.map((m) => ({ uid: m.uid, name: nm(m), text: label(m) })).sort((a, b) => a.name.localeCompare(b.name) || a.text.localeCompare(b.text));
+    const n = {}; for (const c of out) { n[c.text] = (n[c.text] || 0) + 1; if (n[c.text] > 1) c.text += ` (copy ${n[c.text]})`; } // two identical copies stay apart
+    return out;
   }
+  // what was typed -> a Pokémon: the exact list text, else the one species whose name starts with it (or contains it)
+  function find(typed) {
+    const q = String(typed || '').trim().toLowerCase(); if (!q || /^default/.test(q)) return { uid: null };
+    const ch = choices(), ex = ch.find((c) => c.text.toLowerCase() === q); if (ex) return ex;
+    const st = ch.filter((c) => c.name.toLowerCase().startsWith(q)), hit = st.length ? st : ch.filter((c) => c.name.toLowerCase().includes(q));
+    if (!hit.length) return { none: true };
+    const names = [...new Set(hit.map((c) => c.name))];
+    if (names.length === 1) { const by = (E.read('Game.allMons', []) || []); return hit.map((c) => ({ c, m: by.find((x) => x.uid === c.uid) || {} })).sort((a, b) => (b.m.rank || 0) - (a.m.rank || 0) || (b.m.level || 0) - (a.m.level || 0))[0].c; } // one species: its highest-ranked copy
+    return { many: names.slice(0, 4) };
+  }
+  const miss = {}, typed = {}; // slot -> what didn't match (shown under the slot) and the text typed, kept in the box
   function card(esc) {
     const sl = slots(), ch = choices(), act = active(), aw = away();
     const spOf = (m) => { try { return Sim.species(m); } catch { return m.id; } };
     const rows = sl.map((u, i) => { const m = u != null ? mon(u) : null;
       const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
       const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : '';
-      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><select class="sel" style="flex:1;min-width:0" data-act="tpin" data-i="${i}"><option value="">Default (Mega's order)</option>${ch.map((c) => `<option value="${esc(String(c.uid))}" ${String(c.uid) === String(u) ? 'selected' : ''}>${esc(c.text)}</option>`).join('')}</select></div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}`; }).join('');
+      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-clear" data-i="${i}" title="Back to Default">✕</button>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
     return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Pokémon to train first in every farming task. A pick goes back to Default at its level cap.</div>${rows}
       <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks first in slot order, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
   }
-  return { slots, active, set, front, choices, card, N };
+  return { slots, active, set, front, choices, find, card, miss, typed, N };
 })();
 
 // goal module: idlePick (takes shared helpers from GoalKit, registers itself in GoalTypes)
