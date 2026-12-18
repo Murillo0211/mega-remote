@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.119
+// @version      4.0.0-beta.120
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.119';
+const VERSION = '4.0.0-beta.120';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1567,26 +1567,10 @@ const Lab = (() => {
     // beta.118 (Game Reader, app.c2ff35abc4): the raid-day check, weekKey() and loadWeek() read Game.time(), which
     // Game.setClock does not move (it only overrides Game.now). So for a raid boss played ahead of time the COPY's own
     // Game.time is swapped for "the raid's opening + the real time that passes" for that one step and put back after.
-    // Only this property of the copy's Game object: never the game's Clock (its floor is what gets written to
-    // "pokecatch.clock"), and the copy's storage is the pretend one above, so the real key can't be written from here.
-    // The game's true Game.time is kept ONCE (realTime) and counted (raidDepth), so a fight that starts while a week call
-    // is still open can't put things back out of order: the true one returns when the last step ends (Game Reader's read).
-    var realTime = null, raidDepth = 0;
-    var raidOn = function (a, at) {
-      var tk = { c: clockOn(a, at), t: false };
-      try {
-        var G = a.Game; if (G && typeof G.time === 'function' && isFinite(+at)) {
-          var was = G.time, t0 = Date.now(); if (!raidDepth) realTime = was;
-          G.time = function () { return +at + (Date.now() - t0); };
-          if (Math.abs(+G.time() - +at) < 60000) { raidDepth++; tk.t = true; } else { G.time = was; if (!raidDepth) realTime = null; }
-        }
-      } catch (e) {}
-      return tk;
-    };
-    var raidOff = function (a, tk) {
-      try { if (tk && tk.t) { tk.t = false; raidDepth = Math.max(0, raidDepth - 1); if (!raidDepth && realTime) { a.Game.time = realTime; realTime = null; } } } catch (e) {}
-      clockOff(a, tk && tk.c);
-    };
+    // beta.120: a raid played ahead of time needs nothing here. The copy was STARTED with its own pretend clock note on the
+    // raid day (docOf on the page), so the game's own Clock in the copy reads that day. Nothing of the game is replaced:
+    // the game locks its functions (Game.time, DayFile.on, ...) outside localhost, and Mega does not go around that lock.
+    var onRaidDay = function (a) { try { return !!(a && a.MegaRaid && typeof a.MegaRaid.today === 'function' && a.MegaRaid.today()); } catch (e) { return false; } };
     var netTest = function (done) {
       var o = { origin: String(location.origin), href: String(location.href).slice(0, 14) };
       var real = function (f) { try { f(); return 'OPEN'; } catch (e) { return 'blocked'; } };
@@ -1608,26 +1592,20 @@ const Lab = (() => {
           var fin = function () { say('saved', { j: d.j, mons: (save.mons || []).length }); };
           // this week's Legendary Mega Raid (week and boss number, read on the page): the game asks its server for it,
           // which a box cannot do - the box's own "ask the server" is replaced by the answer the page already has
-          // beta.118 (Game Reader, app.c2ff35abc4): the game opens a Legendary Mega Raid only on its raid day (Paris Tuesday
-          // of Game.time()), keeps the week answer only if its key is MegaRaid.weekKey() at that clock, and loadWeek() asks
-          // only when signed in or DayFile.on(). So for a boss played ahead of time (d.week.at = the raid's opening) the
-          // COPY's own time (raidOn) is put on the raid day, the copy works out that day's key itself, and DayFile.on
-          // answers yes for this one call. Nothing here reaches the real save, clock or server.
+          // beta.120 (Game Reader, app.7262318498): the game opens a Legendary Mega Raid only on its raid day (Paris
+          // Tuesday of Game.time()) and keeps the week answer only if its key is MegaRaid.weekKey() at that clock. For a boss
+          // played ahead of time (d.week.at) this copy was started on the raid day, so it works out that day's key itself.
+          // loadWeek() asks only when signed in or DayFile.on(); a copy where neither holds answers week: false.
           if (d.week && a && a.Cloud && a.Cloud.megaRaid && a.MegaRaid && a.MegaRaid.loadWeek) {
-            var fxw = null, DF = a.DayFile, oOn = null, tmpU = false, wk = { week: String(d.week.week), boss: +d.week.boss }, finDone = false;
-            // whatever happens below, this runs once: DayFile.on, the sign-in stand-in and the copy's time go back
+            var wk = { week: String(d.week.week), boss: +d.week.boss }, finDone = false, ahead = d.week.at != null;
             var finW = function () {
               if (finDone) return; finDone = true;
-              try { if (oOn) DF.on = oOn; if (tmpU) a.Cloud.user = null; } catch (e) {}
               var okW = null; try { var w = a.MegaRaid.week && a.MegaRaid.week(); okW = !!(w && +w.boss === wk.boss); } catch (e) {}
-              raidOff(a, fxw);
-              say('saved', { j: d.j, mons: (save.mons || []).length, week: okW, key: wk.week });
+              say('saved', { j: d.j, mons: (save.mons || []).length, week: okW, key: wk.week, day: ahead ? onRaidDay(a) : null });
             };
             try {
-              if (d.week.at != null) fxw = raidOn(a, d.week.at);
-              try { if (fxw && fxw.t && typeof a.MegaRaid.weekKey === 'function') wk.week = String(a.MegaRaid.weekKey()); } catch (e) {}
+              if (ahead) { if (!onRaidDay(a)) { finW(); return; } try { if (typeof a.MegaRaid.weekKey === 'function') wk.week = String(a.MegaRaid.weekKey()); } catch (e) {} }
               a.Cloud.megaRaid.week = function () { return Promise.resolve({ data: wk }); };
-              if (d.week.at != null) { if (DF && typeof DF.on === 'function') { oOn = DF.on; DF.on = function () { return true; }; } else if (!a.Cloud.user) { a.Cloud.user = { id: 'sealed-copy' }; tmpU = true; } }
               var pw = a.MegaRaid.loadWeek();
               if (pw && pw.then) { pw.then(finW, finW); return; }
             } catch (e) {}
@@ -1647,18 +1625,19 @@ const Lab = (() => {
           var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0, slim: false }, t0 = performance.now();
           if (!a || !save) { out.err = 'not ready'; say('ran', out); return; }
           if (megaOver(a, d.uids)) { out.n = d.n; for (var z = 0; z < d.n; z++) out.left.push(1); say('ran', out); return; }
-          var fx = d.raid ? raidOn(a, d.now) : { c: clockOn(a, d.now), t: false };
+          // a raid copy already lives on its raid day: the game's own clock is left alone there
+          var fx = d.raid ? false : clockOn(a, d.now);
           try {
           var c = copyFor(a, d.kind, d.foe, d.tier, d.uids), sb = boxSandbox(a); out.slim = c.slim;
-          // the copy's save says it was last played at this very moment of the raid day, so the game runs no "time away" catch-up
-          if (d.raid) c = { save: Object.assign({}, c.save, { lastTick: +d.now }), slim: c.slim };
+          // the copy's save says it was last played at this very moment of the copy's raid day, so the game runs no "time away" catch-up
+          if (d.raid) { var tNow = +d.now; try { var gt = +a.Game.time(); if (isFinite(gt)) tNow = gt; } catch (e) {} c = { save: Object.assign({}, c.save, { lastTick: tNow }), slim: c.slim }; }
           while (out.n + out.bad < d.n && performance.now() - t0 < chunkMs && stopAt < d.j) {
             var r = core(a, sb, c.save, d.kind, d.foe, d.tier, d.uids, null);
             if (!r.ok) { out.bad++; if (out.bad >= 3) break; continue; }
             out.n++; if (r.cut) out.cut++;
             if (r.win) { out.w++; out.steps += r.steps; } else out.left.push(Math.round(r.left * 1000) / 1000);
           }
-          } finally { raidOff(a, fx); }
+          } finally { clockOff(a, fx); }
           out.ms = Math.round(performance.now() - t0);
           say('ran', out);
         }
@@ -1674,9 +1653,12 @@ const Lab = (() => {
   /* eslint-enable */
 
   const esc = (v) => JSON.stringify(v).replace(/</g, '\\u003c'); // safe inside a <script> holder
-  function docOf(a, id) {
+  function docOf(a, id, clockAt) {
     const seed = {}; for (const k of SEED) { try { const v = localStorage.getItem(k); if (v != null) seed[k] = v; } catch (__e) { __h('35-lab:seed', __e); } }
     if (!seed[SEED[0]]) throw new Error('no save to copy');
+    // beta.120: a copy for a raid played ahead of time starts with ITS OWN pretend clock note on the raid day (the copy's
+    // storage is an in-memory stand-in). The page's real "pokecatch.clock" is only read above, never written.
+    if (clockAt != null && isFinite(+clockAt)) seed[SEED[2]] = String(Math.round(+clockAt));
     const preSrc = '(' + pre.toString() + ')(' + JSON.stringify(id) + ',' + JSON.stringify(location.origin) + ',' + CHUNK_MS + ',' + core.toString() + ',' + labEnv.toString() + ')';
     if (/<\/script/i.test(preSrc)) throw new Error('box start-up code would break its own tag');
     const head = '<meta http-equiv="Content-Security-Policy" content="' + CSP + '"><base href="' + location.origin + '/">'
@@ -1703,16 +1685,16 @@ const Lab = (() => {
     else if (d.k === 'saved' || d.k === 'ran' || d.k === 'probe' || d.k === 'env') { const w = b.wait.get(d.d?.j); if (w) { b.wait.delete(d.d.j); w(d.d); } }
   }
   let listening = false;
-  function makeBox(a) {
+  function makeBox(a, clockAt) {
     if (!listening) { listening = true; window.addEventListener('message', onMsg); }
     const id = 'lab' + (++seq) + '-' + Math.random().toString(36).slice(2, 10);
     const f = document.createElement('iframe');
     f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     f.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:320px;height:240px;border:0;visibility:hidden;pointer-events:none';
-    const b = { id, frame: f, ready: false, dead: false, at: Date.now(), wait: new Map(), errs: [], loads: 0, saveStamp: 0, busy: false };
+    const b = { id, frame: f, ready: false, dead: false, at: Date.now(), wait: new Map(), errs: [], loads: 0, saveStamp: 0, busy: false, clockAt: clockAt != null && isFinite(+clockAt) ? +clockAt : null };
     // a second load = the box tried to go somewhere else: destroyed on the spot
     f.addEventListener('load', () => { if (++b.loads > 1) { kill(b, 'a box tried to load another page and was destroyed'); tell('sealed copy: a box tried to load another page - destroyed (nothing left it)'); } });
-    f.srcdoc = docOf(a, id);
+    f.srcdoc = docOf(a, id, b.clockAt);
     boxes.push(b);
     const up = new Promise((res) => { b.onReady = res; setTimeout(() => res(false), BOOT_MS); });
     (document.body || document.documentElement).appendChild(f);
@@ -1726,17 +1708,22 @@ const Lab = (() => {
   });
 
   // the boxes, started (or restarted when old) - null when the sealed copy can't be used right now
-  async function pool() {
+  // clockAt: null = a copy on today's clock; a time = a copy started on that raid day (one kind of copy at a time)
+  const sameClock = (b, want) => (b.clockAt == null ? want == null : want != null && Math.abs(b.clockAt - want) < 5 * 60_000);
+  async function pool(clockAt) {
     if (off()) return null;
     if (Date.now() - failAt < 5 * 60_000) return null;          // a failed start: the page's own simulator for 5 minutes
+    const want = clockAt != null && isFinite(+clockAt) ? +clockAt : null;
     for (const b of boxes.slice()) if (!b.busy && Date.now() - b.at > MAX_AGE) kill(b);
+    for (const b of boxes.slice()) if (!b.busy && !sameClock(b, want)) { stats.killed--; kill(b); }
+    if (boxes.some((b) => !b.dead && !sameClock(b, want))) return null;   // a copy on the other clock is mid-fight: not now
     const live = boxes.filter((b) => b.ready && !b.dead);
     if (live.length >= SIZE) return live;
     if (!building) building = (async () => {
       try {
         const a = await getAssets();
         const need = SIZE - boxes.filter((b) => !b.dead).length;
-        const made = await Promise.all(Array.from({ length: Math.max(0, need) }, () => makeBox(a).catch((e) => { lastErr = String(e?.message || e); return null; })));
+        const made = await Promise.all(Array.from({ length: Math.max(0, need) }, () => makeBox(a, want).catch((e) => { lastErr = String(e?.message || e); return null; })));
         stats.boots += made.filter(Boolean).length;
         if (!boxes.some((b) => b.ready && !b.dead)) { failAt = Date.now(); tell('sealed copy: could not start (' + (lastErr || 'no reason given') + ') - the simulations run on the page for now, as before'); }
       } catch (e) { lastErr = String(e?.message || e); failAt = Date.now(); tell('sealed copy: could not start (' + lastErr + ') - the simulations run on the page for now, as before'); }
@@ -1789,14 +1776,14 @@ const Lab = (() => {
   async function batch(kind, foe, tier, uids, n, base, opt = {}) {
     if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower' && kind !== 'wboss' && kind !== 'wild') return null;
     const run = lock.then(async () => {
-      let bs = await pool(); if (!bs) return null;
-      // beta.117: a Legendary Mega Raid boss played ahead of time gets the copy's clock on its raid day (see the box's
-      // 'save' step): raidAt = the next raid's opening + 30 minutes while the raid is closed, null on the raid day itself
+      // beta.117/120: a Legendary Mega Raid boss played ahead of time gets a copy STARTED on its raid day (see docOf):
+      // raidAt = the next raid's opening + 30 minutes while the raid is closed, null on the raid day itself
       const real = weekNow(), lmr = opt.preview ? lmrAhead(foe) : null;
       const wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: lmr ? +foe : +opt.preview, ...(lmr && lmr.at ? { at: lmr.at } : {}) } : real;
       const wsig = wk ? wk.boss + '|' + (wk.at || '') : '';
+      let bs = await pool(wk && wk.at ? wk.at : null); if (!bs) return null;
       // a box learns one raid boss for the week and keeps it: another boss = a new box
-      if (wk && bs.some((b) => (b.weekBoss && b.weekBoss !== wk.boss) || (b.weekSig != null && b.weekSig !== wsig && (wk.at || /\|\d/.test(b.weekSig))))) { for (const b of bs) kill(b); stats.killed -= bs.length; bs = await pool(); if (!bs) return null; }
+      if (wk && bs.some((b) => (b.weekBoss && b.weekBoss !== wk.boss) || (b.weekSig != null && b.weekSig !== wsig && (wk.at || /\|\d/.test(b.weekSig))))) { for (const b of bs) kill(b); stats.killed -= bs.length; bs = await pool(wk && wk.at ? wk.at : null); if (!bs) return null; }
       clearTimeout(idleT);
       let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
@@ -1836,7 +1823,7 @@ const Lab = (() => {
   const ready = () => !off() && boxes.some((b) => b.ready && !b.dead);
   const usable = () => !off() && Date.now() - failAt >= 5 * 60_000 && !!(Hook.report && Hook.report.bundleUrl);
   // what a box can reach, tested from inside it
-  async function probe() { const bs = await pool(); if (!bs) return { ok: false, why: lastErr || (off() ? 'switched off' : 'not started') }; const o = await ask(bs[0], { k: 'probe' }, 9000); if (!o) return { ok: false, why: 'no answer' }; const p = o.o; const sealed = p.origin === 'null' && ['realStorage', 'cookies', 'database', 'xhr', 'fetch', 'socket'].every((k) => p[k] === 'blocked'); return { ok: sealed, ...p }; }
+  async function probe() { const up = boxes.filter((b) => b.ready && !b.dead); const bs = up.length ? up : await pool(); if (!bs) return { ok: false, why: lastErr || (off() ? 'switched off' : 'not started') }; const o = await ask(bs[0], { k: 'probe' }, 9000); if (!o) return { ok: false, why: 'no answer' }; const p = o.o; const sealed = p.origin === 'null' && ['realStorage', 'cookies', 'database', 'xhr', 'fetch', 'socket'].every((k) => p[k] === 'blocked'); return { ok: sealed, ...p }; }
   const status = () => ({ on: !off(), ready: ready(), boxes: boxes.map((b) => ({ ready: b.ready, age: Math.round((Date.now() - b.at) / 1000), mons: b.mons, bootMs: b.bootMs, errs: b.errs.slice(-3) })), ...stats, lastErr });
   const setOn = (v) => { try { localStorage.setItem('mega-lab', v ? 'on' : 'off'); } catch (__e) { __h('35-lab:set', __e); } if (!v) for (const b of boxes.slice()) kill(b); failAt = 0; };
   const stop = () => { for (const b of boxes.slice()) kill(b); };
@@ -3950,7 +3937,7 @@ Views.berries = (w, esc, prefs) => {
   h += `<div class="card"><h3>Day Care Berries</h3>
     <div class="dim" style="font-size:var(--t-s)">Incubator ${eggs} of ${cap}${room ? '' : ' - full, a berry fed now would be wasted'}.${+P.bx > 0 ? ' Ditto is holding a Belue Berry for the next egg.' : ''}</div>
     <div class="blist">${dc.map((k) => `<div class="brow flat"><span class="bn"><b>${esc(nm(k))}</b><span class="dim">${esc(k === 'belue-berry' ? 'shiny chance ×2 on the next egg (given to Ditto)' : mins(k))}</span></span><span class="bq">×${n(cnt(k))}</span><span class="bt dim">${esc((() => { const L = BerryStock.lasts(k, cnt(k)); return !L ? '' : L.up ? 'not going down' : `lasts ~${L.days < 2 ? Math.round(L.days * 24) + ' h' : Math.round(L.days) + ' days'}`; })())}</span></div>`).join('')}</div>
-    <div class="row" style="gap:8px;margin-top:8px"><button class="btn gold" style="flex:1;margin:0" data-act="egg-fill" ${room && !DayCare.filling() ? '' : 'disabled'}>${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button><button class="btn" style="margin:0" data-act="tab" data-tab="care">Open Day Care</button></div></div>`;
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn gold" style="flex:1;margin:0" data-act="egg-fill" data-ask="Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full." ${room && !DayCare.filling() ? '' : 'disabled'}>${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button><button class="btn" style="margin:0" data-act="tab" data-tab="care">Open Day Care</button></div></div>`;
   return h;
 };
 
@@ -3974,7 +3961,7 @@ Views.daycare = (w, esc) => {
     <div class="mets dcm"><div><b>${+P.bx || 0}/${+C.SHINY_BERRY_MAX || 4}</b><span>Belue charges</span></div><div><b>${ready}</b><span>Ready to claim</span></div><div><b>${hatched.toLocaleString()}</b><span>Total hatched</span></div></div>`;
   // Fill the incubator (2.20.30): Jimmy's tap only - Oran, then Pecha, then Sitrus, a Belue for Ditto before each egg
   { const it = S.items || {}, cnt = (k) => +it[k] || 0, cap = dc.max || +C.INCUBATOR || 4, room = Math.max(0, cap - dc.used);
-    h += `<div style="margin:8px 0"><button class="btn gold" data-act="egg-fill" ${room && !DayCare.filling() ? '' : 'disabled'} style="width:100%;margin:0">${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button>
+    h += `<div style="margin:8px 0"><button class="btn gold" data-act="egg-fill" data-ask="Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full." ${room && !DayCare.filling() ? '' : 'disabled'} style="width:100%;margin:0">${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button>
       <div class="dim" style="font-size:var(--t-s);margin-top:4px">Feeds Oran ${cnt('berry-oran')} → Pecha ${cnt('berry-pecha')} → Sitrus ${cnt('berry-sitrus')}. ${layers.some((m) => m.shiny) ? `A shiny parent is boarded: a Belue Berry (${cnt('belue-berry')}) before each egg.` : `No shiny parent boarded: no Belue used (${cnt('belue-berry')} kept).`}</div></div>`; }
   if (!dc.eggs.length) h += `<div class="dcs">No eggs in the incubator.</div>`;
   for (const e of dc.eggs) {
@@ -5772,12 +5759,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'gem-buy') {
       const k = t.dataset.key, p = GemFocus.price(k);
-      if (!t.dataset.sure && !window.confirm(`Buy 1 ${GemFocus.label(k)} for ${p} shards? (you have ${GemFocus.shards()})`)) return;
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || `Buy 1 ${GemFocus.label(k)} for ${(+p || 0).toLocaleString()} Shards? You have ${(+GemFocus.shards() || 0).toLocaleString()}.`)) return;
       Log.add(GemFocus.buy(k) ? `bought 1 ${GemFocus.label(k)} for ${p} shards` : 'gem shop: the game would not sell it (not enough shards, or the offer changed)'); renderBody(true); return;
     }
     if (act === 'gem-reroll') {
       const o = GemFocus.shop(); if (!o) return;
-      if (!t.dataset.sure && !window.confirm(`Get a new gem shop offer for ₽${(+o.cost).toLocaleString()}? (the next one costs double)`)) return;
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || `Pay ₽${(+o.cost || 0).toLocaleString()} for a new shop offer? The current offer is replaced, and the next new offer costs double.`)) return;
       const r = GemFocus.reroll(); Log.add(r?.error ? `gem shop: ${r.error}` : `gem shop: new offer for ₽${(+o.cost).toLocaleString()} - ${(r?.ids || []).map((k) => GemFocus.label(k)).join(', ')}`); try { GemFocus.watchShop(); } catch (__e) { __h('60-ui:374', __e); } renderBody(true); return;
     }
     // need card (3.0 alpha): next-best team, go now, recall a bay - each from Jimmy's tap, each asks first
@@ -5812,7 +5799,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'tl-adj') { const sp = { ...(TL_SPLIT.get(t.dataset.k) || {}) }; sp[t.dataset.g] = Math.max(0, (+sp[t.dataset.g] || 0) + (+t.dataset.d || 0)); TL_SPLIT.set(t.dataset.k, sp); renderBody(true); return; }
     if (/^ep-/.test(act || '')) { try { ElitePrep.act({ ...t.dataset }); } catch (__e) { __h('60-ui:ep', __e); } renderBody(true); return; } // beta.104: Elite Prep
     if (act === 'es-open') { ES_OPEN = ES_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
-    if (act === 'es-guide') { const X = SheetMaker.gx; SheetMaker.guideSet(!X.on); Log.add(`Axsiom's teams: ${X.on ? 'checking his teams in the game\'s engine (your tap)' : 'stopped (your tap)'}`); renderBody(true); return; }
+    if (act === 'es-guide') { const X = SheetMaker.gx; let pick = ''; try { pick = localStorage.getItem('mega-es-pick') || ''; } catch (__e) { __h('60-ui:esg', __e); } SheetMaker.guideSet(!X.on, pick); Log.add(`Axsiom's teams: ${X.on ? 'checking his teams in the game\'s engine (your tap)' : 'stopped (your tap)'}`); renderBody(true); return; }
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'dc-cycle') { if (t.checked && !t.dataset.sure && !window.confirm(t.dataset.ask || 'Turn on Day Care Auto-Cycle?')) { renderBody(true); return; } DcCycle.tap(!!t.checked, phoneSwap ? 'phone' : 'mac'); renderBody(true); return; } // beta.105: standing OK for incubator berries (Mac AND phone)
     if (act === 'dc-cycle-cancel') { DcCycle.setOn(false); renderBody(true); return; }
@@ -5826,7 +5813,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       Berries.tapUse(t.dataset.k, +t.dataset.n || 1); renderBody(true); return;
     }
     if (act === 'egg-fill') {
-      if (!t.dataset.sure && !window.confirm('Fill the incubator?\n\nMega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full.')) return;
+      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full.')) return;
       t.disabled = true; t.textContent = 'Filling…';
       DayCare.fill().then((r) => { if (!r.ok) Log.add('Day Care: ' + r.why); renderBody(true); });
       return;
@@ -6136,7 +6123,7 @@ Views.now = (w, esc, fmtIn) => {
   try { const rdy = (DayCare.info().eggs || []).filter((e) => e.ready).length; if (rdy) problems.push(`Day Care: ${rdy} egg${rdy === 1 ? '' : 's'} ready to hatch.`); } catch (__e) { __h('62-nowview:87', __e); }
   const status = `<span style="float:right;font-size:var(--t-s);font-weight:700" class="${Plan.running ? 'ok' : 'warn'}">${Plan.running ? '● running' : '❚❚ paused'} · ${open.length} task${open.length === 1 ? '' : 's'}</span>`;
   // 4.0.0-beta.2: a banner you can't miss (the plan sat paused for hours twice, with the game replaying a chapter)
-  if (!Plan.running) { const pl = [...Log.lines].reverse().find((l) => l.text === 'plan paused' || /plan paused$/.test(l.text)); h += `<div class="card" style="border-color:var(--warn, #e8b339);border-width:2px"><h3>❚❚ Mega is paused</h3><div>Nothing in your queue is running${pl ? ` · since ${new Date(pl.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div><button class="btn gold" data-act="plan-run" style="margin-top:8px">▶ Start Plan</button></div>`; }
+  if (!Plan.running) { const pl = [...Log.lines].reverse().find((l) => l.text === 'plan paused' || /plan paused$/.test(l.text)); h += `<div class="card" style="border-color:var(--warn, #e8b339);border-width:2px"><h3>❚❚ Mega is paused</h3><div>Nothing in your queue is running${pl ? ` · since ${new Date(pl.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div><button class="btn gold" data-act="plan-run" style="margin-top:8px">Start Queue</button></div>`; }
   if (problems.length) h += `<div class="card" style="border-color:var(--bad)"><h3>⚠️ Needs You</h3>${problems.map((p) => `<div class="warn" style="margin:4px 0">${p}</div>`).join('')}</div>`;
 
   // ---- 2. today: what it's working on + the dailies ----
@@ -6253,7 +6240,7 @@ Views.now = (w, esc, fmtIn) => {
   const tile = (k, v) => { const t = document.createElement('div'); t.innerHTML = v; const full = (t.textContent || '').replace(/\s+/g, ' ').trim(); const first = (t.firstChild && t.firstChild.nodeType === 1 && t.firstChild.tagName === 'DIV') ? t.firstChild.innerHTML : v.replace(/<div[\s\S]*$/, '');
     return `<div title="${esc(k + ': ' + full)}" style="background:var(--well);border:1px solid var(--line);border-radius:10px;padding:5px 8px;min-width:0"><div class="lbl" style="font-size:var(--t-s)">${k}</div><div style="font-size:var(--t-s);overflow-wrap:anywhere">${first}</div></div>`; };
   h += `<div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px">`;
-  if (ug) h += tile('Underground', `${ug.left} of ${ug.perDay} left · ${ug.running}/${ug.slotsMax} bays busy${ug.finished ? ` · <span class="warn">${ug.finished} ready to collect</span>` : ug.nextBack ? ` · back in ${fmtIn(ug.nextBack)}` : ''}`);
+  if (ug) h += tile('Underground', `${ug.left == null || ug.perDay == null ? 'runs left unknown' : `${ug.left} of ${ug.perDay} left`} · ${+ug.running || 0} of ${+ug.slotsMax || 0} bays busy${ug.finished ? ` · <span class="warn">${ug.finished} ready to collect</span>` : ug.nextBack ? ` · back in ${fmtIn(ug.nextBack)}` : ''}`);
   if (d.candy) {
     // like the raid: the day's type is only fetched when the game's Candy Factory screen opens, and until
     // then why() says "day" - Mega fetches it (read-only, every 5 min at most) instead of saying "closed"
@@ -6997,8 +6984,8 @@ const GemFocus = (() => {
     if (o) {
       const hits = new Map(F.shopHits().map((x) => [x.k, x]));
       h += `<div class="card"><h3>🛒 Gem Shop Today</h3><div class="dim">You have ${F.shards()} shards · changes ${new Date(o.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div>`;
-      for (const k of o.ids || []) { const p = F.price(k), hit = hits.get(k); h += `<div class="row" style="align-items:center;margin-top:6px"><span>${esc(F.label(k))} · ${p} shards${hit ? ` <span class="ok">for ${esc(hit.mons.slice(0, 3).join(', '))}</span>` : ''}</span><button class="btn sm" data-act="gem-buy" data-key="${k}" style="width:auto;margin:0" ${F.shards() >= (p || Infinity) ? '' : 'disabled'}>Buy 1</button></div>`; }
-      h += `<button class="btn sm" data-act="gem-reroll" style="margin-top:8px">New Offer (₽${(+o.cost || 0).toLocaleString()})</button><div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega sends your phone a note when the shop has a gem one of the Discord picks needs and you can afford it. It never buys by itself.</div></div>`;
+      for (const k of o.ids || []) { const p = F.price(k), hit = hits.get(k); h += `<div class="row" style="align-items:center;margin-top:6px"><span>${esc(F.label(k))} · ${p} shards${hit ? ` <span class="ok">for ${esc(hit.mons.slice(0, 3).join(', '))}</span>` : ''}</span><button class="btn sm" data-act="gem-buy" data-key="${k}" data-ask="${esc(`Buy 1 ${F.label(k)} for ${(+p || 0).toLocaleString()} Shards? You have ${(+F.shards() || 0).toLocaleString()}.`)}" style="width:auto;margin:0" ${F.shards() >= (p || Infinity) ? '' : 'disabled'}>Buy 1</button></div>`; }
+      h += `<button class="btn sm" data-act="gem-reroll" data-ask="${esc(`Pay ₽${(+o.cost || 0).toLocaleString()} for a new shop offer? The current offer is replaced, and the next new offer costs double.`)}" style="margin-top:8px">New Offer (₽${(+o.cost || 0).toLocaleString()})</button><div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega sends your phone a note when the shop has a gem one of the Discord picks needs and you can afford it. It never buys by itself.</div></div>`;
     }
     // 3. the Discord picks: the legendary slot, then the five others (best score first)
     const W = F.watchRows();
@@ -7547,6 +7534,8 @@ const SheetMaker = (() => {
   let gRun = false;
   async function guideAll() {
     if (gRun) return; gRun = true; gx.on = true; const L = Object.keys(AX_GUIDES); gx.total = L.length; gx.done = 0;
+    // beta.120: the sheet you are looking at is played first (before: list order, about 3 minutes a legend)
+    try { const first = gx.first != null ? String(gx.first) : '', i = first ? L.findIndex((lg) => lg === first || String(zoneFor(lg)) === first) : -1; if (i > 0) { const [x] = L.splice(i, 1); L.unshift(x); } } catch (__e) { __h('axguide:first', __e); }
     try {
       for (const legend of L) {
         if (!gx.on) break;
@@ -7561,7 +7550,7 @@ const SheetMaker = (() => {
       }
     } finally { gRun = false; gx.on = false; gx.cur = ''; gx.phase = ''; }
   }
-  function guideSet(v) { if (v) guideAll(); else gx.on = false; }
+  function guideSet(v, first) { if (v) { gx.first = first || null; guideAll(); } else gx.on = false; }
   // beta.117: before Check His Teams has played them, a legend without a sheet shows his teams (his best per kind by his
   // own numbers, labelled as his sim) so Build This Team works right away; the game engine's numbers replace them after the check
   let preC = null;
@@ -9563,7 +9552,7 @@ const Guard = (() => {
       const owned = E.read('Game.ownedMons', null); if (!Array.isArray(owned) || !owned.length) return 'Mega can\'t read your Pokémon list';
       const m = owned[0]; if (!m.uid || !DEX()[m.id] || !num(+m.level)) return 'Pokémon entries look different';
       if (!num(DEX()[m.id]?.stats?.hp)) return 'Pokédex base stats are missing';
-      if (!Array.isArray(E.read('Game.underMons', null))) return 'can\'t tell who is in the Underground';
+      if (!Array.isArray(E.read('Game.underMons', null))) return 'Mega can\'t tell who is in the Underground';
       return true; } },
     { key: 'candy', label: 'Candy Factory floors', types: ['candy'], test() {
       const c = E.get('CandyRun'); if (!c || !E.read('CandyRun.unlocked', false)) return true;
@@ -13086,7 +13075,7 @@ const Plan = (() => {
           if (['region', 'loot', 'souls', 'level'].includes(g.type)) Notify.send('win', `Done: ${name(g)}`, g.type === 'region' ? 'Every Pokémon of that region is in your Pokédex!' : c.why || 'goal finished'); live[g.id] = { state: 'done', why: c.why }; continue; }
         if (g.paused) { live[g.id] = { state: 'paused', why: null }; continue; }
         if (c.state !== 'ready') { live[g.id] = { state: 'wait', why: c.why }; if (!waitSince.has(g.id)) waitSince.set(g.id, { at: Date.now(), why: c.why }); else waitSince.get(g.id).why = c.why; continue; }
-        { const gb = Guard.blocks(g.type); if (gb) { const gt = gb.replace(/^your Pokémon: (?=Mega can't read)/, ''); live[g.id] = { state: 'wait', why: `Didn't start · safety check: ${gt} (maybe a game update) · waits until ${/can't read/.test(gt) ? 'it can' : 'it looks right'}` }; continue; } }
+        { const gb = Guard.blocks(g.type); if (gb) { const gt = gb.replace(/^your Pokémon: (?=Mega can't)/, ''); live[g.id] = { state: 'wait', why: `Didn't start · safety check: ${gt} (maybe a game update) · waits until ${/can't (read|tell)/.test(gt) ? 'it can' : 'it looks right'}` }; continue; } }
         // parked (2.20.29, Jimmy 2026-11-27): a screen goal that is only waiting for its Pokémon to come back (Underground
         // or a trade) lets the goals below it use the screen meanwhile; it gets a fresh try every 90 s and takes over as
         // soon as they're home
