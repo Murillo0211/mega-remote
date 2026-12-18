@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.117
+// @version      4.0.0-beta.118
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.117';
+const VERSION = '4.0.0-beta.118';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1585,7 +1585,26 @@ const Lab = (() => {
           var fin = function () { say('saved', { j: d.j, mons: (save.mons || []).length }); };
           // this week's Legendary Mega Raid (week and boss number, read on the page): the game asks its server for it,
           // which a box cannot do - the box's own "ask the server" is replaced by the answer the page already has
-          try { if (d.week && a && a.Cloud && a.Cloud.megaRaid && a.MegaRaid && a.MegaRaid.loadWeek) { var wk = { week: String(d.week.week), boss: +d.week.boss }; a.Cloud.megaRaid.week = function () { return Promise.resolve({ data: wk }); }; var pw = a.MegaRaid.loadWeek(); if (pw && pw.then) { pw.then(fin, fin); return; } } } catch (e) {}
+          // beta.117 (Game Reader, app.c2ff35abc4): the game opens a Legendary Mega Raid only on its raid day (Paris Tuesday
+          // of Game.time()), keeps the week answer only if its key is MegaRaid.weekKey() at that clock, and loadWeek() asks
+          // only when signed in or DayFile.on(). So for a boss played ahead of time (d.week.at = the raid's opening) the
+          // COPY's own clock (Game.setClock, as for every fight here) is put on the raid day, the copy works out that day's
+          // key itself, and DayFile.on answers yes for this one call. Nothing here reaches the real save, clock or server.
+          try { if (d.week && a && a.Cloud && a.Cloud.megaRaid && a.MegaRaid && a.MegaRaid.loadWeek) {
+            var fxw = d.week.at != null ? clockOn(a, d.week.at) : false;
+            var wk = { week: String(d.week.week), boss: +d.week.boss };
+            try { if (fxw && typeof a.MegaRaid.weekKey === 'function') wk.week = String(a.MegaRaid.weekKey()); } catch (e) {}
+            a.Cloud.megaRaid.week = function () { return Promise.resolve({ data: wk }); };
+            var DF = a.DayFile, oOn = DF && typeof DF.on === 'function' ? DF.on : null, tmpU = false;
+            if (d.week.at != null) { if (oOn) DF.on = function () { return true; }; else { try { if (!a.Cloud.user) { a.Cloud.user = { id: 'sealed-copy' }; tmpU = true; } } catch (e) {} } }
+            var finW = function () {
+              try { if (oOn && d.week.at != null) DF.on = oOn; if (tmpU) a.Cloud.user = null; } catch (e) {}
+              var okW = null; try { var w = a.MegaRaid.week && a.MegaRaid.week(); okW = !!(w && +w.boss === wk.boss); } catch (e) {}
+              clockOff(a, fxw);
+              say('saved', { j: d.j, mons: (save.mons || []).length, week: okW, key: wk.week });
+            };
+            var pw = a.MegaRaid.loadWeek(); if (pw && pw.then) { pw.then(finW, finW); return; } finW(); return;
+          } } catch (e) {}
           fin();
         }
         else if (d.k === 'stop') { stopAt = d.j; }
@@ -1704,6 +1723,8 @@ const Lab = (() => {
   // the game page's own time (Game.now: its clock, synced with the game's server) - read only, handed to the box
   const gameNow = () => { try { const G = window.__MEGA_NS?.Game; const t = G && typeof G.now === 'function' ? +G.now() : NaN; return isFinite(t) ? t : Date.now(); } catch { return Date.now(); } };
   const weekNow = () => { try { const w = Engine.get('MegaRaid')?.week?.(); return w && w.boss ? { week: String(w.week), boss: +w.boss } : null; } catch { return null; } };
+  // beta.117: foe is a Legendary Mega Raid boss -> { at }: the copy's clock for it (null = the raid day is now); any other foe -> null
+  const lmrAhead = (foe) => { try { const MR = Engine.get('MegaRaid'); if (!MR?.BOSSES?.includes(+foe)) return null; return { at: MR.next?.() ? LmrNext.opensAt() + 30 * 60_000 : null }; } catch { return null; } };
   // the same seeded fights in the box and on the game's page (on the same copy of the save): true = identical
   const envText = (o) => (o ? `${new Date(o.t).toLocaleTimeString([], { hour12: false })}, ${o.phase === 'night' ? 'night' : o.phase === '?' ? 'day/night unknown' : 'day (' + o.phase + ')'}, weather ${o.wx || '?'}` : 'no answer');
   async function agree(b, kind, foe, tier, uids, base, stamp, n, again) {
@@ -1739,9 +1760,13 @@ const Lab = (() => {
     if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower' && kind !== 'wboss' && kind !== 'wild') return null;
     const run = lock.then(async () => {
       let bs = await pool(); if (!bs) return null;
-      const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
+      // beta.117: a Legendary Mega Raid boss played ahead of time gets the copy's clock on its raid day (see the box's
+      // 'save' step): raidAt = the next raid's opening + 30 minutes while the raid is closed, null on the raid day itself
+      const real = weekNow(), lmr = opt.preview ? lmrAhead(foe) : null;
+      const wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: lmr ? +foe : +opt.preview, ...(lmr && lmr.at ? { at: lmr.at } : {}) } : real;
+      const wsig = wk ? wk.boss + '|' + (wk.at || '') : '';
       // a box learns one raid boss for the week and keeps it: another boss = a new box
-      if (wk && bs.some((b) => b.weekBoss && b.weekBoss !== wk.boss)) { for (const b of bs) kill(b); stats.killed -= bs.length; bs = await pool(); if (!bs) return null; }
+      if (wk && bs.some((b) => (b.weekBoss && b.weekBoss !== wk.boss) || (b.weekSig != null && b.weekSig !== wsig && (wk.at || /\|\d/.test(b.weekSig))))) { for (const b of bs) kill(b); stats.killed -= bs.length; bs = await pool(); if (!bs) return null; }
       clearTimeout(idleT);
       let stamp = stamps.get(base); if (!stamp) { stamp = ++stampSeq; stamps.set(base, stamp); }
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
@@ -1755,10 +1780,14 @@ const Lab = (() => {
       await Promise.all(bs.map(async (b) => {
         b.busy = true;
         try {
-          if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; }
+          if (b.saveStamp !== stamp || (wk && b.weekSig !== wsig)) {
+            const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; if (wk) b.weekSig = wsig;
+            // the copy could not be put on the raid day: the game skips the week call for 5 minutes after a miss, so this box ends
+            if (wk && wk.at && (s.d?.week === false || s.week === false)) { lastErr = 'the copy could not be set to the raid day'; kill(b, lastErr); return; }
+          }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
-            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, kind === 'candy' || kind === 'tower' ? 55_000 : CHUNK_MS + 9000);
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: wk && wk.at ? wk.at : gameNow() }, kind === 'candy' || kind === 'tower' ? 55_000 : CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
             out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
@@ -7194,7 +7223,7 @@ function eliteSheetsCard(esc) {
   const row = (key, id, shinyNeeded, inner) => `<div data-act="es-open" data-k="${esc(key)}" style="cursor:pointer">${inner}</div>${openKey === key ? panel(id, shinyNeeded) : ''}`;
   const team = (T) => `<div style="font-size:var(--t-xs);margin-top:2px" class="${doneN(T) === T.team.length ? 'ok' : 'dim'}">You have ${doneN(T)} of ${T.team.length} at the sheet's rank</div>${T.team.map((m, i) => row(`${T.key}:t${i}`, m.id, !m.normalLegend, `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div style="flex:1"><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div><div style="font-size:var(--t-xs)">${badge(m.id, !m.normalLegend)}</div></div><span class="dim">${openKey === `${T.key}:t${i}` ? '▴' : '▾'}</span></div>`)).join('')}
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
-  const repl = (L, base, legShiny, tk) => L.length ? L.map((r, i) => row(`${tk}:r${i}`, r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">${r.st[6] == null && r.ax != null ? `his sim Capture ${Math.round(r.ax)}% · not played in the game engine yet` : `IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}${r.ax != null ? ` <span class="dim">(his sim ${Math.round(r.ax)}%)</span>` : ''}`}</div></div>${tk && sheetTeam(S, `${tk}+r${i}`) ? buildBtn(`${tk}+r${i}`) : ''}</div>`)).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
+  const repl = (L, base, legShiny, tk) => L.length ? L.map((r, i) => row(`${tk}:r${i}`, r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b>${r.own ? ` <span class="dim" style="font-size:var(--t-xs)">· from your box${r.m?.shiny ? '' : ' (not shiny)'}</span>` : ''}<div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, r.own ? !!r.m?.shiny : legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">${r.st[6] == null && r.ax != null ? `his sim Capture ${Math.round(r.ax)}% · not played in the game engine yet` : `IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}${r.ax != null ? ` <span class="dim">(his sim ${Math.round(r.ax)}%)</span>` : ''}`}</div></div>${tk && sheetTeam(S, `${tk}+r${i}`) ? buildBtn(`${tk}+r${i}`) : ''}</div>`)).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
   const megas = (L, base, tk) => L.map((r, i) => row(`${tk}:m${i}`, r.id, true, `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`)).join('');
   const axTag = (T) => T?.unchecked ? ` <span class="warn" style="font-size:var(--t-xs)">· team from Axsiom's guide · his sim Capture ${Math.round(T.ax ?? 0)}% · not played in the game engine yet (tap Check His Teams)</span>` : T?.src === 'axsiom' ? ` <span class="ok" style="font-size:var(--t-xs)">· team from Axsiom's guide · Capture: game engine ${Math.round((T.st?.[6] || 0) * 100)}%${T.was != null ? ` vs Mega's team ${Math.round(T.was * 100)}%` : ''}</span>` : '';
   // beta.117: Build This Team on a replacement row builds that team with the swap in (Elite Prep keeps it as its own team)
@@ -7421,7 +7450,7 @@ const SheetMaker = (() => {
       res.push({ i, k: T.k, name: T.name, st: stv, ax: T.rates ? T.rates[T.rates.length - 1] : null, mons, sw: T.sw || [],
         team: T.team.map((m, j) => ({ id: +mons[j].id, shiny: !!m.sh, normalLegend: !!m.nl, taste: tasteTxt(m.t) + (m.ban?.length ? ` · ${m.ban.join(', ')} turned off` : '') })) });
     }
-    if (!res.some((r) => r.st)) return { skip: res.some((r) => r.miss) ? `Pokémon Mega can't find: ${[...new Set(res.flatMap((r) => r.miss || []))].join(', ')}` : 'the game would not start this Elite fight in a copy of your save' };
+    if (!res.some((r) => r.st)) return { skip: res.some((r) => r.miss) ? `Pokémon Mega can't find: ${[...new Set(res.flatMap((r) => r.miss || []))].join(', ')}` : noPredTxt(foe, 'the game would not start this Elite fight in a copy of your save').replace(/^No prediction yet · /, '') };
     // keep the better team for each kind (main / A / B): the guide's when it wins the shiny stage more often
     const all = Object.assign({}, ELITE_SHEETS, made()), old = all[foe] ? structuredClone(all[foe]) : null;
     const out = old || { id: foe, boss: legend, at: '', game: '', bonuses: {}, teams: {}, repl: { main: [], A: [], B: [] }, megas: { main: [], A: [] } };
@@ -7431,8 +7460,9 @@ const SheetMaker = (() => {
     for (const k of ['main', 'A', 'B']) {
       const best = res.filter((r) => r.st && r.k === k).sort((a, b) => (b.st[6] - a.st[6]) || ((b.st[5] || 0) - (a.st[5] || 0)))[0];
       const mine = out.teams[k], ms = mine?.st?.[6];
-      if (best && (ms == null || best.st[6] > ms + 0.005)) {
-        out.teams[k] = { team: best.team, st: best.st, src: 'axsiom', axName: best.name, ax: best.ax, was: ms ?? null }; if (out.megas[k]) out.megas[k] = []; kept[k] = 'guide';
+      const again = !!(best && mine?.src === 'axsiom' && mine.axName === best.name); // his team was kept before: this check refreshes it
+      if (best && (ms == null || again || best.st[6] > ms + 0.005)) {
+        out.teams[k] = { team: best.team, st: best.st, src: 'axsiom', axName: best.name, ax: best.ax, was: again ? mine.was ?? null : ms ?? null }; if (out.megas[k]) out.megas[k] = []; kept[k] = 'guide';
         // his swaps for that team, played at Elite IV, Elite V and Capture (200 fights each), so each can be built too
         out.repl[k] = [];
         for (const [j, sw] of best.sw.entries()) {
@@ -7441,6 +7471,35 @@ const SheetMaker = (() => {
           for (const w of [6, 5, 4]) { gx.phase = `${best.name}: ${sw.f} → ${sw.to.n} · ${w === 6 ? 'Capture' : 'Elite ' + ['I', 'II', 'III', 'IV', 'V'][w - 1]}`; const r = await evalT(mons2, w, 200); st2[w] = r == null ? null : Math.round(r * 1000) / 1000; }
           out.repl[k].push({ from: +best.team[at].id, to: +inn.id, st: st2, ax: sw.r ? sw.r[sw.r.length - 1] : null, m: { id: +inn.id, shiny: !!sw.to.sh, normalLegend: !!sw.to.nl, taste: tasteTxt(sw.to.t) + (sw.to.ban?.length ? ` · ${sw.to.ban.join(', ')} turned off` : '') } });
         }
+        // beta.117 (Jimmy picked "Wait for real odds", Dec 18): the flexible slot of his team - the one his guide swaps, or
+        // a Pokémon you don't own - is also tried with Pokémon from your own box. One Mega per team (the game's rule) and
+        // the Elite legendary limit stay as his team has them: only non-Mega, non-legendary Pokémon are tried. Each is
+        // played fully built like every sheet number (Rank V, Lv 100, its best taste), shiny only if your copy is shiny.
+        try {
+          const F = Engine.get('FORMS'), megaSet = new Set((F?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
+          const bOf = (x) => { try { return +F.baseOf(x) || +x; } catch { return +x; } }, legOf = (x) => { try { return !!G.isLegend(x) || !!G.isLegend(bOf(x)); } catch { return false; } };
+          const box = (Engine.read('Game.allMons', null) || skel.mons || []).filter((m) => m && D[m.id]?.stats && D[m.id]?.types);
+          const ownSp = new Set(box.flatMap((m) => [+m.id, bOf(m.id)]));
+          const flex = [...new Set([...best.sw.map((sw) => best.team.findIndex((x) => norm(D[x.id]?.name) === norm(sw.f) || +x.id === id(sw.f))), ...best.team.map((x, j) => (ownSp.has(+x.id) || ownSp.has(bOf(x.id)) ? -1 : j))])].filter((j) => j >= 0 && !megaSet.has(+best.team[j].id) && !legOf(best.team[j].id)).slice(0, 2);
+          const ft = D[foe].types || [], sc = (m) => { const d = D[m.id], t = d.stats; const off = Math.max(...d.types.map((y) => eff(y, ft))) * 1.5 * Math.max(t.atk, t.spa); const hit = ft.reduce((a, y) => a + eff(y, d.types), 0) / (ft.length || 1); return off * Math.sqrt((t.hp + (t.def + t.spd) / 2) / (hit + 0.25)) * (1 + t.spe / 400) * (m.shiny ? 1.05 : 1); };
+          for (const at of flex) {
+            const inTeam = new Set(best.team.filter((_, j) => j !== at).map((x) => D[x.id]?.name)), bySp = new Map();
+            for (const m of box) { if (megaSet.has(+m.id) || legOf(m.id) || inTeam.has(D[m.id].name) || D[m.id].name === D[best.team[at].id]?.name) continue; const o = bySp.get(D[m.id].name); if (!o || (+!!m.shiny - +!!o.shiny || (+m.rank || 0) - (+o.rank || 0) || (+m.level || 0) - (+o.level || 0)) > 0) bySp.set(D[m.id].name, m); }
+            const top = [...bySp.values()].sort((a, b) => sc(b) - sc(a)).slice(0, 10), tried = [];
+            for (const [n, m] of top.entries()) {
+              const d = D[m.id].stats, up = d.atk >= d.spa ? 'atk' : 'spa', h = up === 'atk' ? 'spa' : 'atk';
+              const x = G.makeMon(+m.id, 100, { shiny: !!m.shiny }); x.shiny = !!m.shiny; x.uid = `bx${k}${at}${n}`; x.rank = 5; x.taste = { h, up: { [up]: 25 }, sw: {}, n: 25 };
+              const mons2 = best.mons.slice(); mons2[at] = x;
+              gx.phase = `${best.name}: your ${D[m.id].name} for ${D[best.team[at].id]?.name} · Capture · 60 fights (${n + 1} of ${top.length})`;
+              const r = await evalT(mons2, 6, 60); if (r != null) tried.push({ m, x, mons2, r, tt: tasteTxt({ up: { [up]: 20 }, h }) });
+            }
+            for (const c of tried.sort((a, b) => b.r - a.r).slice(0, 3)) {
+              const st2 = {};
+              for (const w of [6, 5, 4]) { gx.phase = `${best.name}: your ${D[c.m.id].name} for ${D[best.team[at].id]?.name} · ${w === 6 ? 'Capture' : 'Elite ' + ['I', 'II', 'III', 'IV', 'V'][w - 1]} · 200 fights`; const r = await evalT(c.mons2, w, 200); st2[w] = r == null ? null : Math.round(r * 1000) / 1000; }
+              out.repl[k].push({ from: +best.team[at].id, to: +c.m.id, st: st2, own: true, m: { id: +c.m.id, shiny: !!c.m.shiny, normalLegend: !c.m.shiny, taste: c.tt } });
+            }
+          }
+        } catch (e) { if (/stopped/.test(String(e?.message))) throw e; __h('axguide:box', e); }
       }
       else if (mine) kept[k] = 'mega';
     }
