@@ -5305,7 +5305,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     .hd .t{font-weight:800;font-size:var(--t-m);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;background:linear-gradient(90deg,var(--gold),#ffe08a);-webkit-background-clip:text;background-clip:text;color:transparent}
     .hd .v{color:var(--on-shell-dim);font-size:var(--t-s);margin-left:auto;margin-right:2px}
     .hd .fold{all:unset;cursor:pointer;color:var(--on-shell);font-size:var(--t-m);font-weight:800;padding:3px 8px;border-radius:8px}
-.hd .tcol{min-width:0;overflow:hidden} .hd .tcol .t{display:block;overflow:hidden;text-overflow:ellipsis} .bslot .btn.sm{text-transform:none;letter-spacing:0;font-size:var(--t-s);padding:4px 10px} .fold.ugl-hb{background:var(--acc);color:var(--acc-ink);font-size:11px;padding:3px 8px;margin-right:2px;white-space:nowrap;flex:none} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
+.hd .tcol{min-width:0;overflow:hidden} .hd .tcol .t{display:block;overflow:hidden;text-overflow:ellipsis} .hd2{display:flex;gap:6px;padding:0 12px 9px;background:linear-gradient(115deg,#21364a,#1b263d)} .hd2 .fold{all:unset;cursor:pointer;font-weight:800;border-radius:8px} .bslot .btn.sm{text-transform:none;letter-spacing:0;font-size:var(--t-s);padding:4px 10px} .fold.ugl-hb{background:var(--acc);color:var(--acc-ink);font-size:11px;padding:3px 8px;margin-right:2px;white-space:nowrap;flex:none} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
     .hd .fold.upd{background:linear-gradient(180deg,var(--gold),var(--gold-lo));color:var(--on-gold);font-size:var(--t-s);padding:4px 9px}
     .hd .vtip{position:absolute;left:8px;top:100%;margin-top:2px;padding:3px 8px;border-radius:8px;background:#1d0a0e;color:#fff;font-size:var(--t-s);font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5;box-shadow:0 2px 10px #0008}
     .hd img.ver:hover + .vtip{opacity:1}
@@ -5764,7 +5764,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (!prefs.open) { wrap.innerHTML = `<div class="rail" data-act="toggle" title="Open Mega Alakazam v${esc(VERSION)}"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="44" height="47" alt="" style="object-fit:contain;image-rendering:pixelated"><span class="dot ${cls}" title="${esc(tip)}"></span><span class="open">›</span></div>`; return; }
     const z = scale(), keep = { v: view(), y: root?.querySelector('.body')?.scrollTop || 0 }; // a redraw (a sim finishing) keeps your place
     wrap.innerHTML = `<div class="panel" style="width:${Math.round(width() / z)}px;zoom:${z}"><div class="grip" title="Drag to resize"></div>
-      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="tcol"><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span></span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : '<button class="fold ugl-hb" data-act="ugl-open" title="Simulate Underground teams on copies (nothing is sent)">Underground Lab</button>'}<button class="fold ugl-hb" data-act="ep-show" title="The Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
+      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="tcol"><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span></span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : ''}<button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
+      <div class="hd2"><button class="fold ugl-hb" data-act="ugl-open" title="Simulate Underground teams on copies (nothing is sent)">Underground Lab</button><button class="fold ugl-hb" data-act="ep-show" title="The Elite teams you're building and each Pokémon's next step">Elite Prep</button></div>
       <div class="tabs">${tabList().map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${prefs.tab === k ? 'on' : ''}">${l}${k === 'rank' ? (() => { const n = GemFocus.readyCount(); return n ? `<span class="tcount" title="${n} ready to rank up">${n}</span>` : ''; })() : ''}</button>`).join('')}</div>
       <div class="body"></div><div class="foot"></div></div>`;
     const grip = root?.querySelector('.grip'), panel = root?.querySelector('.panel');
@@ -16103,7 +16104,7 @@ const ElitePrep = (() => {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (__e) { __h('eprep:save', __e); } };
   const sheets = () => Object.assign({}, ELITE_SHEETS, safe(() => SheetMaker.made(), {}) || {});
   const D = () => E.get('Game.DEX') || {};
-  const nm = (id) => safe(() => Casing.names(D()[id].name), '#' + id);
+  const nm = (id) => { const d = D(), n = d[id]?.name || d[+safe(() => E.get('FORMS').baseOf(+id), id)]?.name; return n ? safe(() => Casing.names(n), n) : '#' + id; };
   const kOf = (b) => `${b.boss}:${b.team}`;
   const has = (boss, team) => list.some((b) => String(b.boss) === String(boss) && b.team === team);
   const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
@@ -16150,16 +16151,18 @@ const ElitePrep = (() => {
   // missing shinies a trade can give, for the Trades tab's plan (TradePlan.sources)
   function wants() {
     const out = [], seen = new Set(), all = mons(), aw = away();
-    for (const b of list) { const S = sheets()[b.boss]; for (const r of rows(b, all, aw) || []) if (r.step === 'get' && r.shinyNeeded && !r.legend && !seen.has(r.sp)) { seen.add(r.sp); out.push({ id: r.sp, name: D()[r.sp]?.name || '', why: `Elite Prep: Shiny ${S.boss} · ${TEAMS[b.team]}` }); } }
+    for (const b of list) { const S = sheets()[b.boss]; for (const r of rows(b, all, aw) || []) if (r.step === 'get' && r.shinyNeeded && !r.legend && !seen.has(r.sp)) { seen.add(r.sp); out.push({ id: r.sp, name: D()[r.sp]?.name || D()[+safe(() => E.get('FORMS').baseOf(r.sp), r.sp)]?.name || '', why: `Elite Prep: Shiny ${S.boss} · ${TEAMS[b.team]}` }); } }
     return out;
   }
   // the Wish for a member: its family's cheapest stage (the Trades tab's ask), and the Wish it would replace
   const tradeOpen = () => [...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length);
   function wishFor(id) {
-    const P = safe(() => TradePlan.build(), null); if (!P) return { no: 'the Trades plan is not ready' };
-    const r = safe(() => TradePlan.root(id), id), x = (P.all || []).find((e) => e.root === r && !e.formOnly);
-    if (!x) return { no: 'not on the Trades plan yet' };
-    if (x.ask == null) return { no: "a trade can't ask for it" };
+    let P = safe(() => TradePlan.build(), null); if (!P) return { no: 'the Trades plan is not ready' };
+    const r = safe(() => TradePlan.root(id), id), isForm = +id >= 1e4 && !safe(() => E.get('FORMS').isMega(+id), false);
+    // a form that isn't a Mega (Darmanitan Zen Mode) is its own Pokémon: its Wish is the form itself, never its family's base
+    const hit = (Q) => (Q.all || []).find((e) => (isForm ? (e.formIds || []).includes(+id) : e.root === r && !e.form && !e.formOnly));
+    let x = hit(P); if (!x) { safe(() => TradePlan.reset()); P = safe(() => TradePlan.build(), P); x = hit(P); } // the plan is cached for 20 s: a team just added may not be in it yet
+    if (!x || x.formOnly || x.ask == null) return { no: `a trade can't ask for it${x?.where ? ` · in the wild: ${x.where}` : ''}` };
     const S = E.get('Game.S') || {}, W = Array.isArray(S.tradeWish) ? S.tradeWish : [], max = +E.get('CONFIG')?.WORLD_TRADE?.WISH_MAX || 5;
     if (W.some((w) => +w.id === +x.ask && w.shiny)) return { ask: +x.ask, on: true };
     let out = null;
@@ -16195,7 +16198,11 @@ const ElitePrep = (() => {
         await new Promise((ok) => setTimeout(ok, 15));
       }
     } catch (e) { st.err = 'The test stopped: ' + String(e?.message || e).slice(0, 160); __h('eprep:test', e); }
-    if (!st.err && !Object.values(st.by).some((v) => v != null)) st.err = "The sealed copy didn't give a result for any stage (the game may not start this Elite fight in a copy right now). Try again later.";
+    if (!st.err && !Object.values(st.by).some((v) => v != null)) {
+      const z = safe(() => E.get('LegendZones').get(foe), null), closed = !!z && !!(z.when || z.moon) && !safe(() => E.get('LegendZones').eliteOpen(z), true);
+      const when = z?.moon ? `on a ${z.moon}-moon night` : z?.when === 'day' ? 'in the daytime (8 AM)' : z?.when === 'night' ? 'at night (8 PM)' : '';
+      st.err = `No result: the game wouldn't start ${nm(foe)}'s Elite in the sealed copy.${closed && when ? ` Its zone is closed now - try when it opens ${when}.` : when ? ` If its zone is closed, try when it opens ${when}.` : ' Try again in a while.'}`;
+    }
     st.busy = false; st.at = Date.now(); ver++; redraw();
   }
   const pc = (v) => v == null ? '-' : `${Math.round(v * 1000) / 10}%`;
@@ -16204,7 +16211,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], pins = safe(() => TraineePins.slots().filter(Boolean).length, 0);
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">The Elite teams you're building and each Pokémon's next step. Add a team with Build This Team on Sim › Elite › Elite Team Sheets. Nothing here spends by itself: Rank Up and Set Taste ask first, on the Mac and on the phone.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Add one with Build This Team on Sim › Elite. Nothing here spends by itself: Rank Up and Set Taste ask first.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
@@ -16212,7 +16219,7 @@ const ElitePrep = (() => {
       const { b, S, r } = x, key = kOf(b);
       if (!S || !r) { h += `<div class="card"><h3>${esc(TEAMS[b.team] || b.team)}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove</button></div>`; continue; }
       const ready = r.filter((y) => y.step === 'ready').length, st = S.teams[b.team].st || {};
-      h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${TEAMS[b.team]} · ${ready} of ${r.length} ready</h3>
+      h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${TEAMS[b.team]} · ${ready} of ${r.length} Ready</h3>
         <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>
         <div style="font-size:var(--t-s)">Fully built: Elite V ${pc(st[5])} win · Capture ${pc(st[6])} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span></div>`;
       const t = res[key];
@@ -16227,11 +16234,11 @@ const ElitePrep = (() => {
       for (let i = 0; i < r.length; i++) {
         const y = r[i], rk = `${key}:${i}`, isOpen = !!open[rk], m = y.m;
         const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `Shiny ${z.S?.boss || ''} · ${TEAMS[z.b.team]}`);
-        const checks = !m ? `${y.plain ? `Have: not shiny yet (yours: Rank ${ROM[+y.plain.rank || 0]} · Lv ${y.plain.level})` : 'Have: no'} · Rank – · Lv – · Taste –`
+        const checks = !m ? (y.plain ? `Have: not shiny yet (yours: Rank ${+y.plain.rank || 0} · Lv ${y.plain.level})` : 'Have: no')
           : `Have ✓ · Rank ${y.rank} of 5 · Lv ${y.lv} of ${y.cap} · Taste ${y.taste.closed ? '(not open yet)' : y.taste.ok ? '✓' : '–'}`;
         let btn = '', note = '';
         if (y.step === 'get') {
-          if (y.legend) note = `<span class="dim">Can't come from a trade (legendary) · see the Legends tab</span>`;
+          if (y.legend) note = `<span class="dim">Can't come from a trade · catch it with Tasks › Catch a Legendary${y.shinyNeeded ? ' (its shiny stage)' : ''}</span>`;
           else if (!y.shinyNeeded) note = `<span class="dim">Not owned yet</span>`;
           else { const w = wishFor(y.sp);
             if (w.no) note = `<span class="dim">${esc(w.no[0].toUpperCase() + w.no.slice(1))}</span>`;
@@ -16245,11 +16252,11 @@ const ElitePrep = (() => {
           note = y.away ? `<span class="dim">Away (Underground or Day Care) · joins the trainee line once it's home</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`;
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
-          if (!btn) note = `<span class="warn">${esc(ro?.why || "the game won't say what it needs")}</span>`;
+          if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
         } else if (y.step === 'taste') {
           btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
-        } else note = `<span class="ok" style="font-weight:800">Ready ✓</span>`;
-        h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ' <span class="dim">(normal legendary)</span>'}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
+        } else note = `<span class="ok" style="font-weight:800">Ready</span>`;
+        h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
           <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}</div>${btn}</div>`;
         if (isOpen && m && y.step === 'rank') h += tlRankPanel(m, 'ep|' + m.uid, esc);
         if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
