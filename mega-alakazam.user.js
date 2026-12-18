@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.108
+// @version      4.0.0-beta.109
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.108';
+const VERSION = '4.0.0-beta.109';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3529,7 +3529,7 @@ const DayCare = (() => {
       const a = E.get('Game.S')?.adv || {};
       const tradeOpen = [...document.querySelectorAll('.ot-pickdlg')].some((x) => x.offsetParent || x.getClientRects().length);
       if (!a.league && !tradeOpen) {
-        if (!hatching) { hatching = true; hatch().then((r) => {
+        if (!hatching) { hatching = true; try { if (typeof DcCycle !== 'undefined') DcCycle.prep(); } catch (__e) { __h('57-daycare:prep', __e); } /* beta.109: shinies in first, so the saved-up egg is a shiny's */ hatch().then((r) => {
           if (/^the game didn't/.test(r)) { const eg = ripe.map((e) => name(e.id) + (e.shinyParent ? ' ✨' : '')).join(', '); const line = `Day Care: the game didn't hatch the ${eg} egg${ripe.length === 1 ? '' : 's'} · Mega keeps trying every 30 s (logged once)`; if (line !== lastHatch) Log.add(line); lastHatch = line; }
           else { Log.add(`Day Care auto-collect: ${r}`); lastHatch = ''; }
           if (/^hatched/.test(r)) { try { Notify.send('egg', `Day Care: ${r}`, 'Auto-collect hatched it - it is in your PC'); } catch (__e) { __h('57-daycare:35', __e); } told = [...told, ...ready.map((e) => e.uid)]; try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:35', __e); } }
@@ -5443,7 +5443,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
     if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
@@ -5727,6 +5727,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'dc-cycle') { if (t.checked && !t.dataset.sure && !window.confirm(t.dataset.ask || 'Turn on Day Care Auto-Cycle?')) { renderBody(true); return; } DcCycle.tap(!!t.checked, phoneSwap ? 'phone' : 'mac'); renderBody(true); return; } // beta.105: standing OK for incubator berries (Mac AND phone)
     if (act === 'dc-cycle-cancel') { DcCycle.setOn(false); renderBody(true); return; }
+    if (act === 'dc-out' && t.dataset.uid) { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Take it out of the Day Care?')) return; const r = DcCycle.takeOut(t.dataset.uid); if (r !== 'ok') Log.add(`Day Care Auto-Cycle: not taken out - ${r}`); renderBody(true); return; } // beta.109: Jimmy's "Ask each time"
     if (act === 'dc-autocollect') { DayCare.setAuto(true); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
     if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes in the queue ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
@@ -7352,10 +7353,11 @@ const DcCycle = (() => {
   const slots = () => Math.min((+C().SLOTS || 4) + 3, Math.max(+(P().open?.slots ?? 1), inCare().length, 1));
   const cap = () => Math.min((+C().INCUBATOR || 4) + 3, Math.max(+(P().open?.eggs ?? 1), (P().eggs || []).length, 1));
   const tradeOpen = () => [...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length);
-  // never while a fight or a trade window is open (Jimmy's rule), or while he plays in Game Mode
+  // beta.109: like auto-collect (beta.108), only the hard rules hold it - never during an Elite League fight or with a trade
+  // window open (Jimmy's rule), or while he plays in Game Mode. Boarding takes PC Pokémon only (the game refuses team members).
   function busy() {
     const a = S().adv || {};
-    if (a.zone || a.league || a.tower || a.raid || a.event) return 'a fight is on';
+    if (a.league) return 'an Elite League fight is on';
     if (tradeOpen()) return 'a trade window is open';
     if (safe(() => GameMode.on(), false)) return 'Game Mode is on';
     return '';
@@ -7369,6 +7371,35 @@ const DcCycle = (() => {
   }
   let rowsFn = () => dcShinyRows(); // tests swap it
   const log = (t) => { st.last = t; st.at = Date.now(); save(); Log.add('Day Care Auto-Cycle: ' + t); };
+  const logOnce = (t) => { if (t && t !== st.last) log(t); };
+  const shinyIn = () => picks().some((p) => p.inCare); // a priority shiny is laying (put in by Mega or by Jimmy)
+  const ripeN = () => (P().eggs || []).filter((e) => safe(() => !!E.read('Game.eggReady', false, e), false)).length;
+  // the Pokémon laying now that aren't shiny (Ditto aside): each egg's parent is random among the layers, so these lower the odds
+  const plainLayers = () => (safe(() => E.read('Game.pensionLayers', []), []) || []).map((x) => x?.mon || x).filter((m) => m && !m.shiny && !/ditto/i.test(D()[m.id]?.name || ''));
+  // beta.109 (Game Reader): with the incubator full the game saves up the next egg and lays it the moment a hatch frees a
+  // slot. So before auto-collect hatches, the priority shinies go in first and that egg comes from a shiny parent.
+  // beta.109 (Jimmy tapped "Ask each time"): a Pokémon that isn't shiny and is laying is never taken out by Mega on its own.
+  // The card shows a Take Out button for each (confirm first) and the phone gets one alert per Pokémon.
+  function takeOut(uid) {
+    const b = busy(); if (b) return `not now - ${b}`;
+    const m = plainLayers().find((x) => x.uid === uid); if (!m) return 'it is no longer laying in the Day Care';
+    const r = safe(() => G().fromPension(uid), { error: 'the game said no' });
+    if (r && r.error) { log(`couldn't take out ${nm(m)} (${r.error})`); return r.error; }
+    safe(() => E.call('Game.save')); log(`took out ${nm(m)} (you confirmed) - it is back in your PC`); return 'ok';
+  }
+  function askPlain() {
+    st.asked = (st.asked || []).filter((u) => inCare().some((m) => m.uid === u));
+    for (const m of plainLayers()) {
+      if (st.asked.includes(m.uid)) continue;
+      st.asked.push(m.uid); save();
+      try { Notify.send('egg', `Take ${nm(m)} out of the Day Care?`, `${nm(m)} isn't shiny and is laying, so some eggs come from it at 1 in 512 instead of 1 in 16. Tap Take ${nm(m)} Out on Day Care Auto-Cycle (Mac or Kinesis › Day Care).`); } catch (__e) { __h('dccycle:ask', __e); }
+    }
+  }
+  function prep() {
+    if (!st.on || busy() || !safe(() => E.read('Game.pensionHasDitto', false), false)) return '';
+    if ((P().eggs || []).length < cap() || shinyIn()) return '';
+    const t = board(); logOnce(t + ' (before the hatch, so the saved-up egg comes from a shiny)'); return t;
+  }
   function board() {
     const room = slots() - inCare().length; if (room <= 0) return 'the Day Care is full (no free slot next to Ditto)';
     const ok = picks().filter((p) => p.m && !p.why && !p.inCare).slice(0, room), done = [];
@@ -7395,13 +7426,20 @@ const DcCycle = (() => {
     running = true;
     try {
       const eggs = (P().eggs || []).length, full = eggs >= cap();
+      safe(() => askPlain());
       if (!safe(() => E.read('Game.pensionHasDitto', false), false)) { if (st.last !== 'waiting: put Ditto in the Day Care') log('waiting: put Ditto in the Day Care'); return; }
-      // 1. full: our shinies come out (their eggs are laid, the odds are kept)
-      if (full) { if (st.boarded.length) { const t = unboard('the incubator is full'); if (t) log(t); } return; }
-      // 2. empty: board the priority shinies
-      if (!eggs && !st.boarded.length) { const t = board(); log(t); if (!st.boarded.length) return; }
-      // 3. ours are in: fill (Jimmy's standing OK)
-      if (st.boarded.length && !safe(() => DayCare.filling(), false)) {
+      // 1. full: our shinies come out (their eggs are laid, the odds are kept) - unless eggs are ready and auto-collect is
+      //    about to hatch them: then the shinies stay (or go) in so the saved-up egg comes from a shiny parent (beta.109)
+      if (full) {
+        if (ripeN() && safe(() => DayCare.autoOn(), false)) { if (!shinyIn()) prep(); return; }
+        if (st.boarded.length) { const t = unboard('the incubator is full'); if (t) log(t); }
+        return;
+      }
+      // 2. a free slot (beta.109, Jimmy: "can we just fill the available slots" - before, only an EMPTY incubator started it,
+      //    and the game's saved-up egg meant it never got to 0): board the priority shinies
+      if (!st.boarded.length && !shinyIn()) { const t = board(); logOnce(t); if (!st.boarded.length) return; }
+      // 3. a priority shiny is in: fill the free slots (Jimmy's standing OK)
+      if (shinyIn() && !safe(() => DayCare.filling(), false)) {
         const items = S().items || {}, any = ['berry-oran', 'berry-pecha', 'berry-sitrus'].some((k) => +items[k] > 0);
         if (!any) { if (!/out of Oran/.test(st.last)) log('out of Oran, Pecha and Sitrus Berries - the shinies stay in and lay every 4 h until the incubator is full'); return; }
         const r = await DayCare.fill(); if (r && r.ok) log(`filled the incubator (standing OK): ${r.laid.length} egg${r.laid.length === 1 ? '' : 's'}, stopped: ${r.why}`);
@@ -7437,7 +7475,8 @@ const DcCycle = (() => {
     const halfBox = !half ? '' : mine
       ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega › Day Care tab) to finish' : '(Kinesis › Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
-    const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : eggs ? `Waiting for the incubator to empty (${eggs} of ${c} eggs)` : 'Ready: boards on the next check';
+    const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : eggs >= c ? `Incubator full (${eggs} of ${c}) · the shinies go in again when an egg is ready` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : `${c - eggs} free incubator slot${c - eggs === 1 ? '' : 's'} · boards on the next check (every 30 s)`;
+    const plain = safe(() => plainLayers(), []);
     const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It needs this OK on the Mac and on the phone. Turn it off anytime.';
     const nextL = pk.filter((p) => p.m && !p.why && !p.inCare).slice(0, Math.max(1, sl - 1)).map((p) => nm(p.m));
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
@@ -7448,14 +7487,18 @@ const DcCycle = (() => {
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
       <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
       <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
-    if (others.length) h += `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Also in the Day Care: ${esc(others.map(nm).join(', '))}. Mega leaves them in, and each egg's parent is random among everyone who can lay, so some eggs may come from them.</div>`;
+    if (plain.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(plain.map(nm).join(', '))} ${plain.length === 1 ? 'is' : 'are'} laying too and ${plain.length === 1 ? "isn't" : "aren't"} shiny. Each egg's parent is random among the layers (game code), so some eggs come from ${plain.length === 1 ? 'it' : 'them'} at 1 in 512 instead of 1 in 16. Mega only takes ${plain.length === 1 ? 'it' : 'them'} out when you tap and confirm.<div>${plain.map((m) => `<button class="btn sm gold" data-act="dc-out" data-uid="${esc(m.uid)}" data-ask="${esc(`Take ${nm(m)} out of the Day Care?
+
+It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:auto;margin:4px 6px 0 0">Take ${esc(nm(m))} Out</button>`).join('')}</div></div>`;
+    const quiet = others.filter((m) => !plain.some((x) => x.uid === m.uid));
+    if (quiet.length) h += `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Also in the Day Care: ${esc(quiet.map(nm).join(', '))}. Mega leaves them in.</div>`;
     if (st.on && !autoC) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">Auto-Collect is off, so the incubator only empties when you hatch eggs. <button class="btn sm gold" data-act="dc-autocollect" style="width:auto;margin:4px 0 0">Turn On Auto-Collect</button></div>`;
     if (st.last && st.last.toLowerCase() !== state.toLowerCase()) h += `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Last: ${esc(st.last)} · ${new Date(st.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>`;
-    return h + `<details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">When the incubator is empty, Mega boards the top shinies from Shiny Breeding Priorities into the free slots (Ditto stays), feeds Oran, then Pecha, then Sitrus Berries, with a Belue before each shiny-parent egg, until the incubator is full, then takes those shinies out. Out of berries: they stay in and lay every 4 h until it's full. The game fixes each egg's shiny odds when it is laid (1 in 16 from a shiny parent, ×2 with a Belue), so taking the shinies out once the incubator is full loses nothing. Ditto stays in. Mega only takes out the Pokémon it put in. It never runs during a fight, with a trade window open, or in Game Mode. Turning it off takes its shinies back out.</div></details></div>`;
+    return h + `<details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Whenever the incubator has a free slot, Mega boards the top shinies from Shiny Breeding Priorities into the free Day Care slots (Ditto stays), feeds Oran, then Pecha, then Sitrus Berries, with a Belue before each shiny-parent egg, until the incubator is full, then takes those shinies out. When the incubator is full, the game saves up the next egg and lays it the moment one hatches, so when eggs are ready Mega boards the shinies before Auto-Collect hatches them. Out of berries: they stay in and lay every 4 h until it's full. The game fixes each egg's shiny odds when it is laid (1 in 16 from a shiny parent, ×2 with a Belue), so taking the shinies out once the incubator is full loses nothing. Ditto stays in. Mega only takes out the Pokémon it put in. It waits during an Elite League fight, with a trade window open, or in Game Mode. Turning it off takes its shinies back out.</div></details></div>`;
   }
   let timer = null;
   function boot() { if (timer) return; timer = setInterval(() => { tick(); }, 30_000); }
-  return { boot, tick, setOn, tap, card, picks, get state() { return { ...st, boarded: st.boarded.slice() }; }, on: () => st.on, _rows: (f) => { rowsFn = f; } };
+  return { boot, tick, setOn, tap, card, picks, prep, takeOut, get state() { return { ...st, boarded: st.boarded.slice() }; }, on: () => st.on, _rows: (f) => { rowsFn = f; } };
 })();
 { const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = DcCycle.card(esc); } catch (__e) { __h('dc:cycle', __e); } return h + c; }; }
 
