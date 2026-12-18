@@ -8036,7 +8036,7 @@ var MegaStones;
       if (!open || !TT) h += `<div class="dim">Pokéblock tastes open once Unova is unlocked.</div>`;
       else {
         // beta.115 (Jimmy: "In rank up > tastes, I like to know how many rainbows I have"): Rainbow Pokéblocks (item mystery-candy) first
-        const bag = [`🌈 <b>${+safe(() => G.itemCount('mystery-candy'), 0) || 0}</b> Rainbow`, ...['atk', 'def', 'spa', 'spd', 'spe'].map((k) => `${+safe(() => G.itemCount(TT.ITEM[k]), 0) || 0} ${COLOR[k]}`)].join(' · ');
+        const bag = [`${+safe(() => G.itemCount('mystery-candy'), 0) || 0} <b>Rainbow</b>`, ...['atk', 'def', 'spa', 'spd', 'spe'].map((k) => `${+safe(() => G.itemCount(TT.ITEM[k]), 0) || 0} ${COLOR[k]}`)].join(' · ');
         const away = safe(() => G.S.link?.side === 'to' && G.S.link?.stash?.items, null);
         if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>Your Pokéblocks:</b> ${bag}${away ? ` <span class="warn">· you're on the ${esc(G.S.link.to)} side - your blocks are in the other side's bag until you go back</span>` : ''}</div>`;
