@@ -10637,7 +10637,18 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // beta.114: loot valued in Shards the way the loot log does (UgLoot): Shards + P/5,000 + each geode at half its gem price
   // (CONFIG.UNDERGROUND.GEM_PRICE) + a Rare Candy 20. Before, 1 P counted 1 and 1 Shard only 400 P (LOOT_V), so money
   // outweighed Shards ~12x and start floors were compared on money. Summed by the game's own lootSum when it's there.
-  const lootShards = (r) => {
+  // beta.114 (Game Reader, Dec 18): collect() multiplies the loot by the game's loot boost at send time (LOOT_MULT, x1.2
+  // now) and by the start floor's bonus (START_BONUS: 1/25 x1.0, 50 x1.05, 75 x1.1, 100 x1.15, 150 x1.3; floors cleared only)
+  const START_B = { 1: 1, 25: 1, 50: 1.05, 75: 1.1, 100: 1.15, 150: 1.3 };
+  const lootMult = (from) => {
+    const C = E.get('CONFIG') || {}, CU = C.UNDERGROUND || {}, num = (v) => (typeof v === 'number' && v > 0 ? v : null);
+    const sbT = CU.START_BONUS || C.START_BONUS; let sb = null;
+    if (Array.isArray(sbT)) { const hit = sbT.find((x) => +(x?.floor ?? x?.[0]) === +from); sb = num(hit?.mult ?? hit?.[1]); } else if (sbT && typeof sbT === 'object') sb = num(sbT[from]);
+    const lm = num(CU.LOOT_MULT) ?? num(C.LOOT_MULT) ?? 1;
+    return lm * (sb ?? START_B[from] ?? 1);
+  };
+  const lootShards = (r, from = 1) => lootMult(from) * lootRaw(r);
+  const lootRaw = (r) => {
     const P = E.get('CONFIG')?.UNDERGROUND?.GEM_PRICE || [100, 170, 340, 1000, 5000];
     let L = null; try { L = U().lootSum(null, r.floors, r.loot); } catch { L = null; }
     if (!L) { L = { shards: 0, money: 0, geodes: [0, 0, 0, 0, 0], items: {} }; for (const f of r?.loot || []) for (const x of f || []) { const n = x.n == null ? 1 : +x.n || 0; if (x.k === 'money') L.money += +x.n || 0; else if (x.k === 'shards') L.shards += +x.n || 0; else if (x.k === 'geode') L.geodes[+x.t || 0] += n; else if (x.k === 'item' && x.id) L.items[x.id] = (L.items[x.id] || 0) + n; } }
@@ -10650,7 +10661,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     for (let i = 0; i < runs; i++) {
       const r = await U().simulate(team, theme, from);
       const fl = +r?.floors || 0; deeps.push(fl); cls.push(Math.max(0, fl - (from - 1)));
-      try { value += lootShards(r || {}); } catch (__e) { __h('ug:loot', __e); }
+      try { value += lootShards(r || {}, from); } catch (__e) { __h('ug:loot', __e); }
       await new Promise((x) => setTimeout(x, 0));
     }
     const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
