@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797614271">
+<meta name="kbuild" content="1797624128">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -475,7 +475,7 @@ async function onPart(text) {
     try {
       const s = await open(p.join(''));
       if (s.k === 'tick') { mergeTick(s); return; }
-      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(`${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`); p.cb?.(res, s.re?.[id]?.data); } return; }
+      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`); p.cb?.(res, s.re?.[id]?.data); } return; }
       if (!snap || s.at >= snap.at) { const live = snap?.live; snap = s; if (live && Date.now() - live.at < 15000) snap.live = live; /* keep the battle: full updates do not carry it */ store.set('mr-snap', s); onSnap(); }
     } catch {}
   }
@@ -489,10 +489,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { if
 
 // ---- commands ----
 const pending = new Map(); // id -> {label, at, cb}
-async function cmd(name, args = {}, label = '', cb = null, quiet = false) {
+async function cmd(name, args = {}, label = '', cb = null, quiet = false, done = '') {
   if (!pair) return;
   const id = rid();
-  if (!quiet || cb) pending.set(id, { label: label || name, at: Date.now(), cb, quiet });
+  if (!quiet || cb) pending.set(id, { label: label || name, at: Date.now(), cb, quiet, done });
   if (!quiet) toast(`Sending: ${label || name}…`);
   try {
     if (/^gm\./.test(name)) args = { ...args, lean: 1 }; // Game Mode answers come back alone, not inside a full update (Mega 4.0.0-beta.17)
@@ -513,7 +513,7 @@ function onSnap() {
   for (const [id, res] of snap.acks || []) {
     const p = pending.get(id); if (!p) continue;
     pending.delete(id);
-    if (!p.quiet) toast(`${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`);
+    if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`);
     p.cb?.(res, snap.re?.[id]?.data);
   }
   // replies that arrive later (a sim finishing)
@@ -778,6 +778,7 @@ function mvSend(el, kind) {
   if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
   if ((data.act === 'rm-on' || data.act === 'rm-relay') && el.type === 'checkbox' && !el.checked && !data.sure) { // Mega 4.0.0-beta.121: cutting the phone's own link asks first
     askConfirm(data.ask || (data.act === 'rm-on' ? 'Turn off Helper? Your phone can no longer see or control Mega until you turn this back on at the Mac.' : "Turn off Mega Relay? Helper at your Mac's address stops updating until Mega Relay is back on.")).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; offBy = { act: data.act, at: Date.now() }; store.set('mr-offby', offBy); setTimeout(setSub, 300); } else el.checked = true; }); return; }
+  if (data.act === 'tpin-clear' && data.locked === '1' && !data.sure) { askConfirm(data.ask || 'Remove this locked pick from Trainee Override?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; } // Mega 4.0.0-beta.123: a locked pick isn't dropped by one stray tap
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
@@ -790,7 +791,7 @@ function mvSend(el, kind) {
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
   if (el.tagName === 'SELECT') MV_PICK.set(pickKey(tab, el), el.value); // your pick stays shown until Mega's answer comes
-  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } });
+  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, false, data.done || '');
 }
 document.addEventListener('click', (e) => {
   const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
