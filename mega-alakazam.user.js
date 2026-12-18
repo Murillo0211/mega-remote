@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.110
+// @version      4.0.0-beta.111
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.110';
+const VERSION = '4.0.0-beta.111';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5389,12 +5389,18 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   const tabList = () => TABS; // (3.0: the drag-to-reorder was removed)
   // Settings: every card folds by clicking its title; which ones you closed is remembered
   const cardKey = (h3) => h3.textContent.replace(/[^\p{L}\p{N} ]/gu, '').trim();
-  function foldCards(body) {
+  // beta.111 (Jimmy picked "Any card, Mac and phone"): every card on every tab folds when you tap its heading, like Kinesis.
+  // The key ignores counts and times ("Problems · 2" = "Problems") so a changing number doesn't reopen it; per tab; per device
+  // (the Mac keeps prefs.foldSet, the phone its own list). A heading that is itself a button keeps its own job.
+  const foldPlain = (t) => String(t || '').replace(/\s+·\s+.*$/, '').replace(/\([^)]*\)/g, '').replace(/[\d,.:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40).toLowerCase();
+  const foldKey = (vt, h3) => vt + '|' + foldPlain(h3.textContent);
+  if (!prefs.foldV2) { prefs.foldSet = (prefs.foldSet || []).map((k) => 'engine|' + foldPlain(k)); prefs.foldV2 = 1; } // before: Settings only, whole heading
+  function foldCards(body, vt) {
     const shut = new Set(prefs.foldSet || []);
-    body.querySelectorAll(':scope > .card').forEach((c) => {
-      const h = c.querySelector(':scope > h3'); if (!h) return;
+    body.querySelectorAll('.card > h3').forEach((h) => {
+      if (h.dataset.act && h.dataset.act !== 'fold-card') return;
       h.classList.add('foldh'); h.dataset.act = 'fold-card';
-      if (shut.has(cardKey(h))) c.classList.add('folded');
+      if (shut.has(foldKey(vt, h))) h.parentElement.classList.add('folded');
     });
   }
   let fightData = null, changeH = null, inputH = null;
@@ -5671,7 +5677,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-tower') { Plan.add('tower', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-candy') { Plan.add('candy', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'fold-card') {
-      const c = t.closest('.card'), k = cardKey(t), shut = new Set(prefs.foldSet || []);
+      const c = t.closest('.card'), k = foldKey(view(), t), shut = new Set(prefs.foldSet || []);
       c.classList.toggle('folded'); if (c.classList.contains('folded')) shut.add(k); else shut.delete(k);
       prefs.foldSet = [...shut]; savePrefs(); return;
     }
@@ -5876,7 +5882,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     { const lack = hh - body.scrollHeight; if (lack > 0 && st > 0) { const pad = document.createElement('div'); pad.className = 'keep-pos'; pad.style.height = lack + 'px'; body.appendChild(pad); setTimeout(() => { try { const y = body.scrollTop; pad.remove(); body.scrollTop = y; } catch (__e) { __h('60-ui:521', __e); } }, 1500); } }
     for (const [d, k] of detK(body, vt)) if (k && DET_OPEN.has(k) && d.open !== DET_OPEN.get(k)) d.open = DET_OPEN.get(k);
     body.scrollTop = st;
-    if (vt === 'engine') foldCards(body);
+    foldCards(body, vt);
     try { footer(w); } catch (__e) { __h('60-ui:524', __e); }
     try { Casing.apply(body); } catch (__e) { __h('60-ui:525', __e); }
     if (focused) { const q = root?.querySelector('input.q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
