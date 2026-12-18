@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.102
+// @version      4.0.0-beta.103
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.102';
+const VERSION = '4.0.0-beta.103';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -15552,12 +15552,13 @@ const UgLab = (() => {
   const E = Engine, U = () => E.get('Underground'), KEY = 'mega-uglab';
   const ORDER = ['galleries', 'flooded', 'crystal', 'volcanic', 'dark', 'ancient'];
   const EN = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
-  const RUNS = 200, MORE = 200, WHATIF = 60, SEARCH_RUNS = 2, FINAL_RUNS = 12, FINALISTS = 4;
+  // beta.103: RUNS / MORE = runs for EACH start floor
+  const RUNS = 100, MORE = 100, WHATIF = 60, SEARCH_RUNS = 2, FINAL_RUNS = 12, FINALISTS = 4;
   const safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
   const S = () => E.get('Game.S') || {};
   const nm = (id) => safe(() => Casing.names(E.get('Game.DEX')[id].name), '#' + id);
   const cap = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
-  const st = { theme: null, team: [], from: 1, res: null, whatif: null, busy: null, stop: false, err: null, pick: false, q: '', note: '' };
+  const st = { theme: null, team: [], res: null, whatif: null, busy: null, stop: false, err: null, pick: false, q: '', note: '' };
   let hist = (() => { try { const h = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(h) ? h.slice(-60) : []; } catch { return []; } })();
   const saveHist = () => { hist = hist.slice(-60); try { localStorage.setItem(KEY, JSON.stringify(hist)); } catch (__e) { __h('uglab:save', __e); } };
   let redraw = () => {};
@@ -15607,17 +15608,26 @@ const UgLab = (() => {
   }
   const step = () => { if (st.busy) { st.busy.done++; redraw(); } };
 
+  // beta.103 (Jimmy 2026-12-17: "i pick the theme, i click best for, then simulate (no floor choices) then it simulates each
+  // starting floor and tells me the stats"): Simulate plays RUNS runs from EVERY start floor the game offers (Underground.starts)
   async function simulate(more) {
     const team = teamNow(); if (team.length !== 3) { st.err = 'pick 3 Pokémon first'; redraw(); return 'pick 3 first'; }
-    const same = st.res && st.res.theme === st.theme && st.res.from === st.from && st.res.uids.join() === st.team.join();
-    return job(more ? 'More runs' : 'Simulating', async () => {
-      const n = more ? MORE : RUNS; st.busy.of = n;
-      const fl = await play(team, st.theme, st.from, n, step);
-      if (more && same) st.res.fl = st.res.fl.concat(fl);
-      else { st.res = { theme: st.theme, from: st.from, uids: st.team.slice(), fl, at: Date.now() }; st.whatif = null; }
-      const s = sum(st.res.fl), row = { at: st.res.at, theme: st.theme, from: st.from, uids: st.team.slice(), names: team.map((m) => nm(m.id)), avg: Math.round(s.avg), bad: s.bad, n: s.n, real: null };
-      const last = hist[hist.length - 1];
-      if (last && last.at === row.at) Object.assign(last, { avg: row.avg, bad: row.bad, n: row.n }); else hist.push(row);
+    const ss = starts(), same = more && st.res && st.res.theme === st.theme && st.res.uids.join() === st.team.join();
+    return job(more ? 'More runs' : 'Simulating every start floor', async () => {
+      const n = more ? MORE : RUNS; st.busy.of = n * ss.length;
+      if (!same) { st.res = { theme: st.theme, uids: st.team.slice(), by: {}, at: Date.now() }; st.whatif = null; }
+      for (const f of ss) {
+        if (st.stop) break;
+        st.busy.label = `${more ? 'More runs' : 'Simulating'} · from floor ${f}`;
+        const fl = await play(team, st.theme, f, n, () => { st.busy.done += 10; redraw(); });
+        st.res.by[f] = (st.res.by[f] || []).concat(fl);
+      }
+      for (const f of ss) {
+        const fl = st.res.by[f]; if (!fl || !fl.length) continue;
+        const sm = sum(fl), row = { at: st.res.at, theme: st.theme, from: f, uids: st.team.slice(), names: team.map((m) => nm(m.id)), avg: Math.round(sm.avg), bad: sm.bad, n: sm.n, real: null };
+        const old = hist.find((x) => x.at === row.at && x.from === f);
+        if (old) Object.assign(old, { avg: row.avg, bad: row.bad, n: row.n }); else hist.push(row);
+      }
       saveHist();
     });
   }
@@ -15626,7 +15636,7 @@ const UgLab = (() => {
   // an expedition now (S.under.slots) are skipped - the game won't send them again today; Pick by Hand still marks them
   async function best() {
     return job('Searching your Pokémon', async () => {
-      const key = st.theme, from = st.from, size = +(E.get('CONFIG')?.UNDERGROUND?.TEAM) || 3;
+      const key = st.theme, from = Math.max(...starts()), size = +(E.get('CONFIG')?.UNDERGROUND?.TEAM) || 3; // beta.103: judged from your deepest start floor (no floor picker)
       const U0 = used(), away = inBay(), all = mons(), pool = all.filter((m) => !U0[m.uid] && !away.has(m.uid)).sort((a, b) => b.level - a.level || power(b) - power(a));
       const skipped = all.length - pool.length; st.skipped = skipped;
       if (pool.length < size) throw new Error(`only ${pool.length} Pokémon free today (${skipped} used today or out underground)`);
@@ -15659,17 +15669,16 @@ const UgLab = (() => {
       for (const { t } of [...seen.values()].sort((a, b) => b.v - a.v).slice(0, FINALISTS)) { if (st.stop) break; const v = await score(t, FINAL_RUNS); if (!fin || v > fin.v) fin = { t, v }; }
       if (fin) team = fin.t;
       st.team = team.map((m) => m.uid); st.res = null; st.whatif = null;
-      st.note = `Best for ${themeName(key)} from floor ${from}: searched ${short.length} of your Pokémon in the game's simulator${skipped ? ` · skipped ${skipped} used today or out underground (the game won't send them again today)` : ''}`;
+      st.note = `Best for ${themeName(key)} from floor ${from} · ${short.length} Pokémon searched in the game engine${skipped ? ` · ${skipped} skipped (used today or underground)` : ''}`;
     });
   }
   // the levers, each a what-if on copies, against the same team at the same runs
   async function whatIfs() {
     const team = teamNow(); if (team.length !== 3) { st.err = 'pick 3 Pokémon first'; redraw(); return 'pick 3 first'; }
     return job('Testing what-ifs', async () => {
-      const key = st.theme, from = st.from, rows = [], R = RMAX(), T = TMAX();
+      const key = st.theme, from = Math.max(...starts()), rows = [], R = RMAX(), T = TMAX(); // beta.103: from your deepest start floor
       const plan = [];
       plan.push({ g: 'base', label: `As they are, from floor ${from}`, team, from });
-      for (const f of starts()) if (f !== from) plan.push({ g: 'start', label: `Start at floor ${f}${f >= 150 ? ' (x1.3 loot)' : ''}`, team, from: f });
       team.forEach((m, i) => {
         if (tasteUp(m) < 0.199) { const hs = hitStat(m), other = hs === 'atk' ? 'spa' : 'atk', h = m.taste?.h && m.taste.h !== hs ? m.taste.h : other;
           plan.push({ g: 'taste', label: `${nm(m.id)} with +20% ${hs === 'atk' ? 'Attack' : 'Sp. Atk'} (${T} Pokéblocks${m.taste?.h === hs ? ', after a Rainbow' : ''})`, team: team.map((x, k) => (k === i ? Object.assign(structuredClone(x), { taste: { h, up: { [hs]: T }, sw: {}, n: T } }) : x)), from }); }
@@ -15694,7 +15703,7 @@ const UgLab = (() => {
   function view(esc) {
     if (!U() || !safe(() => U().unlocked(), true)) return '<div class="card"><h3>Underground Lab</h3><div class="dim">The Underground isn\'t open yet.</div></div>';
     const keys = themeList(), nb = nextBay(); if (!st.theme) st.theme = nb?.key || keys[0];
-    const ss = starts(); if (!ss.includes(st.from)) st.from = ss[0];
+    const ss = starts();
     const U0 = used(), away = inBay(), fmt = (n) => Math.round(n).toLocaleString();
     let h = `<div class="card"><h3>Underground Lab</h3><div class="dim" style="font-size:var(--t-s)">Simulations only, on copies of your Pokémon: nothing is sent, spent or changed, and Mega's Underground task is untouched.</div></div>`;
     // 1. theme
@@ -15705,23 +15714,29 @@ const UgLab = (() => {
     // 2. team
     const team = teamNow();
     h += `<div class="card"><h3>2 · Team</h3>`;
-    h += team.length ? team.map((m) => `<div class="row" style="display:flex;justify-content:space-between;gap:6px"><span><b>${esc(nm(m.id))}</b>${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level} · Rank ${m.rank || 0}${U0[m.uid] ? ' · <span class="warn">used today</span>' : ''}${away.has(m.uid) ? ' · <span class="warn">in a bay now</span>' : ''}</span></span><button class="btn sm ugl-in" data-act="ugl-drop" data-uid="${esc(m.uid)}" style="width:auto;flex:none;margin:0">Remove</button></div>`).join('') : '<div class="dim">No team yet.</div>';
+    h += team.length ? team.map((m) => `<div class="row" style="display:flex;justify-content:space-between;gap:6px"><span><b>${esc(nm(m.id))}</b>${m.shiny ? ' (shiny)' : ''} <span class="dim">· Rank ${m.rank || 0} · Lv ${m.level}${U0[m.uid] ? ' · <span class="warn">used today</span>' : ''}${away.has(m.uid) ? ' · <span class="warn">in a bay now</span>' : ''}</span></span><button class="btn sm ugl-in" data-act="ugl-drop" data-uid="${esc(m.uid)}" style="width:auto;flex:none;margin:0">Remove</button></div>`).join('') : '<div class="dim">No team yet.</div>';
     h += `<div class="btns"><button class="btn${st.busy ? ' dimb' : ' gold'}" data-act="ugl-best">Best for ${esc(themeName(st.theme))}</button><button class="btn" data-act="ugl-pick">${st.pick ? 'Close the List' : 'Pick by Hand'}</button></div>`;
     if (st.note) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">${esc(st.note)}</div>`;
     if (st.pick) {
       const qq = st.q.trim().toLowerCase();
       const list = mons().filter((m) => !qq || nm(m.id).toLowerCase().includes(qq)).sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0) || power(b) - power(a)).slice(0, 60);
       h += `<input class="q" type="text" placeholder="Search your Pokémon" value="${esc(st.q)}" data-act="ugl-q" style="width:100%;margin-top:6px">`;
-      h += list.map((m) => { const on = st.team.includes(m.uid); return `<div class="row" data-act="ugl-toggle" data-uid="${esc(m.uid)}" style="display:flex;justify-content:space-between;cursor:pointer;gap:6px"><span>${on ? '<b class="ok">✓</b> ' : ''}${esc(nm(m.id))}${m.shiny ? ' ✨' : ''} <span class="dim">Lv ${m.level} · Rank ${m.rank || 0}</span></span><span class="dim" style="font-size:var(--t-xs)">${U0[m.uid] ? 'used today' : ''}${away.has(m.uid) ? ' in a bay' : ''}</span></div>`; }).join('');
+      h += list.map((m) => { const on = st.team.includes(m.uid); return `<div class="row" data-act="ugl-toggle" data-uid="${esc(m.uid)}" style="display:flex;justify-content:space-between;cursor:pointer;gap:6px"><span>${on ? '<b class="ok">✓</b> ' : ''}${esc(nm(m.id))}${m.shiny ? ' (shiny)' : ''} <span class="dim">· Rank ${m.rank || 0} · Lv ${m.level}</span></span><span class="dim" style="font-size:var(--t-xs)">${U0[m.uid] ? 'used today' : ''}${away.has(m.uid) ? ' in a bay' : ''}</span></div>`; }).join('');
     }
     h += `</div>`;
     // 3. simulate
-    h += `<div class="card"><h3>3 · Simulate</h3><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span class="dim">Start floor:</span>${ss.map((f) => `<button class="btn sm${f === st.from ? ' gold' : ''}" data-act="ugl-from" data-f="${f}" style="width:auto;flex:none;margin:0">${f}</button>`).join('')}</div>`;
-    h += `<div class="btns"><button class="btn gold${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-sim">Simulate</button><button class="btn${st.res && !st.busy ? '' : ' dimb'}" data-act="ugl-more">More Runs</button><button class="btn${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-whatif">Test What-Ifs</button></div>`;
+    h += `<div class="card"><h3>3 · Simulate</h3><div class="dim" style="font-size:var(--t-s)">Plays ${RUNS} runs from each start floor you have (${ss.join(', ')}) in the game's engine.</div>`;
+    h += `<div class="btns"><button class="btn gold${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-sim">Simulate</button><button class="btn${st.res && !st.busy ? '' : ' dimb'}" data-act="ugl-more">More Runs (+${MORE} Each)</button><button class="btn${team.length === 3 && !st.busy ? '' : ' dimb'}" data-act="ugl-whatif">Test What-Ifs</button></div>`;
     if (st.busy) h += `<div style="margin-top:6px">${esc(st.busy.label)}… ${st.busy.of ? Math.min(100, Math.round((st.busy.done / st.busy.of) * 100)) + '%' : ''} <button class="btn sm ugl-in" data-act="ugl-stop" style="width:auto;display:inline-block;margin:0 0 0 6px">Stop</button></div>`;
     if (st.err) h += `<div class="warn" style="margin-top:6px">${esc(st.err)}</div>`;
-    const r = st.res && st.res.theme === st.theme && st.res.uids.join() === st.team.join() && st.res.from === st.from ? st.res : null;
-    if (r) { const s = sum(r.fl); h += `<div style="margin-top:8px;font-size:var(--t-l)">Average floor <b>${fmt(s.avg)}</b> · bad run <b>${fmt(s.bad)}</b> · game engine, ${s.n} runs</div><div class="dim" style="font-size:var(--t-s)">bad run = 1 run in 4 ends lower · ${esc(themeName(r.theme))}, from floor ${r.from}${r.from >= 150 ? ' (x1.3 loot)' : ''}</div>`; }
+    const r = st.res && st.res.by && st.res.theme === st.theme && st.res.uids.join() === st.team.join() ? st.res : null;
+    if (r) {
+      const rows = ss.filter((f) => r.by[f]?.length).map((f) => ({ f, ...sum(r.by[f]) }));
+      const top = rows.reduce((b, x) => (!b || x.avg - x.f > b.avg - b.f ? x : b), null); // most floors cleared (floor reached - start floor)
+      h += `<div style="margin-top:8px"><b>${esc(themeName(r.theme))}</b> <span class="dim" style="font-size:var(--t-s)">· game engine, ${rows[0]?.n || 0} runs each</span></div>`;
+      h += rows.map((x) => `<div class="row" style="display:flex;justify-content:space-between;gap:8px"><span>From floor <b>${x.f}</b>${x.f >= 150 ? ' <span class="dim">(×1.3 loot)</span>' : ''}${top && x.f === top.f && rows.length > 1 ? ' <span class="ok">· most floors cleared</span>' : ''}</span><span style="white-space:nowrap">Average floor <b>${fmt(x.avg)}</b> <span class="dim" style="font-size:var(--t-s)">+${fmt(Math.max(0, x.avg - x.f))}</span> · bad run ${fmt(x.bad)}</span></div>`).join('');
+      h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Bad run = 1 run in 4 ends lower.</div>`;
+    }
     const w = st.whatif && st.whatif.theme === st.theme && st.whatif.uids.join() === st.team.join() ? st.whatif : null;
     if (w) {
       h += `<div style="margin-top:10px"><b>What-ifs</b> <span class="dim" style="font-size:var(--t-s)">(${WHATIF} runs each, game engine; copies only)</span></div>`;
@@ -15732,7 +15747,7 @@ const UgLab = (() => {
     // 4. history
     h += `<div class="card"><h3>4 · History</h3>`;
     if (!hist.length) h += '<div class="dim">Your simulations land here. Type the floor a real run reached next to its prediction.</div>';
-    else h += hist.slice(-12).reverse().map((x) => { const i = hist.indexOf(x); return `<div class="row" style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span style="font-size:var(--t-s)">${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${esc(themeName(x.theme))} · from ${x.from} · ${esc((x.names || []).join(', '))}<br>predicted avg <b>${x.avg}</b>, bad ${x.bad} (${x.n} runs)${x.real != null ? ` · real <b>${x.real}</b> <span class="${x.real >= x.bad ? 'ok' : 'warn'}">(${x.real - x.avg >= 0 ? '+' : ''}${x.real - x.avg})</span>` : ''}</span><input class="q" type="number" min="1" max="1000" placeholder="real floor" value="${x.real ?? ''}" data-act="ugl-real" data-i="${i}" style="width:96px"></div>`; }).join('');
+    else h += hist.slice(-12).reverse().map((x) => { const i = hist.indexOf(x); return `<div class="row" style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span style="font-size:var(--t-s)">${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${esc(themeName(x.theme))} · from ${x.from} · ${esc((x.names || []).join(', '))}<br>Average floor <b>${x.avg}</b> · bad run ${x.bad} · ${x.n} runs${x.real != null ? ` · real <b>${x.real}</b> <span class="${x.real >= x.bad ? 'ok' : 'warn'}">(${x.real - x.avg >= 0 ? '+' : ''}${x.real - x.avg})</span>` : ''}</span><input class="q" type="number" min="1" max="1000" placeholder="floor reached" value="${x.real ?? ''}" data-act="ugl-real" data-i="${i}" style="width:96px"></div>`; }).join('');
     h += `</div>`;
     return h;
   }
@@ -15740,7 +15755,6 @@ const UgLab = (() => {
   function act(d, value) {
     const a = d.act;
     if (a === 'ugl-theme' && !st.busy) { st.theme = String(d.k); st.note = ''; }
-    else if (a === 'ugl-from' && !st.busy) st.from = +d.f || 1;
     else if (a === 'ugl-pick') st.pick = !st.pick;
     else if (a === 'ugl-q') st.q = String(value ?? '').slice(0, 30);
     else if (a === 'ugl-toggle' && !st.busy) { const u = String(d.uid); if (st.team.includes(u)) st.team = st.team.filter((x) => x !== u); else if (st.team.length < 3) st.team = [...st.team, u]; st.note = ''; }
