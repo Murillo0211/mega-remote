@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.95
+// @version      4.0.0-beta.96
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.95';
+const VERSION = '4.0.0-beta.96';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1315,7 +1315,13 @@ const Lab = (() => {
   /* eslint-disable */
   function core(a, sandbox, save, kind, foe, tier, uids, seed) {
     var G = a.Game, A = a.Adventure, x = structuredClone(save);
-    if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
+    // 4.0.0-beta.96: kind 'candy' = one Candy Factory run from floor `tier` (game: Adventure.startTower(force, 'candy', from) ->
+    // CandyRun.newRun; floor by floor with Adventure.step; 'towerEnd' ends it and CandyRun.finish writes S.candy.last). The day's
+    // type is module memory filled by a server call, so the page's answer rides on the copy (candy.__day); today's played
+    // flags are cleared on the copy so it can start. r.left = the floor reached.
+    var cday = null;
+    if (kind === 'candy') { x.candy = Object.assign({}, x.candy || {}); cday = x.candy.__day || null; delete x.candy.__day; x.candy.played = null; x.candy.runs = 0; x.candy.run = null; x.eventTeams = x.eventTeams || {}; x.eventTeams.candy = uids.slice(); }
+    else if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
     else if (x.dex) delete x.dex[foe];
     x.eventTeams = x.eventTeams || {}; x.eventTeams['zone:' + foe] = uids.slice(); x.road = null;
     var r = { ok: false, win: false, left: 1, steps: 0, cut: false, ev: 0, h: 0 };
@@ -1326,6 +1332,22 @@ const Lab = (() => {
         var ad = A.ensure();
         Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
         var cap = false, raid = false;
+        if (kind === 'candy') {
+          var CRm = a.CandyRun, UPm = a.Update, oT = CRm && CRm.today, oB = UPm && UPm.between;
+          try {
+            if (cday && CRm) CRm.today = function () { return cday; };
+            if (UPm && oB) UPm.between = function () {};
+            r.ok = A.startTower(true, 'candy', tier) !== false && !!(G.S.candy && G.S.candy.run);
+            if (!r.ok) return;
+            var tC = performance.now() + 30000; r.left = tier - 1;
+            for (var cs = 0; cs < 900000; cs++) {
+              if ((cs & 255) === 0 && performance.now() > tC) { r.cut = true; r.left = Math.max(0, (+((G.S.candy.run || {}).floor) || tier) - 1); return; }
+              var cev = A.step() || [];
+              for (var ck = 0; ck < cev.length; ck++) if (cev[ck].type === 'towerEnd') { var CL = G.S.candy && G.S.candy.last; r.left = +(CL && CL.floor) || +cev[ck].floor || 0; r.steps = cs + 1; return; }
+            }
+          } finally { if (CRm && oT) CRm.today = oT; if (UPm && oB) UPm.between = oB; }
+          return;
+        }
         if (kind === 'elite') {
           r.ok = A.startZone(foe, tier) !== false;
           if (!r.ok && tier === 1) { try { cap = r.ok = A.startZone(foe, 7) !== false; } catch (e) {} }
@@ -1436,6 +1458,7 @@ const Lab = (() => {
     };
     // which copy to fight on for this team: light when 2 seeded fights match the full copy event for event
     var copyFor = function (a, kind, foe, tier, uids) {
+      if (kind === 'candy') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
       var key = saveN + '|' + kind + '|' + foe + '|' + tier + '|' + uids.join(',');
       if (key in slimOk) return slimOk[key];
       var out = { save: save, slim: false };
@@ -1630,7 +1653,7 @@ const Lab = (() => {
   // fights can be played ahead of time. The game's page cannot start that fight, so there is no same-engine test for a
   // preview - the result says preview: true and is never used by Mega's own tasks.
   async function batch(kind, foe, tier, uids, n, base, opt = {}) {
-    if (kind !== 'elite' && kind !== 'zone') return null;
+    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy') return null;
     const run = lock.then(async () => {
       let bs = await pool(); if (!bs) return null;
       const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
@@ -1641,7 +1664,7 @@ const Lab = (() => {
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
-      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview ? { ok: true } : agreedK.get(ak);
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
       if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const again = !!av?.retry; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4, again); av = ag === true ? { ok: true } : ag === false ? (again ? { ok: false } : { ok: false, wait: Date.now() + 60_000, retry: 1 }) : { ok: false, wait: Date.now() + 2 * 60_000, retry: av?.retry }; agreedK.set(ak, av); } // 4.0.0-beta.91: a mismatch is tested once more a minute later before the boss stays on the page // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
@@ -1652,7 +1675,7 @@ const Lab = (() => {
           if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
-            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, CHUNK_MS + 9000);
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, kind === 'candy' ? 45_000 : CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
             out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
@@ -1851,6 +1874,15 @@ const GameSim = (() => {
     L.sort((a, b) => a - b);
     return { ko: w / n, left: L.length ? L[L.length >> 1] : 0, n, steps: w ? st / w : 0 }; // steps: game ticks to a win (how fast it wins)
   }
+  // 4.0.0-beta.96: Candy Factory runs in the sealed copy only (a run is hundreds of fights - too long for the game's page).
+  // day = CandyRun.today() as the page has it. Returns { n, avg, med, bad (1 run in 4 does worse), floors } or null.
+  async function candy(uids, from, n, day) {
+    if (!labOn() || !day) return null;
+    const b = { ...snapLab() }; b.candy = { ...(b.candy || {}), __day: { day: day.day, type: day.type } };
+    const r = await labRaw('candy', 0, from, uids, n, b); if (!r || !r.n) return null;
+    const fl = r.left.slice().sort((x, y) => x - y), at = (p) => fl[Math.min(fl.length - 1, Math.floor(p * fl.length))];
+    return { n: fl.length, avg: fl.reduce((t, x) => t + x, 0) / fl.length, med: at(0.5), bad: at(0.25), floors: fl, cut: r.cut || 0 };
+  }
   // the right fight for a tier: Elite tiers 1-5, or the zone itself (0)
   const play = (foe, tier, uids, n, preview = 0) => (tier > 0 ? elite(foe, tier, uids, n, { preview }) : zone(foe, uids, n));
   // wins first; among equals, the team that hurts the boss most. A catch zone (3.0 beta, Jimmy 2026-11-28): every win is
@@ -2039,7 +2071,7 @@ const GameSim = (() => {
   }
   // (No Battle Tower simulation: playing a Tower run on a copy leaked into the game's live Tower state and a made-up
   // floor reached the feed - 2026-11-29. Never simulate the Tower.)
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, sandbox, sealLog, labRaw, labOn };
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4095,7 +4127,7 @@ Views.queue = (w, ui, esc) => {
   const open = Plan.goals.filter((g) => !g.done), done = Plan.goals.filter((g) => g.done).sort((a, b) => (+b.done || 0) - (+a.done || 0));
   const CHIP = { running: ['run', 'Running'], ready: ['run', 'Running'], queued: ['', 'Next'], wait: ['wait', 'Waiting'], paused: ['wait', 'Paused'] };
   const nextUp = open.find((g) => !g.paused && ['queued', 'ready'].includes(Plan.live(g.id)?.state));
-  let h = `<div class="qhead"><div><h2>Task queue</h2><p>${open.length} to do · ${done.length} finished</p></div><button class="qbtn" data-act="tab" data-tab="tasks">New task</button></div>`;
+  let h = `<div class="qhead"><div><h2>Queue</h2><p>${open.length} to do · ${done.length} finished</p></div><button class="qbtn" data-act="tab" data-tab="tasks">New Task</button></div>`;
   const notice = !Plan.running ? 'Mega is stopped - press Start Mega to run the queue.' : Plan.oldOn() ? 'Alakazam 4.x is switched on, so the queue can\'t act.' : nextUp ? `Next · ${Plan.label(nextUp)}` : '';
   if (notice) h += `<p class="qnote">${esc(notice)}${Plan.oldOn() ? ' <button class="qbtn" data-act="oldoff">Switch 4.x off</button>' : ''}</p>`;
   // 4.0.0-beta.2: the "Next few hours" card is gone - it listed every task a second time; the list below says the same
@@ -4124,11 +4156,12 @@ Views.queue = (w, ui, esc) => {
     const detail = [bg ? 'runs alongside' : '', L.why, L.state === 'running' ? L.line : ''].filter(Boolean).join(' · ');
     h += `<li class="qjob${cc === 'run' ? ' on' : ''}"><div class="qjh"><span class="qpos">${i + 1}</span><strong>${esc(Plan.label(g))}</strong><span class="qst ${cc}">${word}</span></div>
       ${detail ? `<p class="qd">${esc(detail)}</p>` : ''}
+      <p class="qd"><b>Prediction:</b> ${esc((() => { try { return Predict.line(g); } catch { return 'No prediction'; } })())}</p>
       ${NeedCard.render(g, L, esc)}
       ${g.type === 'region' && g.rows?.length ? `<details class="qd" ${ui.openRows?.[g.id] ? 'open' : ''}><summary data-act="rows" data-id="${g.id}" style="cursor:pointer;color:var(--acc)">Show the ${g.rows.length} missing</summary>${g.rows.map((r) => `<div class="row" style="justify-content:flex-start;align-items:center;gap:8px"><img src="${Engine.sprite(r.id)}" width="32" height="32" style="image-rendering:pixelated;flex:none"><span style="flex:1"><b>${esc(World.dex.name(r.id))}</b><br><span class="${r.job ? 'ok' : 'dim'}">${esc(r.text)}</span></span></div>`).join('')}</details>` : ''}
-      ${g.type === 'under' ? `<div class="qx">${ugSelects(g.from ?? 1, g.aim || 'deep', (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })(), 'ug-from', 'ug-aim', g.id)}</div>${g.lastSend ? `<p class="qd">Last sent from floor ${g.lastSend.from}: about floor ${g.lastSend.floors}, ${g.lastSend.cleared} floors cleared</p>` : ''}` : ''}
+      ${g.type === 'under' ? `<div class="qx">${ugSelects(g.from ?? 1, g.aim || 'deep', (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })(), 'ug-from', 'ug-aim', g.id)}</div>` : ''}
       ${g.type === 'discord' && ['xp', 'mix', 'axsiom'].includes(g.spot) ? `<div class="qx"><select class="sel" data-act="disc-carrier" data-id="${g.id}"><option value="">Carrier: the fastest (Mega picks)</option>${(GoalTypes.carrierChoices?.() || []).map((c) => `<option value="${c.uid}" ${g.carrier === c.uid ? 'selected' : ''}>Carrier: ${esc(c.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview pick</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
+      <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview Team</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
       ${g.type === 'under' && g.preview && !g.preview.busy ? `<p class="qd ${g.preview.error ? 'warn' : ''}">${g.preview.error ? esc(g.preview.error) : `Would send ${esc(g.preview.team.join(', '))} from floor ${g.preview.from}: about floor ${g.preview.floors}, ₽${(g.preview.value || 0).toLocaleString()} of loot`}</p>` : ''}</li>`;
   });
   if (foldOpen) h += `</ol></details></li>`;
@@ -7794,7 +7827,7 @@ const EliteSim = (() => {
     const k = `L${foe}:${tier}`, sig = opts.asMax ? null : sigNow(), was = get(k);
     if (sig && !opts.force && was?.engine && was.sig === sig) { skips++; return was; }
     const r = await Sim.search(foe, { tier, asMax: !!opts.asMax, onProgress: opts.onProgress });
-    return put(k, { uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today?.ko ?? r.final.ko, asMax: !!r.asMax, engine: !!r.engine, left: r.final.left ?? null, v2: true, sig: r.engine ? sig : null });
+    return put(k, { n: +r.final.rounds || null, uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today?.ko ?? r.final.ko, asMax: !!r.asMax, engine: !!r.engine, left: r.final.left ?? null, v2: true, sig: r.engine ? sig : null });
   }
   let skips = 0;
 
@@ -9670,7 +9703,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           return `re-planning ${plan.gym} without the team that lost twice at the level cap…`;
         }
       }
-      g.planWin = plan ? plan.plan.win : null; g.nowWin = plan ? plan.now.win : null;
+      g.planWin = plan ? plan.plan.win : null; g.nowWin = plan ? plan.now.win : null; g.nowEng = plan ? !!plan.now.engine : false;
       if (plan && !training) {
         // fight the gym once your team wins 60% (Jimmy) - or when the best possible team
         // wouldn't do meaningfully better (then preparing longer can't help)
@@ -10040,7 +10073,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // (Jimmy 2026-11-22: estimates ran ~13 floors high - 5 of 10 teams stopped at 99, in front of floor 100's guard).
   // With: deep / cleared = the 25th percentile (one run in four does worse), med = the middle run.
   // 4.0.0-beta.95 (Jimmy tapped "Fix both, then go deep"): Deepest Floor plays 6 finalists x 40 runs (most loot stays 4 x 12)
-  const FINAL_RUNS = 12, FINALISTS = 4, DEEP_RUNS = 40, DEEP_FINALISTS = 6;
+  const FINAL_RUNS = 12, FINALISTS = 4, DEEP_RUNS = 40, DEEP_FINALISTS = 6, CONFIRM_RUNS = 100;
   const q = (a, p) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; };
   async function depth(team, theme, from, runs = 2) {
     const deeps = [], cls = []; let value = 0;
@@ -10125,7 +10158,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     const guide = guidePicks(pool, theme);
     return { short: [...new Set([...guide, ...byMatch, ...byPow])], cov, guide };
   }
-  async function ugPick(bay, from, taken, aim) {
+  async function ugPick(bay, from, taken, aim, confirm = true) {
     // the theme this bay sends into next: theme(bay). (themeOf(key) turns a theme KEY into its object - given a bay
     // number it fell back to Flooded, so before 2.15.8 every bay was picked and simulated as Flooded)
     const theme = U().theme(bay);
@@ -10166,8 +10199,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!fin || v > fin.v) fin = { t, d, v };
     }
     if (fin) { team = fin.t; bestD = fin.d; }
+    if (confirm) bestD = await depth(team, theme, from, CONFIRM_RUNS); // beta.96: the number shown comes from 100 runs of the team that is sent
     const gs = new Set(guide.map((m) => m.uid));
-    return { uids: team.map((m) => m.uid), guide: team.filter((m) => gs.has(m.uid)).length, floors: Math.round(bestD.med ?? bestD.deep), low: Math.round(bestD.deep), cleared: Math.round(bestD.cleared), value: Math.round(bestD.value), from, theme: themeName(theme) };
+    return { uids: team.map((m) => m.uid), guide: team.filter((m) => gs.has(m.uid)).length, floors: Math.round(bestD.med ?? bestD.deep), low: Math.round(bestD.deep), cleared: Math.round(bestD.cleared), value: Math.round(bestD.value), runs: bestD.runs, from, theme: themeName(theme) };
   }
   // "Best (auto)": a team for each start floor the game offers, keep the one that does best for the aim
   async function ugPickAuto(bay, taken, aim) {
@@ -10175,11 +10209,12 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     let win = null;
     for (const f of starts) {
       ugStatus = `trying a start at floor ${f} (${starts.length} start floors)…`;
-      const r = await ugPick(bay, f, taken, aim); if (r.error) return r;
+      const r = await ugPick(bay, f, taken, aim, false); if (r.error) return r;
       const v = scoreOf({ deep: r.low ?? r.floors, cleared: r.cleared, value: r.value }, aim);
       if (!win || v > win.v) win = { ...r, v };
     }
     if (win && win.cleared < 1) return { error: 'no start floor where a free team clears even one floor' };
+    if (win) { ugStatus = 'playing the chosen team 100 more times…'; const th = U().theme(bay), tm = win.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean); if (tm.length === win.uids.length) { const d = await depth(tm, th, win.from, CONFIRM_RUNS); win.floors = Math.round(d.med); win.low = Math.round(d.deep); win.cleared = Math.round(d.cleared); win.runs = d.runs; } }
     return win;
   }
 
@@ -10272,7 +10307,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:242', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:243', __e); }
           Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (${pl.cleared}+ floors cleared, about ₽${pl.value.toLocaleString()} worth of loot) by the game's own simulation`);
-          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, theme: pl.theme };
+          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, theme: pl.theme, runs: pl.runs || null };
           (g.bays ||= {})[bay] = { ...g.lastSend, uids: pl.uids.slice() }; Plan.save(); // the Underground card on Now shows it per bay
           if (pl.booked) { saveBook(null); Log.add('Underground: your booked team is on its way'); }
           delete ugPlans[bay];
@@ -10297,7 +10332,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const st = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })();
       const from = g.from === 'auto' ? null : st.includes(+g.from || 1) ? +g.from || 1 : 1; // the same fallback the real send uses
       const r = from ? await ugPick(0, from, new Set(), aim) : await ugPickAuto(0, new Set(), aim);
-      g.preview = !r || r.error ? { error: r?.error || 'no team found', at: Date.now() } : { at: Date.now(), guide: r.guide || 0, from: r.from, floors: r.floors, low: r.low, cleared: r.cleared, value: r.value, theme: r.theme, team: r.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)) };
+      g.preview = !r || r.error ? { error: r?.error || 'no team found', at: Date.now() } : { at: Date.now(), guide: r.guide || 0, from: r.from, floors: r.floors, low: r.low, cleared: r.cleared, value: r.value, runs: r.runs || null, theme: r.theme, team: r.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)) };
     } catch (e) { g.preview = { error: e?.message || String(e), at: Date.now() }; } finally { pvBusy = false; ugBusy = false; ugStatus = keepStatus; Plan.save(); }
     return g.preview;
   }
@@ -10942,29 +10977,56 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // the six that get furthest: start from the best single scorers, then swap one at a time while it helps
   async function candyTeam(cands, from, size) {
     const yieldNow = () => new Promise((ok) => setTimeout(ok, 0));
-    const pool = cands.slice(0, 16).map((x) => x.m);
-    let team = pool.slice(0, size), best = candyDepth(team, from), tries = 1;
+    const pool = cands.slice(0, 16).map((x) => x.m), seen = new Map(), note = (t, d) => { const k = t.map((m) => m.uid).sort().join(','); if (!seen.has(k) || seen.get(k).d < d) seen.set(k, { t, d }); };
+    let team = pool.slice(0, size), best = candyDepth(team, from), tries = 1; note(team, best);
     for (let round = 0; round < 3; round++) {
       let improved = false;
       for (let slot = 0; slot < team.length; slot++) {
         for (const c of pool) {
           if (team.includes(c) || team.some((t, i) => i !== slot && Sim.species(t) === Sim.species(c))) continue;
-          const trial = team.slice(); trial[slot] = c; const d = candyDepth(trial, from); tries++;
+          const trial = team.slice(); trial[slot] = c; const d = candyDepth(trial, from); tries++; note(trial, d);
           if (d > best) { best = d; team = trial; improved = true; }
         }
         await yieldNow();
       }
       if (!improved) break;
     }
-    return { uids: team.map((m) => m.uid), floors: best, tries };
+    return { uids: team.map((m) => m.uid), floors: best, tries, tops: [...seen.values()].sort((a, b) => b.d - a.d).slice(0, 3).map((x) => x.t.map((m) => m.uid)) };
+  }
+  // 4.0.0-beta.96 (Jimmy tapped "Whole plan, every task"; the Mac thread: the quick estimate said floor 107, real runs 83 / best
+  // 88): the quick estimate only shortlists. Its top 3 teams play 4 real Candy Factory runs each in the sealed copy, the best
+  // (on a bad run) plays 12 more, and that team is sent. After the real run: "predicted X, got Y".
+  let cBusy = false, cProg = '';
+  const safe0 = (f) => { try { return f(); } catch { return null; } };
+  async function engineCheck(tops, from, day) {
+    const res = [];
+    for (let i = 0; i < tops.length; i++) { cProg = `team ${i + 1} of ${tops.length}`; const r = await GameSim.candy(tops[i], from, 4, day); if (r) res.push({ uids: tops[i], r }); }
+    if (!res.length) return null;
+    res.sort((a, b) => b.r.bad - a.r.bad || b.r.avg - a.r.avg);
+    cProg = 'the best team, 12 more runs';
+    const w = res[0], more = await GameSim.candy(w.uids, from, 12, day);
+    const fl = w.r.floors.concat(more ? more.floors : []).sort((x, y) => x - y), at = (p) => fl[Math.min(fl.length - 1, Math.floor(p * fl.length))];
+    return { uids: w.uids, n: fl.length, med: at(0.5), bad: at(0.25), teams: res.length, runs: res.reduce((t, x) => t + x.r.n, 0) + (more ? more.n : 0) };
+  }
+  function predict(g) {
+    const c = CR(); if (!c) return null;
+    const day = safe0(() => c.today()), last = safe0(() => c.last()), e = g.eng;
+    const h = (g.hist || [])[0], tail = h ? ` · last run (${Casing.title(String(h.type || ''))}): predicted ${h.pred}${h.engine ? '' : ' (quick estimate)'}, got ${h.got}` : '';
+    if (e && (!day || e.day === day.day) && !e.got) return (e.quick ? `Expected floor about ${e.floors} · Mega's quick estimate, not the game engine (the sealed copy was off; it has run about 20 floors high)` : `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs`) + tail;
+    if (cBusy) return `Checking today's best teams in the game's engine (${cProg})…` + tail;
+    if (safe0(() => c.why()) === 'played') return `No prediction · today's run is done${last ? ` (floor ${last.floor})` : ''}` + tail;
+    return `No prediction yet · the game's engine checks the best teams right before today's run` + tail;
   }
   const candy = {
+    predict,
     uses: 'screen', daily: true,
     label: () => 'Candy Factory (every day)',
     sprite: () => null,
     check(g) {
       const c = CR(); if (!c || !E.read('CandyRun.unlocked', false)) return { state: 'wait', why: 'the Candy Factory is not open yet' };
       const why = (() => { try { return c.why(); } catch { return null; } })();
+      // beta.96: the real result next to the prediction
+      if (why === 'played' && g && g.eng && !g.eng.got) { const l = safe0(() => c.last()); if (l && (!g.eng.day || l.day === g.eng.day)) { g.eng.got = +l.floor; (g.hist ||= []).unshift({ day: l.day, type: l.type, pred: g.eng.quick ? g.eng.floors : g.eng.med, bad: g.eng.bad ?? null, got: +l.floor, engine: !g.eng.quick }); g.hist.splice(7); Plan.save(); Log.add(`Candy Factory: predicted floor ${g.hist[0].pred}${g.eng.quick ? ' (quick estimate)' : ' (game engine)'}, got floor ${l.floor}`); } }
       if (why === 'running') return { state: 'ready', why: null };
       if (why === 'played' && g && (() => { try { return c.last()?.day; } catch { return null; } })() && g.told !== c.last().day) { const l = c.last(); g.told = l.day; Plan.save(); Notify.send('daily', `Candy Factory: floor ${l.floor}`, `Today's ${l.type} run is done${(() => { try { return c.best() ? ` · best ever floor ${c.best()}` : ''; } catch { return ''; } })()}`); }
       if (why === 'played') { const nd = (() => { try { return +E.get('Raids').nextDay(); } catch { return 0; } })(); return { state: 'wait', why: `done today${(() => { try { const l = c.last(); return l ? ` (${Casing.title(String(l.type))} day, floor ${l.floor})` : ''; } catch { return ''; } })()} · next run ${nd ? DexInfo.clock(nd) : 'after the daily reset'}` }; }
@@ -11010,6 +11072,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         const size = +(E.get('CONFIG')?.CANDY_RUN?.TEAM) || 6;
         let uids = ranked.slice(0, size).map((x) => x.m.uid), est = null;
         if (pool.length && ranked.length > size) { try { const t = await candyTeam(ranked, from, size); uids = t.uids; est = t; } catch (e) { Log.add('Candy Factory: run estimate failed (' + (e?.message || e) + ') - using the best single scores'); } }
+        // beta.96: the game's engine decides between the top teams (in the background; the run starts once it's done)
+        const ekey = `${day.day}|${from}`;
+        if (est && (!g.eng || g.eng.key !== ekey)) {
+          if (safe0(() => Lab.usable()) && !g.engTried?.[ekey]) {
+            if (!cBusy) { cBusy = true; cProg = 'starting'; const tops = est.tops?.length ? est.tops : [est.uids]; (async () => { let r = null; try { r = await engineCheck(tops, from, day); } catch (e) { __h('70-plan-11-candy:eng', e); } finally { cBusy = false; } (g.engTried ||= {})[ekey] = 1; if (r) { g.eng = { key: ekey, day: day.day, type: day.type, from, ...r }; Log.add(`Candy Factory (${day.type}): ${r.teams} teams played in the game's engine (${r.runs} runs) - the best reaches floor ${r.med}, floor ${r.bad} on a bad run`); } Plan.save(); })(); }
+            return `checking today's best teams in the game's engine (${cProg})…`;
+          }
+          g.eng = { key: ekey, day: day.day, type: day.type, from, quick: true, floors: from + Math.floor(est.floors), uids: est.uids }; Plan.save();
+        }
+        if (g.eng?.key === ekey && g.eng.uids?.length === uids.length && g.eng.uids.every((u) => E.read('Game.getMon', null, u))) uids = g.eng.uids.slice();
         candyWant = uids; candyNeed = Math.min(size, ranked.length);
         if (est) Log.add(`Candy Factory: tested ${est.tries} teams floor by floor - best gets to about floor ${from + Math.floor(est.floors)}`);
         const s0 = S(); s0.eventTeams = s0.eventTeams || {}; const old = (s0.eventTeams[c.TEAM_KEY || 'candy'] || []).join(',');
@@ -11497,6 +11569,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     uses: 'screen',
     label: (g) => zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`,
     sprite: (g) => g.foe,
+    simKey: (g) => { const lz = LZ(); const n = lz ? nextOf(g, lz) : 0; return n ? { next: n, key: `L${g.foe}:${simOf(n)}` } : null; }, // beta.96: for the Queue's prediction line
     progress: (g) => ({ have: Math.min(g.upTo || 5, (+(LZ()?.eliteBest(g.foe)) || 0) + ((g.upTo || 5) >= 6 && chromaSt(g.foe) >= 3 ? 1 : 0)), need: g.upTo || 5, unit: 'tiers' }),
     check(g) {
       const lz = LZ(), z = zoneObj(g.foe); if (!lz || !z) return { state: 'wait', why: 'not in the game data' };
@@ -15269,6 +15342,7 @@ const UgLab = (() => {
     const sh = host.attachShadow({ mode: 'open' });
     sh.innerHTML = `<style>${safe(() => UI.css(), '')}
       .ugl-btn{all:unset;position:fixed;right:12px;bottom:12px;z-index:2147483000;cursor:pointer;background:var(--acc);color:var(--acc-ink);font:800 13px/18px var(--font);padding:7px 12px;border-radius:9px;box-shadow:0 2px 8px #0006}
+      @media (max-width:760px){.ugl-btn{bottom:auto;top:8px}} /* beta.96 (UI Reviewer): on a narrow window Mega's panel fills the bottom - the button moves to the top corner */
       .ugl-win{position:fixed;right:12px;bottom:52px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.4 var(--font)}
       .ugl-win[hidden]{display:none}.ugl-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ugl-win .btn.sm.ugl-in{width:auto;flex:none;margin:0}</style>
       <div class="wrap th-night th-zg"><button class="ugl-btn" data-act="ugl-open">Underground Lab</button><div class="ugl-win" hidden><div class="ugl-top"><button class="btn sm ugl-in" data-act="ugl-close">Close</button></div><div class="ugl-body"></div></div></div>`;
@@ -15421,7 +15495,72 @@ const LmrNext = (() => {
   return { next, info, row, card, state, tick, opensAt, read };
 })();
 
-window.__MEGA = { VERSION, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+/* ---------------------------------------------------------------------------------------------
+ * Predict (4.0.0-beta.96, Jimmy tapped "Whole plan, every task"): one prediction line per Queue task, always in the same
+ * form, and always saying where the number comes from:
+ *   floor tasks  "Expected floor 84 (bad run 78) · game engine, 100 runs"
+ *   fight tasks  "Clears: yes, 92% win · game engine, 240 fights"   (yes = 50% or better)
+ *   others       "No prediction · <why>"
+ * Every number is read from what the tasks already simulated (nothing is simulated here). "game engine" = the game's own
+ * code playing the fight or run (the sealed copy or a sandboxed copy of the save); "Mega's own model" = Mega's quick
+ * damage math, shown only where the game's engine can't play that fight yet. The Battle Tower is never simulated.
+ * ------------------------------------------------------------------------------------------- */
+const Predict = (() => {
+  const E = Engine, safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const pct = (x) => Math.round((+x || 0) * 100);
+  const src = (eng, n, unit) => (eng ? `game engine${n ? `, ${n} ${unit}` : ''}` : `Mega's own model, not the game engine${n ? ` (${n} ${unit})` : ''}`);
+  const clears = (ko, eng, n, pre = '') => `${pre}Clears: ${ko >= 0.5 ? 'yes' : 'no'}, ${pct(ko)}% win · ${src(eng, n, 'fights')}`;
+  const none = (why) => `No prediction · ${why}`;
+  const fromLegends = (id, pre = '') => { const s = safe(() => Legends.sims()[+id], null); return s && s.ko != null ? clears(s.ko, !!s.engine, s.rounds, pre) : null; };
+  const TIER = { 7: 'Capture', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny stage' };
+  const R = {
+    candy: (g) => GoalTypes.candy?.predict?.(g) || none('checked in the game\'s engine right before today\'s run'),
+    under: (g) => {
+      const p = g.lastSend && Date.now() - g.lastSend.at < 36 * 3600_000 ? g.lastSend : g.preview && !g.preview.error && !g.preview.busy ? g.preview : null;
+      if (!p) return none('worked out when a bay is free (the game\'s own expedition simulation)');
+      return `Expected floor ${p.floors} (bad run ${p.low ?? p.floors}) from floor ${p.from} · game engine, ${p.runs || 12} runs${p === g.lastSend ? ' · the team sent last' : ' · preview'}`;
+    },
+    elite: (g) => {
+      const k = safe(() => GoalTypes.elite.simKey(g), null); if (!k) return none('every tier is done');
+      const s = safe(() => EliteSim.get(k.key), null);
+      return s && s.ko != null ? clears(s.ko, !!s.engine, s.n, `${TIER[k.next] || 'Tier ' + k.next}: `) : `No prediction yet · ${TIER[k.next] || 'the next tier'} gets simulated when this task's turn comes`;
+    },
+    league: (g) => {
+      const best = +safe(() => E.get('LegendZones').leagueBest(g.reg), 0) || 0, t = best + 1; if (t > (g.upTo || 5)) return none('every tier is done');
+      const s = safe(() => EliteSim.get(`G${g.reg}:${t}`), null);
+      return s && s.ko != null ? clears(s.ko, !!s.engine, null, `Tier ${t} (all 5 fights in a row): `) : none(`tier ${t} is simulated when it's this task's turn`);
+    },
+    legend: (g) => fromLegends(g.foe) || none('simulated in the game\'s engine when it\'s this task\'s turn'),
+    roam: (g) => fromLegends(g.foe) || none('simulated when it\'s this task\'s turn'),
+    wboss: () => { const z = safe(() => GoalKit.wbZone(), null); return (z && fromLegends(z.id, 'Catch: ')) || none('simulated when the capture window opens'); },
+    mraid: () => { const inZ = +safe(() => E.get('Game.S').adv.zone.id, 0); return (inZ && fromLegends(inZ)) || none('simulated when one of its raids is on'); },
+    raid: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null, 'Today\'s raid: ') : none('simulated when today\'s raid is drawn')),
+    fete15: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null) : none('simulated when its raid opens')),
+    story: (g) => (g.nowWin != null ? clears(g.nowWin, !!g.nowEng, null, 'Next gym: ') : none('the gym is simulated once the team is planned')),
+    special: (g) => (g.boss && g.boss.win != null ? clears(g.boss.win, false, null) + ' (the game\'s engine can\'t start this fight outside its chapter yet)' : none('simulated when the encounter is found')),
+    tower: () => none('the Battle Tower is never simulated (your rule)'),
+    lmraid: () => none('the week\'s Elite task shows its own; next week\'s stages are in Sim › Legendary Mega Raid'),
+    chroma: () => none('each shiny raid it adds shows its own'),
+    eliteall: () => none('each Elite task it adds shows its own'),
+    bloc: () => none('the reward depends on damage dealt, so there is no win or loss to predict'),
+    noel: () => none('opening gifts, nothing to fight'),
+    night: () => none('a schedule of other tasks'),
+    mdrop: () => none('a drop chance per win, shown in the task line'),
+    level: () => none('a training task, no fight to win'),
+    train: () => none('a training task, no fight to win'),
+    discord: () => none('a training or money spot, no fight to win'),
+    money: () => none('a money task, no fight to win'),
+    wild: () => none('catching depends on spawns and Balls, not a fight to win'),
+    region: () => none('a list of catches, each one depends on spawns'),
+    loot: () => none('item drops depend on luck, not a fight to win'),
+    souls: () => none('a collection task'),
+    breed: () => none('Day Care eggs, no fight to win'),
+  };
+  function line(g) { const f = R[g?.type]; let t = null; try { t = f ? f(g) : null; } catch (__e) { __h('predict:' + g?.type, __e); } return t || none('this kind of task has no simulation'); }
+  return { line };
+})();
+
+window.__MEGA = { VERSION, Predict, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
