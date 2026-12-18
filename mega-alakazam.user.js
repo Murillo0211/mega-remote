@@ -4847,7 +4847,8 @@ const Sub = (() => {
   }
   // 4.0.0-beta.4 (Jimmy: "easier to understand what's happening but not so much wording"): on every tab, an explanation
   // longer than ~200 characters shows its first line only; tap it to read the rest (it stays open until tapped again).
-  const openFolds = new Set();
+  // beta.110: each device keeps its own open/closed folds (a fold opened on the phone doesn't open on the Mac)
+  const OF = { mac: new Set(), phone: new Set() }, folds = () => OF[(() => { try { return UI.onPhone(); } catch { return false; } })() ? 'phone' : 'mac'];
   const hash = (t) => { let h = 0; for (let i = 0; i < Math.min(t.length, 80); i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'f' + (h >>> 0).toString(36); };
   function fold(html) {
     if (typeof html !== 'string' || typeof document === 'undefined' || html.length < 400) return html;
@@ -4859,7 +4860,7 @@ const Sub = (() => {
         if (el.querySelector('button, input, select, details, img, .card, .row, .note, .dim')) continue;
         const txt = el.textContent.replace(/\s+/g, ' ').trim(); if (txt.length <= 200) continue;
         const k = hash(txt), cut = txt.slice(0, 72).replace(/\s+\S*$/, '');
-        const d = document.createElement('details'); d.className = el.className; d.setAttribute('style', el.getAttribute('style') || ''); if (openFolds.has(k)) d.setAttribute('open', '');
+        const d = document.createElement('details'); d.className = el.className; d.setAttribute('style', el.getAttribute('style') || ''); if (folds().has(k)) d.setAttribute('open', '');
         const s = document.createElement('summary'); s.setAttribute('data-act', 'fold'); s.setAttribute('data-k', k); s.setAttribute('style', 'cursor:pointer;list-style:none'); s.textContent = openFolds.has(k) ? 'Hide ▴' : cut + '… ▾';
         const body = document.createElement('div'); body.innerHTML = el.innerHTML;
         d.appendChild(s); d.appendChild(body); el.replaceWith(d); n++;
@@ -4867,9 +4868,9 @@ const Sub = (() => {
       return n ? t.innerHTML : html;
     } catch { return html; }
   }
-  const toggleFold = (k) => { if (openFolds.has(k)) openFolds.delete(k); else openFolds.add(k); };
+  const toggleFold = (k) => { const f = folds(); if (f.has(k)) f.delete(k); else f.add(k); };
   const applyAll = (...a) => fold(apply(...a));
-  return { apply: applyAll, has, SUBS, toggleFold };
+  return { apply: applyAll, has, SUBS, toggleFold, isOpen: (k) => folds().has(k) };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -5412,12 +5413,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   let phoneSwap = false, PHONE = null;
   const pickKeys = (o, ks) => Object.fromEntries(ks.map((k) => [k, o[k]]));
   function asPhone(fn) {
-    if (!PHONE) PHONE = { dex: { dexOpen: null }, leg: { pick: legUi.pick, asMax: false, mode: 'legendary' }, prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)) };
-    const pc = { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)) };
-    const load = (st) => { Object.assign(dexUi, st.dex); Object.assign(legUi, st.leg); Object.assign(prefs, st.prefs); for (const k of Object.keys(st.mirror)) Object.assign(Mirror.ui[k], st.mirror[k]); };
+    if (!PHONE) PHONE = { dex: { dexOpen: null }, leg: { pick: legUi.pick, asMax: false, mode: 'legendary' }, prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)), rows: {} };
+    const pc = { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)), rows: { ...(planUi.openRows || {}) } };
+    const load = (st) => { planUi.openRows = { ...(st.rows || {}) }; /* beta.110: "Show the N jobs" open per device */ Object.assign(dexUi, st.dex); Object.assign(legUi, st.leg); Object.assign(prefs, st.prefs); for (const k of Object.keys(st.mirror)) Object.assign(Mirror.ui[k], st.mirror[k]); };
     phoneSwap = true; load(PHONE);
     try { return fn(); } finally {
-      PHONE = { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)) };
+      PHONE = { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), prefs: pickKeys(prefs, PREF_KEYS), mirror: JSON.parse(JSON.stringify(Mirror.ui)), rows: { ...(planUi.openRows || {}) } };
       load(pc); phoneSwap = false; savePrefs();
     }
   }
@@ -16558,7 +16559,7 @@ const ElitePrep = (() => {
   return { boot, view, act, has, add, remove, rows, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
-window.__MEGA = { VERSION, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
