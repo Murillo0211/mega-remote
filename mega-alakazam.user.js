@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.111
+// @version      4.0.0-beta.112
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.111';
+const VERSION = '4.0.0-beta.112';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5455,7 +5455,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
     if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
@@ -7599,7 +7599,9 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   }
 
   // extra (beta.106, Elite Prep): uids planned too, ranked or not
-  function plans(extra) {
+  // opt.ep (beta.112, Elite Prep ranking plan, Jimmy tapped "Automate it"): Exp. Candies never past the level cap (no XP
+  // thrown away), biggest first; Rare Candies only at Rank IV-V and only for Lv 90-99 (where a level costs the most).
+  function plans(extra, opt) {
     const G = safe(() => E.get('Game'), null); if (!G) return null; const xs = new Set(extra || []);
     const bag = KINDS.map(([id, nm]) => ({ id, nm, n: +E.read('Game.itemCount', 0, id) || 0, v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
     const rare = +E.read('Game.itemCount', 0, 'rare-candy') || 0;
@@ -7614,6 +7616,16 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
       if (steps.some((c) => !(c > 0))) continue;
       const xp0 = +m.xp || 0, n = steps.length, upTo = (L) => { let t = -xp0; for (let j = 0; j < L; j++) t += steps[j]; return t; }; // XP to reach the start of level m.level + L
       let best = null;
+      if (opt && opt.ep) {
+        const X = upTo(n), use = {}; let rem = X;
+        for (const k of bag) { const c = Math.min(k.n, Math.floor(rem / k.v)); if (c) { use[k.id] = c; rem -= c * k.v; } }
+        const got = X - rem; let L = 0; while (L < n && upTo(L + 1) <= got) L++;
+        const lvA = m.level + L, r = (+m.rank || 0) >= 4 && lvA >= 90 ? Math.min(rare, cap - lvA) : 0;
+        const to = lvA + r;
+        if (to <= m.level) continue;
+        rows.push({ m, cap, party: party.has(m.uid), use, over: 0, rare: r, to, left: to >= cap ? 0 : r ? upTo(n) - upTo(to - m.level) : X - got, gain: to - m.level, need: X, ep: true });
+        continue;
+      }
       // Exp. Candies alone all the way, or the fewest Rare Candies on the top levels with Exp. Candies below them
       for (let r = 0; r <= Math.min(rare, n) && !best; r++) {
         const f = r === n ? { use: {}, over: 0, xp: 0 } : fill(upTo(n - r), bag);
@@ -7642,8 +7654,8 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   // offers on the way is left for him (Mega never evolves anything).
   // the last Feed's result, shown at the top of Candy Up for 3 minutes (Mac and phone) so a tap never goes silent
   let last = null; const say = (r) => { last = { ...r, at: Date.now() }; return r; };
-  function feed(uid, sig) {
-    const P = plans([uid]), r = P?.rows.find((x) => x.m.uid === uid);
+  function feed(uid, sig, opt) {
+    const P = plans([uid], opt), r = P?.rows.find((x) => x.m.uid === uid);
     if (!r) return say({ ok: false, why: 'that Pokémon has nothing to feed any more' });
     // the bag keeps growing while the party farms, and a party member keeps earning XP, so the exact counts move from
     // minute to minute: what must hold is the level you confirmed - the plan fed is the exact one for right now
@@ -7702,8 +7714,8 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   };
   // beta.106 (Jimmy: "in elite prep, also give the option to candy up for those not 100. and use the optimal amount of
   // candy, using rare candy last"): one Pokémon's plan - the same plan and the same Feed as Candy Up
-  function one(uid) {
-    const P = plans([uid]), r = P?.rows.find((x) => x.m.uid === uid); if (!r) return null;
+  function one(uid, opt) {
+    const P = plans([uid], opt), r = P?.rows.find((x) => x.m.uid === uid); if (!r) return null;
     const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
     return { ...r, give, sig: sigOf(r), last };
   }
@@ -16359,13 +16371,66 @@ const ElitePrep = (() => {
   const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
   // Candy Up needs Jimmy's OK on the Mac AND on the phone (UI Reviewer, beta.106): the first confirm waits for the other
   // device for 10 minutes; the plan fed is the one confirmed (CandyUp.feed checks it still reaches that level)
+  // beta.112: one pending two-device OK at a time, for Candy Up, Rank Up, Candy Up All and Rank Up All (key says which)
   let cand = null; const CAND_MS = 10 * 60_000;
-  const candNow = (uid) => cand && cand.uid === uid && Date.now() - cand.at < CAND_MS ? cand : null;
-  function candyOk(uid, sig, phone) {
-    if (!candNow(uid) || cand.sig !== sig) cand = { uid, sig, mac: false, phone: false, at: Date.now() };
+  const candNow = (key) => cand && cand.uid === key && Date.now() - cand.at < CAND_MS ? cand : null;
+  const EP = { ep: true }; // the Elite Prep candy plan: never past Lv 100; Rare Candy only Lv 90-99 at Rank IV-V
+  function twoOk(key, sig, phone, label, run) {
+    if (!candNow(key) || cand.sig !== sig) cand = { uid: key, sig, mac: false, phone: false, at: Date.now() };
     cand[phone ? 'phone' : 'mac'] = true;
-    if (!(cand.mac && cand.phone)) { Log.add(`Candy Up: confirmed on the ${phone ? 'phone' : 'Mac'} - waiting for the ${phone ? 'Mac' : 'phone'}`); return; }
-    cand = null; const r = safe(() => CandyUp.feed(uid, sig), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) Log.add('Candy Up: ' + r.why);
+    if (!(cand.mac && cand.phone)) { Log.add(`${label}: confirmed on the ${phone ? 'phone' : 'Mac'} - waiting for the ${phone ? 'Mac' : 'phone'}`); return; }
+    cand = null; run();
+  }
+  function candyOk(uid, sig, phone) {
+    twoOk(uid, sig, phone, 'Candy Up', () => { const r = safe(() => CandyUp.feed(uid, sig, EP), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) Log.add('Candy Up: ' + r.why); });
+  }
+  // Rank Up with one gem kind that covers it all (the game's own rank-up; it goes back to Lv 5). sig = "rank|split".
+  function rankPick(m) {
+    const ro = safe(() => E.get('Underground').rankOf(m), null); if (!ro || ro.why) return null;
+    const k = (ro.kinds || []).find((x) => x.have >= ro.need); if (!k) return { ro, k: null };
+    return { ro, k, split: `${k.key}=${ro.need}`, txt: `${ro.need} ${safe(() => GemFocus.label(k.key), k.key)}${ro.need === 1 ? '' : 's'}` };
+  }
+  function rankNow(uid, sig) {
+    const m = E.read('Game.getMon', null, uid), U = E.get('Underground'); if (!m || !U) return 'that Pokémon is gone';
+    const [rk, sp] = String(sig).split('|'), i = sp.lastIndexOf('='), split = { [sp.slice(0, i)]: +sp.slice(i + 1) };
+    if (+rk !== (+m.rank || 0) || (+m.level || 0) < 100 || !safe(() => U.rankSplit(m, split), null)) return `${nm(m.id)}: its rank, level or your gems changed - nothing spent, check Elite Prep`;
+    const r = safe(() => U.rankUp(m.uid, split), null); if (!r) return `the game said no to ranking up ${nm(m.id)}`;
+    Log.add(`Elite Prep (your tap, Mac and phone): ranked up ${nm(m.id)} to Rank ${ROM[r.rank] || r.rank} with ${Object.entries(split).map(([k, n]) => `${n} ${safe(() => GemFocus.label(k), k)}`).join(' + ')} (back to Lv 5)`);
+    safe(() => freshRanked(m.uid)); return '';
+  }
+  // the Rank-Up Round (Jimmy: "I wait until 3pm because they won't hit level 100 before then. So I just candies and then
+  // let dailies run"): who can reach Lv 100 with Exp. Candies now, and who is at Lv 100 with the gems to rank up
+  function round() {
+    const all = mons(), aw = away(), cs = [], rs = [], seen = new Set();
+    for (const b of list) for (const r of rows(b, all, aw) || []) {
+      if (!r.m || r.away || seen.has(r.m.uid)) continue; seen.add(r.m.uid);
+      if (r.step === 'level' && r.rank < 5) { const cu = safe(() => CandyUp.one(r.m.uid, EP), null); if (cu && cu.give && cu.to >= cu.cap) cs.push({ m: r.m, cu }); }
+      if (r.step === 'rank' && r.lv >= 100) { const pk = rankPick(r.m); if (pk && pk.k) rs.push({ m: r.m, pk }); }
+    }
+    return { cs, rs, sigC: cs.map((x) => x.m.uid + ':' + x.cu.sig).join(','), sigR: rs.map((x) => `${x.m.uid}:${+x.m.rank || 0}|${x.pk.split}`).join(',') };
+  }
+  function candyAll(sig) {
+    const R = round(); if (R.sigC !== sig) return Log.add('Candy Up All: the plan changed (candies or levels moved) - nothing fed, check Elite Prep');
+    for (const x of R.cs) { const r = safe(() => CandyUp.feed(x.m.uid, x.cu.sig, EP), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) { Log.add(`Candy Up All: stopped at ${nm(x.m.id)} - ${r.why}`); return; } }
+  }
+  function rankAll(sig) {
+    const R = round(); if (R.sigR !== sig) return Log.add('Rank Up All: levels, ranks or gems changed - nothing spent, check Elite Prep');
+    for (const x of R.rs) { const e = rankNow(x.m.uid, `${+x.m.rank || 0}|${x.pk.split}`); if (e) { Log.add('Rank Up All: stopped - ' + e); return; } }
+  }
+  // alerts: once when a member reaches Lv 100 with the gems for its rank-up, and once a day after the 3 PM reset
+  const TOLD = 'mega-ep-told';
+  function tell() {
+    if (!list.length || !safe(() => E.ready(), false)) return;
+    let t = {}; try { t = JSON.parse(localStorage.getItem(TOLD) || '{}') || {}; } catch { t = {}; }
+    const R = round(), keep = {}; let ch = false;
+    for (const x of R.rs) { const k = `${x.m.uid}:${+x.m.rank || 0}`; keep[k] = 1; if (!t[k]) { ch = true; safe(() => Notify.send('ready', `Elite Prep: ${nm(x.m.id)}${x.m.shiny ? ' ✨' : ''} is Lv 100`, `Rank Up to Rank ${ROM[(+x.m.rank || 0) + 1]} with ${x.pk.txt}: tap Rank Up in Elite Prep (Mac or Helper), then confirm on the Mac and the phone.`)); } }
+    const next = +safe(() => E.call('Raids.nextDay'), 0) || 0, day = next ? String(next) : '';
+    if (day && t.day !== day && Date.now() >= next - 24 * 3_600_000 && (R.cs.length || R.rs.length)) {
+      keep.day = day; ch = true;
+      safe(() => Notify.send('ready', 'Elite Prep: Rank-Up Round', `${R.cs.length ? `${R.cs.length} can reach Lv 100 with Exp. Candies (${R.cs.map((x) => nm(x.m.id)).join(', ')})` : ''}${R.cs.length && R.rs.length ? ' · ' : ''}${R.rs.length ? `${R.rs.length} ready to Rank Up (${R.rs.map((x) => nm(x.m.id)).join(', ')})` : ''}. Open Elite Prep before the dailies.`));
+    } else if (t.day) keep.day = t.day;
+    for (const k of Object.keys(t)) if (k !== 'day' && !keep[k]) ch = true;
+    if (ch) try { localStorage.setItem(TOLD, JSON.stringify(keep)); } catch (__e) { __h('eprep:told', __e); }
   }
   let ver = 0;
   function add(boss, team) {
@@ -16472,6 +16537,12 @@ const ElitePrep = (() => {
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
     let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
+    { const Q = round(); if (Q.cs.length || Q.rs.length) {
+      const pC = candNow('candy-all'), pR = candNow('rank-all');
+      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">Your routine: after the 3 PM reset, before the dailies, candy everyone who can reach Lv 100, then Rank Up whoever is at Lv 100. Exp. Candies never go past Lv 100; Rare Candies only for Lv 90–99 at Rank IV–V. Each button needs a confirm on the Mac and the phone.</div>`;
+      if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} → ${ROM[x.pk.ro.next]} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${ROM[x.pk.ro.next]} with ${x.pk.txt}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+      h += `</div>`; } }
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
     for (const x of R) {
@@ -16508,10 +16579,15 @@ const ElitePrep = (() => {
           }
         } else if (y.step === 'level') {
           const pos = line.indexOf(m.uid) + 1;
-          const cu = !y.away ? safe(() => CandyUp.one(m.uid), null) : null;
+          const cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null;
           const pc0 = cu && cu.give ? candNow(m.uid) : null;
-          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last)' : ''}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · ${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : ' · exact, nothing lost') : ` · then ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, Lv 90+ only)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank IV–V'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+        } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
+          // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, confirmed on the Mac AND the phone
+          const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
+          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROM[pk.ro.next]} with ${pk.txt}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up → ${ROM[pk.ro.next]} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
+          note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
           if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
@@ -16539,6 +16615,9 @@ const ElitePrep = (() => {
     if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
     if (a === 'ep-candy') { if (!d.sure && !window.confirm(d.ask || 'Feed these candies?')) return 'ok'; candyOk(d.uid, d.sig, !!phone); redraw(); return 'ok'; }
     if (a === 'ep-candy-cancel') { cand = null; redraw(); return 'ok'; }
+    if (a === 'ep-rank') { if (!d.sure && !window.confirm(d.ask || 'Rank it up?')) return 'ok'; twoOk('rank:' + d.uid, d.sig, !!phone, 'Rank Up', () => { const e = rankNow(d.uid, d.sig); if (e) Log.add('Rank Up: ' + e); }); redraw(); return 'ok'; }
+    if (a === 'ep-candy-all') { if (!d.sure && !window.confirm(d.ask || 'Feed them all?')) return 'ok'; twoOk('candy-all', d.sig, !!phone, 'Candy Up All', () => candyAll(d.sig)); redraw(); return 'ok'; }
+    if (a === 'ep-rank-all') { if (!d.sure && !window.confirm(d.ask || 'Rank them all up?')) return 'ok'; twoOk('rank-all', d.sig, !!phone, 'Rank Up All', () => rankAll(d.sig)); redraw(); return 'ok'; }
     if (a === 'ep-test') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (b && !res[kOf(b)]?.busy) { test(b); redraw(); } return 'ok'; }
     return 'ok';
   }
@@ -16575,8 +16654,9 @@ const ElitePrep = (() => {
   function boot() {
     const t = setInterval(() => { if (!Engine.ready()) return; clearInterval(t); try { mount(); } catch (e) { __h('eprep:mount', e); } }, 2000);
     setInterval(() => { try { if (isOpen && !(rootEl && rootEl.activeElement)) redraw(); } catch (__e) { __h('eprep:tick', __e); } }, 15_000); // levels change while it's open
+    setInterval(() => { try { tell(); } catch (__e) { __h('eprep:tell', __e); } }, 60_000); // beta.112: Lv 100 and 3 PM alerts
   }
-  return { boot, view, act, has, add, remove, rows, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
+  return { boot, view, act, has, add, remove, rows, round, tell, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
 window.__MEGA = { VERSION, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
