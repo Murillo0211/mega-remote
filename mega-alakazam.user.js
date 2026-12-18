@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.114
+// @version      4.0.0-beta.115
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.114';
+const VERSION = '4.0.0-beta.115';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8035,7 +8035,8 @@ var MegaStones;
       h += `<div class="card"><h3>Tastes</h3>`;
       if (!open || !TT) h += `<div class="dim">Pokéblock tastes open once Unova is unlocked.</div>`;
       else {
-        const bag = ['atk', 'def', 'spa', 'spd', 'spe'].map((k) => `${+safe(() => G.itemCount(TT.ITEM[k]), 0) || 0} ${COLOR[k]}`).join(' · ');
+        // beta.115 (Jimmy: "In rank up > tastes, I like to know how many rainbows I have"): Rainbow Pokéblocks (item mystery-candy) first
+        const bag = [`🌈 <b>${+safe(() => G.itemCount('mystery-candy'), 0) || 0}</b> Rainbow`, ...['atk', 'def', 'spa', 'spd', 'spe'].map((k) => `${+safe(() => G.itemCount(TT.ITEM[k]), 0) || 0} ${COLOR[k]}`)].join(' · ');
         const away = safe(() => G.S.link?.side === 'to' && G.S.link?.stash?.items, null);
         if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>Your Pokéblocks:</b> ${bag}${away ? ` <span class="warn">· you're on the ${esc(G.S.link.to)} side - your blocks are in the other side's bag until you go back</span>` : ''}</div>`;
