@@ -754,6 +754,7 @@ function mvSend(el, kind) {
   const tab = box.dataset.mvtab, data = { ...el.dataset };
   if (data.act === 'fold-card') { el.closest('.card')?.classList.toggle('folded'); return; }
   if (data.act === 'tab' && data.tab) { goTab(data.tab); window.scrollTo(0, 0); render(); return; } // a link to another of Mega's screens
+  if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(() => { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); }, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
