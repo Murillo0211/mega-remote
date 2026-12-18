@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Kinesis">
-<meta name="kbuild" content="1797577013">
+<meta name="apple-mobile-web-app-title" content="Helper">
+<meta name="kbuild" content="1797577350">
 <meta name="theme-color" content="#120f24">
-<title>Kinesis</title>
+<title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%237a5cff'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EK%3C/text%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -42,7 +42,7 @@ html.th-night {
 }
 
 /* 2.13 night for Mega's panel (Jimmy 2026-11-23: the ZGRay helper's look) - navy screen, mint accent.
-   Kinesis keeps th-night until it gets the same layout. */
+   Helper keeps th-night until it gets the same layout. */
 html.th-zg {
   --shell-hi:#21364a; --shell:#1d2c41; --shell-lo:#1b263d; --seam:#2c3b50; --on-shell:#e6edf8; --on-shell-dim:#93a8c2;
   --gold:#79dcba; --gold-lo:#5fc9a4; --on-gold:#102d29;
@@ -321,7 +321,7 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
 </style>
 </head>
 <body>
-<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Kinesis</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="uglab" title="Underground Lab: simulate teams on copies (nothing is sent)">Underground Lab</button><button class="zbtn" data-x="eprep" title="Elite Prep: the Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
+<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Helper</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="uglab" title="Underground Lab: simulate teams on copies (nothing is sent)">Underground Lab</button><button class="zbtn" data-x="eprep" title="Elite Prep: the Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
 <div class="tabs" id="tabs"></div>
 <main id="main"></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
@@ -816,7 +816,7 @@ function vSet() {
 const push = { st: null, busy: false };
 const standalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 async function pushState() {
-  if (!RELAY) return { can: false, why: 'Open Kinesis from your Mac\'s Tailscale address to use these alerts.' };
+  if (!RELAY) return { can: false, why: 'Open Helper from your Mac\'s Tailscale address to use these alerts.' };
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { can: false, why: standalone() ? 'This phone\'s browser can\'t get web alerts (iPhone needs iOS 16.4 or newer).' : 'On iPhone, alerts only work in the Home Screen app: in Safari tap Share → Add to Home Screen, then open Mega from that icon.' };
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -852,7 +852,7 @@ async function pushOn() {
   push.busy = false; refreshPush();
 }
 async function pushTest(quiet) {
-  try { const r = await (await fetch(RELAY + '/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Kinesis test alert ✓', body: 'Alerts from your Mac work on this phone.', tag: 'test' }) })).json(); if (!quiet || !r.sent) toast(r.sent ? `Test sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}` : 'Test not delivered: ' + (r.err || 'no phones')); }
+  try { const r = await (await fetch(RELAY + '/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Helper test alert ✓', body: 'Alerts from your Mac work on this phone.', tag: 'test' }) })).json(); if (!quiet || !r.sent) toast(r.sent ? `Test sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}` : 'Test not delivered: ' + (r.err || 'no phones')); }
   catch (e) { toast('Could not reach your Mac: ' + (e.message || e)); }
 }
 async function pushOff() {
@@ -1067,8 +1067,8 @@ function render() {
   setSub();
   if (GM.on) { gmShow(); return; }
   $('#tabs').innerHTML = pair ? tabList().map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'rank' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : '';
-  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Kinesis</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
-  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Kinesis</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
+  if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Helper</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
+  if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam &gt; <b>Settings</b> &gt; <b>Phone</b> &gt; <b>Helper</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
     <div class="dim" style="margin-top:10px">Or long-press the alert, copy its link and paste it here:</div><input type="text" id="pastePair" placeholder="https://murillo0211.github.io/mega-remote/#pair-…"><button class="btn gold" data-x="pastePair">Pair</button>
     <div class="dim" style="margin-top:10px">Once paired, bookmark this page or Share → Add to Home Screen: the pairing is saved in the link.</div></div>`; return; }
   if (!snap) { $('#main').innerHTML = `<div class="card">Waiting for the first update from your Mac… (Mega must be running with Phone Remote switched on)</div>${tab === 'set' ? vSet() : ''}`; return; }
@@ -1160,7 +1160,7 @@ document.addEventListener('click', async (e) => {
   if (x === 'pastePair') {
     const v = ($('#pastePair')?.value || '').trim(), i = v.indexOf('#pair-');
     try { const p = JSON.parse(new TextDecoder().decode(unb64u(i >= 0 ? v.slice(i + 6) : v))); if (!(p.s && p.c && p.k)) throw 0; store.set('mr-pair', p); pair = p; ck = null; history.replaceState(null, '', location.pathname + pairHash()); listen(); render(); toast('Paired ✓'); }
-    catch { toast('That isn\'t a Kinesis setup link'); }
+    catch { toast('That isn\'t a Helper setup link'); }
     return;
   }
   if (x === 'refresh') { lastWatch = 0; watchNow(true); toast('Asked your Mac for an update…'); return; }

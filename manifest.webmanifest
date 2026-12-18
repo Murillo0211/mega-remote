@@ -1,6 +1,6 @@
 {
-  "name": "Kinesis",
-  "short_name": "Kinesis",
+  "name": "Helper",
+  "short_name": "Helper",
   "description": "Mega Alakazam on your phone",
   "start_url": "./",
   "scope": "./",
