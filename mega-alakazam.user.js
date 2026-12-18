@@ -6361,7 +6361,7 @@ Views.now = (w, esc, fmtIn) => {
         if (P) {
           const H = P.have, any = H.big || H.xl || H.rare;
           out += `<div style="margin-top:8px;font-size:var(--t-s);line-height:1.5"><div><b>You have:</b> ${H.big} Candy Big · ${H.xl} Candy XL · ${H.rare} Rare Candy</div>`;
-          out += any ? `<div class="dim">Best use is shown under each Pokémon: each Rare Candy goes where it fills the most XP, and only on a level worth 5 Candy Big or more; Big and XL cover the rest. Feed the Big and XL first, then the Rare Candies.${P.spareRare > 0 ? ` Keep ${P.spareRare} Rare Cand${P.spareRare === 1 ? 'y' : 'ies'} for later.` : ''}${P.bigLeft || P.xlLeft ? ` Left over: ${P.bigLeft} Big, ${P.xlLeft} XL.` : ''}</div>` : '';
+          out += any ? `<div class="dim">Best use is shown under each Pokémon: each Rare Candy goes where it fills the most XP, and only on a level worth 5 Big Candies or more; Big and XL cover the rest. Feed the Big and XL first, then the Rare Candies.${P.spareRare > 0 ? ` Keep ${P.spareRare} Rare Cand${P.spareRare === 1 ? 'y' : 'ies'} for later.` : ''}${P.bigLeft || P.xlLeft ? ` Left over: ${P.bigLeft} Big, ${P.xlLeft} XL.` : ''}</div>` : '';
           out += `<div class="dim">With Candy Big only, all ${P.rows.length} need ${P.allBig.toLocaleString()} Big (₽${(P.allBig * (+E.read('Game.shopPrice', 96000, { id: 'exp-candy-big' }) || 96000)).toLocaleString()} in the Shop).</div>`;
           if (P.nextRare) out += `<div class="dim">One more Rare Candy would go to ${nm(P.nextRare.id)}: worth ${P.nextRare.big.toFixed(1)} Candy Big there.</div>`;
           out += `<div class="dim" style="font-size:var(--t-s)">Source: the game's own XP per level and candy values (a Rare Candy fills what the level still needs).</div></div>`;
@@ -7901,7 +7901,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
 {
   const KINDS = [['exp-candy-big', 'Big'], ['exp-candy-xl', 'XL'], ['exp-candy-m', 'M'], ['exp-candy-s', 'S']];
   const RARE_MIN_BIG = 5; // beta.122, Jimmy's "Add the rule" (Dec 18): destryyy's 12/18 Candy guide, best-balance line
-  const keepTxt = (r) => (r && r.keep > 0 ? `Keep ${r.keep} Rare Cand${r.keep === 1 ? 'y' : 'ies'} for later: ${r.zoneLv ? `Rare Candies start at Lv ${r.zoneLv} here (under it a level is worth less than ${RARE_MIN_BIG} Candy Big)` : `no level it has left is worth ${RARE_MIN_BIG} Candy Big`}` : '');
+  const keepTxt = (r) => (r && r.keep > 0 ? `keeps your ${r.keep} Rare Cand${r.keep === 1 ? 'y' : 'ies'} (${r.zoneLv ? `Rare starts at Lv ${r.zoneLv}` : `no level it has left is worth ${RARE_MIN_BIG} Big Candies`})` : '');
   const E = Engine, safe = (f, d) => { try { return f(); } catch { return d; } };
 
   // the fewest candies (largest first) that reach X XP, with the least spill past it; null if the bag can't
@@ -7923,8 +7923,9 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   // the old Elite Prep rule (Rank IV-V and Lv 90-99 only) is gone.
   function plans(extra, opt) {
     const G = safe(() => E.get('Game'), null); if (!G) return null; const xs = new Set(extra || []);
-    const bag = KINDS.map(([id, nm]) => ({ id, nm, n: +E.read('Game.itemCount', 0, id) || 0, v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
-    const rare = +E.read('Game.itemCount', 0, 'rare-candy') || 0;
+    const cnt = (id) => (opt && opt.bag ? +opt.bag[id] || 0 : +E.read('Game.itemCount', 0, id) || 0); // opt.bag: what is left after the Pokémon fed before this one (Candy Up All)
+    const bag = KINDS.map(([id, nm]) => ({ id, nm, n: cnt(id), v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
+    const rare = cnt('rare-candy');
     const expAll = bag.reduce((t, k) => t + k.n * k.v, 0);
     const thr = RARE_MIN_BIG * (+safe(() => G.expCandyXp('exp-candy-big'), 0) || 0); // XP one level must cost before a Rare Candy goes on it
     // Jimmy 2026-11-30: the training party of the Axsiom Plan / Battle XP comes first (ranked or not), then ranked Pokémon
@@ -7942,29 +7943,21 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
       const costOf = (j) => steps[j] - (j === 0 ? xp0 : 0);
       let zs = n; while (zs > 0 && costOf(zs - 1) >= thr) zs--;
       const maxR = thr > 0 ? Math.min(rare, n - zs) : 0, T = n - maxR; // T levels on Exp. Candies, then maxR Rare Candies
-      const ep = !!(opt && opt.ep), zoneLv = zs < n ? m.level + zs : null;
-      if (maxR > 0) { const f = T === 0 ? { use: {}, over: 0, xp: 0 } : fill(upTo(T), bag); if (f) best = { ...f, over: 0, rare: maxR, to: cap }; } // a spill carries into the Rare Candy's level - nothing lost
-      else if (!ep) { const f = fill(upTo(n), bag); if (f) best = { ...f, rare: 0, to: cap }; }
-      if (!best && ep) { // Elite Prep: Exp. Candies biggest first and never past where they are needed, so no XP is thrown away
+      const zoneLv = zs < n ? m.level + zs : null;
+      // One mix for Candy Up and Elite Prep (beta.122): Exp. Candies carry it T levels (to the switch level, or to the cap when no
+      // Rare Candy follows) with the fewest candies, biggest first; a spill only matters at the cap, and it is shown.
+      { const f = T === 0 ? { use: {}, over: 0, xp: 0 } : fill(upTo(T), bag); if (f) best = { ...f, over: maxR ? 0 : f.over, rare: maxR, to: cap }; }
+      if (!best) { // the bag can't carry it that far: everything that fits, biggest first, never past where it is needed
         const X = upTo(T), use = {}; let rem = X;
         for (const k of bag) { const c = Math.min(k.n, Math.floor(rem / k.v)); if (c) { use[k.id] = c; rem -= c * k.v; } }
         const got = X - rem; let L = 0; while (L < n && upTo(L + 1) <= got) L++;
-        const r = L >= zs ? Math.min(rare, n - L) : 0, to = m.level + L + r;
-        if (to <= m.level) { if (rare > 0) skip.push({ m, zoneLv, keep: rare }); continue; }
-        rows.push({ m, cap, party: party.has(m.uid), use, over: 0, rare: r, to, left: to >= cap ? 0 : r ? upTo(n) - upTo(to - m.level) : upTo(n) - got, gain: to - m.level, need: upTo(n), ep: true, zoneLv, keep: to < cap ? rare - r : 0 });
-        continue;
-      }
-      if (!best) { // can't get there: the highest level the bag reaches, landing exactly on a level line
-        let L = 0; while (L < n && upTo(L + 1) <= expAll) L++;
-        let f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 };
-        while (L > 0 && !f) { L--; f = L ? fill(upTo(L), bag) : { use: {}, over: 0, xp: 0 }; }
         const r = L >= zs ? Math.min(rare, n - L) : 0; // Rare Candies only once it stands on a level worth that much
-        best = { ...(f || { use: {}, over: 0 }), over: 0, rare: r, to: m.level + L + r };
+        best = { use, over: 0, rare: r, to: m.level + L + r, short: r ? 0 : upTo(n) - got };
       }
       best.zoneLv = zoneLv; best.keep = best.to < cap ? rare - best.rare : 0;
       if (best.to <= m.level) { if (rare > 0) skip.push({ m, zoneLv, keep: rare }); continue; }
       const lv = best.to - m.level; // what the plan leaves: Exp. Candies land on a level line (spill only past the cap)
-      rows.push({ m, cap, party: party.has(m.uid), ...best, left: best.to >= cap ? 0 : upTo(n) - upTo(lv), gain: lv, need: upTo(n) });
+      rows.push({ m, cap, party: party.has(m.uid), ...best, left: best.to >= cap ? 0 : best.short || upTo(n) - upTo(lv), gain: lv, need: upTo(n) });
     }
     // the ones your bag finishes come first, cheapest to finish first; then the rest, most levels first
     rows.sort((a, b) => b.party - a.party || (b.to === b.cap) - (a.to === a.cap) || (a.to === a.cap ? a.need - b.need : b.gain - a.gain) || (b.m.rank || 0) - (a.m.rank || 0));
@@ -8016,23 +8009,24 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
         const have = [...P.bag.map((k) => `${k.n} ${k.nm}`), `${P.rare} Rare`].join(' · ');
         if (last && Date.now() - last.at < 180_000) h += `<div class="${last.ok ? 'ok' : 'warn'}" style="font-weight:700;margin-bottom:6px">${last.ok ? 'Done: ' + esc(last.line) : 'Not fed: ' + esc(last.why)} <span class="dim" style="font-weight:400">(${new Date(last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})</span></div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
-        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">The Axsiom Plan / Battle XP training party first, then your other ranked Pokémon under their level cap, and exactly what to feed each. Feed the Exp. Candies first (biggest first), then the Rare Candies. A Rare Candy only goes on a level worth ${RARE_MIN_BIG} Candy Big or more; Exp. Candies cover the levels below. Each line assumes your whole bag, so feeding one changes the others.</div>`;
+        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">What to feed each Pokémon from your bag: Exp. Candies up to the switch level, then Rare Candies.</div>`;
         if (P.sw && P.sw.some((l) => l != null)) h += `<div style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px"><b>Switch to Rare Candies at:</b> ${[1, 2, 3, 4, 5].filter((rk) => P.sw[rk] != null).map((rk) => `Rank ${rk} Lv ${P.sw[rk]}`).join(' · ')}${P.sw[0] != null ? ` · unranked Lv ${P.sw[0]}` : ''} <span class="dim">(game's XP per level)</span></div>`;
-        if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.${P.rare > 0 && P.skip.length ? ` Keep ${P.rare} Rare Cand${P.rare === 1 ? 'y' : 'ies'} for later: none of them is on a level worth ${RARE_MIN_BIG} Candy Big or more yet.` : ''}` : 'All your ranked Pokémon are at their level cap.'}</div>`;
+        if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.${P.rare > 0 && P.skip.length ? ` Keep your ${P.rare} Rare Cand${P.rare === 1 ? 'y' : 'ies'} for later: none of them is on a level worth ${RARE_MIN_BIG} Big Candies or more yet.` : ''}` : 'All your ranked Pokémon are at their level cap.'}</div>`;
         for (const r of P.rows) {
           const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
           const done = r.to >= r.cap;
           const spill = done && r.over > 0 ? ` · ${r.over.toLocaleString()} XP past Lv ${r.cap} is lost` : (done ? ' · exact, nothing lost' : '');
           const rareAt = r.rare ? ` <span class="dim">(Exp. Candies to Lv ${r.to - r.rare}, then Rare to Lv ${r.to})</span>` : '';
+          const kt = keepTxt(r);
           if (r === P.rows[0] && r.party) h += `<div style="margin-top:8px;font-weight:700">In the training party</div>`;
           if (!r.party && (r === P.rows[0] || P.rows[P.rows.indexOf(r) - 1].party)) h += `<div style="margin-top:10px;font-weight:700">Other ranked Pokémon</div>`;
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id)}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm(r.m)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level} → </span><b class="${done ? 'ok' : ''}">${r.to}</b>${done ? '' : ` <span class="dim">of ${r.cap}</span>`}`
             + `<div style="font-size:var(--t-s)"><b>Feed ${give}</b>${rareAt}<span class="dim">${spill}</span></div>`
-            + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + (keepTxt(r) ? `<div class="dim" style="font-size:var(--t-s)">${esc(keepTxt(r))}</div>` : '') + `</div>`
+            + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + (kt ? `<div class="dim" style="font-size:var(--t-s)">${esc(kt[0].toUpperCase() + kt.slice(1))}</div>` : '') + `</div>`
             + `<button class="btn sm gold" data-act="candy-feed" data-uid="${esc(r.m.uid)}" data-sig="${sigOf(r)}" data-ask="${esc(`Feed ${D[r.m.id]?.name || 'it'} ${give}? Lv ${r.m.level} to ${r.to}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Feed</button></div>`;
         }
         if (P.rows.length && P.none > 0) h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">${P.none} more ranked Pokémon can't go up a level with these candies.</div>`;
-        h += `<div class="dim" style="margin-top:6px;font-size:var(--t-s)">Source: the game's own XP per level, level caps and candy values (a Rare Candy fills what the level still needs). The ${RARE_MIN_BIG} Candy Big line is from destryyy's Candy / Rank Up guide of Dec 18.</div>`;
+        h += `<details style="margin-top:8px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">The Axsiom Plan / Battle XP training party comes first, then your other ranked Pokémon under their level cap. Feed the Exp. Candies first (biggest first), then the Rare Candies. A Rare Candy fills one level whatever it costs, so it only goes on a level worth ${RARE_MIN_BIG} Big Candies or more; Exp. Candies cover the levels below. When the bag can't reach the switch level, everything that fits is fed and the Rare Candies are kept. Each line assumes your whole bag, so feeding one changes the others. Source: the game's own XP per level, level caps and candy values; the ${RARE_MIN_BIG} Big Candies line is from destryyy's Candy / Rank Up guide of Dec 18.</div></details>`;
       }
       h += `</div>`;
     } catch (e) { h = `<div class="card"><h3>Candy Up</h3><div class="dim">Couldn't work it out: ${esc(String(e?.message || e))}</div></div>`; }
@@ -8046,7 +8040,8 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
     const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
     return { ...r, give, sig: sigOf(r), last, keepTxt: keepTxt(r) };
   }
-  var CandyUp = { plans, feed, one }; // reached from 90-main and 60-ui
+  const bagNow = () => Object.fromEntries([...KINDS.map(([id]) => id), 'rare-candy'].map((id) => [id, +E.read('Game.itemCount', 0, id) || 0]));
+  var CandyUp = { plans, feed, one, bagNow }; // reached from 90-main and 60-ui
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -16868,16 +16863,19 @@ const ElitePrep = (() => {
   // the Rank-Up Round (Jimmy: "I wait until 3pm because they won't hit level 100 before then. So I just candies and then
   // let dailies run"): who can reach Lv 100 with Exp. Candies now, and who is at Lv 100 with the gems to rank up
   function round() {
-    const all = mons(), aw = away(), cs = [], rs = [], seen = new Set();
+    const all = mons(), aw = away(), cs = [], rs = [], seen = new Set(), bag = safe(() => CandyUp.bagNow(), {}); let wait = 0;
     for (const b of list) for (const r of rows(b, all, aw) || []) {
       if (!r.m || r.away || seen.has(r.m.uid)) continue; seen.add(r.m.uid);
-      if (r.step === 'level' && r.rank < 5) { const cu = safe(() => CandyUp.one(r.m.uid, EP), null); if (cu && cu.give && cu.to >= cu.cap) cs.push({ m: r.m, cu }); }
+      if (r.step === 'level' && r.rank < 5) { // beta.122: in list order, each one planned with what the ones before it leave in the bag
+        const cu = safe(() => CandyUp.one(r.m.uid, { ep: true, bag }), null);
+        if (cu && cu.give && cu.to >= cu.cap) { cs.push({ m: r.m, cu }); for (const [id, c] of Object.entries(cu.use || {})) bag[id] = (bag[id] || 0) - c; bag['rare-candy'] = (bag['rare-candy'] || 0) - (cu.rare || 0); }
+        else { const full = safe(() => CandyUp.one(r.m.uid, EP), null); if (full && full.give && full.to >= full.cap) wait++; } }
       if (r.step === 'rank' && r.lv >= 100) { const pk = rankPick(r.m); if (pk && pk.k) rs.push({ m: r.m, pk }); }
     }
-    return { cs, rs, sigC: cs.map((x) => x.m.uid + ':' + x.cu.sig).join(','), sigR: rs.map((x) => `${x.m.uid}:${+x.m.rank || 0}|${x.pk.split}`).join(',') };
+    return { cs, rs, wait, sigC: cs.map((x) => x.m.uid + ':' + x.cu.to).join(','), sigR: rs.map((x) => `${x.m.uid}:${+x.m.rank || 0}|${x.pk.split}`).join(',') };
   }
   function candyAll(sig) {
-    const R = round(); if (R.sigC !== sig) return Log.add('Candy Up All: the plan changed (candies or levels moved) - nothing fed, check Elite Prep');
+    const R = round(); if (R.sigC !== sig) return Log.add('Candy Up All: who can reach Lv 100 changed (candies or levels moved) - nothing fed, check Elite Prep');
     for (const x of R.cs) { const r = safe(() => CandyUp.feed(x.m.uid, x.cu.sig, EP), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) { Log.add(`Candy Up All: stopped at ${nm(x.m.id)} - ${r.why}`); return; } }
   }
   function rankAll(sig) {
@@ -17028,7 +17026,7 @@ const ElitePrep = (() => {
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
       h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up. Every button asks you to confirm.</div>`;
-      if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+      if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100, in this order:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}${Q.wait ? ` <span class="dim">· ${Q.wait} more wait${Q.wait === 1 ? 's' : ''}: the bag runs out first</span>` : ''}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100, in this order? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to Rank ${x.pk.ro.next} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       h += `</div>`; } }
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
@@ -17069,8 +17067,8 @@ const ElitePrep = (() => {
           const pos = line.indexOf(m.uid) + 1;
           const cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null;
           const pc0 = cu && cu.give ? candNow(m.uid) : null;
-          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, only on levels worth 5 Candy Big or more)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-          note = (cu && !cu.give && cu.keepTxt ? `<div class="dim" style="font-size:var(--t-xs)">${esc(cu.keepTxt)}</div>` : '') + (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${cu.keepTxt ? ' · ' + esc(cu.keepTxt) : ''}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${ovr.includes(m.uid) ? ' <span class="dim">· your pick, always on the team</span>' : ''}${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, only on levels worth 5 Big Candies or more)' : ''}. ${cu.over > 0 ? `${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : `Nothing goes past Lv ${cu.cap}`}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+          note = (cu && !cu.give && cu.keepTxt ? `<div class="dim" style="font-size:var(--t-xs)">${esc(cu.keepTxt)}</div>` : '') + (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · to Lv ${cu.cap} · ${cu.over.toLocaleString()} XP past it is lost` : ' · lands on Lv ' + cu.cap + ', nothing lost') : ` · to Lv ${cu.to}${cu.keepTxt ? ' · ' + esc(cu.keepTxt) : ''}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${ovr.includes(m.uid) ? ' <span class="dim">· your pick, always on the team</span>' : ''}${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
         } else if (y.step === 'rank' && awayTxt(m.uid)) {
           note = `<span class="warn">${esc(awayTxt(m.uid))}</span> <span class="dim">· Rank Up when it's back in your PC</span>`; // beta.113 (Lugia "Not found.")
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
@@ -17103,7 +17101,7 @@ const ElitePrep = (() => {
       { const tm = taskMsg[key]; if (tm && Date.now() - tm.at < 120_000) h += `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:6px;font-size:var(--t-s)">${esc(tm.m)}</div>`; } // the last Add to Queue answer, on the Mac and the phone alike
       h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : addShown ? '' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
     }
-    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; a Rare Candy only goes on a level worth 5 Candy Big or more (from Lv 90 at Rank 1 down to Lv 66 at Rank 5, by the game's XP per level), and the rest are kept for later. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
+    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; a Rare Candy only goes on a level worth 5 Big Candies or more (from Lv 90 at Rank 1 down to Lv 66 at Rank 5, by the game's XP per level), and the rest are kept for later. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
   }
   // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
