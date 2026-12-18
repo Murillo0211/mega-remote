@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.106
+// @version      4.0.0-beta.107
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.106';
+const VERSION = '4.0.0-beta.107';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -522,6 +522,12 @@ const World = (() => {
  * New vs 4.x: MOVE_RECHARGE (Hyper Beam & co. skip the next action) and MULTI_HIT.
  * Every prediction is meant to be held against Recorder data (see Analyse).
  * ------------------------------------------------------------------------------------------- */
+// beta.107: the game allows ONE Mega per team (it drops the rest when the team is set). Jimmy now has several Mega-
+// Evolved copies, and the team searches (League, gym plans) kept picking two - which the engine scores as a loss, so
+// every Elite League tier and the AZ gym plan read 0% at 7:01 PM Dec 17. Every search now keeps to one Mega.
+let MEGA_IDS = null;
+function isMegaId(id) { if (!MEGA_IDS) { try { MEGA_IDS = new Set((Engine.get('FORMS')?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)); } catch { return false; } if (!MEGA_IDS.size) { MEGA_IDS = null; return false; } } return MEGA_IDS.has(+id); }
+const megaN = (ids) => ids.reduce((n, id) => n + (isMegaId(id) ? 1 : 0), 0);
 const Sim = (() => {
   const E = Engine;
   const G = () => E.ns();
@@ -1178,6 +1184,7 @@ const Sim = (() => {
   // win chance of `team` against a gym leader's `foes` over `runs` seeded fights (same seeds = same answer)
   function gymEval(team, foes, gym, runs = 80, seed = 1) {
     if (!team.length || !foes.length) return { win: 0, rounds: 0 };
+    if (megaN(team.map((m) => m.id)) > 1) return { win: 0, rounds: 0 }; // beta.107: two Megas can't be one team (the engine agrees)
     const st = gymSetup(team, foes, gym);
     let w = 0, rounds = 0;
     for (let i = 0; i < runs; i++) { const r = gymRun(st, mulberry(seed * 7919 + i * 104729)); if (r.win) w++; rounds += r.rounds; }
@@ -1188,6 +1195,7 @@ const Sim = (() => {
   // everyone still standing). Returns the chance to beat the leader at the end and the HP the team arrives with.
   function gymChain(team, stages, foes, gym, runs = 60, seed = 1) {
     if (!team.length || !foes.length) return { win: 0, arrive: 0, survive: 0 };
+    if (megaN(team.map((m) => m.id)) > 1) return { win: 0, arrive: 0, survive: 0 }; // beta.107: one Mega per team
     const heal = num('BERRY_HEAL', 0.25);
     const sets = stages.map((s) => (s.berry ? null : gymSetup(team, s.foes, { plain: s.plain || 1 })));
     const boss = gymSetup(team, foes, gym);
@@ -1832,7 +1840,14 @@ const GameSim = (() => {
   let snapX = null, snapAt = 0, snapK = '';
   const labOn = () => { try { return Lab.usable(); } catch { return false; } };
   const snapLab = () => { let k = ''; try { k = String(GoalKit.allOn()); } catch (__e) { __h('36-gamesim:lab0', __e); } if (snapX && k === snapK && Date.now() - snapAt < 5000) return snapX; snapX = snapshot(); snapAt = Date.now(); snapK = k; return snapX; };
+  // beta.107: a fight on a save that isn't loaded yet, or with none of the team in it, used to count as a loss (0%):
+  // it now stops with the reason and the task asks again later
+  function settle(uids, base) {
+    const S = base || E.get('Game').S; if (!S || !(S.mons || []).length) throw new Error('the save is not loaded yet');
+    if (uids && uids.length && !uids.some((u) => (S.mons || []).some((m) => m.uid === u))) throw new Error("none of that team is in the save yet - it waits");
+  }
   async function labRaw(kind, foe, tier, uids, n, base, pv = 0) {
+    if (kind !== 'tower') settle(kind === 'candy' ? null : uids, base);
     if (!labOn() || megaOver(uids, base)) return null;
     try { const r = await Lab.batch(kind, foe, tier, uids, n, base, pv ? { preview: pv } : {}); if (r && r.cut) for (let i = 0; i < r.cut; i++) cutRun(); return r; }
     catch (e) { if (/would not start/.test(String(e && e.message))) throw new Error(kind === 'elite' ? 'the game would not start that tier in the simulator' : 'the game would not open that zone in the simulator'); __h('36-gamesim:lab1', e); return null; }
@@ -1850,6 +1865,7 @@ const GameSim = (() => {
   let megaSet = null;
   const megaOver = (uids, base) => { try { if (!megaSet) megaSet = new Set((E.get('FORMS')?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)); const by = new Map((base || E.get('Game').S).mons.map((m) => [m.uid, +m.id])); let n = 0; for (const u of uids) if (megaSet.has(by.get(u))) n++; return n > 1; } catch { return false; } };
   function eliteOnce(foe, tier, uids, base) {
+    settle(uids, base);
     if (megaOver(uids, base)) return { win: false, left: 1, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
@@ -1904,6 +1920,7 @@ const GameSim = (() => {
   // caught so the zone opens like the first time; a try ends with a KO (the game throws a Ball: 'capture')
   // or a wipe ('zoneLoop' / 'defeat').
   function zoneOnce(foe, uids, base) {
+    settle(uids, base);
     if (megaOver(uids, base)) return { win: false, left: 1, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
@@ -2032,6 +2049,7 @@ const GameSim = (() => {
   // ---- Elite League (2.16.3): one try = the League run of `reg` at `tier` until a wipe (the game then starts
   // over from the first leader) or the run is won. Returns how many leaders fell and whether it was won.
   function leagueOnce(reg, tier, uids, base) {
+    settle(uids, base);
     if (megaOver(uids, base)) return { won: false, beat: 0, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
@@ -2099,6 +2117,7 @@ const GameSim = (() => {
   // gym in the game's own engine - from the Pokémon Center before it (the trainers in between wear the team down,
   // as in the real run) to the leader. A win is the chapter ending ('chapterEnd'), a loss the game's 'defeat'.
   function gymOnce(ch, uids, base) {
+    settle(uids, base);
     if (megaOver(uids, base)) return { win: false, steps: 0 };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
@@ -2140,6 +2159,7 @@ const GameSim = (() => {
   // a 'capture' or a calm/spirit 'fled'); a loss is 'fled' with lost:true (or 'defeat' for a chapter boss); a 'fled'
   // without lost (the fight stalled) is not a win.
   function staticOnce(ch, foe, uids, base) {
+    settle(uids, base);
     if (megaOver(uids, base)) return { win: false, steps: 0, ok: true };
     const G = E.get('Game'), A = E.get('Adventure');
     const x = structuredClone(base || G.S);
@@ -3491,22 +3511,25 @@ const DayCare = (() => {
   }
   // ---- alert: egg ready (once per egg) ----
   let told = (() => { try { return JSON.parse(localStorage.getItem(DONE) || '[]'); } catch { return []; } })();
-  let hatching = false;
+  let hatching = false, lastHatch = '';
   function check() {
     if (!E.ready()) return;
     const d = info(), ready = d.eggs.filter((e) => e.ready && !told.includes(e.uid));
+    // beta.107 (Jimmy: "why isn't auto-collect ready eggs working?"): auto-collect hatches EVERY ready egg. Before, an egg
+    // that came ready during a fight got its alert, landed on the alert list, and auto-collect skipped it from then on.
+    const ripe = d.eggs.filter((e) => e.ready);
     // auto-collect (2.13.14, Jimmy's switch on the Day Care tab): hatch ready eggs by itself, never inside a
     // Legendary zone, league, tower or raid (the game's own hatch call, like the Hatch button)
-    if (ready.length && autoOn() && !(typeof GameMode !== 'undefined' && GameMode.on())) {
+    if (ripe.length && autoOn() && !(typeof GameMode !== 'undefined' && GameMode.on())) {
       const a = E.get('Game.S')?.adv || {};
       if (!(a.zone || a.league || a.tower || a.raid || a.event)) {
-        if (!hatching) { hatching = true; hatch().then((r) => { Log.add(`Day Care auto-collect: ${r}`);
+        if (!hatching) { hatching = true; hatch().then((r) => { if (r !== lastHatch || !/^the game didn't/.test(r)) Log.add(`Day Care auto-collect: ${r}`); lastHatch = r;
           if (/^hatched/.test(r)) { try { Notify.send('egg', `Day Care: ${r}`, 'Auto-collect hatched it - it is in your PC'); } catch (__e) { __h('57-daycare:35', __e); } told = [...told, ...ready.map((e) => e.uid)]; try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:35', __e); } }
         }).finally(() => { hatching = false; }); }
         return; // auto-collect has it (the game's server answers in a moment)
       }
     }
-    if (ready.length) {
+    if (ready.length && !autoOn()) { // with auto-collect on, it hatches them once the fight is over - no "open the Day Care" alert
       const n = ready.map((e) => name(e.id) + (e.shinyParent ? ' ✨' : ''));
       Notify.send('egg', ready.length === 1 ? `${n[0]} egg is ready to hatch` : `${ready.length} eggs are ready to hatch`, ready.length === 1 ? 'Open the Day Care to hatch it' : n.join(', '));
     }
@@ -3579,7 +3602,7 @@ const DayCare = (() => {
     Log.add(`Day Care: filled the incubator - ${laid.length} egg${laid.length === 1 ? '' : 's'}${laid.length ? ` (${laid.join(', ')})` : ''}, used ${txt}; stopped: ${why}`);
     return { ok: true, laid, used, why };
   }
-  return { info, boot, left, name, hatch, autoOn, setAuto, fill, filling: () => filling };
+  return { info, boot, left, name, hatch, autoOn, setAuto, fill, filling: () => filling, check };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -8208,15 +8231,15 @@ const EliteSim = (() => {
     // greedy: add the Pokémon that helps most, slot by slot
     while (team.length < Math.min(6, pool.length)) {
       let pick = null, pr = null;
-      for (const m of pool) { if (team.includes(m)) continue; const r = rate(each([...team, m], 24)); if (!pr || better(r, pr)) { pick = m; pr = r; } await tick(); }
-      team.push(pick); best = pr;
+      for (const m of pool) { if (team.includes(m) || megaN([...team, m].map((x) => x.id)) > 1) continue; const r = rate(each([...team, m], 24)); if (!pr || better(r, pr)) { pick = m; pr = r; } await tick(); }
+      if (!pick) break; team.push(pick); best = pr;
     }
     // swaps: try every outside Pokémon in every slot, keep any that raises the odds (2 passes)
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
       for (let i = 0; i < team.length; i++) for (const m of pool) {
         if (team.includes(m)) continue;
-        const t2 = team.slice(); t2[i] = m; const r = rate(each(t2, 24));
+        const t2 = team.slice(); t2[i] = m; if (megaN(t2.map((x) => x.id)) > 1) continue; const r = rate(each(t2, 24));
         if (better(r, best)) { team = t2; best = r; moved = true; }
         await tick();
       }
@@ -8234,7 +8257,7 @@ const EliteSim = (() => {
           let moved = false;
           for (let i = 0; i < cur.team.length; i++) for (const m of outs) {
             if (cur.team.includes(m)) continue;
-            const t2 = cur.team.slice(); t2[i] = m;
+            const t2 = cur.team.slice(); t2[i] = m; if (megaN(t2.map((x) => x.id)) > 1) continue;
             const q = await GameSim.league(reg, tier, uidsOf(t2), 10, N); if (sc(q) < sc(cur.r) - 0.05) continue;
             const r = await GameSim.league(reg, tier, uidsOf(t2), 24, N); if (sc(r) > sc(cur.r) + 0.02) { cur = { team: t2, r }; moved = true; }
           }
@@ -8607,6 +8630,7 @@ const GymPlan = (() => {
   // best 6 from `pool` (entries with .mon) against the gym; yields every few estimates
   async function search(pool, G, budget, tick) {
     const foes = G.foes, P = effP(G.power), sp = (x) => Sim.species(x.mon);
+    const gid = (x) => +(x.mon?.id ?? x.id); // beta.107: one Mega per team
     // graded score: the estimate at the gym's full power falls off a cliff (a whole box can read 0% against a
     // 1.2 gym and 100% at plain strength), so each team is also scored at power levels in between: a team that
     // still wins when the gym is stronger ranks higher, even when every team reads 0% at full power
@@ -8638,7 +8662,7 @@ const GymPlan = (() => {
       while (greedy.length < 6) {
         let b = null, bv = -Infinity;
         for (const x of pool) {
-          if (greedy.includes(x) || greedy.some((y) => sp(y) === sp(x))) continue;
+          if (greedy.includes(x) || greedy.some((y) => sp(y) === sp(x)) || megaN([...greedy, x].map(gid)) > 1) continue;
           const k = kOf(x), ready = 0.5 + 0.5 * Math.min(1, (x.from?.level ?? x.mon.level) / Math.max(1, x.mon.level));
           const v = k.reduce((a, v, i) => a + Math.log1p(c[i] + v) - Math.log1p(c[i]), 0) + 1e-6 * k.reduce((a, v) => a + v, 0) * ready - (x.kind === 'catch' ? 0.05 : 0);
           if (v > bv) { bv = v; b = x; }
@@ -8653,11 +8677,11 @@ const GymPlan = (() => {
     const shuffle = (a, seed) => { const rnd = Sim.mulberry(seed * 7919 + 17), b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
     let best = null, bs = -1;
     for (let r = 0; r < 3 && n < budget; r++) {
-      let t = r === 0 && greedy.length ? [...greedy] : shuffle(top, r).filter((x, i, a) => a.findIndex((y) => sp(y) === sp(x)) === i).slice(0, 6);
+      let t = r === 0 && greedy.length ? [...greedy] : shuffle(top, r).filter((x, i, a) => a.findIndex((y) => sp(y) === sp(x)) === i).filter((x, i, a) => !isMegaId(gid(x)) || a.findIndex((y) => isMegaId(gid(y))) === i).slice(0, 6);
       let s = await obj(t), imp = true, pass = 0;
       while (imp && n < budget && pass++ < 2) {
         imp = false;
-        for (let i = 0; i < t.length; i++) for (const x of top) { if (t.includes(x)) continue; const t2 = [...t]; t2[i] = x; if (new Set(t2.map(sp)).size < t2.length) continue; const s2 = await obj(t2); if (s2 > s) { t = t2; s = s2; imp = true; } }
+        for (let i = 0; i < t.length; i++) for (const x of top) { if (t.includes(x)) continue; const t2 = [...t]; t2[i] = x; if (new Set(t2.map(sp)).size < t2.length || megaN(t2.map(gid)) > 1) continue; const s2 = await obj(t2); if (s2 > s) { t = t2; s = s2; imp = true; } }
       }
       if (s > bs) { bs = s; best = t; }
     }
@@ -8667,7 +8691,7 @@ const GymPlan = (() => {
       // exact form first; else the same family (a Weepinbell waiting on its Leaf Stone stands in for Victreebel)
       const t = ids.map((gid) => pool.find((x) => guideId(x.id) === gid) || pool.find((x) => fam(x.id).includes(gid))).filter(Boolean);
       if (t.length < 5) continue;
-      for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x))) t.push(x); }
+      for (const x of [...(best || []), ...top]) { if (t.length >= 6) break; if (!t.includes(x) && !t.some((y) => sp(y) === sp(x)) && megaN([...t, x].map(gid)) <= 1) t.push(x); }
       // Mega's score only looks at the gym fight; the guide's team was picked for the whole chapter (Fairy Badge: Mega's
       // own pick lost on the routes before Valerie), so it wins unless Mega's model scores it under 40% of its own best (beta.97: at Team Flare the model put
       // Garchomp + Relicanth ahead, while the whole chapter in the game's engine gave the Discord team 5 of 40 and others 0)
@@ -16465,7 +16489,7 @@ const ElitePrep = (() => {
   return { boot, view, act, has, add, remove, rows, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
-window.__MEGA = { VERSION, ElitePrep, DcCycle, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
