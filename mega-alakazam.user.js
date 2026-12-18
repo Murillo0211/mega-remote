@@ -7375,7 +7375,7 @@ const DcCycle = (() => {
   const shinyIn = () => picks().some((p) => p.inCare); // a priority shiny is laying (put in by Mega or by Jimmy)
   const ripeN = () => (P().eggs || []).filter((e) => safe(() => !!E.read('Game.eggReady', false, e), false)).length;
   // the Pokémon laying now that aren't shiny (Ditto aside): each egg's parent is random among the layers, so these lower the odds
-  const plainLayers = () => (safe(() => E.read('Game.pensionLayers', []), []) || []).map((x) => x?.mon || x).filter((m) => m && !m.shiny && !/ditto/i.test(D()[m.id]?.name || ''));
+  const plainLayers = () => (safe(() => E.read('Game.pensionLayers', []), []) || []).map((x) => x?.mon || x).filter((m) => m && !m.shiny && +m.id !== 132 && !/ditto/i.test(D()[m.id]?.name || '')); // Ditto never (it's needed for the eggs)
   // beta.109 (Game Reader): with the incubator full the game saves up the next egg and lays it the moment a hatch frees a
   // slot. So before auto-collect hatches, the priority shinies go in first and that egg comes from a shiny parent.
   // beta.109 (Jimmy tapped "Ask each time"): a Pokémon that isn't shiny and is laying is never taken out by Mega on its own.
@@ -7487,7 +7487,7 @@ const DcCycle = (() => {
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
       <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
       <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
-    if (plain.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(plain.map(nm).join(', '))} ${plain.length === 1 ? 'is' : 'are'} laying too and ${plain.length === 1 ? "isn't" : "aren't"} shiny. Each egg's parent is random among the layers (game code), so some eggs come from ${plain.length === 1 ? 'it' : 'them'} at 1 in 512 instead of 1 in 16. Mega only takes ${plain.length === 1 ? 'it' : 'them'} out when you tap and confirm.<div>${plain.map((m) => `<button class="btn sm gold" data-act="dc-out" data-uid="${esc(m.uid)}" data-ask="${esc(`Take ${nm(m)} out of the Day Care?
+    if (plain.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(plain.map(nm).join(', '))} ${plain.length === 1 ? "isn't shiny and is laying too: its eggs are" : "aren't shiny and are laying too: their eggs are"} 1 in 512 shiny instead of 1 in 16 (the game picks each egg's parent at random among the Pokémon laying). Mega takes ${plain.length === 1 ? 'it' : 'them'} out only when you tap and confirm.<div>${plain.map((m) => `<button class="btn sm gold" data-act="dc-out" data-uid="${esc(m.uid)}" data-ask="${esc(`Take ${nm(m)} out of the Day Care?
 
 It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:auto;margin:4px 6px 0 0">Take ${esc(nm(m))} Out</button>`).join('')}</div></div>`;
     const quiet = others.filter((m) => !plain.some((x) => x.uid === m.uid));
