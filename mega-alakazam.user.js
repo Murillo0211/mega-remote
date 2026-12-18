@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.98
+// @version      4.0.0-beta.99
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.98';
+const VERSION = '4.0.0-beta.99';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1327,6 +1327,10 @@ const Lab = (() => {
     // storage or network, and the feed post (News.share), leaderboard (Tower.flush / Cloud.tower), eggs (Cloud.towerEgg),
     // Update.between and Game.save are stubbed for the run anyway (Game Reader, v0.6.26). r.left = floors reached.
     if (kind === 'tower') { if (typeof location === 'undefined' || location.origin !== 'null') return { ok: false, win: false, left: 0, steps: 0, cut: false, ev: 0, h: 0, why: 'the Battle Tower is only simulated in the sealed copy' }; x.tower = Object.assign({}, x.tower || {}); x.tower.run = null; x.tower.queue = []; }
+    // 4.0.0-beta.99: kind 'wboss' = one World Boss attack worked out by the game's own WorldBoss.plan(team, boost, roll) on the
+    // copy (team = the Pokémon objects for uids, boost = tier: 1, 1.5 or 2; roll = foe / 1000, or the game's own random roll
+    // when foe < 0). Nothing is sent: plan only works the numbers out (WorldBoss.attack is what sends). r.left = damage.
+    if (kind === 'wboss') { var wr = { ok: false, win: false, left: 0, steps: 0, cut: false, ev: 0, h: 0 }; sandbox(x, function () { try { var S0 = G.S, ms = uids.map(function (u) { return (S0.mons || []).find(function (m) { return m.uid === u; }); }).filter(Boolean); if (!ms.length || !a.WorldBoss || typeof a.WorldBoss.plan !== 'function') return; var p = foe < 0 ? a.WorldBoss.plan(ms, +tier || 1) : a.WorldBoss.plan(ms, +tier || 1, foe / 1000); wr.left = Math.round(+p.dmg || 0); wr.steps = Math.round(+p.dur || 0); wr.ok = isFinite(wr.left); } catch (e) {} }); return wr; }
     if (kind === 'candy') { x.candy = Object.assign({}, x.candy || {}); cday = x.candy.__day || null; delete x.candy.__day; x.candy.played = null; x.candy.runs = 0; x.candy.run = null; x.eventTeams = x.eventTeams || {}; x.eventTeams.candy = uids.slice(); }
     else if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
     else if (x.dex) delete x.dex[foe];
@@ -1481,7 +1485,7 @@ const Lab = (() => {
     };
     // which copy to fight on for this team: light when 2 seeded fights match the full copy event for event
     var copyFor = function (a, kind, foe, tier, uids) {
-      if (kind === 'candy' || kind === 'tower') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
+      if (kind === 'candy' || kind === 'tower' || kind === 'wboss') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
       var key = saveN + '|' + kind + '|' + foe + '|' + tier + '|' + uids.join(',');
       if (key in slimOk) return slimOk[key];
       var out = { save: save, slim: false };
@@ -1676,7 +1680,7 @@ const Lab = (() => {
   // fights can be played ahead of time. The game's page cannot start that fight, so there is no same-engine test for a
   // preview - the result says preview: true and is never used by Mega's own tasks.
   async function batch(kind, foe, tier, uids, n, base, opt = {}) {
-    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower') return null;
+    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower' && kind !== 'wboss') return null;
     const run = lock.then(async () => {
       let bs = await pool(); if (!bs) return null;
       const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
@@ -1687,7 +1691,7 @@ const Lab = (() => {
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
-      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' || kind === 'tower' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' || kind === 'tower' || kind === 'wboss' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
       if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const again = !!av?.retry; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4, again); av = ag === true ? { ok: true } : ag === false ? (again ? { ok: false } : { ok: false, wait: Date.now() + 60_000, retry: 1 }) : { ok: false, wait: Date.now() + 2 * 60_000, retry: av?.retry }; agreedK.set(ak, av); } // 4.0.0-beta.91: a mismatch is tested once more a minute later before the boss stays on the page // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
@@ -2147,7 +2151,17 @@ const GameSim = (() => {
     const fl = r.left.slice().sort((x, y) => x - y), at = (p) => fl[Math.min(fl.length - 1, Math.floor(p * fl.length))];
     return { n: fl.length, avg: fl.reduce((t, x) => t + x, 0) / fl.length, med: at(0.5), bad: at(0.25), min: fl[0], floors: fl, cut: r.cut || 0 };
   }
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, tower, sandbox, sealLog, labRaw, labOn };
+  // World Boss (beta.99): one attack's damage from the game's own WorldBoss.plan, in the sealed copy: roll 0 (low end),
+  // roll 1 (top, WorldBoss.cap) and n attacks on the game's own random roll (the average = expected damage).
+  // Returns { n, avg, lo, hi, dur, boost } or null when the sealed copy is off.
+  async function wboss(uids, boost = 1, n = 40) {
+    if (!labOn() || !uids || !uids.length) return null;
+    const base = { ...snapLab() };
+    const [lo, hi, rr] = [await labRaw('wboss', 0, boost, uids, 1, base), await labRaw('wboss', 1000, boost, uids, 1, base), await labRaw('wboss', -1, boost, uids, n, base)];
+    if (!lo?.n || !hi?.n || !rr?.n) return null;
+    return { n: rr.n, avg: rr.left.reduce((t, x) => t + x, 0) / rr.left.length, lo: lo.left[0], hi: hi.left[0], boost };
+  }
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, tower, wboss, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -4116,8 +4130,8 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'mraid') {
     const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
     const H = MegaRaidHunt, pick = mrG ? (mrG.keys || []) : (ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]));
-    h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
-    for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(r.key)}</div></label>`; }
+    h += `<div class="note dim">After the Kalos League each raid is on for an hour at a time; the next hours below come from the game's own raid timing rule, on your clock. From the Discord's Mega Raids guide (v0.6.2): every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
+    for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(r.key)}${have ? '' : `<br><span class="dim">${H.isOn(r.key) ? 'On now' : 'Next: ' + esc(H.nextTxt(r.key).replace(H.title(r.key) + ' ', '').replace(H.title(r.key) + ': ', ''))}</span>`}</div></label>`; }
     h += mrG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid">Add to Queue</button>`;
   } else if (ui.addType === 'eliteall') {
     h += `<div class="note dim">Mega keeps every Elite Legendary's next tier simulated in the game's engine. This task adds the easiest tier at or above the bar to your queue, one at a time, and looks again after each win. Tiers under the bar wait until ranks or levels lift them.</div>
@@ -8839,7 +8853,7 @@ const Guard = (() => {
   // ---- 2. the game data each goal type relies on ----
   const CHECKS = [
     { key: 'save', label: 'your Pokémon', types: '*', test() {
-      const owned = E.read('Game.ownedMons', null); if (!Array.isArray(owned) || !owned.length) return 'the list of your Pokémon is empty';
+      const owned = E.read('Game.ownedMons', null); if (!Array.isArray(owned) || !owned.length) return 'Mega can\'t read your Pokémon list';
       const m = owned[0]; if (!m.uid || !DEX()[m.id] || !num(+m.level)) return 'Pokémon entries look different';
       if (!num(DEX()[m.id]?.stats?.hp)) return 'Pokédex base stats are missing';
       if (!Array.isArray(E.read('Game.underMons', null))) return 'can\'t tell who is in the Underground';
@@ -11896,8 +11910,39 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // Attacks: the game's own pick (WorldBoss.autoTeam: your strongest that haven't attacked today) and
   // its own server call (WorldBoss.attack). Capture: its zone, like a legendary (Golden Razz on).
   let wbRefreshAt = 0;
+  // 4.0.0-beta.99 (Jimmy: every prediction from the game's engine): the damage of the next attack, from the game's own
+  // WorldBoss.plan in the sealed copy (GameSim.wboss) - roll 0 = its low end, roll 1 = its top (WorldBoss.cap), and 40
+  // attacks on its own random roll for the expected damage. Team = WorldBoss.autoTeam (what the attack sends), boost =
+  // today's state().boost. Worked out again when the team or boost changes, else every 30 min.
+  let wbBusy = false;
+  const t0 = (f, d) => { try { return f(); } catch { return d; } };
+  const wbFmt = (v) => { v = +v || 0; return v >= 1e6 ? `${(v / 1e6).toFixed(2)} M` : v >= 1e4 ? `${(v / 1e3).toFixed(1)} K` : Math.round(v).toLocaleString(); };
+  function wbEngine(g) {
+    const W = E.get('WorldBoss'); if (!W || wbBusy) return;
+    let st = {}; try { st = W.state() || {}; } catch { return; }
+    if (st.phase !== 'shield' || !(+W.left(st) > 0)) return;
+    let team = []; try { team = (W.autoTeam(st) || []).map((m) => m?.uid ?? m).filter((u) => u != null); } catch { return; }
+    if (!team.length) return;
+    const boost = +st.boost || 1, key = team.join(',') + '|' + boost;
+    if (g.wbEng && g.wbEng.key === key && Date.now() - g.wbEng.at < 30 * 60_000) return;
+    if (!GameSim.labOn()) { g.wbEng = { key, at: Date.now(), off: true }; return; }
+    wbBusy = true;
+    GameSim.wboss(team, boost, 40).then((r) => { g.wbEng = r ? { key, at: Date.now(), ...r, team } : { key, at: Date.now(), fail: true }; Plan.save(); }).catch((e) => { __h('70-plan-18-worldboss:eng', e); }).finally(() => { wbBusy = false; });
+  }
   const wboss = {
     uses: 'screen', daily: true,
+    predict(g) {
+      const W = E.get('WorldBoss'); let st = {}; try { st = W?.state() || {}; } catch {}
+      if (st.phase !== 'shield') return null;
+      if (!(+W.left(st) > 0)) return `No prediction · today's 3 attacks are done`;
+      if (!(t0(() => W.autoTeam(st), []) || []).length) return 'No prediction · nobody left who can attack today';
+      wbEngine(g);
+      const e = g.wbEng;
+      if (!e) return 'No prediction yet · working out the next attack in the game\'s engine…';
+      if (e.off) return 'No prediction yet · Sealed Copy Engine is off (Settings > Sealed Copy Engine)';
+      if (e.fail) return `No prediction yet · the sealed copy couldn't work out the attack · tries again ${DexInfo.clock(e.at + 30 * 60_000)}`;
+      return `Expected ${wbFmt(e.avg)} damage an attack (low ${wbFmt(e.lo)}, top ${wbFmt(e.hi)})${e.boost > 1 ? ` · ×${e.boost} boost today` : ''} · ${W.left(st)} of 3 attacks left · game engine, ${e.n} attacks`;
+    },
     label: () => 'World Boss (every edition)',
     sprite: () => wbZone()?.id || null,
     check(g) {
@@ -11925,6 +11970,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         if (r?.error) { Log.add(`World Boss: the game said "${r.error}"`); return 'could not attack: ' + r.error; }
         try { E.call('Game.save'); } catch (__e) { __h('70-plan-18-worldboss:35', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-18-worldboss:35', __e); }
         const dmg = r?.dmg ?? r?.damage ?? null;
+        // beta.99: an attack well under the engine's low end (roll 0) is a Prediction Miss
+        { const e = g.wbEng, key = team.map((m) => m?.uid ?? m).join(',') + '|' + (+st.boost || 1); if (e && !e.off && e.key === key && dmg != null) { Log.add(`World Boss: predicted ${wbFmt(e.avg)} damage (low ${wbFmt(e.lo)}, top ${wbFmt(e.hi)}, game engine), got ${wbFmt(dmg)}`); if (+dmg < 0.9 * e.lo) try { Misses.flag({ kind: 'damage', task: 'World Boss', type: 'wboss', pred: `${wbFmt(e.avg)} damage (low ${wbFmt(e.lo)}, top ${wbFmt(e.hi)}, ${e.n} engine attacks)`, got: `${wbFmt(dmg)} damage`, team: team.map((m) => m?.uid ?? m) }); } catch (__e) { __h('70-plan-18-worldboss:miss', __e); } } g.wbEng = null; }
         Log.add(`World Boss: attacked with ${team.map((m) => name(m.id)).join(', ')}${dmg ? ` - ${(+dmg).toLocaleString()} damage` : ''} (${W.left()} left today)`);
         if (!W.left()) Notify.send('daily', 'World Boss: today\'s attacks done', `${Math.round((W.state()?.pct ?? 0) * 100)}% of its shield left`);
         return `attacked (${W.left()} left today)`;
@@ -12129,7 +12176,7 @@ const Plan = (() => {
           if (['region', 'loot', 'souls', 'level'].includes(g.type)) Notify.send('win', `Done: ${name(g)}`, g.type === 'region' ? 'Every Pokémon of that region is in your Pokédex!' : c.why || 'goal finished'); live[g.id] = { state: 'done', why: c.why }; continue; }
         if (g.paused) { live[g.id] = { state: 'paused', why: null }; continue; }
         if (c.state !== 'ready') { live[g.id] = { state: 'wait', why: c.why }; if (!waitSince.has(g.id)) waitSince.set(g.id, { at: Date.now(), why: c.why }); else waitSince.get(g.id).why = c.why; continue; }
-        { const gb = Guard.blocks(g.type); if (gb) { live[g.id] = { state: 'wait', why: `did not start - safety check: ${gb} (probably a game update; waits until it looks right)` }; continue; } }
+        { const gb = Guard.blocks(g.type); if (gb) { const gt = gb.replace(/^your Pokémon: (?=Mega can't read)/, ''); live[g.id] = { state: 'wait', why: `Didn't start · safety check: ${gt} (maybe a game update) · waits until ${/can't read/.test(gt) ? 'it can' : 'it looks right'}` }; continue; } }
         // parked (2.20.29, Jimmy 2026-11-27): a screen goal that is only waiting for its Pokémon to come back (Underground
         // or a trade) lets the goals below it use the screen meanwhile; it gets a fresh try every 90 s and takes over as
         // soon as they're home
@@ -13310,7 +13357,7 @@ function parisDay(t) { try { return +new Intl.DateTimeFormat('en-US', { timeZone
 
 /* ===================================================================================================
 // goal module: mraid - Mega Raid hunter (3.0.0-beta.104, Jimmy 2026-12-09, the Discord's "Mega Raids" guide for v0.6.2).
-// After the Kalos League each of the 10 raids takes over its route for an hour, about 1 hour in 14. Every win is a
+// After the Kalos League each of the 10 raids takes over its route for an hour (beta.99: exact hours from the game's timing rule, see nextOpen). Every win is a
 // 3% chance at its stone (the game's CONFIG.MEGA_CHAPTER.GEM); a shiny Mega (10%) drops the shiny stone; each stone
 // once. Lucario's raid (Tower of Mastery) is always shiny and drops shiny Lucarionite on the first win.
 // When a raid you picked is on and its stone is still missing, Mega enters it with the game's own entry
@@ -13367,6 +13414,27 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
   const isOn = (k) => !!t(() => MC().active(k), false);
   const wins = (k) => +(t(() => S().mega?.r?.[k], 0) || 0);
   const where = (k) => { const r = raidOf(k); return r ? `${r.at.join(' / ')} (${r.chapter})` : k; };
+  // 4.0.0-beta.99: when each raid is on, read from the game's own timing rule (MegaChapters, game v0.6.26): hour slot h =
+  // floor(Game.now() / 1 h); a slot is a "hit" when WEATHER.chance("mraid:" + key, h) < CONFIG.MEGA_CHAPTER.EVENT; the raid
+  // is on in slot h when the run of hits ending at h (counted back, at most 16) is odd. The raid sets its place's weather
+  // itself (weatherAt), unless that chapter has fixed weather or a roaming legendary is there.
+  const NS = () => window.__MEGA_NS || {};
+  const gNow = () => { const v = t(() => +NS().Game.now(), NaN); return isFinite(v) ? v : Date.now(); };
+  const slotOpen = (k, h) => { const W = NS().WEATHER, ev = +t(() => NS().CONFIG.MEGA_CHAPTER.EVENT, NaN); if (!W || typeof W.chance !== 'function' || !isFinite(ev)) return null; let n = 0; while (n < 16 && W.chance('mraid:' + k, h - n) < ev) n++; return n % 2 === 1; };
+  // the next open hours (up to 2) in the next 72 hours, as start times on your clock; null = the game's rule isn't readable
+  const nextOpen = (k, ahead = 72) => {
+    const gn = gNow(), off = Date.now() - gn, h0 = Math.floor(gn / 36e5), out = [];
+    for (let h = h0 + 1; h <= h0 + ahead && out.length < 2; h++) { const o = slotOpen(k, h); if (o == null) return null; if (o) out.push(h * 36e5 + off); }
+    return out;
+  };
+  const WXN = { rain: 'rain', storm: 'storm', blizzard: 'blizzard', gale: 'gale', snow: 'snow' };
+  const nextTxt = (k, one = false) => {
+    const r = raidOf(k), nx = (nextOpen(k) || null)?.slice(0, one ? 1 : 2) ?? null; if (!nx) return `${title(k)}: timing not readable in this game version`;
+    if (!nx.length) return `${title(k)}: not on in the next 3 days`;
+    return `${title(k)} ${nx.map((x) => DexInfo.clock(x)).join(', then ')}${r?.when ? ` (${WXN[r.when] || r.when} at ${r.at[0]})` : ''}`;
+  };
+  // on by the timing rule right now, but the game doesn't count it as on (fixed chapter weather or a roaming legendary there)
+  const blocked = (k) => !isOn(k) && slotOpen(k, Math.floor(gNow() / 36e5)) === true;
   const mraid = {
     uses: 'screen',
     allFound: () => { const ks = raids().map((r) => r.key); return ks.length > 0 && ks.every((k) => !missing(k)); }, // beta.55: for the task picker
@@ -13378,7 +13446,7 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
       const left = keys.filter(missing);
       if (!left.length) return { state: 'done', why: 'every picked stone found' };
       const on = left.filter(isOn);
-      if (!on.length) { g.cur = null; return { state: 'wait', why: `no picked raid is on right now (each raid is on about 1 hour in 14) · still missing: ${left.map((k) => `${title(k)}${needNormal(k) && needShiny(k) ? ' + ✨' : needShiny(k) ? ' ✨ only' : ''} (${wins(k)} wins so far)`).join(', ')}` }; }
+      if (!on.length) { g.cur = null; const bl = left.filter(blocked).map((k) => `${title(k)}'s hour is now, but the weather at ${raidOf(k)?.at?.[0]} isn't ${WXN[raidOf(k)?.when] || raidOf(k)?.when} (fixed chapter weather or a roaming legendary there)`); const nxs = left.map((k) => ({ k, at: (nextOpen(k) || [])[0] ?? Infinity })).sort((a, b) => a.at - b.at); const more = nxs.length > 2 ? ` · ${nxs.length - 2} more in Tasks › Hunt Mega Raids` : ''; const miss = (k) => `${title(k)}${needNormal(k) && needShiny(k) ? ' + shiny' : needShiny(k) ? ' shiny only' : ''}`; const ws = left.map(wins), same = ws.every((w) => w === ws[0]); return { state: 'wait', why: `No picked raid is on right now${bl.length ? ' · ' + bl.join(' · ') : ''} · Next: ${nxs.slice(0, 2).map((x) => nextTxt(x.k, true)).join(' · ')}${more} · game's raid timing · Still missing: ${left.map((k) => same ? miss(k) : `${miss(k)} (${wins(k)} wins)`).join(', ')}${same ? ` · ${ws[0]} win${ws[0] === 1 ? '' : 's'} so far` : ''}` }; }
       // stay on the one you're in; else Lucarionite (one win) first, then the fewest wins so far
       const inZ = +(S().adv?.zone?.id) || 0;
       g.cur = on.find((k) => zid(k) === inZ) || on.sort((a, b) => wantShiny(b) - wantShiny(a) || wins(a) - wins(b))[0];
@@ -13421,7 +13489,7 @@ const shinyAll = () => { try { return localStorage.getItem('mega-shiny-stones-al
     if (had) for (const [k, v] of Object.entries(now)) { if (v[0] && !had[k]?.[0]) Log.add(`Mega Raid: got ${title(k)}! (after ${wins(k)} wins)`); if (v[1] && !had[k]?.[1]) Log.add(`Mega Raid: got ${title(k)} ✨ (shiny)! (after ${wins(k)} wins)`); }
     had = now;
   } catch (__e) { __h('70-plan-27-mraid:watch', __e); } }, 20_000);
-  MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn, needNormal, needShiny };
+  MegaRaidHunt = { DEFAULT, raids, title, wins, missing, wantShiny, isOn, needNormal, needShiny, nextOpen, nextTxt, slotOpen };
   Object.assign(GoalTypes, { mraid });
 })();
 
@@ -15651,6 +15719,7 @@ const LmrNext = (() => {
  * What counts as far below:
  *   fight   lost a fight the engine gave 80% or more (once per task a day, so a run of losses is one entry)
  *   floor   Candy Factory and Battle Tower: below the worst of the engine's runs; Underground: more than 10% under the engine's bad run
+ *   damage  World Boss (beta.99): an attack more than 10% under the engine's low end (WorldBoss.plan roll 0)
  * Only engine predictions are checked (there are no others any more). Kept in localStorage mega-misses, last 30.
  * ------------------------------------------------------------------------------------------- */
 const Misses = (() => {
@@ -15680,7 +15749,7 @@ const Misses = (() => {
   const safe0 = (fn) => { try { return fn(); } catch { return null; } };
   function view(esc) {
     const L = list();
-    let h = `<div class="card"><h3>Prediction Misses</h3><div class="dim" style="font-size:var(--t-s)">Runs that did far worse than the game engine predicted, kept with the team so Claude can find the cause.</div><details style="margin-top:4px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">A miss is a lost fight the engine gave 80% or more (one per task a day), a Candy Factory or Battle Tower floor below every one of its engine runs, or an Underground floor more than 10% under its bad run. Each is kept with its team, the prediction and the result, and you get a phone alert.</div></details>`;
+    let h = `<div class="card"><h3>Prediction Misses</h3><div class="dim" style="font-size:var(--t-s)">Runs that did far worse than the game engine predicted, kept with the team so Claude can find the cause.</div><details style="margin-top:4px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">A miss is a lost fight the engine gave 80% or more (one per task a day), a Candy Factory or Battle Tower floor below every one of its engine runs, an Underground floor more than 10% under its bad run, or a World Boss attack more than 10% under the engine's low end. Each is kept with its team, the prediction and the result, and you get a phone alert.</div></details>`;
     if (!L.length) return h + `<div style="margin-top:6px">None so far.</div></div>`;
     for (const m of L.slice(0, 10)) h += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><b>${esc(m.task)}</b> <span class="dim">· ${esc(new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${esc(m.status)}</span><div>Predicted ${esc(m.pred)} · got ${esc(m.got)}</div>${m.team?.length ? `<div class="dim" style="font-size:var(--t-s)">Team: ${esc(m.team.join(', '))}</div>` : ''}${m.why ? `<div class="dim" style="font-size:var(--t-s)">${esc(m.why)}</div>` : ''}</div>`;
     return h + '</div>';
@@ -15729,8 +15798,8 @@ const Predict = (() => {
     },
     legend: (g) => fromLegends(g.foe) || none('simulated in the game\'s engine when it\'s this task\'s turn'),
     roam: (g) => fromLegends(g.foe) || none('simulated when it\'s this task\'s turn'),
-    wboss: () => { const z = safe(() => GoalKit.wbZone(), null); return (z && fromLegends(z.id, 'Catch: ')) || none('simulated when the capture window opens'); },
-    mraid: () => { const inZ = +safe(() => E.get('Game.S').adv.zone.id, 0); return (inZ && fromLegends(inZ)) || none('simulated when one of its raids is on'); },
+    wboss: (g) => { const d = safe(() => GoalTypes.wboss.predict(g), null); if (d) return d; const z = safe(() => GoalKit.wbZone(), null); return (z && fromLegends(z.id, 'Catch: ')) || none('simulated when the capture window opens'); },
+    mraid: () => { const inZ = +safe(() => E.get('Game.S').adv.zone.id, 0); return (inZ && fromLegends(inZ)) || `No prediction yet · simulated when one of its raids is on`; },
     raid: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null, 'Today\'s raid: ') : none('simulated when today\'s raid is drawn')),
     fete15: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null) : none('simulated when its raid opens')),
     story: (g) => (g.nowWin != null ? clears(g.nowWin, !!g.nowEng, null, 'Next gym: ') : none('the gym is simulated once the team is planned')),
@@ -15769,7 +15838,7 @@ const Predict = (() => {
   return { line, num };
 })();
 
-window.__MEGA = { VERSION, Predict, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
