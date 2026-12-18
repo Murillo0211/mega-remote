@@ -7416,7 +7416,7 @@ const DcCycle = (() => {
     if (st.okMac && st.okPhone) setOn(true); else {
       save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`);
       // beta.108 (Jimmy: "keeps unchecking itself"): it was half on - tell the phone it's waiting there
-      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis > Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
+      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis › Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
     }
     return 'ok';
   }
@@ -7435,7 +7435,7 @@ const DcCycle = (() => {
     const half = !st.on && (st.okMac || st.okPhone), mine = half && (onPh ? st.okPhone : st.okMac);
     const pend = half ? `Half on · waiting for the ${st.okMac ? 'phone' : 'Mac'}` : '';
     const halfBox = !half ? '' : mine
-      ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega > Day Care tab) to finish' : '(Kinesis > Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
+      ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega › Day Care tab) to finish' : '(Kinesis › Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : eggs ? `Waiting for the incubator to empty (${eggs} of ${c} eggs)` : 'Ready: boards on the next check';
     const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It needs this OK on the Mac and on the phone. Turn it off anytime.';
