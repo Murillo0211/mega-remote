@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.123
+// @version      4.0.0-beta.124
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.123';
+const VERSION = '4.0.0-beta.124';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5663,6 +5663,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'task-pick') { Tasks.ui.pick = Tasks.ui.pick === t.dataset.k ? null : t.dataset.k; Tasks.ui.msg = ''; Tasks.save(); renderBody(true); return; }
     if (act === 'task-daily') { Tasks.ui.daily[t.dataset.k] = !!t.checked; Tasks.save(); renderBody(true); return; }
     if (act === 'task-go') {
+      if (NoGame.on()) { Log.add('No game yet: start a New Game first - nothing was added'); renderBody(true); return; }
       const fire = (ds) => onClick({ target: { closest: () => ({ dataset: ds, checked: false, value: '', tagName: 'BUTTON', classList: { contains: () => false }, closest: () => null }) }, preventDefault() {}, stopPropagation() {} });
       Tasks.go(World.build(), planUi, esc, t.dataset.now === '1', fire); if (view() !== 'tasks') goTab('tasks'); renderBody(true); return;
     }
@@ -5923,7 +5924,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // the goal on the battle screen (Pokédex parents and the Underground run alongside it)
     const act = Plan.goals.filter((g) => !g.done && ['running', 'ready'].includes(Plan.live(g.id)?.state));
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
-    const word = !w.ok ? 'WAITING · game engine' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
+    const ng = NoGame.on(); // beta.124: nothing to run, count or alert about until a game exists
+    const word = !w.ok ? 'WAITING · game engine' : ng ? 'NO GAME YET' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
     const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
     let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c} of ${all}`; } catch (__e) { __h('60-ui:483', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
@@ -5935,14 +5937,14 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ''}`;
     return `<div class="stat"><div class="live"><i class="sdot ${!w.ok ? 'err' : Plan.running ? '' : 'off'}"></i>${word}</div>
-      <b>${esc(cur ? Plan.label(cur) : Plan.running ? (Plan.top || 'Nothing to do - leveling while idle') : 'Ready - press Start')}</b>
-      <div class="dim">${esc(cur ? brief([L?.why, L?.line].filter(Boolean).join(' · ')) : Plan.running ? '' : 'Pick a task, then Start Now or Add to Queue')}</div>${(() => { try { const r = Dailies.list().filter((d) => d.state === 'ready'); return r.length ? `<div class="dready" data-act="tab" data-tab="home"><b>${r.length} ${r.length === 1 ? 'daily' : 'dailies'} ready:</b> ${r.map((d) => esc(d.name)).join(', ')}</div>` : ''; } catch { return ''; } })()}</div>
+      <b>${esc(ng ? 'No game yet' : cur ? Plan.label(cur) : Plan.running ? (Plan.top || 'Nothing to do - leveling while idle') : 'Ready - press Start')}</b>
+      <div class="dim">${esc(ng ? NoGame.line : cur ? brief([L?.why, L?.line].filter(Boolean).join(' · ')) : Plan.running ? '' : 'Pick a task, then Start Now or Add to Queue')}</div>${(() => { try { if (ng) return ''; const r = Dailies.list().filter((d) => d.state === 'ready'); return r.length ? `<div class="dready" data-act="tab" data-tab="home"><b>${r.length} ${r.length === 1 ? 'daily' : 'dailies'} ready:</b> ${r.map((d) => esc(d.name)).join(', ')}</div>` : ''; } catch { return ''; } })()}</div>
       <div class="mets"><div><b>${dex}</b><span>Pokédex</span></div><div><b>${net == null ? '—' : (net > 0 ? '+' : net < 0 ? '−' : '') + '₽' + Math.abs(Math.round(net)).toLocaleString()}</b><span>Money gained</span></div><div><b>${tm}</b><span>On this task</span></div></div>`;
   }
   function footer(w) {
     const f = root?.querySelector('.foot'); if (!f) return;
-    const onTasks = view() === 'tasks', can = onTasks && w.ok && Tasks.canGo(w, planUi, esc), n = Plan.goals.filter((g) => !g.done).length;
-    const html = `<div class="fr"><button class="fb go${can ? '' : ' dimb'}" data-act="task-go" data-now="1" title="${onTasks ? 'Put this task at the top of the queue and run it' : 'Open Tasks to pick one'}">Start Now</button><button class="fb ${Plan.running ? 'stop' : 'go2'}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button></div>
+    const onTasks = view() === 'tasks', ng = NoGame.on(), can = onTasks && w.ok && !ng && Tasks.canGo(w, planUi, esc), n = Plan.goals.filter((g) => !g.done).length;
+    const html = `<div class="fr"><button class="fb go${can ? '' : ' dimb'}" data-act="task-go" data-now="1" title="${onTasks ? 'Put this task at the top of the queue and run it' : 'Open Tasks to pick one'}">Start Now</button><button class="fb ${Plan.running ? 'stop' : 'go2'}${ng ? ' dimb' : ''}" data-act="stop-all"${ng ? ' title="No game yet: start a New Game first"' : ''}>${Plan.running ? 'Stop Mega' : 'Start Mega'}</button></div>
       <div class="fr"><button class="fb lt${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button><button class="fb lt" data-act="tab" data-tab="plan">Queue <span class="pillq">${n}</span></button></div>`;
     if (f.dataset.html !== html) { f.innerHTML = html; f.dataset.html = html; }
   }
@@ -6097,6 +6099,7 @@ function nowRewards() {
 }
 Views.now = (w, esc, fmtIn) => {
   if (!w.ok) return `<div class="note">The game engine isn't reachable, so Mega Alakazam can't show anything yet. See the Settings tab.</div>`;
+  if (NoGame.on()) return NoGame.card(); // beta.124
   const E = Engine, S = E.get('Game.S') || {}, D = E.get('Game.DEX') || {};
   const nm = (id) => esc(D[id]?.name || '#' + id);
   const ago = (t) => { if (!t || !isFinite(+t)) return 'not yet'; const m = Math.round((Date.now() - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + ' min ' : ''}ago` : `${Math.round(m / 1440)} days ago`; };
@@ -6113,7 +6116,7 @@ Views.now = (w, esc, fmtIn) => {
     return p;
   };
   const goals = Plan.goals, open = goals.filter((g) => !g.done), live = (g) => Plan.live(g.id) || {};
-  let h = Problems.card(esc); // 3.0 alpha: what went wrong in the last 24 h, on top while unseen
+  let h = (() => { try { return Journey.card(esc) + Stuck.card(esc); } catch (__e) { __h('62-nowview:journey', __e); return ''; } })() + Problems.card(esc); // beta.124: where you are in the region, then what went wrong in the last 24 h
   // the team block every battle task shares (3.0, Jimmy's layout for the Shiny Raid / Candy Factory cards): section
   // headers, one row per Pokémon (sprite, name ✨ rank, level, an HP bar while it fights), then the odds with where
   // they came from. A fight in progress adds the opponent(s) with their HP on top.
@@ -7901,7 +7904,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   }
 
   const nowView = Views.now;
-  Views.now = (w, esc, fmtIn) => nowView(w, esc, fmtIn) + safe(() => card(esc), '');
+  Views.now = (w, esc, fmtIn) => nowView(w, esc, fmtIn) + (NoGame.on() ? '' : safe(() => card(esc), ''));
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -8525,7 +8528,7 @@ Views.league = (esc) => {
         const P = (() => { try { return GymPlan.get(s.ch); } catch { return null; } })(), B = (() => { try { return GymPlan.busy; } catch { return null; } })();
         let canTrain = false;
         const pct = (x) => `<b class="${x >= 0.6 ? 'ok' : x >= 0.3 ? 'warn' : 'bad'}">${Math.round(x * 100)}%</b>`;
-        h += `<div class="note" style="margin-top:10px"><b>Gym plan</b> <span class="dim">· your Unova Pokémon and what you can catch, judged at the level cap${s.cap ? ' (Lv ' + s.cap + ')' : ''}</span>`;
+        h += `<div class="note" style="margin-top:10px"><b>Gym plan</b> <span class="dim">· your ${esc(Casing.names(String(s.reg?.name || s.cur?.name || '')))} Pokémon and what you can catch, judged at the level cap${s.cap ? ' (Lv ' + s.cap + ')' : ''}</span>`;
         if (!P) h += `<div style="margin-top:6px">${B ? `Thinking… ${B.done} estimates so far` : 'Starting…'}</div>`;
         else {
           // only suggest a team when it's really better than the one you have (Jimmy: less training wins ties)
@@ -9658,7 +9661,7 @@ const Guard = (() => {
   ];
   let results = {}, lastRun = 0;
   function run() {
-    if (!E.ready()) return;
+    if (!E.ready() || NoGame.on()) return; // beta.124: no safety alarms about a Pokémon list before a game exists
     lastRun = Date.now();
     const prev = results; results = {};
     for (const c of CHECKS) {
@@ -10058,6 +10061,7 @@ const Log = (() => {
   for (const l of lines) if (/\bundefined\b|\bNaN\b/.test(l.text)) l.text = l.text.replace(/\bundefined\b|\bNaN\b/g, '?'); // old lines too (beta.7)
   function add(text) {
     text = String(text).replace(/\bundefined\b|\bNaN\b/g, '?'); // 4.0.0-beta.7: a broken name never reaches the log
+    try { text = Casing.names(text); } catch (__e) { /* beta.124: the log keeps English names (the game's data is French) */ }
     // 4.0.0-beta.2: the very same line again within 10 minutes is skipped (the gym plan line printed every few seconds)
     const now = Date.now(); if (!/^plan (started|paused)/.test(text)) for (let i = lines.length - 1, n = 0; i >= 0 && n < 40; i--, n++) { if (now - lines[i].at > 600_000) break; if (lines[i].text === text) return; }
     lines.push({ at: now, text });
@@ -10066,7 +10070,13 @@ const Log = (() => {
     console.log('[Mega Alakazam] ' + text);
     try { Remote.soon(); } catch (__e) { __h('70-plan-00-core:14', __e); } // phone sees it right away
   }
-  return { add, get lines() { return lines; } };
+  let tidied = false;
+  function tidy() { // beta.124: once per page load, when the game's dictionary is there
+    if (tidied) return; tidied = true; let ch = false;
+    for (const l of lines) { try { const t = Casing.names(l.text); if (t && t !== l.text) { l.text = t; ch = true; } } catch (__e) { return; } }
+    if (ch) try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch (__e) { __h('70-plan-00-core:tidy', __e); }
+  }
+  return { add, tidy, get lines() { return lines; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -10529,7 +10539,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           if (won || lost || Date.now() - f.at > 15 * 60_000) { g.gymFight = null; Plan.save(); }
         }
       } catch (__e) { __h('70-plan-02-story:74', __e); }
-      if (g.front !== front) { if (g.front != null && g.front < front) safe(() => GymPlan.clearBans(g.front)); g.swaps = 0; g.runNote = null; g.front = front; g.deaths0 = deaths; g.lossBase = deaths; g.trainUntil = 0; g.teamAt = 0; g.goFight = null; g.levelFirst = false; g.trainTap = false; Plan.save(); Log.add(`story: next up ${ST.CHAPTERS[front]?.name || 'chapter ' + front}`); }
+      if (g.front !== front) { if (g.front != null && g.front < front) safe(() => GymPlan.clearBans(g.front)); g.swaps = 0; g.runNote = null; g.front = front; g.deaths0 = deaths; g.lossBase = deaths; g.lossBy = {}; g.lvLow = null; g.xpTrack = null; g.xpEta = null; g.trainUntil = 0; g.teamAt = 0; g.goFight = null; g.levelFirst = false; g.trainTap = false; Plan.save(); Log.add(`story: next up ${ST.CHAPTERS[front]?.name || 'chapter ' + front}`); }
       const mons = (E.read('Game.sideMons', []) || []);
       const sp = (m) => Sim.species(m);
       // stuck: 2 losses in the frontier chapter since the last try -> level the planned team to the level cap,
@@ -10587,7 +10597,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         const runOk = !plan.now.run || plan.now.run.survive >= 0.5;
         const good = !!g.goFight || !g.levelFirst && runOk && (plan.now.win >= 0.6 || (plan.plan.win - plan.now.win < 0.05 && (plan.plan.soft ?? 0) - (plan.now.soft ?? 0) < 0.05));
         g.runNote = plan.now.run && !runOk ? `your team reaches the leader only ${Math.round(plan.now.run.survive * 100)}% of the time in the simulation` : null;
-        if (good) g.lvProg = null;
+        if (good) { g.lvProg = null; g.lvLow = null; g.xpTrack = null; g.xpEta = null; }
         if (!good) {
           // 1) catch the members you don't have (a catch job each, done when it's on this side) - and,
           //    while you're at it, the ones the NEXT gym's plan wants from chapters you've unlocked
@@ -10609,6 +10619,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           const capOfM = (m) => safe(() => +E.read('Game.capFor', 0, m), 0) || G.cap || 100;
           const low = members.filter((m) => m.level < capOfM(m)).sort((x, y) => x.level - y.level); // the furthest behind train first
           g.lvProg = { have: members.length - low.length, need: members.length, lv: G.cap };
+          try { g.lvLow = low.slice(0, 6).map((m) => [m.id, m.level, capOfM(m), m.uid]); Stuck.track(g, low, capOfM); Stuck.tell(g); } catch (__e) { __h('70-plan-02-story:stuck2', __e); }
           if (low.length) {
             g.face = [...low].sort((x, y) => x.level - y.level)[0]?.id || g.face;
             // the plan's own members first: everyone still below the cap (furthest behind first), then plan members
@@ -12864,6 +12875,132 @@ const CarryEng = (() => {
     : ` · Axsiom Plan · ${two ? `${n1} joins · ` : ''}no knockout check (Sealed Copy Engine is off)`;
   return { pick, reorder, txt, why, get v() { return v; }, get };
 })();
+// =====================================================================================================
+// beta.124 (Jimmy 2026-12-18, his picks 1, 3, 4 and 7 from the Player Tester review)
+// NoGame: the game's own test for "a game exists" is at least one Pokémon (its title button says Continue
+// instead of New game). Until then Mega does nothing: no tasks, no dailies, no Trade Wishes.
+const NoGame = {
+  on() { try { if (!Engine.ready()) return false; const S = Engine.get('Game.S'); return !!S && Array.isArray(S.mons) && !S.mons.length; } catch { return false; } },
+  line: 'Start a New Game and Mega will plan your first region.',
+  card: () => `<div class="card"><h3>No Game Yet</h3><div>${NoGame.line}</div><div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega does nothing until your game has its first Pokémon: no tasks, no dailies, no Trade Wishes.</div></div>`,
+};
+// Journey: where you are in Jimmy's loop, from the game's own data (story chapters, badges, League chapters, legendary
+// zones, each region's Pokédex range). First region: chapters, legendaries, Pokédex, next region. Later regions: the
+// League first, then legendaries, Pokédex, next region. Newest region: Elite challenges and the weekly Mega raid.
+// No time is shown: nothing in the game's engine gives one for a whole region.
+const Journey = (() => {
+  const E = Engine, safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const nmz = (x) => safe(() => Casing.names(String(x)), String(x));
+  let memo = null;
+  function info() {
+    if (memo && Date.now() - memo.at < 5000) return memo.v;
+    const v = safe(build, null); memo = { at: Date.now(), v }; return v;
+  }
+  function build() {
+    const ST = E.get('STORY'), G = E.get('Game'), S = E.get('Game.S');
+    if (!ST || !G || !S?.adv || !(S.mons || []).length) return null;
+    const R = (ST.REGIONS || []).filter((r) => r.key && r.dex && ST.firstChapterOf(r.key) >= 0); if (!R.length) return null;
+    const a = S.adv, own = new Set(a.badges || []), un = +(a.unlocked ?? 0), legs = safe(() => Legends.list(), []) || [];
+    const stepsOf = (r, i) => {
+      const chs = ST.chaptersOf(r.key), C = (c) => ST.CHAPTERS[c];
+      const gyms = chs.filter((c) => !C(c).league).flatMap((c) => (C(c).steps || []).filter((x) => x.kind === 'gym' && x.badge && !x.champion).map((x) => ({ ch: c, badge: x.badge, leader: x.leader })));
+      const haveB = gyms.filter((x) => own.has(x.badge)).length, nextB = gyms.find((x) => !own.has(x.badge)) || null;
+      const lg = chs.filter((c) => C(c).league), lgDone = lg.filter((c) => c < un).length, done1 = !!safe(() => G.regionDone(r.key), false);
+      let d1 = `Badge ${haveB} of ${gyms.length}`;
+      if (!done1) d1 += nextB ? ` · next: ${nmz(C(nextB.ch).name)} (${nmz(nextB.leader)})` : lg.length ? ` · League ${lgDone} of ${lg.length} · next: ${nmz(C(lg.find((c) => c >= un) ?? lg[lg.length - 1]).name)}` : '';
+      else if (lg.length) d1 += ' · League beaten';
+      const L0 = legs.filter((l) => l.region === r.key && !l.wb), L = L0.filter((l) => +l.id < 10000), F = L0.filter((l) => +l.id >= 10000), haveL = L.filter((l) => l.state === 'done').length, haveF = F.filter((l) => l.state === 'done').length, nextL = L.find((l) => l.state !== 'done') || F.find((l) => l.state !== 'done') || null;
+      const ids = safe(() => G.regionDexIds(r), []) || [], haveD = ids.filter((id) => S.dex?.[id]?.caught).length;
+      const nx = R[i + 1] || null, moved = !!nx && (!!nx.open || un > ST.firstChapterOf(nx.key) || R.findIndex((x) => x.key === (ST.CHAPTERS[+a.chapter]?.reg || 'kanto')) > i);
+      return [
+        { label: i === 0 ? 'Chapters' : 'Beat the League', detail: d1 + (i > 0 && !done1 && S.link && S.link.to === r.key ? ' · the League links your earlier regions back in' : ''), done: done1 },
+        { label: 'Legendaries', detail: `${haveL} of ${L.length}` + (F.length ? ` · other forms ${haveF} of ${F.length}` : '') + (nextL ? ` · next: ${nmz(nextL.name)}${nextL.state === 'locked' ? ' (locked' + (nextL.progress?.text ? ': ' + nmz(nextL.progress.text) + (nextL.progress.need ? ` ${nextL.progress.have} of ${nextL.progress.need}` : '') : '') + ')' : ''}` : ''), done: haveL >= L.length },
+        { label: 'Pokédex', detail: `${haveD} of ${ids.length}`, done: ids.length > 0 && haveD >= ids.length },
+        nx ? { label: `Move to ${nmz(nx.name)}`, detail: moved ? 'started' : `${nmz(nx.name)} is next`, done: moved } : { label: 'Elite challenges and the weekly Mega raid', detail: 'the newest region: this is the endgame', done: false, end: true },
+      ];
+    };
+    let i = 0, steps = null;
+    for (; i < R.length; i++) { steps = stepsOf(R[i], i); if (steps.some((x) => !x.done)) break; }
+    if (i >= R.length) { i = R.length - 1; steps = stepsOf(R[i], i); }
+    const cur = Math.max(0, steps.findIndex((x) => !x.done)), c = steps[cur];
+    return { region: nmz(R[i].name), i, last: i === R.length - 1, steps, cur, head: `${nmz(R[i].name)} · Step ${cur + 1} of ${steps.length}: ${c.label}`, line: c.end ? '' : c.detail };
+  }
+  function card(esc) {
+    const J = info(); if (!J) return '';
+    return `<div class="card"><h3>Region Journey</h3><div><b>${esc(J.head)}</b></div>${J.line ? `<div>${esc(J.line)}</div>` : ''}
+      ${J.steps.map((x, k) => `<div class="row"${k === J.cur ? '' : ' style="opacity:.75"'}><span class="k">${x.done ? '✓' : k === J.cur ? '▶' : '○'} ${k + 1} · ${esc(x.label)}</span><span class="v dim" style="font-size:var(--t-s)">${esc(k === J.cur && !x.end ? 'now' : x.detail)}</span></div>`).join('')}
+      <div class="dim" style="font-size:var(--t-s);margin-top:6px">From the game's own data: badges, League chapters, legendary zones and the region's Pokédex. No time is shown, because the game's engine has no clock for a whole region.</div></div>`;
+  }
+  return { info, card };
+})();
+// Stuck: the story task keeps losing in one chapter. Says who it lost to and how often (the game's own loss counter for
+// the chapter), what the plan is, when it tries again, and the odds then - only when the game's engine played them.
+const Stuck = (() => {
+  const E = Engine, safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const nmz = (x) => safe(() => Casing.names(String(x)), String(x));
+  const nm = (id) => nmz(E.get('Game.DEX')?.[id]?.name || '#' + id);
+  const goal = () => safe(() => (Plan.goals || []).find((g) => !g.done && !g.paused && g.type === 'story'), null) || null;
+  const mins = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
+  // the losing fight, counted when the story task sees the game's loss counter go up
+  function lost(g, f) {
+    const k = !f ? 'somewhere in the chapter' : f.kind === 'gym' ? (f.who || 'the leader') : f.kind === 'trainer' ? (f.who || 'a trainer') : 'wild Pokémon on the way';
+    (g.lossBy ||= {})[k] = (g.lossBy[k] || 0) + 1;
+  }
+  // how fast the Pokémon being leveled really gain XP (measured here), against the XP they still need (the game's XP table)
+  function track(g, low, capOf) {
+    const G = E.get('Game'); if (!low.length) { g.xpTrack = null; g.xpEta = null; return; }
+    const cum = (m) => { let x = +m.xp || 0; for (let l = 1; l < m.level; l++) x += +G.xpForNext(l, m) || 0; return x; };
+    const left = (m) => { let x = -(+m.xp || 0); for (let l = m.level; l < capOf(m); l++) x += +G.xpForNext(l, m) || 0; return Math.max(0, x); };
+    const now = Date.now(), cur = Object.fromEntries(low.map((m) => [m.uid, cum(m)])), t = g.xpTrack;
+    if (!t || now - t.at > 30 * 60_000 || !low.every((m) => t.xp[m.uid] != null)) { g.xpTrack = { at: now, xp: cur }; g.xpEta = null; return; }
+    const dt = now - t.at; if (dt < 3 * 60_000) return;
+    let worst = 0; for (const m of low) { const r = (cur[m.uid] - t.xp[m.uid]) / dt; if (!(r > 0)) { g.xpEta = null; return; } worst = Math.max(worst, left(m) / r); }
+    g.xpEta = { at: now, ms: worst, over: dt };
+    if (dt > 15 * 60_000) g.xpTrack = { at: now, xp: cur };
+  }
+  // every Plan tick: remember the fight in progress in the story's chapter; when the game's loss counter goes up, that fight lost
+  function watch() {
+    const g = goal(); if (!g || g.front == null) return;
+    const a = E.get('Game.S')?.adv; if (!a) return;
+    const b = a.battle;
+    if (b?.enemies?.length && +a.chapter === g.front) g.sFight = { at: Date.now(), kind: b.kind, who: b.trainer ? nmz(String(E.read('STORY.trainerLabel', b.trainer, b.trainer))) : '' };
+    const d = +(a.deaths?.[g.front] ?? 0);
+    if (g.sSeen == null || g.sSeenCh !== g.front) { g.sSeen = d; g.sSeenCh = g.front; return; }
+    if (d > g.sSeen) { const f = g.sFight && Date.now() - g.sFight.at < 3 * 60_000 ? g.sFight : null; for (let i = g.sSeen; i < d; i++) lost(g, f); g.sSeen = d; safe(() => Plan.save()); tell(g); }
+  }
+  function info() {
+    const g = goal(); if (!g || g.front == null) return null;
+    const ST = E.get('STORY'), a = E.get('Game.S')?.adv || {};
+    const n = +(a.deaths?.[g.front] ?? 0) - (+g.lossBase || 0); if (n < 2) return null;
+    const ch = nmz(ST?.CHAPTERS?.[g.front]?.name || 'this chapter'), gym = (ST?.CHAPTERS?.[g.front]?.steps || []).find((x) => x.kind === 'gym'), leader = gym?.leader ? nmz(gym.leader) : '';
+    const by = Object.entries(g.lossBy || {}).sort((x, y) => y[1] - x[1]), counted = by.reduce((t, x) => t + x[1], 0);
+    const who = by.map(([k, c]) => `${c} to ${nmz(k)}`.replace(/ to somewhere in the chapter$/, ' somewhere in the chapter').replace(/ to wild Pokémon on the way$/, ' to wild Pokémon on the way')).concat(n > counted ? [`${n - counted} before Mega was watching`] : []).join(', ');
+    const atLeader = !!leader && by.length && nmz(by[0][0]) === leader;
+    const plan = safe(() => GymPlan.saved?.[g.front], null), P = g.lvProg;
+    // levels as they are now (the list is from the story task's last turn; a catch for the gym plan can be playing meanwhile)
+    const low = (Array.isArray(g.lvLow) ? g.lvLow : []).map(([id, lv, cap, uid]) => { const m = uid != null ? E.read('Game.getMon', null, uid) : null; return [id, m ? m.level : lv, cap]; }).filter((x) => x[1] < x[2]);
+    const chk = safe(() => GoalTypes.story.check(g), null), first = chk && chk.state === 'wait' && chk.why ? nmz(String(chk.why)).replace(/^./, (c) => c.toUpperCase()) : '';
+    const lvl = low.length ? `evel ${low.map(([id, lv]) => `${nm(id)} (Lv ${lv})`).join(', ')} to Lv ${low[0][2]}${P && P.need ? ` · ${Math.max(0, P.need - low.length)} of ${P.need} of the gym team are there` : ''}.` : '';
+    const training = first ? `${first}.${lvl ? ' Then l' + lvl : ''}` : lvl ? 'L' + lvl : plan ? 'Fight again with the planned team, in the planned order.' : 'Working out the gym plan.';
+    const eta = low.length && g.xpEta && Date.now() - g.xpEta.at < 10 * 60_000 ? g.xpEta : null, at = eta ? eta.at + eta.ms : 0;
+    const retry = first ? `After that${low.length ? `, once they are all at Lv ${low[0][2]}` : ''}.` : low.length ? `As soon as they are all at Lv ${low[0][2]}${eta ? ` · about ${mins(Math.max(0, at - Date.now()))}, around ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (XP still needed from the game's XP table; speed measured over the last ${mins(eta.over)})` : ' · no time yet: Mega measures the XP speed for 3 minutes first'}.` : 'Right away.';
+    const odds = plan?.plan?.engine && plan.plan.win != null ? `${Math.round(plan.plan.win * 100)}% (game's engine, the planned team at the level cap)` : plan?.now?.engine && plan.now.win != null && !low.length ? `${Math.round(plan.now.win * 100)}% (game's engine, your team as it is now)` : "not played in the game's engine yet, so no number";
+    return { g, n, ch, leader, title: atLeader ? `Stuck at ${leader}` : `Stuck in ${ch}`, lostLine: `Lost ${n} times in ${ch}${who ? ': ' + who : ''}.`, training, retry, odds };
+  }
+  function card(esc) {
+    const I = info(); if (!I) return '';
+    return `<div class="card" style="border-color:var(--warn, #e8b339);border-width:2px"><h3>${esc(I.title)}</h3><div><b>${esc(I.lostLine)}</b></div>
+      <div class="row"><span class="k">Plan</span><span class="v">${esc(I.training)}</span></div><div class="row"><span class="k">Retry</span><span class="v">${esc(I.retry)}</span></div><div class="row"><span class="k">Odds then</span><span class="v">${esc(I.odds)}</span></div>
+      <div class="dim" style="font-size:var(--t-s);margin-top:6px">Losses are the game's own count for this chapter. Mega keeps working on it by itself.</div></div>`;
+  }
+  // one phone alert per chapter, when it first counts as stuck
+  function tell(g) {
+    const I = info(); if (!I || I.g !== g || g.stuckTold === g.front) return;
+    g.stuckTold = g.front; safe(() => Plan.save());
+    safe(() => Notify.send('problem', `Mega: ${I.title}`, `${I.lostLine} Plan: ${I.training} Retry: ${I.retry} Odds then: ${I.odds}.`));
+  }
+  return { info, card, lost, track, tell, watch };
+})();
 const TraineePins = (() => {
   const KEY = 'mega-trainee-pins', N = 5, E = Engine;
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && Array.isArray(v.slots) ? v : null; } catch { return null; } };
@@ -12938,9 +13075,9 @@ const TraineePins = (() => {
     const rows = sl.map((u, i) => { const m = u != null ? mon(u) : null;
       const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
       const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : m.level >= cap(m) ? `At Lv ${m.level} · keeps this slot and trains again after its Rank Up` : act.includes(u) && i === N - 1 ? 'Waits only while a 2nd carrier is needed' : '';
-      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1 1 250px;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<span style="display:flex;gap:18px;flex:0 0 auto;margin-left:auto"><button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-lock" data-i="${i}" data-on="${lk[i] ? 0 : 1}" data-say="${lk[i] ? 'Unlock' : 'Lock'} ${esc(nm(m))}" data-done="${esc(nm(m))} ${lk[i] ? 'unlocked' : 'locked'}" title="${lk[i] ? 'Locked: keeps this slot until Rank 5 Lv 100, or until you remove it. Tap to unlock.' : 'Unlocked: goes back to Default at Lv 100. Tap to lock.'}">${lk[i] ? '🔒 Locked' : '🔓 Unlocked'}</button><button class="btn sm" style="flex:0 0 auto;width:auto;min-width:40px" data-act="tpin-clear" data-i="${i}" data-say="Remove ${esc(nm(m))}" data-done="${esc(nm(m))} removed from slot ${i + 1}"${lk[i] ? ` data-locked="1" data-ask="${esc(`Remove ${nm(m)} from Trainee Override? It is locked.`)}"` : ''} title="Remove · back to Default">✕</button></span>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
-    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Your picks train in every farming task. 🔒 Locked: keeps its slot through every Rank Up until Rank 5 Lv 100, or until you remove it. 🔓 Unlocked: goes back to Default at Lv 100.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep fills the slots your picks leave free · ${n} Pokémon from your Elite teams in line. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
-      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks in slot order (always on the team), then Pokémon on their leveling step in Elite Prep, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. A pick you type in starts locked. A locked Pokémon at Lv 100 keeps its slot while it waits for its Rank Up (Rank Up tab or Elite Prep); another Pokémon trains in its place until then. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
+      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1 1 250px;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<span style="display:flex;gap:18px;flex:0 0 auto;margin-left:auto"><button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-lock" data-i="${i}" data-on="${lk[i] ? 0 : 1}" data-say="${lk[i] ? 'Unlock' : 'Lock'} ${esc(nm(m))}" data-done="${esc(nm(m))} ${lk[i] ? 'unlocked' : 'locked'}" title="${lk[i] ? 'Locked: keeps this slot until Rank 5 Lv 100, or until you remove it. Tap to unlock.' : 'Unlocked: goes back to Default at Lv 100. Tap to lock.'}">${lk[i] ? '🔒 Locked' : '🔓 Unlocked'}</button><button class="btn sm" style="flex:0 0 auto;width:auto;min-width:40px" data-act="tpin-clear" data-i="${i}" data-say="Remove ${esc(nm(m))}" data-done="${esc(nm(m))} removed from slot ${i + 1}"${lk[i] ? ` data-locked="1" data-yes="Remove ${esc(nm(m))}" data-ask="${esc(`Remove ${nm(m)} from Trainee Override? It is locked.`)}"` : ''} title="Remove · back to Default">✕</button></span>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
+    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Your picks train in every farming task.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep fills the slots your picks leave free · ${n} Pokémon from your Elite teams in line. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
+      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks in slot order (always on the team), then Pokémon on their leveling step in Elite Prep, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. 🔒 Locked: keeps its slot through every Rank Up until Rank 5 Lv 100, or until you remove it. 🔓 Unlocked: goes back to Default at Lv 100. A pick you type in starts locked. A locked Pokémon at Lv 100 keeps its slot while it waits for its Rank Up (Rank Up tab or Elite Prep); another Pokémon trains in its place until then. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
   }
   return { slots, locks, lock, active, set, front, choices, find, card, miss, typed, N };
 })();
@@ -13015,7 +13152,7 @@ const Plan = (() => {
   function newGoal(type, data) { return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type, ...data, paused: false, done: null, added: Date.now() }; }
 
   const type = (g) => GoalTypes[g.type];
-  const name = (g) => { const l = type(g) ? type(g).label(g) : g.type; try { return Casing.title(l); } catch { return l; } };
+  const name = (g) => { const l = type(g) ? type(g).label(g) : g.type; try { return Casing.title(Casing.names(l)); } catch { return l; } }; // beta.124: English place names in the stored label too
 
   // one open catch goal per Legendary, whoever asks: a Legendary goal and a roamer goal for the same Pokémon
   // count as the same (2026-11-19: the Pokédex goal kept adding "Catch Tornadus" every 3 s - 1,100 goals)
@@ -13078,7 +13215,7 @@ const Plan = (() => {
   }
   function pause(id) { const g = st.goals.find((x) => x.id === id); if (g) { g.paused = !g.paused; if (g.paused && type(g)?.finishOnPause) finish(g); save(); Log.add(`${g.paused ? 'paused' : 'resumed'}: ${name(g)}`); } }
   function clearDone() { st.goals = st.goals.filter((g) => !g.done); save(); }
-  function setRunning(on) { st.running = !!on; save(); Log.add(on ? 'plan started' : 'plan paused'); top = on ? 'starting…' : 'paused'; tick(); }
+  function setRunning(on) { if (on && NoGame.on()) { Log.add('No game yet: start a New Game first - Mega does nothing until then'); top = 'No game yet'; return; } st.running = !!on; save(); Log.add(on ? 'plan started' : 'plan paused'); top = on ? 'starting…' : 'paused'; tick(); }
 
   // Alakazam 4.x: present and switched on?
   function oldOn() {
@@ -13109,7 +13246,9 @@ const Plan = (() => {
   const ctx = { enter };
 
   async function tick() {
+    try { if (E.ready() && !NoGame.on()) { Log.tidy(); Stuck.watch(); } } catch (__e) { __h('70-plan:stuckwatch', __e); } // also while a long step is still playing
     if (busy || !E.ready()) return;
+    if (NoGame.on()) { top = 'No game yet'; return; } // beta.124: no task acts before the game has its first Pokémon
     busy = true;
     try {
       let screenTaken = null, lineLast = null, inLine = 0;
@@ -14631,6 +14770,7 @@ var Priorities;
     return out;
   };
   const wishTick = () => {
+    if (NoGame.on()) return; // beta.124: no Trade Wishes before a game exists
     if (safe(() => TradePlan.auto(), false)) return; // beta.67: the Trades tab's plan owns the Wishes while it's on
     const S = E.get('Game.S'); if (!S || !E.get('CONFIG')?.WORLD_TRADE?.ON) return;
     const max = +E.get('CONFIG').WORLD_TRADE.WISH_MAX || 5, need = wishNeeds();
@@ -15026,7 +15166,7 @@ const Dailies = (() => {
   // ---- one alert per daily per day, when it comes up ----
   let told = t(() => JSON.parse(localStorage.getItem(KEY) || '{}'), {}) || {};
   function tick() {
-    if (!E.ready()) return;
+    if (!E.ready() || NoGame.on()) return; // beta.124: no "daily is ready" alerts before a game exists
     const d = day(), wk = t(() => E.get('Tower').weekKey(), d);
     for (const x of list()) {
       if (x.state !== 'ready') continue;
@@ -15556,7 +15696,7 @@ const Updater = (() => {
     return pv;
   }
   async function firstTest() {
-    if (!Engine.ready()) { setTimeout(firstTest, 30_000); return; }
+    if (!Engine.ready() || NoGame.on()) { setTimeout(firstTest, 30_000); return; } // beta.124: the self-test needs a game (on the title screen it failed "save loaded")
     let r = null; try { r = await Health.selfTest('first run of ' + VERSION); } catch (e) { r = { failed: 1, results: [{ name: 'self-test', detail: String(e?.message || e) }] }; }
     if (!r.failed) { localStorage.setItem('mega-tested-ver', VERSION); return; }
     const why = (r.results || []).filter((x) => !x.warn).slice(0, 2).map((x) => `${x.name}: ${x.detail}`).join(' | ');
@@ -17186,7 +17326,7 @@ const ElitePrep = (() => {
   return { boot, view, act, has, add, remove, rows, round, tell, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
-window.__MEGA = { VERSION, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
