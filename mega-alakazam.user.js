@@ -4805,7 +4805,7 @@ const Sub = (() => {
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
     // 4.0.0-beta.1: five sections (were eight) - Discord Picks sit with Rank Up, the shop with the gem stock
-    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks|^tier lists/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems', null]],
+    gems: [['rank', 'Rank Up', /^gems$|^ready to rank up|^gems in hand|discord picks|^tier lists/], ['candy', 'Candy Up', /^candy up/], ['mstone', 'Mega Stones', /^mega stones/], ['taste', 'Tastes', /^tastes/], ['all', 'Gems & Geodes', null]],
     blocs: [['blocks', 'Pokéblocks', /^pokéblocks/], ['boss', 'Boss', /boss/], ['rev', 'Revealed', /^revealed/], ['rain', 'Rainbow', /rainbow/]],
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
     // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
@@ -6984,6 +6984,8 @@ var TL_OPEN = '', TL_COPY = new Map(), TL_SPLIT = new Map();
 // (the game's rankUp with that split, after a confirm with the exact gems)
 // beta.113 (Game Reader, Dec 18: Jimmy's Lugia said "Not found."): the game ranks up only Pokémon in the PC (Game.getMon
 // searches S.mons). One on an Underground run, in the Day Care or in a trade says where it is and when it's back, no button.
+// beta.113 (UI Reviewer): "2 Dragon Gems" / "1 Dragon Gem" - the type, Title Case, plural
+function gemsTxt(n, key) { const t = String(key || '').split(':')[0].replace(/\b\w/g, (c) => c.toUpperCase()); return `${n} ${t} Gem${+n === 1 ? '' : 's'}`; }
 function awayTxt(uid) {
   try {
     const S0 = Engine.get('Game.S') || {}, has = (l) => (l || []).some((x) => (x?.mon || x)?.uid === uid);
@@ -7004,14 +7006,14 @@ function tlRankPanel(m, rk, esc) {
   let h = `<div>${esc(nm)} · Rank ${ROMAN[+m.rank || 0] || 0} → ${ROMAN[ro.next]}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} (it goes back to Lv 5)</div>`;
   const kinds = ro.kinds || [];
   const whole = kinds.filter((k) => k.have >= ro.need);
-  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(`${ro.need} ${GemFocus.label(k.key)}`)}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
+  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(gemsTxt(ro.need, k.key))}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
   if (kinds.length > 1) {
     let sp = TL_SPLIT.get(rk);
     if (!sp || Object.keys(sp).some((k) => !kinds.some((x) => x.key === k))) { let d = null; try { d = U.rankSplit(m); } catch { d = null; } sp = d || Object.fromEntries(kinds.map((k, i) => [k.key, i === 0 ? Math.min(k.have, ro.need) : 0])); TL_SPLIT.set(rk, sp); }
     const sum = kinds.reduce((a, k) => a + (+sp[k.key] || 0), 0), ok = sum === ro.need && kinds.every((k) => (+sp[k.key] || 0) <= k.have);
     h += `<div style="margin-top:8px">Or pick the mix:</div>` + kinds.map((k) => { const v = +sp[k.key] || 0; return `<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="-1" style="width:34px;margin:0" ${v <= 0 ? 'disabled' : ''}>−</button><b style="min-width:22px;text-align:center">${v}</b><button class="btn sm" data-act="tl-adj" data-k="${esc(rk)}" data-g="${esc(k.key)}" data-d="1" style="width:34px;margin:0" ${v >= k.have || sum >= ro.need ? 'disabled' : ''}>+</button><span>${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></span></div>`; }).join('');
     const spStr = kinds.filter((k) => +sp[k.key] > 0).map((k) => `${k.key}=${+sp[k.key]}`).join(',');
-    h += `<div style="margin-top:6px"><button class="btn sm${ok ? ' gold' : ''}" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(spStr)}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(kinds.filter((k) => +sp[k.key] > 0).map((k) => `${+sp[k.key]} ${GemFocus.label(k.key)}`).join(' + '))}" style="width:auto;margin:0" ${ok ? '' : 'disabled'}>${ok ? `Rank Up with this mix (${sum})` : `Pick ${ro.need - sum > 0 ? ro.need - sum + ' more' : sum - ro.need + ' fewer'} (${sum} of ${ro.need})`}</button></div>`;
+    h += `<div style="margin-top:6px"><button class="btn sm${ok ? ' gold' : ''}" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(spStr)}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(kinds.filter((k) => +sp[k.key] > 0).map((k) => gemsTxt(+sp[k.key], k.key)).join(' + '))}" style="width:auto;margin:0" ${ok ? '' : 'disabled'}>${ok ? `Rank Up with this mix (${sum})` : `Pick ${ro.need - sum > 0 ? ro.need - sum + ' more' : sum - ro.need + ' fewer'} (${sum} of ${ro.need})`}</button></div>`;
   }
   if (!whole.length && kinds.reduce((a, k) => a + k.have, 0) < ro.need) h += `<div class="warn" style="margin-top:4px">Not enough gems yet (${ro.have} of ${ro.need}) - combine or buy them in the Gems section below.</div>`;
   return box(h);
@@ -8074,7 +8076,14 @@ const Geodes = (() => {
   const counts = () => { const g = S().under?.geodes || {}; return TN.map((_, i) => Math.max(0, +g[i] || 0)); };
   const gems = () => ({ ...(S().under?.gems || {}) });
   const ttl = (k) => String(k || '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  const glabel = (k) => { try { return GemFocus.label(k); } catch { return k; } };
+  const pct = (x) => `${Math.round(x * 1000) / 10}%`;
+  // the game's own Mega Stone rates (CONFIG.UNDERGROUND.MEGA_STONES): RATE, and the pity numbers when Mega can read them
+  function stoneLine() {
+    const cfg = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES || {}, num = (re) => { for (const [k, v] of Object.entries(cfg)) if (re.test(k) && typeof v === 'number') return v; for (const [k, v] of Object.entries(cfg.PITY || {})) if (re.test(k) && typeof v === 'number') return v; return null; };
+    const from = num(/^(PITY_?)?(FROM|START|AFTER)$/i), step = num(/^(PITY_?)?(STEP|INC|ADD)$/i);
+    const dry = (() => { const u = S().under || {}; for (const k of ['stonePity', 'megaPity', 'pity', 'stoneDry', 'dry']) if (typeof u[k] === 'number') return u[k]; return null; })();
+    return `Mega Stones come only from Supreme Geodes · ${pct(+cfg.RATE || 0.1)} each${from != null && step != null ? `, +${pct(step)} a Geode after ${from} without one` : ''} (the game's own rates)${dry != null ? ` · ${dry} dry so far` : ''}`;
+  }
   let last = null; try { last = JSON.parse(localStorage.getItem('mega-geo-last') || 'null'); } catch (__e) { __h('geo:last', __e); }
   function openAll() {
     const U = E.get('Underground'); if (!U || typeof U.openAll !== 'function') return { err: "the game's Open All isn't there (maybe a game update) - nothing opened" };
@@ -8092,23 +8101,24 @@ const Geodes = (() => {
     return last;
   }
   function card(esc) {
-    const c = counts(), n = c.reduce((a, b) => a + b, 0), cfg = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES || {}, rate = Math.round((+cfg.RATE || 0.1) * 100);
+    const c = counts(), n = c.reduce((a, b) => a + b, 0), cfg = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES || {}, rate = pct(+cfg.RATE || 0.1);
     const list = TN.map((t, i) => `${c[i]} ${t}`).join(' · ');
-    let h = `<div class="card"><h3>Geodes</h3><div>You have <b>${n}</b> geode${n === 1 ? '' : 's'}: ${list}</div>`;
-    h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Mega Stones come only from Supreme geodes (${rate}% each, the game's own rate) · you have ${c[4]}</div>`;
+    let h = `<div class="card"><h3>Geodes</h3><div>You have <b>${n}</b> Geode${n === 1 ? '' : 's'}: ${list}</div>`;
+    h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">${esc(stoneLine())}</div>`;
     h += n ? `<button class="btn gold" style="margin-top:8px" data-act="geo-open-all" data-ask="${esc(`Open all ${n} geodes (${TN.map((t, i) => c[i] ? `${c[i]} ${t}` : '').filter(Boolean).join(', ')})? They're used up; the game decides what's inside.`)}">Open All Geodes (${n})</button>`
       : `<div class="dim" style="margin-top:6px">No geodes to open. They come home with your Underground runs.</div>`;
+    // (the Supreme Geode line stays without a floor: the Game Reader says they're random loot, not only from floor 150)
     if (last) {
       const L = last, when = new Date(L.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
       const tierOf = (k) => +String(k).split(':')[1] || 0;
-      h += `<div style="margin-top:10px;padding:8px;border-left:2px solid var(--gold)"><div><b>Last opened: ${L.n} geode${L.n === 1 ? '' : 's'}</b> <span class="dim">· ${esc(when)}</span></div>`;
+      h += `<div style="margin-top:10px;padding:8px;border-left:2px solid var(--gold)"><div><b>Last Opened: ${L.n} Geode${L.n === 1 ? '' : 's'}</b> <span class="dim">· ${esc(when)}</span></div>`;
       h += `<div class="dim" style="font-size:var(--t-s)">${TN.map((t, i) => L.opened[i] ? `${L.opened[i]} ${t}` : '').filter(Boolean).join(' · ') || 'none'}</div>`;
       h += L.stones.length ? `<div class="ok" style="font-weight:700;margin-top:6px">Mega Stone found: ${L.stones.map((x) => esc(ttl(x.key)) + (x.shiny ? ' ✨' : '')).join(', ')}</div>`
-        : `<div style="margin-top:6px">No Mega Stone <span class="dim">· ${L.opened[4] ? `${L.opened[4]} Supreme opened, ${rate}% each` : 'no Supreme geodes were opened'}</span></div>`;
+        : `<div style="margin-top:6px">No Mega Stone <span class="dim">· ${L.opened[4] ? `${L.opened[4]} Supreme Geode${L.opened[4] === 1 ? '' : 's'} opened` : 'no Supreme Geodes were opened'}</span></div>`;
       const ks = Object.keys(L.got).sort((a, b) => tierOf(b) - tierOf(a) || L.got[b] - L.got[a]), tot = ks.reduce((a, k) => a + L.got[k], 0);
-      h += `<div style="margin-top:6px"><b>${tot} gem${tot === 1 ? '' : 's'}</b></div>`;
+      h += `<div style="margin-top:6px"><b>${tot} Gem${tot === 1 ? '' : 's'}</b></div>`;
       for (let t = 4; t >= 0; t--) { const T = ks.filter((k) => tierOf(k) === t); if (!T.length) continue;
-        h += `<div style="font-size:var(--t-s);margin-top:2px">${T.map((k) => `${L.got[k]} ${esc(glabel(k))}${L.fresh.includes(k) ? ' <span class="ok">new</span>' : ''}`).join(' · ')}</div>`; }
+        h += `<div style="font-size:var(--t-s);margin-top:2px">${TN[t]}: ${T.map((k) => `${esc(gemsTxt(L.got[k], k))}${L.fresh.includes(k) ? ' <span class="ok">New</span>' : ''}`).join(' · ')}</div>`; }
       h += `<div class="dim" style="font-size:var(--t-xs);margin-top:6px">Source: your save, counted before and after the game's Open All; Mega Stones as the game reported them.</div></div>`;
     }
     return h + `</div>`;
