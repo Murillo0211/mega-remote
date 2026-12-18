@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.97
+// @version      4.0.0-beta.98
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.97';
+const VERSION = '4.0.0-beta.98';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -1282,7 +1282,7 @@ const Sim = (() => {
  * Thundurus, Terrakion). Every boss + tier is put through that check (4 fights) once per page load before a number
  * from a box is used for it; a fight that does not match stays on the page. A box is rebuilt when older than 10 minutes.
  * Boxes of one page share one processor thread, so there is one box; the speed comes from the light copy (see slimOf).
- * Battle Tower runs are never simulated, here or anywhere.
+ * Battle Tower runs are simulated only here, in the box (beta.98, Jimmy 2026-12-17) - never on the game's page.
  * ------------------------------------------------------------------------------------------- */
 const Lab = (() => {
   const SIZE = 1, MAX_AGE = 10 * 60_000, IDLE_KILL = 4 * 60_000, BOOT_MS = 30_000, CHUNK_MS = 1200;
@@ -1320,6 +1320,13 @@ const Lab = (() => {
     // type is module memory filled by a server call, so the page's answer rides on the copy (candy.__day); today's played
     // flags are cleared on the copy so it can start. r.left = the floor reached.
     var cday = null;
+    // 4.0.0-beta.98 (Jimmy 2026-12-17 tapped "Simulate the Battle Tower too"): kind 'tower' = one Battle Tower run from floor 1
+    // (game: Adventure.startTower(force, 'tower') -> Tower.newRun; the whole box + Underground, strongest first, the first 6
+    // standing within 10 levels of each floor; HP carries all run, no heals; 'towerEnd' ends it). SEALED COPY ONLY: on the
+    // game's page a Tower run on a copy once leaked a made-up floor into the live feed (2026-11-29). In the box there is no
+    // storage or network, and the feed post (News.share), leaderboard (Tower.flush / Cloud.tower), eggs (Cloud.towerEgg),
+    // Update.between and Game.save are stubbed for the run anyway (Game Reader, v0.6.26). r.left = floors reached.
+    if (kind === 'tower') { if (typeof location === 'undefined' || location.origin !== 'null') return { ok: false, win: false, left: 0, steps: 0, cut: false, ev: 0, h: 0, why: 'the Battle Tower is only simulated in the sealed copy' }; x.tower = Object.assign({}, x.tower || {}); x.tower.run = null; x.tower.queue = []; }
     if (kind === 'candy') { x.candy = Object.assign({}, x.candy || {}); cday = x.candy.__day || null; delete x.candy.__day; x.candy.played = null; x.candy.runs = 0; x.candy.run = null; x.eventTeams = x.eventTeams || {}; x.eventTeams.candy = uids.slice(); }
     else if (kind === 'elite') { x.elite = x.elite || {}; x.elite[foe] = Object.assign({}, x.elite[foe] || {}, { t: tier - 1 }); }
     else if (x.dex) delete x.dex[foe];
@@ -1332,6 +1339,22 @@ const Lab = (() => {
         var ad = A.ensure();
         Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
         var cap = false, raid = false;
+        if (kind === 'tower') {
+          var stubs = [], stub = function (o, k) { if (o && typeof o[k] === 'function') { stubs.push([o, k, o[k]]); o[k] = function () {}; } };
+          try {
+            stub(a.News, 'share'); stub(a.Tower, 'flush'); stub(a.Update, 'between'); stub(G, 'save');
+            if (a.Cloud) { stub(a.Cloud, 'towerEgg'); if (a.Cloud.tower) { stub(a.Cloud.tower, 'submit'); stub(a.Cloud.tower, 'friends'); } }
+            r.ok = A.startTower(true, 'tower') !== false && !!(G.S.tower && G.S.tower.run);
+            if (!r.ok) return;
+            var tT = performance.now() + 40000; r.left = 0;
+            for (var ts = 0; ts < 1500000; ts++) {
+              if ((ts & 255) === 0 && performance.now() > tT) { r.cut = true; r.left = Math.max(0, (+((G.S.tower.run || {}).floor) || 1) - 1); return; }
+              var tev = A.step() || [];
+              for (var tk = 0; tk < tev.length; tk++) if (tev[tk].type === 'towerEnd') { r.left = +tev[tk].floor || Math.max(0, (+((G.S.tower.run || {}).floor) || 1) - 1); r.steps = ts + 1; return; }
+            }
+          } finally { for (var si = stubs.length - 1; si >= 0; si--) stubs[si][0][stubs[si][1]] = stubs[si][2]; }
+          return;
+        }
         if (kind === 'candy') {
           var CRm = a.CandyRun, UPm = a.Update, oT = CRm && CRm.today, oB = UPm && UPm.between;
           try {
@@ -1458,7 +1481,7 @@ const Lab = (() => {
     };
     // which copy to fight on for this team: light when 2 seeded fights match the full copy event for event
     var copyFor = function (a, kind, foe, tier, uids) {
-      if (kind === 'candy') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
+      if (kind === 'candy' || kind === 'tower') return { save: save, slim: false }; // beta.96: the whole box can be met in a Candy Factory run
       var key = saveN + '|' + kind + '|' + foe + '|' + tier + '|' + uids.join(',');
       if (key in slimOk) return slimOk[key];
       var out = { save: save, slim: false };
@@ -1653,7 +1676,7 @@ const Lab = (() => {
   // fights can be played ahead of time. The game's page cannot start that fight, so there is no same-engine test for a
   // preview - the result says preview: true and is never used by Mega's own tasks.
   async function batch(kind, foe, tier, uids, n, base, opt = {}) {
-    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy') return null;
+    if (kind !== 'elite' && kind !== 'zone' && kind !== 'candy' && kind !== 'tower') return null;
     const run = lock.then(async () => {
       let bs = await pool(); if (!bs) return null;
       const real = weekNow(), wk = opt.preview ? { week: String(Engine.get('MegaRaid').weekKey()), boss: +opt.preview } : real;
@@ -1664,7 +1687,7 @@ const Lab = (() => {
       // every boss + tier is compared once per page load (and per game version) before a number from the box is used
       // for it: 4 seeded fights of this very team, here and on the page, have to come out identical. If they don't
       // (the box lacks something that fight needs), that fight stays on the page; everything else is unaffected.
-      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
+      const ak = assets?.url + '|' + kind + '|' + foe + '|' + tier; let av = opt.preview || kind === 'candy' || kind === 'tower' ? { ok: true } : agreedK.get(ak); // beta.96: a Candy Factory run is checked against the real run's floor ("predicted X, got Y"), not by re-playing it on the page (seconds of the game's own thread)
       if (av === undefined || (av && av.wait && Date.now() > av.wait)) { const again = !!av?.retry; const ag = await agree(bs[0], kind, foe, tier, uids, base, stamp, 4, again); av = ag === true ? { ok: true } : ag === false ? (again ? { ok: false } : { ok: false, wait: Date.now() + 60_000, retry: 1 }) : { ok: false, wait: Date.now() + 2 * 60_000, retry: av?.retry }; agreedK.set(ak, av); } // 4.0.0-beta.91: a mismatch is tested once more a minute later before the boss stays on the page // null = could not be compared (no answer, or the game refused the fight): again in 2 minutes
       if (!av.ok) return null;
       const out = { n: 0, w: 0, left: [], steps: 0, cut: 0, bad: 0, light: 0, preview: !!opt.preview };
@@ -1675,7 +1698,7 @@ const Lab = (() => {
           if (b.saveStamp !== stamp) { const s = await ask(b, { k: 'save', save: base, week: wk }, 8000); if (!s) return; b.saveStamp = stamp; if (wk && !b.weekBoss) b.weekBoss = wk.boss; }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
-            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, kind === 'candy' ? 45_000 : CHUNK_MS + 9000);
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: gameNow() }, kind === 'candy' || kind === 'tower' ? 55_000 : CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
             out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
@@ -2115,9 +2138,16 @@ const GameSim = (() => {
     if (!done) throw new Error(why || 'the game would not set up that encounter in the copy');
     return { ko: w / done, n: done, steps: w ? st / w : 0 };
   }
-  // (No Battle Tower simulation: playing a Tower run on a copy leaked into the game's live Tower state and a made-up
-  // floor reached the feed - 2026-11-29. Never simulate the Tower.)
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, sandbox, sealLog, labRaw, labOn };
+  // Battle Tower (beta.98, Jimmy 2026-12-17: simulate it too): in the sealed copy ONLY - never on the game's page, where a
+  // Tower run on a copy once leaked into the live Tower state and a made-up floor reached the feed (2026-11-29).
+  // Returns { n, avg, med, bad (1 run in 4 ends lower), min, floors } or null when the sealed copy is off.
+  async function tower(n = 12) {
+    if (!labOn()) return null;
+    const r = await labRaw('tower', 0, 1, [], n, { ...snapLab() }); if (!r || !r.n) return null;
+    const fl = r.left.slice().sort((x, y) => x - y), at = (p) => fl[Math.min(fl.length - 1, Math.floor(p * fl.length))];
+    return { n: fl.length, avg: fl.reduce((t, x) => t + x, 0) / fl.length, med: at(0.5), bad: at(0.25), min: fl[0], floors: fl, cut: r.cut || 0 };
+  }
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, tower, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -2690,7 +2720,7 @@ const Views = (() => {
       { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
         const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? 'On - running beside the game.' : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
         const chk = !pr ? 'Not checked yet on this load.' : pr.ok ? `Checked ${at}: a box could not reach your real save, cookies, the browser's databases or the network (6 of 6 tries refused by the browser), and held only the save copy, the day file and the clock file.` : `Checked ${at}: NOT sealed (${esc(pr.why || Object.entries(pr).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') || 'unexpected answer')}) - Mega switched it off.`;
-        h += `<div class="card"><h3>Sealed Copy Engine · Mac Only</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test (4 seeded fights per boss and tier, here and on the game's page): ${L.agreeOk || 0} passed, ${L.agreeBad || 0} failed since this page loaded; last ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${esc(L.agree.what)}: ${L.agree.same} of ${L.agree.n} identical.${L.agreeBad ? ' A fight that fails stays on the game\'s page.' : ''}` : 'Same-engine test: runs before the first simulation of each boss and tier.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
+        h += `<div class="card"><h3>Sealed Copy Engine · Mac Only</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are simulated only in here.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test (4 seeded fights per boss and tier, here and on the game's page): ${L.agreeOk || 0} passed, ${L.agreeBad || 0} failed since this page loaded; last ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${esc(L.agree.what)}: ${L.agree.same} of ${L.agree.n} identical.${L.agreeBad ? ' A fight that fails stays on the game\'s page.' : ''}` : 'Same-engine test: runs before the first simulation of each boss and tier.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
       h += `<div class="card"><h3>Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
@@ -11091,7 +11121,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     const day = safe0(() => c.today()), last = safe0(() => c.last()), e = g.eng;
     const h = (g.hist || [])[0], tail = h ? ` · last run (${Casing.title(String(h.type || ''))}): ${h.engine && h.pred != null ? `predicted ${h.pred}, ` : ''}got ${h.got}` : '';
     const played = safe0(() => c.why()) === 'played';
-    if (e && (!day || e.day === day.day) && !played) return (e.quick ? `No prediction yet · Sealed Copy Engine is off (Settings › Sealed Copy Engine)` : `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs`) + tail;
+    if (e && (!day || e.day === day.day) && !played) return (e.quick ? `No prediction yet · Sealed Copy Engine is off (Settings > Sealed Copy Engine)` : `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs`) + tail;
     if (cBusy) return `Checking today's best teams in the game's engine (${cProg})…` + tail;
     if (played) return `No prediction · today's runs are done${last ? ` (floor ${last.floor})` : ''}` + tail;
     return `No prediction yet · the game's engine checks the best teams right before today's run` + tail;
@@ -11195,7 +11225,32 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   const { E, S } = GoalKit;
   // ---- Battle Tower: one run a week (the game picks the lineup from all your Pokémon) -----------------
   const TW = () => E.get('Tower');
+  const safe0 = (f) => { try { return f(); } catch { return null; } };
+  // beta.98 (Jimmy 2026-12-17: "Simulate the Battle Tower too"): this week's run is played 12 times in the sealed copy
+  // (GameSim.tower - never on the game's page) before Mega starts it; the floors reached are the prediction, and the
+  // real floor is put next to it. Below every engine run = a prediction miss.
+  let tBusy = false;
+  function engine(g, wk) {
+    if (tBusy || !wk || (g.eng && g.eng.week === wk) || g.engTried === wk) return false;
+    if (!safe0(() => Lab.usable())) { g.eng = { week: wk, off: true }; Plan.save(); return false; }
+    tBusy = true; g.engTried = wk;
+    (async () => { let r = null; try { r = await GameSim.tower(12); } catch (e) { __h('70-plan-12-tower:eng', e); } finally { tBusy = false; }
+      if (r) { g.eng = { week: wk, n: r.n, med: r.med, bad: r.bad, min: r.min, avg: r.avg }; Log.add(`Battle Tower: this week's run played ${r.n} times in the game's engine (sealed copy) - floor ${r.med}, floor ${r.bad} on a bad run`); }
+      else g.eng = { week: wk, off: true };
+      Plan.save(); })();
+    return true;
+  }
+  function predict(g) {
+    const t = TW(), wk = safe0(() => t.weekKey()), e = g.eng, best = S().tower?.best;
+    const h = (g.hist || [])[0], tail = h ? ` · ${h.week === wk ? '' : 'last week: '}${h.pred != null ? `predicted ${h.pred}, ` : ''}got floor ${h.got}` : '';
+    if (best && wk && best.week === wk) return 'No prediction · this week\'s run is done' + (tail || ` · got floor ${best.floor}`);
+    if (tBusy) return 'No prediction yet · playing this week\'s run in the game\'s engine…' + tail;
+    if (e && e.week === wk && !e.off) return `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs` + tail;
+    if (e && e.week === wk && e.off) return 'No prediction yet · Sealed Copy Engine is off (Settings > Sealed Copy Engine)' + tail;
+    return 'No prediction yet · played in the game\'s engine right before this week\'s run' + tail;
+  }
   const tower = {
+    predict,
     uses: 'screen', daily: true,
     label: () => 'Battle Tower (every week)',
     sprite: () => null,
@@ -11203,6 +11258,12 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const t = TW(); if (!t || !E.read('Tower.unlocked', false)) return { state: 'wait', why: 'the Battle Tower is not open yet' };
       if (S().adv?.tower?.kind === 'tower' || (() => { try { return !!t.run(); } catch { return false; } })()) return { state: 'ready', why: null };
       const best = S().tower?.best, wk = (() => { try { return t.weekKey(); } catch { return null; } })();
+      // beta.98: the real floor next to the engine's prediction
+      if (best && wk && best.week === wk && g && g.eng && g.eng.week === wk && g.eng.got == null) {
+        const e = g.eng; e.got = +best.floor; (g.hist ||= []).unshift({ week: wk, pred: e.off ? null : e.med, bad: e.bad ?? null, got: +best.floor }); g.hist.splice(6); Plan.save();
+        Log.add(`Battle Tower: ${e.off ? '' : `predicted floor ${e.med} (game engine, ${e.n} runs), `}got floor ${best.floor}`);
+        if (!e.off && e.min != null && +best.floor < e.min) Misses.flag({ kind: 'floor', task: 'Battle Tower', type: 'tower', pred: `floor ${e.med} (bad run ${e.bad}, worst engine run ${e.min}, ${e.n} runs)`, got: `floor ${best.floor}`, week: wk });
+      }
       if (best && wk && best.week === wk && g && g.told !== wk) { g.told = wk; Plan.save(); Notify.send('daily', `Battle Tower: floor ${best.floor}`, `This week's run is done · best ever floor ${S().tower?.top ?? best.floor}`); }
       if (best && wk && best.week === wk) return { state: 'wait', why: `done this week: floor ${best.floor} (best ever ${S().tower?.top ?? best.floor}) · resets ${DexInfo.clock(+t.weekEnds())}` };
       return { state: 'ready', why: null };
@@ -11219,7 +11280,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // the dailies' gate (a new run only): the game picks the lineup itself from who's home, so compare the power of
       // the best 6 home with the best 6 of the whole box - 95%, or wait for the Underground teams (max 3 h before the week ends)
       if (!run) { const top6 = () => { const ms = GoalKit.here().slice().sort((a, b) => GoalKit.power(b) - GoalKit.power(a)).slice(0, 6); return { v: ms.reduce((t, m) => t + GoalKit.power(m), 0), uids: ms.map((m) => m.uid), text: `best 6 power ${ms.reduce((t, m) => t + GoalKit.power(m), 0).toLocaleString()}` }; };
-        const w = await GoalKit.gate(g, 'tower', async () => top6(), (h, f) => h.v >= 0.95 * f.v); if (w) return w; }
+        const w = await GoalKit.gate(g, 'tower', async () => top6(), (h, f) => h.v >= 0.95 * f.v); if (w) return w;
+        const wk = safe0(() => t.weekKey()); if (engine(g, wk) || tBusy) return 'playing this week\'s run in the game\'s engine first (sealed copy)…'; }
       let ok = false; try { ok = E.call('Adventure.startTower', false, 'tower'); } catch (e) { Log.add('Battle Tower: the game refused to start (' + (e?.message || e) + ')'); }
       try { E.call('App.refresh'); } catch (__e) { __h('70-plan-12-tower:32', __e); }
       if (ok && S().adv?.tower) { Log.add(run ? 'Battle Tower: resumed this week\'s run' : 'Battle Tower: started this week\'s run'); return run ? 'resumed the run' : 'started this week\'s run'; }
@@ -15588,7 +15650,7 @@ const LmrNext = (() => {
  * them (window.__MEGA.Misses.list(), or Settings › Prediction Misses), finds the cause, fixes it and explains it.
  * What counts as far below:
  *   fight   lost a fight the engine gave 80% or more (once per task a day, so a run of losses is one entry)
- *   floor   Candy Factory: below the worst of the engine's runs; Underground: more than 10% under the engine's bad run
+ *   floor   Candy Factory and Battle Tower: below the worst of the engine's runs; Underground: more than 10% under the engine's bad run
  * Only engine predictions are checked (there are no others any more). Kept in localStorage mega-misses, last 30.
  * ------------------------------------------------------------------------------------------- */
 const Misses = (() => {
@@ -15618,7 +15680,7 @@ const Misses = (() => {
   const safe0 = (fn) => { try { return fn(); } catch { return null; } };
   function view(esc) {
     const L = list();
-    let h = `<div class="card"><h3>Prediction Misses</h3><div class="dim" style="font-size:var(--t-s)">Runs that did far worse than the game engine predicted, kept with the team so Claude can find the cause.</div><details style="margin-top:4px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">A miss is a lost fight the engine gave 80% or more (one per task a day), a Candy Factory floor below every one of its engine runs, or an Underground floor more than 10% under its bad run. Each is kept with its team, the prediction and the result, and you get a phone alert.</div></details>`;
+    let h = `<div class="card"><h3>Prediction Misses</h3><div class="dim" style="font-size:var(--t-s)">Runs that did far worse than the game engine predicted, kept with the team so Claude can find the cause.</div><details style="margin-top:4px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">A miss is a lost fight the engine gave 80% or more (one per task a day), a Candy Factory or Battle Tower floor below every one of its engine runs, or an Underground floor more than 10% under its bad run. Each is kept with its team, the prediction and the result, and you get a phone alert.</div></details>`;
     if (!L.length) return h + `<div style="margin-top:6px">None so far.</div></div>`;
     for (const m of L.slice(0, 10)) h += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><b>${esc(m.task)}</b> <span class="dim">· ${esc(new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${esc(m.status)}</span><div>Predicted ${esc(m.pred)} · got ${esc(m.got)}</div>${m.team?.length ? `<div class="dim" style="font-size:var(--t-s)">Team: ${esc(m.team.join(', '))}</div>` : ''}${m.why ? `<div class="dim" style="font-size:var(--t-s)">${esc(m.why)}</div>` : ''}</div>`;
     return h + '</div>';
@@ -15637,7 +15699,7 @@ const Misses = (() => {
  * Every number is read from what the tasks already simulated (nothing is simulated here). "game engine" = the game's own
  * code playing the fight or run (the sealed copy or a sandboxed copy of the save). Jimmy 2026-12-17: "i want all predictions
  * to come straight from the game engine" - a number from Mega's own quick math is never shown as a prediction; until the
- * engine has played it the line says "No prediction yet" and why. The Battle Tower is never simulated (Jimmy's rule).
+ * engine has played it the line says "No prediction yet" and why. The Battle Tower is played in the sealed copy only (beta.98, Jimmy's choice Dec 17).
  * ------------------------------------------------------------------------------------------- */
 const Predict = (() => {
   const E = Engine, safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
@@ -15673,7 +15735,7 @@ const Predict = (() => {
     fete15: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null) : none('simulated when its raid opens')),
     story: (g) => (g.nowWin != null ? clears(g.nowWin, !!g.nowEng, null, 'Next gym: ') : none('the gym is simulated once the team is planned')),
     special: (g) => (g.boss && g.boss.eng ? clears(g.boss.win, true, g.boss.n) : g.boss && g.boss.eng === false ? `No prediction yet · the game's engine couldn't play it: ${g.boss.engWhy || 'unknown reason'}` : none('played in the game\'s engine, Pokémon Center to the encounter, when it\'s this task\'s turn')),
-    tower: () => none('the Battle Tower is never simulated (your rule)'),
+    tower: (g) => GoalTypes.tower?.predict?.(g) || none('played in the game\'s engine right before this week\'s run'),
     lmraid: () => none('the week\'s Elite task shows its own; next week\'s stages are in Sim › Legendary Mega Raid'),
     chroma: () => none('each shiny raid it adds shows its own'),
     eliteall: () => none('each Elite task it adds shows its own'),
