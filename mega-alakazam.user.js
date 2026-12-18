@@ -3913,7 +3913,7 @@ Views.daycare = (w, esc) => {
       ${e.ready ? `<button class="btn sm" style="width:auto;margin:0" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
   }
   if (ready > 1) h += `<button class="btn" style="margin-top:8px" data-act="m-egg-hatch" data-uid="">Hatch All Ready (${ready})</button>`;
-  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 seconds), even during a fight. It waits only during an Elite League fight or while a trade window is open. You get a phone alert for each one it hatches.</div>`;
+  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 s), even during a fight. It waits only during an Elite League fight or while a trade window is open. You get a phone alert for each one it hatches.</div>`;
 
   // ---- parents ----
   h += `<div class="dch" style="margin-top:14px"><h3>Day Care parents</h3><span class="dim">${mons.length} in Day Care · ${layers.length} can be drawn</span></div>`;
@@ -7416,7 +7416,7 @@ const DcCycle = (() => {
     if (st.okMac && st.okPhone) setOn(true); else {
       save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`);
       // beta.108 (Jimmy: "keeps unchecking itself"): it was half on - tell the phone it's waiting there
-      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis › Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
+      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis > Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
     }
     return 'ok';
   }
@@ -7435,7 +7435,7 @@ const DcCycle = (() => {
     const half = !st.on && (st.okMac || st.okPhone), mine = half && (onPh ? st.okPhone : st.okMac);
     const pend = half ? `Half on · waiting for the ${st.okMac ? 'phone' : 'Mac'}` : '';
     const halfBox = !half ? '' : mine
-      ? `Half on: you confirmed on this ${here}. Now tick Auto-Cycle on the ${there}${onPh ? ' (Mega › Day Care tab)' : ' (Kinesis › Day Care). Mega sent your phone an alert'}. Berries aren't used until both are confirmed.`
+      ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega > Day Care tab) to finish' : '(Kinesis > Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : eggs ? `Waiting for the incubator to empty (${eggs} of ${c} eggs)` : 'Ready: boards on the next check';
     const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It needs this OK on the Mac and on the phone. Turn it off anytime.';
@@ -7443,9 +7443,8 @@ const DcCycle = (() => {
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
     let h = `<div class="card"><h3>Day Care Auto-Cycle</h3><div class="dim" style="font-size:var(--t-s)">Boards your priority shinies, fills the incubator, then takes them back out for raids.</div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> Auto-Cycle${half && !mine ? ` <b>· tick to confirm on this ${here}</b>` : ''}</label>
-      ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)}</div>` : ''}
+      ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)} <button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:4px 0 0">Cancel</button></div>` : ''}
       <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On means Mega may use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It turns on once you confirm on the Mac and on the phone.</div>
-      ${pend ? `<button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:0 0 4px 26px">Cancel</button>` : ''}
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
       <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
       <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
