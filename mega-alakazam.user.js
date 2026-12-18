@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.127
+// @version      4.0.0-beta.128
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.127';
+const VERSION = '4.0.0-beta.128';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5523,7 +5523,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   }
   async function mvAct(d) {
     const data = { ...(d.data || {}) }, act = data.act;
-    if (NoGame.blocks(act)) { Log.add('No game yet: start a New Game first - nothing was changed'); return 'No game yet: start a New Game first'; } // beta.127
+    if (NoGame.blocks(act)) { Log.add('No game yet: start a New Game first - nothing was changed'); return 'No game yet. Start a New Game first.'; } // beta.127
     if (/^ugl-/.test(act || '')) return UgLab.act(data, d.value); // the Underground Lab: simulations on copies only
     const cls = { contains: () => false, toggle() {}, add() {}, remove() {} };
     const t = { dataset: data, checked: !!d.checked, value: d.value ?? '', classList: cls, tagName: (d.tag || 'BUTTON').toUpperCase(),
@@ -16013,7 +16013,7 @@ const Remote = (() => {
     // ---- actions from Kinesis ----
     // Mega's own screens on the phone (Settings, Fights): the HTML, and a button press on them
     'ui.html': async (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab)) } }; return 'ok'; },
-    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Helper page? close and reopen Helper`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Helper page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return 'ok'; },
+    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (typeof r0 === 'string' && /^No game yet/.test(r0)) return 'error: ' + r0; if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Helper page? close and reopen Helper`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Helper page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return 'ok'; },
     // rank up a Pokémon with a gem - only from your tap and a confirmation on the phone; the game's own
     // rank-up (Underground.rankUp): rank +1, back to Lv 5. Mega never spends gems by itself.
     'gem.rank': (a) => {
@@ -17216,7 +17216,7 @@ const ElitePrep = (() => {
       const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {};
       h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))} · ${ready} of ${r.length} Ready</h3>
         <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>${(() => { try { const rx = RaidGoal.raid(); if (!rx || +rx.boss !== +b.boss) return ''; const pl = RaidGoal.plan(rx); return pl && pl.b.team === b.team ? `<div class="ok" style="font-size:var(--t-s);margin-bottom:4px">Your raid plan · ${rx.live ? 'the raid is open now' : 'the raid opens ' + esc(RaidGoal.when(rx.at))} · Now and Sim › Legendary Mega Raid show this team</div>` : pl ? `<div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Backup · your raid plan is ${esc(pl.name)} (the first team you built for this raid)</div>` : ''; } catch (__e) { __h('eprep:raidplan', __e); return ''; } })()}
-        <div style="font-size:var(--t-s)">Fully built: ${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· ${st[5] == null && st[6] == null ? 'tap Check His Teams on its sheet' : `game engine, 200 fights (sheet of ${esc(S.at || '')})`}</span></div>`;
+        <div style="font-size:var(--t-s)">Fully built (all six at Rank 5 · Lv 100): ${st[5] == null && st[6] == null ? `not played in the game's engine yet <span class="dim">· tap Check His Teams on its sheet</span>` : `${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span>`}</div>${(() => { try { return RaidGoal.todayLine(b, esc); } catch (__e) { __h('eprep:today', __e); return ''; } })()}`;
       const t = res[key];
       if (t) {
         const got = STG.filter(([w]) => t.by?.[w] != null);
@@ -17378,32 +17378,32 @@ const EliteBoard = (() => {
     return { zones: d.rows.length, per, cleared, all, chroma, caught: caught.length, openS: openS.map((r) => nm(r.foe)), best, played, left };
   }
   const pcS = (x) => (x >= 0.995 ? '99+%' : x > 0 && x < 0.01 ? 'under 1%' : Math.round(x * 100) + '%');
-  const line = () => { const B = sum(); return B ? `Elite stages ${B.cleared} of ${B.all}${B.chroma ? ` · shinies ${B.caught} of ${B.zones}` : ''}` : ''; };
+  const line = () => { const B = sum(); return B ? `Elite tiers ${B.cleared} of ${B.all}${B.chroma ? ` · shinies ${B.caught} of ${B.zones}` : ''}` : ''; };
   function card(esc) {
     const B = sum(); if (!B) return '';
     const bar = (a, b) => `<div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${b ? Math.round((a / b) * 100) : 0}%;background:var(--ok)"></div></div>`;
     const b = B.best, note = b ? (!b.r.open ? ' · closed now' : !b.r.can ? ' · locked for now' : '') : '';
     return `<div class="card"><h3>Elite Progress</h3>
-      <div class="row"><span class="k">Elite stages cleared</span><span class="v"><b>${B.cleared} of ${B.all}</b></span></div>${bar(B.cleared, B.all)}
+      <div class="row"><span class="k">Elite tiers beaten</span><span class="v"><b>${B.cleared} of ${B.all}</b></span></div>${bar(B.cleared, B.all)}
       ${B.chroma ? `<div class="row"><span class="k">Shinies caught</span><span class="v"><b>${B.caught} of ${B.zones}</b></span></div>${bar(B.caught, B.zones)}${B.openS.length ? `<div style="font-size:var(--t-s)">Open to catch now (their Elite V is beaten): ${B.openS.slice(0, 8).map(esc).join(', ')}${B.openS.length > 8 ? ` and ${B.openS.length - 8} more` : ''}</div>` : ''}` : ''}
       <div class="row"><span class="k">Next best</span><span class="v">${b ? `<b>${esc(nm(b.r.foe))} · Elite ${ROM[b.r.next] || b.r.next}</b> · ${pcS(b.ko)} <span class="dim">(game's engine)${note}</span>` : `<span class="dim">not played in the game's engine yet</span>`}</span></div>
-      <div class="dim" style="font-size:var(--t-s);margin-top:6px">${B.zones} Elite legendaries, ${B.per} stages each, from the game's own records in your save.${B.left ? ` Next best is picked from the ${B.played} of ${B.left} next stages the game's engine has played so far (Easiest Next Tier, below).` : ''}</div></div>`;
+      <div class="dim" style="font-size:var(--t-s);margin-top:6px">${B.zones} Elite legendaries, ${B.per} tiers each, from the game's own records in your save.${B.left ? ` Next best is picked from the ${B.played} of ${B.left} next tiers the game's engine has played so far (Easiest Next Tier, below).` : ''}</div></div>`;
   }
   return { sum, line, card };
 })();
 
 const RaidGoal = (() => {
-  const E = Engine, KEY = 'mega-raid-goal', RUNS = 200, ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  const E = Engine, KEY = 'mega-raid-goal', RUNS = 200, ROM = ['0', '1', '2', '3', '4', '5'];
   const safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
   const MR = () => E.get('MegaRaid'), D = () => E.get('Game.DEX') || {};
   const nm = (id) => { const d = D(), n = d[+id]?.name || d[+safe(() => E.get('FORMS').baseOf(+id), id)]?.name; return n ? safe(() => Casing.names(n), n) : '#' + id; };
-  const ORDER = [7, 1, 2, 3, 4, 5, 6], NAME = { 7: 'Catch', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny stage' };
+  const ORDER = [7, 1, 2, 3, 4, 5, 6], NAME = { 7: 'Capture', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny' };
   const ballP = () => { const c = +safe(() => E.get('CONFIG').ELITE.CHROMA.CATCH, 0); return c > 0 && c < 1 ? c : null; };
   const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
   const write = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (__e) { __h('raidgoal:write', __e); } };
   const sheets = () => Object.assign({}, safe(() => SheetMaker.pre(), {}) || {}, ELITE_SHEETS, safe(() => SheetMaker.made(), {}) || {});
-  const inTxt = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 2880 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
-  const xpTxt = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(x >= 1e7 ? 0 : 1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}K` : String(Math.round(x)));
+  const inTxt = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 2880 ? `${Math.floor(m / 1440)} days ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+  const xpTxt = (x) => (x >= 1e7 ? `${Math.round(x / 1e6).toLocaleString('en-US')}M` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}K` : String(Math.round(x)));
   const pc = (v) => (v == null ? '–' : v > 0.995 && v < 1 ? '99+%' : `${Math.round(v * 100)}%`);
   // which raid: this week's while its day is on, else the one the game has announced (Wednesday to Monday)
   function raid() {
@@ -17529,10 +17529,10 @@ const RaidGoal = (() => {
     const mem = !p ? [] : p.rows.filter((r) => !(r.step === 'ready' && r.m)).map((r) => {
       const name = nm(r.id) + (r.shinyNeeded ? ' ✨' : '');
       if (!r.m) return { name, kind: 'get', text: r.plain ? `yours is not shiny yet (Rank ${ROM[+r.plain.rank || 0]} · Lv ${r.plain.level})` : r.legend ? 'you don\'t have it yet · it can\'t come from a trade' : 'you don\'t have one yet · Trade Wish in Elite Prep', block: true };
-      if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank V · Lv 100 · its taste is not set: your tap in Elite Prep' };
+      if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank 5 · Lv 100 · its taste is not set: your tap in Elite Prep' };
       const xp = safe(() => xpLeft(r.m), null), hrs = xp != null && R ? xp / R.perH : null, fits = hrs == null ? null : x.live ? false : now + hrs * 3.6e6 <= x.at;
       const ups = 5 - r.rank, canRank = r.step === 'rank' && r.lv >= 100;
-      return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank V · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
+      return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank 5 · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
     });
     const O = odds(x, p), P = pace(), M = P ? Math.floor((x.live ? left : 86_400_000) / P.ms) : 0;
     return { x, p, st, left, mem, R, O, P, C: O ? chance(O.by, st, M) : null, ball: ballP(), busy, prog, err };
@@ -17545,8 +17545,10 @@ const RaidGoal = (() => {
     if (!I.p) return '';
     if (!I.O) return `<span class="dim">${I.busy ? `Playing your plan now: ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : 'Not played in the game\'s engine yet, so no odds.'}</span>`;
     const O = I.O, lv = O.team.filter((t) => t[1] < 100 || t[2] < 5).map((t) => `${nm(t[0])} Lv ${t[1]} Rank ${ROM[t[2]]}`);
-    return `${I.st.todo.filter((s) => O.by[s]).map((s) => `${NAME[s]} <b>${pc(O.by[s].w)}</b>`).join(' · ')}${I.busy ? ` <span class="dim">· playing ${NAME[I.prog?.s] || ''} now…</span>` : ''}
-      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, ${O.n} fights a stage, played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} with your Pokémon as they were then${lv.length ? ` (${esc(lv.join(', '))})` : ' (all Rank V · Lv 100)'}${O.missing?.length ? ` · without ${O.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : ''}${O.plain?.length ? ` · ${O.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy played)` : ''}${O.mega2?.length ? ` · without ${O.mega2.map((i) => esc(nm(i))).join(', ')} (your copy holds a Mega Stone, and a team takes one Mega)` : ''}.</div>`;
+    const sat = [...(O.missing || []), ...(O.mega2 || [])], six = I.p.of;
+    const head = sat.length || O.plain?.length ? `<div class="warn">${sat.length ? `Played with ${O.team.length} of the ${six}: without ${[(O.missing || []).length ? `${O.missing.map((i) => esc(nm(i))).join(', ')} (not yours yet)` : '', (O.mega2 || []).length ? `${O.mega2.map((i) => esc(nm(i))).join(', ')} (yours holds a Mega Stone; a team takes one Mega)` : ''].filter(Boolean).join(' and ')}` : ''}${sat.length && O.plain?.length ? ' · ' : ''}${O.plain?.length ? `${O.plain.map((i) => esc(nm(i))).join(', ')} played as your plain copy (not shiny yet)` : ''}.</div>` : '';
+    return `${head}${I.st.todo.filter((s) => O.by[s]).map((s) => `${NAME[s]} <b>${pc(O.by[s].w)}</b>`).join(' · ')}${I.busy ? ` <span class="dim">· playing ${NAME[I.prog?.s] || ''} now…</span>` : ''}
+      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, ${O.n} fights a stage, played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} with your Pokémon as they were then${lv.length ? ` (${esc(lv.join(', '))})` : ' (all Rank 5 · Lv 100)'}.</div>`;
   }
   function card(esc) {
     const I = info(); if (!I) return '';
@@ -17554,9 +17556,9 @@ const RaidGoal = (() => {
     let h = `<div class="card"><h3>${esc(boss)} Raid</h3><div><b>${x.live ? `Open now · closes in ${inTxt(I.left)}` : `Opens in ${inTxt(I.left)}`}</b> <span class="dim">· ${esc(whenTxt(x.at))} → ${esc(hrTxt(x.ends))}</span></div>`;
     if (!st.todo.length) return h + `<div class="ok" style="margin-top:4px">All done: ${esc(boss)} and its shiny are yours.</div></div>`;
     if (!x.owned) h += `<div class="warn" style="margin-top:4px">You need ${esc(nm(safe(() => E.get('FORMS').baseOf(x.boss), x.boss)))} to enter (the game's rule).</div>`;
-    h += `<div class="dim" style="font-size:var(--t-s)">Still to do: ${st.todo.map((s) => NAME[s]).join(' → ')}${st.todo.includes(6) ? ' → its shiny' : ''}</div>`;
+    h += `<div class="dim" style="font-size:var(--t-s)">Still to do: ${st.todo.map((s) => NAME[s]).join(' → ')}</div>`;
     if (!p) return h + `<div class="note" style="margin-top:6px">No plan yet. Open Sim › Elite › Elite Team Sheets, pick a ${esc(boss)} team and tap Build This Team: that team becomes your plan here, in Elite Prep and in Sim › Legendary Mega Raid.</div><button class="btn" data-act="tab" data-tab="legends" style="margin-top:6px">Open Elite Team Sheets</button></div>`;
-    h += `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="flex:1;min-width:0"><b>Your plan: ${esc(p.name)}</b> · ${p.ready} of ${p.of} Ready<div class="dim" style="font-size:var(--t-xs)">Ready = you have it (shiny where the plan says so), Rank V, Lv 100, taste set.</div></span><button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">Elite Prep</button></div>`;
+    h += `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="flex:1;min-width:0"><b>Your plan: ${esc(p.name)}</b> · ${p.ready} of ${p.of} Ready</span><button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">Elite Prep</button></div>`;
     for (const m of I.mem) {
       let eta = '';
       if (m.kind === 'level' && m.xp != null) eta = m.hrs == null ? ' <span class="dim">· no time yet: your leveling task has not been measured</span>'
@@ -17572,32 +17574,38 @@ const RaidGoal = (() => {
         : `<span class="ok">On track</span> · if leveling keeps running and you tap each Rank Up and taste`;
       h += kv('Ready by ' + esc(hrTxt(x.at)) + '?', v);
     }
-    // the catch
-    h += `<div class="bslot" style="margin-top:10px">Catch chance</div><div style="font-size:var(--t-s);margin-top:2px">${oddsLine(I, esc)}</div>`;
+    // the capture
+    let how = '';
+    h += `<div class="bslot" style="margin-top:10px">Capture chance</div><div style="font-size:var(--t-s);margin-top:2px">${oddsLine(I, esc)}</div>`;
     const C = I.C;
     if (C && I.ball) {
       const bp = `${Math.round(I.ball * 1000) / 10}%`;
-      if (C.perFight != null) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)}: one Ball per win, <b>${bp} a Ball</b> (the game's code) = ${(C.perFight * 100).toFixed(2)}% a fight${C.n50 ? ` · half the time caught within <b>${C.n50} fights</b>, 9 times in 10 within ${C.n90}` : ''}.</div>`;
-      else if (st.ns !== 7) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)} is caught ✓. Its shiny: one win opens the capture, then one Ball per win, <b>${bp} a Ball</b> (the game's code).</div>`;
-      if (C.dead) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${NAME[C.dead.s]}: 0 wins in ${I.O.n} engine fights with the team as it was, so the shiny is out of reach until it is stronger.</div>`;
+      if (C.perFight != null && C.n50) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)}: half the time caught within <b>${C.n50} fights</b>, 9 times in 10 within ${C.n90}.</div>`;
+      else if (st.ns !== 7) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)} is caught ✓.</div>`;
+      how = `One Ball per win, ${bp} a Ball (the game's code; the same for the shiny)${C.perFight != null ? `: ${pc(I.O.by[7]?.w)} of the capture fights are won, so ${(C.perFight * 100).toFixed(2)}% of them end with ${esc(boss)} caught` : ''}. After Elite V, one win opens the shiny capture. `;
+      if (C.dead) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${NAME[C.dead.s]}: 0 wins in ${I.O.n} engine fights with the team as it was${C.dead.s === 7 ? '' : ', so the shiny is out of reach until it is stronger'}.</div>`;
       if (C.M) h += `<div style="font-size:var(--t-s);margin-top:4px">${x.live ? 'Until it closes' : 'In its 24 hours'}: about <b>${C.M.toLocaleString('en-US')} fights</b> at one every ${Math.round(I.P.ms / 1000)} s <span class="dim">(real pace on this Mac: the middle of ${I.P.n} timed ${I.P.own ? 'fights of this raid' : `${esc(nm(I.P.boss))} raid fights`}; if Mega fights the raid the whole time)</span>${C.pFirst != null ? ` → ${esc(boss)} <b>${pc(C.pFirst)}</b>` : ''}${C.pAll != null ? ` · ${st.ns === 7 ? 'and ' : ''}its shiny <b>${pc(C.pAll)}</b>` : C.hole ? ` <span class="dim">· no shiny number: ${NAME[C.hole.s]} is not played yet</span>` : ''}.</div>`;
       else h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">No 24-hour number yet: Mega has not timed Mega raid fights on this Mac. It shows after the first 10 fights of the raid.</div>`;
     }
     if (I.err && !I.busy) h += `<div class="note warn" style="margin-top:6px">${esc(I.err)}</div>`;
-    h += `<button class="btn" style="margin-top:8px" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>
-      <div class="dim" style="font-size:var(--t-xs);margin-top:4px">A simulation in the sealed copy on the Mac, a few minutes: nothing is sent, spent or changed. Mega replays it once a day. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div>`;
+    h += `<button class="btn${I.busy ? '' : ' gold'}" style="margin-top:8px" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>
+      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Ready = you have it (shiny where the plan says so), Rank 5, Lv 100, taste set. ${how}Play My Plan is a simulation in the sealed copy on the Mac, about a minute: nothing is sent, spent or changed, and Mega replays it once a day. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div></details>`;
     return h + '</div>';
+  }
+  function todayLine(b, esc) {
+    const I = info(); if (!I || !I.p || !I.O || String(I.p.b.boss) !== String(b.boss) || I.p.b.team !== b.team) return '';
+    return `<div style="font-size:var(--t-s);margin-top:2px">As it is today: ${I.st.todo.filter((s) => I.O.by[s]).map((s) => `${NAME[s]} ${pc(I.O.by[s].w)}`).join(' · ')} <span class="dim">· game's engine, ${I.O.n} fights each, ${I.O.team.length} of the ${I.p.of} played · the Raid card on Now has the details</span></div>`;
   }
   // Sim > Legendary Mega Raid: the plan first; the engine's own picks below it are backups
   function planBlock(esc) {
     const I = info(); if (!I || !I.p) return '';
     return `<div class="bslot" style="margin-top:10px">Your plan · ${esc(I.p.name)} · ${I.p.ready} of ${I.p.of} Ready</div>
-      <div style="font-size:var(--t-s);margin-top:2px">${I.p.rows.map((r) => `${r.m ? '' : '<span class="dim">'}${esc(nm(r.id))}${r.shinyNeeded ? ' ✨' : ''}${r.m ? '' : ' (not yours yet)</span>'}`).join(', ')}</div>
+      <div style="font-size:var(--t-s);margin-top:2px">${I.p.rows.map((r) => `${r.m ? '' : '<span class="dim">'}${esc(nm(r.id))}${r.shinyNeeded ? ' ✨' : ''}${r.m ? '' : r.shinyNeeded ? ' (the shiny is not yours yet)</span>' : ' (not yours yet)</span>'}`).join(', ')}</div>
       <div style="font-size:var(--t-s);margin-top:2px">${oddsLine(I, esc)}</div>
       <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The team you are building in Elite Prep. Now and its Elite Team Sheet show the same one.</div>`;
   }
   setTimeout(() => { const run = () => { try { if (E.ready() && !NoGame.on()) test(false); } catch (__e) { __h('raidgoal:tick', __e); } }; run(); setInterval(run, 30 * 60_000); }, 4 * 60_000);
-  return { raid, plan, isPlan, hasPlan, stage, fit, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
+  return { raid, plan, isPlan, hasPlan, stage, fit, todayLine, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
 })();
 
 window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
