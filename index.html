@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797613644">
+<meta name="kbuild" content="1797614271">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -556,8 +556,10 @@ const view = () => (GROUPS[tab] ? (GROUPS[tab].some(([x]) => x === grp[tab]) ? g
 let tab = store.get('mr-tab', 'home');
 const ui = { sub: store.get('mr-sub', {}), simMode: store.get('mr-sm', 'legendary'), elite: null, league: null, eliteRes: {}, items: null, dex: null, dexInfo: null, dexQ: '', dexHits: null, sims: null, simPick: null, simRes: {}, asMax: false, addType: 'legend', addVal: '' };
 if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'uglab' && tab !== 'eprep') goTab(tab);
+let offBy = store.get('mr-offby', null); // you switched Helper / Mega Relay off from this phone: say so until an update comes in again
 function setSub() {
   const el = $('#sub'); if (!pair) { el.textContent = 'not paired'; return; }
+  if (offBy) { const last = Math.max(snap?.at || 0, snap?.live?.at || 0); if (last > offBy.at + 5000) { offBy = null; store.set('mr-offby', null); } /* an update well after the switch: it's back on */ else { el.innerHTML = `<span class="bad">● ${offBy.act === 'rm-relay' ? 'Mega Relay' : 'Helper'} is switched off</span> · turn it back on at the Mac`; return; } }
   if (relayErr && Date.now() - relayErr < 20000) { el.innerHTML = `<span class="bad">● can't reach ${RELAY ? 'your Mac' : 'ntfy'}</span> - retrying`; return; }
   relayWhy = relayErr && Date.now() - relayErr < 20000 ? relayWhy : '';
   if (!snap) { el.textContent = 'waiting for your Mac…'; return; }
@@ -775,7 +777,7 @@ function mvSend(el, kind) {
   if (data.act === 'tab' && data.tab) { goTab(data.tab); window.scrollTo(0, 0); render(); return; } // a link to another of Mega's screens
   if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
   if ((data.act === 'rm-on' || data.act === 'rm-relay') && el.type === 'checkbox' && !el.checked && !data.sure) { // Mega 4.0.0-beta.121: cutting the phone's own link asks first
-    askConfirm(data.ask || (data.act === 'rm-on' ? 'Turn off Helper? Your phone can no longer see or control Mega until you turn this back on at the Mac.' : "Turn off Mega Relay? Helper at your Mac's address stops updating until Mega Relay is back on.")).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = true; }); return; }
+    askConfirm(data.ask || (data.act === 'rm-on' ? 'Turn off Helper? Your phone can no longer see or control Mega until you turn this back on at the Mac.' : "Turn off Mega Relay? Helper at your Mac's address stops updating until Mega Relay is back on.")).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; offBy = { act: data.act, at: Date.now() }; store.set('mr-offby', offBy); setTimeout(setSub, 300); } else el.checked = true; }); return; }
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
