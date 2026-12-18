@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.103
+// @version      4.0.0-beta.104
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.103';
+const VERSION = '4.0.0-beta.104';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3648,6 +3648,8 @@ const TradePlan = (() => {
     for (const r of L.NON || []) out.push([r[0], r[1] === 'Pseudo' ? 72 : r[1] === 'Rare' ? 70 - r[2] / 2 : r[1] === 'Uncommon' ? 66 - r[2] / 2 : 55, `${r[1]} #${r[2]}`]);
     for (const r of L.LEG || []) out.push([r[0], 60, `Legendary ${r[1]} #${r[2]}`]);
     for (const list of Object.values(L.UG || {})) for (const n of list) out.push([n, 45, 'Underground pick']);
+    // beta.104: Elite Prep's missing shinies go first (Jimmy: "puts it on the top of my Trades wishlist and daily plan")
+    for (const x of safe(() => ElitePrep.wants(), []) || []) if (x.name) out.push([x.name, 200, x.why]);
     return out;
   }
   function build() {
@@ -5303,7 +5305,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     .hd .t{font-weight:800;font-size:var(--t-m);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;background:linear-gradient(90deg,var(--gold),#ffe08a);-webkit-background-clip:text;background-clip:text;color:transparent}
     .hd .v{color:var(--on-shell-dim);font-size:var(--t-s);margin-left:auto;margin-right:2px}
     .hd .fold{all:unset;cursor:pointer;color:var(--on-shell);font-size:var(--t-m);font-weight:800;padding:3px 8px;border-radius:8px}
-.fold.ugl-hb{background:var(--acc);color:var(--acc-ink);font-size:11px;padding:3px 8px;margin-right:2px;white-space:nowrap;flex:none} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
+.hd .tcol{min-width:0;overflow:hidden} .hd .tcol .t{display:block;overflow:hidden;text-overflow:ellipsis} .bslot .btn.sm{text-transform:none;letter-spacing:0;font-size:var(--t-s);padding:4px 10px} .fold.ugl-hb{background:var(--acc);color:var(--acc-ink);font-size:11px;padding:3px 8px;margin-right:2px;white-space:nowrap;flex:none} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
     .hd .fold.upd{background:linear-gradient(180deg,var(--gold),var(--gold-lo));color:var(--on-gold);font-size:var(--t-s);padding:4px 9px}
     .hd .vtip{position:absolute;left:8px;top:100%;margin-top:2px;padding:3px 8px;border-radius:8px;background:#1d0a0e;color:#fff;font-size:var(--t-s);font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5;box-shadow:0 2px 10px #0008}
     .hd img.ver:hover + .vtip{opacity:1}
@@ -5371,7 +5373,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   const phoneFoot = (w) => { const can = w.ok && Tasks.canGo(w, planUi, esc); return `<div class="btns" style="margin-top:4px"><button class="btn gold${can ? '' : ' dimb'}" data-act="task-go" data-now="1">Start Now</button><button class="btn${can ? '' : ' dimb'}" data-act="task-go" data-now="0">＋ Add to Queue</button></div><button class="btn${Plan.running ? ' danger' : ''}" data-act="stop-all">${Plan.running ? 'Stop Mega' : 'Start Mega'}</button>`; };
   const MV = { now: (w) => Sub.apply('now', Views.now(w, esc, fmtIn), prefs, esc, { pick: 'main' }), trades: () => Views.trades(esc), tasks: (w) => Views.tasks(w, planUi, esc) + phoneFoot(w), queue: (w) => Views.queue(w, planUi, esc), care: (w) => Views.daycare(w, esc), berries: (w) => Views.berries(w, esc, prefs), tplan: (w) => Views.tplan(w, esc), engine: (w) => Views.engine(w, esc), fights: (w) => Views.fights(w, fightData, prefs, esc), league: () => Views.league(esc),
     dex: (w) => Views.dex(w, prefs, esc, dexUi), box: (w) => (w.ok ? Views.box(esc) : '<div class="note">Waiting for the game engine.</div>'),
-    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc), uglab: () => UgLab.view(esc) }; // 4.0.0-beta.92: the Underground Lab (Kinesis opens it from its header)
+    legends: (w) => Views.legends(w, legUi, esc), gems: (w) => (w.ok ? Views.gems(esc) : '<div class="note">Waiting for the game engine.</div>'), blocs: (w) => (w.ok ? Views.blocs(esc) : '<div class="note">Waiting for the game engine.</div>'), act: () => Views.activity(esc), uglab: () => UgLab.view(esc), eprep: () => ElitePrep.view(esc) }; // 4.0.0-beta.92: the Underground Lab (Kinesis opens it from its header)
   // ---- the phone has its own screen state: the open Pokémon, searches, filters and picks it changes
   // don't move Mega's panel on the PC (and the other way round). Swapped in only around a phone draw
   // or tap; the PC panel doesn't redraw while it's swapped. Shared on purpose: running simulations.
@@ -5410,7 +5412,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove'].includes(act) && !data.sure)) return 'confirm on the phone';
+    if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
     await new Promise((r) => setTimeout(r, 400));
@@ -5507,6 +5510,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     Calib.boot();
     Updater.boot();
     try { UgLab.boot(); } catch (__e) { __h('uglab:boot', __e); }
+    try { ElitePrep.boot(); } catch (__e) { __h('eprep:boot', __e); }
     GameGuard.boot();
     Remote.boot();
     render();
@@ -5686,6 +5690,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     }
     if (act === 'tl-open') { TL_OPEN = TL_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
     if (act === 'tl-adj') { const sp = { ...(TL_SPLIT.get(t.dataset.k) || {}) }; sp[t.dataset.g] = Math.max(0, (+sp[t.dataset.g] || 0) + (+t.dataset.d || 0)); TL_SPLIT.set(t.dataset.k, sp); renderBody(true); return; }
+    if (/^ep-/.test(act || '')) { try { ElitePrep.act({ ...t.dataset }); } catch (__e) { __h('60-ui:ep', __e); } renderBody(true); return; } // beta.104: Elite Prep
     if (act === 'es-open') { ES_OPEN = ES_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
@@ -5759,7 +5764,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (!prefs.open) { wrap.innerHTML = `<div class="rail" data-act="toggle" title="Open Mega Alakazam v${esc(VERSION)}"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="44" height="47" alt="" style="object-fit:contain;image-rendering:pixelated"><span class="dot ${cls}" title="${esc(tip)}"></span><span class="open">›</span></div>`; return; }
     const z = scale(), keep = { v: view(), y: root?.querySelector('.body')?.scrollTop || 0 }; // a redraw (a sim finishing) keeps your place
     wrap.innerHTML = `<div class="panel" style="width:${Math.round(width() / z)}px;zoom:${z}"><div class="grip" title="Drag to resize"></div>
-      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="tcol"><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span></span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : '<button class="fold ugl-hb" data-act="ugl-open" title="Simulate Underground teams on copies (nothing is sent)">Underground Lab</button>'}<button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
+      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="tcol"><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span></span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : '<button class="fold ugl-hb" data-act="ugl-open" title="Simulate Underground teams on copies (nothing is sent)">Underground Lab</button>'}<button class="fold ugl-hb" data-act="ep-show" title="The Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
       <div class="tabs">${tabList().map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${prefs.tab === k ? 'on' : ''}">${l}${k === 'rank' ? (() => { const n = GemFocus.readyCount(); return n ? `<span class="tcount" title="${n} ready to rank up">${n}</span>` : ''; })() : ''}</button>`).join('')}</div>
       <div class="body"></div><div class="foot"></div></div>`;
     const grip = root?.querySelector('.grip'), panel = root?.querySelector('.panel');
@@ -5849,7 +5854,13 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   }
   // the top-bar status line opens Mega on a tab
   function openTab(tab) { prefs.open = true; goTab(tab); savePrefs(); render(); }
-  return { css: () => CSS, mount, openTab, mvHtml, mvAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
+  // beta.104: a tap from Elite Prep's window on one of Mega's own buttons (Rank Up, taste, gem mix): the same handler as the panel
+  function pcAct(data) {
+    const cls = { contains: () => false, toggle() {}, add() {}, remove() {} }, act = data.act;
+    const t = { dataset: { ...data }, checked: false, value: '', classList: cls, tagName: 'BUTTON', closest: (sel) => (sel === '[data-act]' ? t : null), matches: (sel) => !!act && sel.includes(`[data-act="${act}"]`) && sel.toLowerCase().startsWith('button') };
+    onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} });
+  }
+  return { css: () => CSS, mount, openTab, mvHtml, mvAct, pcAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
 /* 4.0.0-beta.4: the Trades section is gone (Jimmy 2026-12-10: "I don't use it at all"). This stub keeps the old phone
@@ -6968,6 +6979,23 @@ function tierListsCard(esc) {
  * ------------------------------------------------------------------------------------------- */
 var ES_OPEN = '';
 var ELITE_SHEETS = {"385": {"id": 385, "boss": "Jirachi", "at": "Dec 16, 2026", "game": "0.6.252", "bonuses": {"Kanto": 12, "Johto": 8, "Hoenn": 8, "Sinnoh": 8, "Unova": 6, "Kalos": 2}, "teams": {"main": {"team": [{"id": 250, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "A": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 71301, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1}}, "B": {"team": [{"id": 250, "shiny": false, "normalLegend": true, "taste": "+20% Atk / -20% SpA"}, {"id": 55501, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 625, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 530, "shiny": true, "normalLegend": false, "taste": "+20% Atk / -20% SpA"}, {"id": 635, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}, {"id": 229, "shiny": true, "normalLegend": false, "taste": "+20% SpA / -20% Atk"}], "st": {"1": 1, "2": 1, "3": 0.995, "4": 1, "5": 0.975, "6": 0.99}}}, "repl": {"main": [{"from": 635, "to": 555, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 157, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 55501, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}], "A": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 530, "to": 555, "st": {"4": 1, "5": 1, "6": 0.99}}, {"from": 635, "to": 136, "st": {"4": 1, "5": 1, "6": 1}}, {"from": 250, "to": 485, "st": {"4": 1, "5": 0.985, "6": 0.945}}], "B": [{"from": 625, "to": 637, "st": {"4": 1, "5": 1, "6": 0.995}}, {"from": 635, "to": 248, "st": {"4": 1, "5": 0.985, "6": 0.965}}, {"from": 530, "to": 136, "st": {"4": 1, "5": 0.99, "6": 0.995}}, {"from": 229, "to": 555, "st": {"4": 0.995, "5": 1, "6": 0.965}}]}, "megas": {"main": [{"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 70061, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72571, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}], "A": [{"id": 70062, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 73231, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 1}}, {"id": 72291, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 1, "6": 0.995}}, {"id": 74451, "note": "replaces Mega Gyarados", "st": {"4": 1, "5": 0.98, "6": 0.985}}]}}};
+// beta.104: the sheet's taste steps (Rainbow until it hates the right stat, then Pokéblocks), shared by Elite Team Sheets
+// and Elite Prep. Each button still asks first with the exact cost. ok = the taste already matches.
+function esTaste(m, esc) {
+  const E = Engine, G = E.get('Game'), TT = E.get('TASTES'), D = E.get('Game.DEX') || {};
+  const STAT = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' }, COLOR = { atk: 'Red', def: 'Yellow', spa: 'Blue', spd: 'Green', spe: 'Pink' };
+  const cnt = (k) => { try { return +G.itemCount(k) || 0; } catch { return 0; } };
+  const nmm = `${D[m.id]?.name || '#' + m.id}${m.shiny ? ' ✨' : ''}`;
+  const tr = (() => { try { return Tastes.rowOf({ m }); } catch { return null; } })();
+  if (!TT || !tr) return { ok: true, closed: true, html: `<div class="dim" style="margin-top:6px">Tastes aren't open yet.</div>` };
+  const like = tr.a.like, hate = tr.a.hate, t = m.taste || {};
+  let h = `<div style="margin-top:6px">Taste: likes ${esc(tr.likeNow)} · hates ${esc(tr.hateNow)} <span class="dim">(sheet: +${STAT[like]} / -${STAT[hate]})</span></div>`;
+  const ok = t.h === hate && !(tr.need > 0);
+  if (t.h !== hate) { const rb = cnt('mystery-candy'); h += rb ? `<button class="btn sm gold" data-act="taste-rainbow" data-uid="${esc(m.uid)}" data-want="${hate}" data-n="10" data-ask="${esc(`Feed ${nmm} Rainbows until it hates ${STAT[hate]} (up to 10, it's random each time)? You have ${rb}.`)}" style="width:auto;margin:4px 6px 0 0">Step 1: Rainbow until it hates ${STAT[hate]}</button>` : `<div class="warn">Step 1 needs Rainbows (you have none).</div>`; }
+  else if (tr.need > 0) { const it = TT.ITEM?.[like], have = cnt(it), n = Math.min(tr.need, have); h += n ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(m.uid)}" data-stat="${like}" data-n="${n}" data-ask="${esc(`Feed ${nmm} ${n} ${COLOR[like]} Pokéblocks (${STAT[like]})? You have ${have}.`)}" style="width:auto;margin:4px 6px 0 0">Step 2: feed ${n} ${COLOR[like]} Pokéblock${n === 1 ? '' : 's'}</button>${n < tr.need ? `<span class="warn"> ${tr.need - n} short</span>` : ''}` : `<div class="warn">Step 2 needs ${tr.need} ${COLOR[like]} Pokéblocks (you have none).</div>`; }
+  else h += `<div class="ok">✓ taste matches the sheet</div>`;
+  return { ok, like, stat: STAT[like], html: h };
+}
 function eliteSheetsCard(esc) {
   const E = Engine, ALL = Object.assign({}, ELITE_SHEETS, (() => { try { return SheetMaker.made(); } catch { return {}; } })()), D = E.get('Game.DEX') || {};
   const keys = Object.keys(ALL).sort((a, b) => String(D[a]?.name).localeCompare(String(D[b]?.name))); if (!keys.length) return '';
@@ -7026,16 +7054,8 @@ function eliteSheetsCard(esc) {
     else {
       h += tlRankPanel(m, 'es|' + m.uid, esc); // beta.88: the same gem picker as everywhere (whole-type buttons, or +/- per gem type)
     }
-    // taste
-    const tr = (() => { try { return Tastes.rowOf({ m }); } catch { return null; } })();
-    if (!TT || !tr) h += `<div class="dim" style="margin-top:6px">Tastes aren't open yet.</div>`;
-    else {
-      const like = tr.a.like, hate = tr.a.hate, t = m.taste || {};
-      h += `<div style="margin-top:6px">Taste: likes ${esc(tr.likeNow)} · hates ${esc(tr.hateNow)} <span class="dim">(sheet: +${STAT[like]} / -${STAT[hate]})</span></div>`;
-      if (t.h !== hate) { const rb = cnt('mystery-candy'); h += rb ? `<button class="btn sm gold" data-act="taste-rainbow" data-uid="${esc(m.uid)}" data-want="${hate}" data-n="10" data-ask="${esc(`Feed ${nmm} Rainbows until it hates ${STAT[hate]} (up to 10, it's random each time)? You have ${rb}.`)}" style="width:auto;margin:4px 6px 0 0">Step 1: Rainbow until it hates ${STAT[hate]}</button>` : `<div class="warn">Step 1 needs Rainbows (you have none).</div>`; }
-      else if (tr.need > 0) { const it = TT.ITEM?.[like], have = cnt(it), n = Math.min(tr.need, have); h += n ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(m.uid)}" data-stat="${like}" data-n="${n}" data-ask="${esc(`Feed ${nmm} ${n} ${COLOR[like]} Pokéblocks (${STAT[like]})? You have ${have}.`)}" style="width:auto;margin:4px 6px 0 0">Step 2: feed ${n} ${COLOR[like]} Pokéblock${n === 1 ? '' : 's'}</button>${n < tr.need ? `<span class="warn"> ${tr.need - n} short</span>` : ''}` : `<div class="warn">Step 2 needs ${tr.need} ${COLOR[like]} Pokéblocks (you have none).</div>`; }
-      else h += `<div class="ok">✓ taste matches the sheet</div>`;
-    }
+    // taste (beta.104: shared with Elite Prep)
+    h += esTaste(m, esc).html;
     return h + `</div>`;
   };
   const row = (key, id, shinyNeeded, inner) => `<div data-act="es-open" data-k="${esc(key)}" style="cursor:pointer">${inner}</div>${openKey === key ? panel(id, shinyNeeded) : ''}`;
@@ -7043,18 +7063,24 @@ function eliteSheetsCard(esc) {
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
   const repl = (L, base, legShiny, tk) => L.length ? L.map((r, i) => row(`${tk}:r${i}`, r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b><div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`)).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
   const megas = (L, base, tk) => L.map((r, i) => row(`${tk}:m${i}`, r.id, true, `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])}</div></div></div>`)).join('');
-  const sec = (t) => `<div class="bslot" style="margin-top:12px">${t}</div>`;
+  const sec = (t, tk) => {
+    if (!tk) return `<div class="bslot" style="margin-top:12px">${t}</div>`;
+    // beta.104 (Jimmy: "have a button next to each team option, that builds a task to prioritize that"): Build This Team
+    // puts the team in Elite Prep, which tracks each member's next step (trade wish, rank up, leveling, taste)
+    const inP = (() => { try { return ElitePrep.has(S.id, tk); } catch { return false; } })();
+    return `<div class="bslot" style="margin-top:12px;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0">${t}</span>${inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">In Elite Prep ✓</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}" style="width:auto;margin:0;flex:none">Build This Team</button>`}</div>`;
+  };
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams (any Pokémon, Rank V, Lv 100, shiny, taste on its attacking stat), one legendary and one Mega per team, 200 fights per stage in the game's own engine. Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}). Capture = winning the shiny stage, not the catch. Made ${esc(S.at)} on game v${esc(S.game)}.</div>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
     ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
       return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''}${wt.length ? ` · waiting for their zone to open: ${wt.map((x) => `${esc(D[x]?.name || '#' + x)} (${esc(M.opensAt(x))})`).join(', ')}` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
-    ${sec('Main team · all shiny')}${team({ ...S.teams.main, key: 'main' })}
+    ${sec('Main team · all shiny', 'main')}${team({ ...S.teams.main, key: 'main' })}
     ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true, 'main')}
-    ${sec('Team A · no shiny legendary (Mega allowed)')}${team({ ...S.teams.A, key: 'A' })}
+    ${sec('Team A · no shiny legendary (Mega allowed)', 'A')}${team({ ...S.teams.A, key: 'A' })}
     ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st, false, 'A')}
-    ${sec('Team B · no shiny legendary or Mega')}${team({ ...S.teams.B, key: 'B' })}
+    ${sec('Team B · no shiny legendary or Mega', 'B')}${team({ ...S.teams.B, key: 'B' })}
     ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st, false, 'B')}
     ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st, 'mm') : ''}
     ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st, 'ma') : ''}</div>`;
@@ -12139,7 +12165,9 @@ const TraineePins = (() => {
   // the picks that can train right now, in slot order (one per species, home, under their cap)
   function active() {
     const out = [], seen = new Set(), aw = away();
-    for (const u of slots()) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
+    // beta.104 (Jimmy 2026-12-17 picked "Before my 5 picks"): the Elite Prep members on their leveling step train first
+    const ep = (() => { try { return ElitePrep.trainees(); } catch { return []; } })();
+    for (const u of [...ep, ...slots()]) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
     return out;
   }
   function set(i, u) { slots(); st.slots[i] = u || null; st.at = Date.now(); save(); }
@@ -12173,8 +12201,8 @@ const TraineePins = (() => {
       const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
       const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : '';
       return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-clear" data-i="${i}" title="Back to Default">✕</button>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
-    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Pokémon to train first in every farming task. A pick goes back to Default at its level cap.</div>${rows}
-      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks first in slot order, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
+    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Pokémon to train first in every farming task. A pick goes back to Default at its level cap.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep goes first: ${n} Pokémon from your Elite teams train before these picks. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
+      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: Pokémon on their leveling step in Elite Prep first, then your picks in slot order, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
   }
   return { slots, active, set, front, choices, find, card, miss, typed, N };
 })();
@@ -15796,7 +15824,7 @@ const UgLab = (() => {
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   function boot() { const t = setInterval(() => { if (!Engine.ready()) return; clearInterval(t); try { mount(); } catch (e) { __h('uglab:mount', e); } }, 2000); }
-  return { boot, view, act, toggle: () => { mount(); open = !open; redraw(); }, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
+  return { boot, view, act, toggle: () => { mount(); open = !open; if (open) { try { ElitePrep.close(); } catch (__e) { __h('uglab:ep', __e); } } redraw(); }, close: () => { if (!open) return; open = false; redraw(); }, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -16055,7 +16083,229 @@ const Predict = (() => {
   return { line, num };
 })();
 
-window.__MEGA = { VERSION, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+/* ---------------------------------------------------------------------------------------------
+ * Elite Prep (4.0.0-beta.104, Jimmy 2026-12-17: "under the elite team sheets, have a button next to each team option, that
+ * builds a task to prioritize that ... allows me to rank Groudon, Escadrill, Lucario, and then adds it to the axsiom level
+ * priority, and then for conkeldurr, since i don't have a shiny version, it puts it on the top of my Trades wishlist and
+ * daily plan" + "make a tab like Underground Lab ... where i can see where we are with getting this team ready").
+ * A team from an Elite Team Sheet goes in here with Build This Team. Each member gets one next step, in the game's order:
+ * get it (a shiny one where the sheet uses a shiny) -> level to its cap (a rank-up needs Lv 100) -> Rank Up (your tap and
+ * confirm; it goes back to Lv 5) -> level again ... -> Rank V at its cap -> taste. Members that need levels go first in the
+ * trainee line, before Jimmy's 5 Trainee Override picks (his pick, 2026-12-17). Missing shinies go first in the Trades tab's plan (score 200).
+ * Nothing here spends by itself: Rank Up and taste are the same buttons as everywhere (they ask, Mac and phone).
+ * Saved in localStorage mega-elite-prep: [{ boss, team, at }].
+ * ------------------------------------------------------------------------------------------- */
+const ElitePrep = (() => {
+  const E = Engine, KEY = 'mega-elite-prep', safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const TEAMS = { main: 'Main team', A: 'Team A', B: 'Team B' }, ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  const STG = [[1, 'Elite I'], [2, 'Elite II'], [3, 'Elite III'], [4, 'Elite IV'], [5, 'Elite V'], [6, 'Capture']], RUNS = 200;
+  let list = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (__e) { __h('eprep:save', __e); } };
+  const sheets = () => Object.assign({}, ELITE_SHEETS, safe(() => SheetMaker.made(), {}) || {});
+  const D = () => E.get('Game.DEX') || {};
+  const nm = (id) => safe(() => Casing.names(D()[id].name), '#' + id);
+  const kOf = (b) => `${b.boss}:${b.team}`;
+  const has = (boss, team) => list.some((b) => String(b.boss) === String(boss) && b.team === team);
+  const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
+  let ver = 0;
+  function add(boss, team) {
+    if (has(boss, team) || !TEAMS[team] || !sheets()[boss]?.teams?.[team]) return false;
+    list.push({ boss: String(boss), team, at: Date.now() }); save(); ver++;
+    Log.add(`Elite Prep: added Shiny ${sheets()[boss].boss} · ${TEAMS[team]} (your tap)`); return true;
+  }
+  function remove(boss, team) {
+    const n = list.length; list = list.filter((b) => !(String(b.boss) === String(boss) && b.team === team)); if (list.length === n) return false;
+    save(); ver++; delete res[`${boss}:${team}`]; Log.add(`Elite Prep: removed Shiny ${sheets()[boss]?.boss || boss} · ${TEAMS[team] || team} (your tap)`); return true;
+  }
+  // your copies, the same way the sheet counts them: a Mega counts the Pokémon it comes from; other forms are their own
+  const mons = () => safe(() => everyMon(), []) || [];
+  let megaIds = null;
+  const sp0 = (x) => { const F = E.get('FORMS'); if (!megaIds) megaIds = new Set(((F && F.LIST) || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id)); return megaIds.has(+x) ? (+safe(() => F.baseOf(+x), x) || +x) : +x; };
+  const best = (L) => L.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0] || null;
+  const cap = (m) => Math.min(100, +E.read('Game.capFor', 100, m) || 100);
+  const away = () => new Set([...(E.read('Game.underMons', []) || []).map((m) => m.uid), ...(safe(() => (GoalKit.careSet ? [...GoalKit.careSet()] : []), []) || [])]);
+  // one member: which copy counts, its four checks and its next step
+  function member(x, all, aw) {
+    const d = D()[x.id] || {}, k = sp0(x.id), L = all.filter((m) => sp0(m.id) === k), shinyNeeded = !x.normalLegend;
+    const m = shinyNeeded ? best(L.filter((y) => y.shiny)) : best(L), plain = shinyNeeded && !m ? best(L) : null;
+    const legend = !!(d.legendary || d.mythical || D()[k]?.legendary || D()[k]?.mythical);
+    const o = { id: +x.id, sp: k, shinyNeeded, legend, m, plain, step: 'get' };
+    if (!m) return o;
+    const r = +m.rank || 0, c = cap(m), ro = r < 5 ? safe(() => E.get('Underground').rankOf(m), null) : null, ta = safe(() => esTaste(m, (s) => s), { ok: true, closed: true });
+    Object.assign(o, { rank: r, lv: +m.level || 0, cap: c, ro, taste: ta, away: aw.has(m.uid) });
+    if (r < 5) o.step = ro && !ro.why ? 'rank' : o.lv < c ? 'level' : 'rank';
+    else o.step = o.lv < c ? 'level' : !ta.ok ? 'taste' : 'ready';
+    return o;
+  }
+  function rows(b, all = mons(), aw = away()) {
+    const S = sheets()[b.boss], T = S?.teams?.[b.team]; if (!T) return null;
+    return T.team.map((x) => member(x, all, aw));
+  }
+  // what goes first in the trainee line, before the 5 Trainee Override picks (Jimmy's pick, beta.104): members on their Level step
+  function trainees() {
+    const all = mons(), aw = away(), out = [];
+    for (const b of list) for (const r of rows(b, all, aw) || []) if (r.step === 'level' && !r.away && !out.includes(r.m.uid)) out.push(r.m.uid);
+    return out;
+  }
+  // missing shinies a trade can give, for the Trades tab's plan (TradePlan.sources)
+  function wants() {
+    const out = [], seen = new Set(), all = mons(), aw = away();
+    for (const b of list) { const S = sheets()[b.boss]; for (const r of rows(b, all, aw) || []) if (r.step === 'get' && r.shinyNeeded && !r.legend && !seen.has(r.sp)) { seen.add(r.sp); out.push({ id: r.sp, name: D()[r.sp]?.name || '', why: `Elite Prep: Shiny ${S.boss} · ${TEAMS[b.team]}` }); } }
+    return out;
+  }
+  // the Wish for a member: its family's cheapest stage (the Trades tab's ask), and the Wish it would replace
+  const tradeOpen = () => [...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length);
+  function wishFor(id) {
+    const P = safe(() => TradePlan.build(), null); if (!P) return { no: 'the Trades plan is not ready' };
+    const r = safe(() => TradePlan.root(id), id), x = (P.all || []).find((e) => e.root === r && !e.formOnly);
+    if (!x) return { no: 'not on the Trades plan yet' };
+    if (x.ask == null) return { no: "a trade can't ask for it" };
+    const S = E.get('Game.S') || {}, W = Array.isArray(S.tradeWish) ? S.tradeWish : [], max = +E.get('CONFIG')?.WORLD_TRADE?.WISH_MAX || 5;
+    if (W.some((w) => +w.id === +x.ask && w.shiny)) return { ask: +x.ask, on: true };
+    let out = null;
+    if (W.length >= max) { const ep = new Set(wants().map((w) => safe(() => TradePlan.root(w.id), w.id))); for (let i = W.length - 1; i >= 0; i--) if (!ep.has(safe(() => TradePlan.root(W[i].id), W[i].id))) { out = { i, w: W[i] }; break; } if (!out) return { ask: +x.ask, full: true }; }
+    return { ask: +x.ask, out };
+  }
+  function addWish(id) {
+    if (tradeOpen()) return 'not changed - a trade window is open (try again once it is closed)';
+    const S = E.get('Game.S'); if (!S) return 'the game is not loaded';
+    safe(() => TradePlan.reset()); const w = wishFor(id);
+    if (w.no) return 'not changed - ' + w.no; if (w.on) return ''; if (w.full) return 'not changed - all your Wishes are Elite Prep picks already';
+    const W = (Array.isArray(S.tradeWish) ? S.tradeWish : []).slice(); if (w.out) W.splice(w.out.i, 1);
+    W.unshift({ id: w.ask, shiny: true }); S.tradeWish = W;
+    try { E.call('Game.save'); } catch (__e) { __h('eprep:wish', __e); }
+    const line = `Trade Wishes ♥ (your tap, Elite Prep): ${nm(w.ask)} ✨ added for ${nm(id)}${w.out ? ` - replaced ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}` : ''}`;
+    Log.add(line); return line;
+  }
+  // Test My Version: your copies as they are now, every stage, in the sealed copy (the same way the sheets are made)
+  async function test(b) {
+    const key = kOf(b), R = rows(b); if (!R) return;
+    if (!safe(() => GameSim.labOn(), false)) { res[key] = { err: 'The Sealed Copy Engine is off (Settings › Engine), so there is no test.' }; return; }
+    const use = R.filter((r) => r.m || r.plain), uids = use.map((r) => (r.m || r.plain).uid);
+    if (!uids.length) { res[key] = { err: 'You have none of this team yet.' }; return; }
+    const st = res[key] = { busy: true, done: 0, by: {}, uids, n: RUNS, at: Date.now(), missing: R.filter((r) => !r.m && !r.plain).map((r) => r.id), plain: R.filter((r) => !r.m && r.plain).map((r) => r.id) };
+    const foe = +b.boss, prev = safe(() => { const x = E.get('MegaRaid').boss(); return +(x?.id || x) || 73821; }, 73821);
+    try {
+      for (const [w] of STG) {
+        if (res[key] !== st) return; // removed or restarted
+        const skel = structuredClone(E.get('Game.S')), tt = Math.min(5, w - 1);
+        skel.elite = Object.assign({}, skel.elite); skel.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } });
+        const r = await Lab.batch('elite', foe, w, uids, RUNS, skel, { preview: prev });
+        st.by[w] = r && r.n ? r.w / r.n : null; st.done++; ver++; redraw();
+        await new Promise((ok) => setTimeout(ok, 15));
+      }
+    } catch (e) { st.err = 'The test stopped: ' + String(e?.message || e).slice(0, 160); __h('eprep:test', e); }
+    if (!st.err && !Object.values(st.by).some((v) => v != null)) st.err = "The sealed copy didn't give a result for any stage (the game may not start this Elite fight in a copy right now). Try again later.";
+    st.busy = false; st.at = Date.now(); ver++; redraw();
+  }
+  const pc = (v) => v == null ? '-' : `${Math.round(v * 1000) / 10}%`;
+  // ---- the screen ----
+  function view(esc) {
+    if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
+    const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], pins = safe(() => TraineePins.slots().filter(Boolean).length, 0);
+    const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">The Elite teams you're building and each Pokémon's next step. Add a team with Build This Team on Sim › Elite › Elite Team Sheets. Nothing here spends by itself: Rank Up and Set Taste ask first, on the Mac and on the phone.</div></div>`;
+    if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
+    const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
+    const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
+    for (const x of R) {
+      const { b, S, r } = x, key = kOf(b);
+      if (!S || !r) { h += `<div class="card"><h3>${esc(TEAMS[b.team] || b.team)}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove</button></div>`; continue; }
+      const ready = r.filter((y) => y.step === 'ready').length, st = S.teams[b.team].st || {};
+      h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${TEAMS[b.team]} · ${ready} of ${r.length} ready</h3>
+        <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>
+        <div style="font-size:var(--t-s)">Fully built: Elite V ${pc(st[5])} win · Capture ${pc(st[6])} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span></div>`;
+      const t = res[key];
+      if (t) {
+        const got = STG.filter(([w]) => t.by?.[w] != null);
+        if (t.busy && !got.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Testing your copies: ${STG[t.done]?.[1] || ''}… (game engine, ${t.n} fights each stage)</div>`;
+        else if (!got.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(t.err || 'No result yet.')}</div>`;
+        else h += `<div style="font-size:var(--t-s);margin-top:4px">Your copies now: ${got.map(([w, l]) => `${l} ${pc(t.by[w])}`).join(' · ')}${t.busy ? ` · <span class="dim">testing ${STG[t.done]?.[1] || ''}…</span>` : ''} <span class="dim">· game engine, ${t.n} fights each</span></div>`
+          + (t.missing.length || t.plain.length ? `<div class="dim" style="font-size:var(--t-xs)">${t.missing.length ? `Plays without ${t.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : ''}${t.missing.length && t.plain.length ? ' · ' : ''}${t.plain.length ? `${t.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy plays)` : ''}</div>` : '')
+          + (t.err ? `<div class="warn" style="font-size:var(--t-xs)">${esc(t.err)}</div>` : '');
+      }
+      for (let i = 0; i < r.length; i++) {
+        const y = r[i], rk = `${key}:${i}`, isOpen = !!open[rk], m = y.m;
+        const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `Shiny ${z.S?.boss || ''} · ${TEAMS[z.b.team]}`);
+        const checks = !m ? `${y.plain ? `Have: not shiny yet (yours: Rank ${ROM[+y.plain.rank || 0]} · Lv ${y.plain.level})` : 'Have: no'} · Rank – · Lv – · Taste –`
+          : `Have ✓ · Rank ${y.rank} of 5 · Lv ${y.lv} of ${y.cap} · Taste ${y.taste.closed ? '(not open yet)' : y.taste.ok ? '✓' : '–'}`;
+        let btn = '', note = '';
+        if (y.step === 'get') {
+          if (y.legend) note = `<span class="dim">Can't come from a trade (legendary) · see the Legends tab</span>`;
+          else if (!y.shinyNeeded) note = `<span class="dim">Not owned yet</span>`;
+          else { const w = wishFor(y.sp);
+            if (w.no) note = `<span class="dim">${esc(w.no[0].toUpperCase() + w.no.slice(1))}</span>`;
+            else if (w.on) note = `<span class="ok">On your Trade Wishes ✓ (${esc(nm(w.ask))} ✨)</span> <span class="dim">· first in the Trades tab's Daily Plan</span>`;
+            else if (w.full) note = `<span class="dim">First in the Trades tab's Daily Plan · your 5 Wishes are all Elite Prep picks</span>`;
+            else { btn = `<button class="btn sm gold" data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}" style="width:auto;margin:0;flex:none">Add to Trade Wishes</button>`;
+              note = `<span class="dim">Asks for ${esc(nm(w.ask))} ✨ (its cheapest stage) · first in the Trades tab's Daily Plan</span>`; }
+          }
+        } else if (y.step === 'level') {
+          const pos = line.indexOf(m.uid) + 1;
+          note = y.away ? `<span class="dim">Away (Underground or Day Care) · joins the trainee line once it's home</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`;
+        } else if (y.step === 'rank') {
+          const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
+          if (!btn) note = `<span class="warn">${esc(ro?.why || "the game won't say what it needs")}</span>`;
+        } else if (y.step === 'taste') {
+          btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
+        } else note = `<span class="ok" style="font-weight:800">Ready ✓</span>`;
+        h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ' <span class="dim">(normal legendary)</span>'}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
+          <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}</div>${btn}</div>`;
+        if (isOpen && m && y.step === 'rank') h += tlRankPanel(m, 'ep|' + m.uid, esc);
+        if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
+      }
+      const busy = t && t.busy;
+      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${TEAMS[b.team]} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove</button></div></div>`;
+    }
+    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Pokémon on their leveling step train first in every farming task, before your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? '' : 's'}. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved).</div></details></div>`;
+    return h;
+  }
+  // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
+  function act(d, phone) {
+    const a = d.act;
+    if (a === 'ep-add') { add(d.boss, d.team); if (!phone) show(); return 'ok'; }
+    if (a === 'ep-show') { if (!phone) show(); return 'ok'; }
+    if (a === 'ep-open') { open[d.k] = !open[d.k]; redraw(); return 'ok'; }
+    if (a === 'ep-remove') { if (!d.sure && !window.confirm(d.ask || 'Remove this team from Elite Prep?')) return 'ok'; remove(d.boss, d.team); redraw(); return 'ok'; }
+    if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
+    if (a === 'ep-test') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (b && !res[kOf(b)]?.busy) { test(b); redraw(); } return 'ok'; }
+    return 'ok';
+  }
+  // ---- the window on the game page (Mega's look, like the Underground Lab; one of the two open at a time) ----
+  let host = null, rootEl = null, isOpen = false, redraw = () => {};
+  function mount() {
+    if (host || !document.body) return;
+    host = document.createElement('div'); host.id = 'mega-eprep';
+    const sh = host.attachShadow({ mode: 'open' });
+    sh.innerHTML = `<style>${safe(() => UI.css(), '')}
+      .ep-win{position:fixed;right:12px;bottom:12px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.35 system-ui,sans-serif}
+      .ep-win[hidden]{display:none}.ep-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ep-win .btn.sm.ep-in{width:auto;flex:none;margin:0}</style>
+      <div class="wrap th-night th-zg"><div class="ep-win" hidden><div class="ep-top"><button class="btn sm ep-in" data-act="ep-close">Close</button></div><div class="ep-body"></div></div></div>`;
+    rootEl = sh;
+    sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const a = t.dataset.act;
+      if (a === 'ep-close') { isOpen = false; redraw(); return; }
+      if (a === 'tab') { isOpen = false; redraw(); try { UI.openTab(t.dataset.tab); } catch (__e) { __h('eprep:tab', __e); } return; }
+      if (/^ep-/.test(a)) { act({ ...t.dataset }); return; }
+      try { UI.pcAct({ ...t.dataset }); } catch (__e) { __h('eprep:pcact', __e); } // Rank Up / taste buttons: Mega's own handlers (they ask first)
+      setTimeout(() => redraw(), 300); });
+    document.documentElement.appendChild(host);
+    redraw = () => {
+      const win = rootEl.querySelector('.ep-win'); win.hidden = !isOpen; if (!isOpen) return;
+      const body = rootEl.querySelector('.ep-body'), y = win.scrollTop;
+      try { body.innerHTML = Icons.swap(Casing.names(view(esc)).replace(/&#39;/g, "'")); } catch (e) { body.innerHTML = `<div class="warn">Elite Prep could not draw: ${esc(String(e?.message || e))}</div>`; }
+      win.scrollTop = y;
+    };
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  function show() { mount(); safe(() => UgLab.close()); isOpen = true; redraw(); }
+  function boot() {
+    const t = setInterval(() => { if (!Engine.ready()) return; clearInterval(t); try { mount(); } catch (e) { __h('eprep:mount', e); } }, 2000);
+    setInterval(() => { try { if (isOpen && !(rootEl && rootEl.activeElement)) redraw(); } catch (__e) { __h('eprep:tick', __e); } }, 15_000); // levels change while it's open
+  }
+  return { boot, view, act, has, add, remove, rows, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
+})();
+
+window.__MEGA = { VERSION, ElitePrep, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
