@@ -5393,12 +5393,17 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // The key ignores counts and times ("Problems · 2" = "Problems") so a changing number doesn't reopen it; per tab; per device
   // (the Mac keeps prefs.foldSet, the phone its own list). A heading that is itself a button keeps its own job.
   const foldPlain = (t) => String(t || '').replace(/\s+·\s+.*$/, '').replace(/\([^)]*\)/g, '').replace(/[\d,.:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40).toLowerCase();
-  const foldKey = (vt, h3) => vt + '|' + foldPlain(h3.textContent);
+  // the heading's own words: a status or count drawn in a tag inside it ("Today ● running · 3 tasks") doesn't count, so the fold
+  // survives Running/Paused (UI Reviewer). Alert cards (Needs You, Mega is paused, Prediction Misses) never fold. Same in Kinesis.
+  const headText = (h3) => { const own = [...h3.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\b(running|paused)\b/gi, ''); return foldPlain(own).replace(/[^\p{L}]/gu, '') ? own : h3.textContent.replace(/\b(running|paused)\b/gi, ''); };
+  const foldKey = (vt, h3) => vt + '|' + foldPlain(headText(h3));
+  const noFold = (h3) => /needs you|mega is paused|prediction misses/i.test(h3.textContent || '');
   if (!prefs.foldV2) { prefs.foldSet = (prefs.foldSet || []).map((k) => 'engine|' + foldPlain(k)); prefs.foldV2 = 1; } // before: Settings only, whole heading
   function foldCards(body, vt) {
     const shut = new Set(prefs.foldSet || []);
     body.querySelectorAll('.card > h3').forEach((h) => {
       if (h.dataset.act && h.dataset.act !== 'fold-card') return;
+      if (noFold(h)) return; // alert cards stay open
       h.classList.add('foldh'); h.dataset.act = 'fold-card';
       if (shut.has(foldKey(vt, h))) h.parentElement.classList.add('folded');
     });
@@ -5859,7 +5864,10 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
   // open sections (details) remembered for this page visit, from your own taps only (see renderBody)
   const DET_OPEN = new Map();
   const detK = (root0, vt) => { const seen = {}; return [...root0.querySelectorAll('details')].map((d) => { const sm = d.querySelector(':scope > summary'); if (!sm || sm.dataset.act) return [d, null]; const k = (sm.textContent || '').replace(/\s+·\s+.*$/, '').replace(/\([^)]*\)/g, '').replace(/[\d,.:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); seen[k] = (seen[k] || 0) + 1; return [d, vt + '|' + k + '#' + seen[k]]; }); };
-  function detTap(e) { const sm = e.target?.closest?.('details > summary'); if (!sm || sm.dataset.act || phoneSwap) return; const d = sm.parentElement, body = d.closest('.body'); if (!body) return; setTimeout(() => { const hit = detK(body, view()).find(([x]) => x === d); if (hit && hit[1]) DET_OPEN.set(hit[1], d.open); }, 0); }
+  function detTap(e, vt0) { const sm = e.target?.closest?.('details > summary'); if (!sm || sm.dataset.act || phoneSwap) return; const d = sm.parentElement, body = d.closest('.body, .ugl-body, .ep-body'); if (!body) return; setTimeout(() => { const hit = detK(body, typeof vt0 === 'string' ? vt0 : view()).find(([x]) => x === d); if (hit && hit[1]) DET_OPEN.set(hit[1], d.open); }, 0); }
+  // beta.111 (Kinesis Reviewer): the Underground Lab and Elite Prep windows draw on their own - same folds and open sections
+  function winDrawn(body, vt) { try { for (const [d, k] of detK(body, vt)) if (k && DET_OPEN.has(k) && d.open !== DET_OPEN.get(k)) d.open = DET_OPEN.get(k); foldCards(body, vt); } catch (__e) { __h('60-ui:win', __e); } }
+  function winFold(h3, vt) { const c = h3.closest('.card'); if (!c) return; const k = foldKey(vt, h3), shut = new Set(prefs.foldSet || []); c.classList.toggle('folded'); if (c.classList.contains('folded')) shut.add(k); else shut.delete(k); prefs.foldSet = [...shut]; savePrefs(); }
   function renderBody(force, w = World.build()) {
     if (phoneSwap) return;
     const body = root?.querySelector('.body');
@@ -5911,7 +5919,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const t = { dataset: { ...data }, checked: false, value: '', classList: cls, tagName: 'BUTTON', closest: (sel) => (sel === '[data-act]' ? t : null), matches: (sel) => !!act && sel.includes(`[data-act="${act}"]`) && sel.toLowerCase().startsWith('button') };
     onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} });
   }
-  return { css: () => CSS, mount, openTab, mvHtml, mvAct, pcAct, onPhone: () => phoneSwap, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
+  return { css: () => CSS, mount, openTab, mvHtml, mvAct, pcAct, onPhone: () => phoneSwap, winDrawn, winFold, detTap, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
 /* 4.0.0-beta.4: the Trades section is gone (Jimmy 2026-12-10: "I don't use it at all"). This stub keeps the old phone
@@ -16047,7 +16055,9 @@ const UgLab = (() => {
       .ugl-win[hidden]{display:none}.ugl-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ugl-win .btn.sm.ugl-in{width:auto;flex:none;margin:0}</style>
       <div class="wrap th-night th-zg"><div class="ugl-win" hidden><div class="ugl-top"><button class="btn sm ugl-in" data-act="ugl-close">Close</button></div><div class="ugl-body"></div></div></div>`;
     rootEl = sh;
+    sh.addEventListener('click', (e) => safe(() => UI.detTap(e, 'uglab')), true); // beta.111: sections you open stay open
     sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
+      if (a === 'fold-card') { safe(() => UI.winFold(t, 'uglab')); return; }
       if (a === 'ugl-close') { open = false; redraw(); return; }
       if (a === 'ugl-q' || a === 'ugl-real') return; act({ ...t.dataset }); });
     sh.addEventListener('input', (e) => { const t = e.target; if (t.dataset?.act === 'ugl-q') { st.q = t.value; clearTimeout(mount.qt); mount.qt = setTimeout(() => redraw(true), 300); } });
@@ -16058,6 +16068,7 @@ const UgLab = (() => {
       const body = rootEl.querySelector('.ugl-body'), fa = rootEl.activeElement, focusQ = fa && fa.dataset?.act === 'ugl-q', pos = focusQ ? fa.selectionStart : 0;
       if (rootEl.activeElement && rootEl.activeElement.dataset?.act === 'ugl-real') return; // don't redraw under a typing thumb
       try { body.innerHTML = Icons.swap(Casing.names(view(esc)).replace(/&#39;/g, "'")); } catch (e) { body.innerHTML = `<div class="warn">The Lab could not draw: ${esc(String(e?.message || e))}</div>`; }
+      safe(() => UI.winDrawn(body, 'uglab'));
       if (focusQ || keepFocus) { const el = body.querySelector('[data-act="ugl-q"]'); if (el) { el.focus(); try { el.setSelectionRange(pos || el.value.length, pos || el.value.length); } catch (__e) { /* number inputs */ } } }
     };
   }
@@ -16542,7 +16553,9 @@ const ElitePrep = (() => {
       .ep-win[hidden]{display:none}.ep-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ep-win .btn.sm.ep-in{width:auto;flex:none;margin:0}</style>
       <div class="wrap th-night th-zg"><div class="ep-win" hidden><div class="ep-top"><button class="btn sm ep-in" data-act="ep-close">Close</button></div><div class="ep-body"></div></div></div>`;
     rootEl = sh;
+    sh.addEventListener('click', (e) => safe(() => UI.detTap(e, 'eprep')), true); // beta.111: sections you open stay open
     sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const a = t.dataset.act;
+      if (a === 'fold-card') { safe(() => UI.winFold(t, 'eprep')); return; }
       if (a === 'ep-close') { isOpen = false; redraw(); return; }
       if (a === 'tab') { isOpen = false; redraw(); try { UI.openTab(t.dataset.tab); } catch (__e) { __h('eprep:tab', __e); } return; }
       if (/^ep-/.test(a)) { act({ ...t.dataset }); return; }
@@ -16553,6 +16566,7 @@ const ElitePrep = (() => {
       const win = rootEl.querySelector('.ep-win'); win.hidden = !isOpen; if (!isOpen) return;
       const body = rootEl.querySelector('.ep-body'), y = win.scrollTop;
       try { body.innerHTML = Icons.swap(Casing.names(view(esc)).replace(/&#39;/g, "'")); } catch (e) { body.innerHTML = `<div class="warn">Elite Prep could not draw: ${esc(String(e?.message || e))}</div>`; }
+      safe(() => UI.winDrawn(body, 'eprep'));
       win.scrollTop = y;
     };
   }
