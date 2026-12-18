@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797584831">
+<meta name="kbuild" content="1797596872">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -687,6 +687,7 @@ function vTrades() {
 // a confirmation sheet with the full summary (the only way a trade is sent)
 // gem rank-up: only after this sheet on the phone (Mega never spends gems by itself)
 async function gemSheet(d) {
+  const N = (id) => (d.nm ? esc(d.nm) : esc(snap?.nm?.[id] || 'this Pokémon')); // never "#717"
   const ok = await confirmSheet(`<h3>Rank up ${N(+d.i)}?</h3>${img(+d.i, 64)}
     ${row('Uses', d.tx ? esc(d.tx) : `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${d.r} → ${+d.r + 1}`)}${d.g ? row('Stats at Lv 100', `+${d.g}`) : ''}
     <div class="warn" style="margin:8px 0">It goes back to <b>Lv 5</b>${d.lv ? ` (it's Lv ${d.lv} now)` : ''} and has to level up again. This can't be undone.</div>${+d.ev ? `<div class="warn">⚠ It won't evolve any more once ranked.</div>` : ''}`, `Rank Up ${N(+d.i)}`);
@@ -781,7 +782,7 @@ function mvSend(el, kind) {
   if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
   if (data.act === 'bigger' || data.act === 'smaller') { zoomI = Math.max(0, Math.min(ZOOMS.length - 1, zoomI + (data.act === 'bigger' ? 1 : -1))); store.set('mr-zoom', zoomI); applyZoom(); toast(`Text size: ${Math.round(ZOOMS[zoomI] * 100)}%`); return; } // Mega's Text Size card sizes the phone's text here
-  if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key, sp: data.split, tx: data.txt }); return; }
+  if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key, sp: data.split, tx: data.txt, nm: data.name || (/^Rank up (.+?) \(Lv /.exec(data.ask || '') || [])[1] || '' }); return; }
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
   if (el.tagName === 'SELECT') MV_PICK.set(pickKey(tab, el), el.value); // your pick stays shown until Mega's answer comes
