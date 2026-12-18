@@ -873,8 +873,11 @@ const Sim = (() => {
   const yieldNow = () => new Promise((r) => { yieldQ.push(r); yieldCh.port2.postMessage(0); });
   // asMax: every Pokémon below the max level is simulated as if it were already at it (moves it
   // would learn included), to show who is worth leveling. Results also say how the same team does today.
+  const noPredAt = new Map();
   async function search(foeId, { onProgress, pool: poolIn, asMax = false, tier = 0, zone: zoneIn = null, preview = 0 } = {}) { // preview (beta.93): next week's raid boss, sealed copy only
     const L = C().MAX_LEVEL || 100;
+    // beta.117: a fight the engine could not play a moment ago is not searched again for 5 minutes (same answer, no work)
+    const npKey = `${foeId}:${tier}:${zoneIn ? 1 : 0}`; if (!preview && !asMax) { const np = noPredAt.get(npKey); if (np && Date.now() - np.at < 5 * 60_000) throw new Error(np.m); }
     const lift = (m) => (asMax && m.level < L ? { ...m, level: L, realLevel: m.level } : m);
     // 3.0.0-beta.75: a legendary of a region that's still its own side (Kalos until its League) - only that side's Pokémon
     const sideIn = !poolIn ? (() => { try { const zr = (Engine.get('LegendZones')?.ZONES || []).find((x) => +x.id === +foeId)?.region; if (!zr || !Gm().S?.link || Gm().groupOf(zr) !== 'to' || Gm().regionCleared?.(zr)) return null; const chs = G().STORY.chaptersOf(zr) || []; return chs.length ? sidePool(chs[0]) : null; } catch { return null; } })() : null;
@@ -977,9 +980,18 @@ const Sim = (() => {
           const final = { ko: g.final.ko, left: g.final.left, rounds: g.final.n, steps: g.final.steps || null, engine: true };
           const curE = cur.length === 6 && legOk(cur) ? await GameSim.play(foeId, tier, cur.map((m) => m.uid), 60, preview) : null;
           onProgress?.(1);
+          noPredAt.delete(npKey);
           return { foeId, tier, team: g.team, final, today: final, toLevel: [], asMax, current: curE ? { ko: curE.ko, engine: true } : null, at: Date.now(), engine: true };
         }
-      } catch (e) { if (preview) throw e; try { Log.add(`${tier ? 'Elite' : 'Zone'} sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('35-sim:445', __e); } }
+        throw new Error('the engine found no team');
+      } catch (e) {
+        if (preview) throw e;
+        // beta.117 (Jimmy's engine-only rule): no number from Mega's own model for a fight the engine is meant to play
+        const m = /^No prediction/.test(String(e?.message)) ? String(e.message) : noPredTxt(foeId, e?.message || e);
+        noPredAt.set(npKey, { at: Date.now(), m });
+        try { Log.add(`${tier ? 'Elite' : 'Zone'} sim: the game's engine could not play it (${e?.message || e}) - no prediction`); } catch (__e) { __h('35-sim:445', __e); }
+        throw new Error(m);
+      }
     }
     const final = evaluate(best.team, foeId, 1000, 99, null, z);
     const current = cur.length === 6 ? evaluate(legCap < 99 && !legOk(cur) ? cur.filter((m, i, a) => !isLeg(m) || a.filter(isLeg).indexOf(m) < legCap) : cur, foeId, 1000, 99, null, z) : null;
@@ -4127,7 +4139,7 @@ const NeedCard = (() => {
       alts[id] = { at: Date.now(), ko: r.final.ko, uids: r.team.map((m) => m.uid), r, foe: +foe, engine: !!r.engine };
       if (!r.engine) alts[id].err = "the game's engine couldn't play it - this is Mega's own estimate";
       Log.add(`${Plan.label(g)}: next-best team from who's home - ${Math.round(r.final.ko * 100)}%${r.engine ? " in the game's engine" : " (Mega's estimate)"}`);
-    } catch (e) { alts[id] = { err: 'the simulation failed: ' + (e?.message || e) }; }
+    } catch (e) { alts[id] = { err: simErrTxt('the simulation failed: ', e) }; }
     redraw?.();
   }
   function use(id) {
@@ -5479,7 +5491,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       Legends.saveSim(id, r);
       legUi.simRun = { id, result: true };
       Log.add(`${World.dex.name(id)}: best simulated team ${Math.round(r.final.ko * 100)}%${r.asMax ? ` as if Lv 100 (today ${Math.round(r.today.ko * 100)}%)` : ''}`);
-    } catch (e) { legUi.simRun = { id, error: 'The simulator stopped: ' + (e?.message || e) }; }
+    } catch (e) { legUi.simRun = { id, error: simErrTxt('The simulator stopped: ', e) }; }
     loadReal(id);
   }
   const loadFights = () => Recorder.all().then((list) => { fightData = { list, at: Date.now() }; renderBody(true); }).catch(() => { fightData = { list: [], at: Date.now() }; });
@@ -5600,8 +5612,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       Views.__eliteRun = Views.__eliteRun || {}; Views.__eliteRun[k] = 0; renderBody(true);
       const onProgress = (p) => { Views.__eliteRun[k] = Math.round(p * 100); renderBody(true); };
       (act === 'elite-sim' ? EliteSim.legend(+t.dataset.id, tier, { onProgress, force: true }) : EliteSim.leagueSim(t.dataset.reg, tier, { onProgress }))
-        .then((r) => Log.add(`${act === 'elite-sim' ? `${World.dex.name(+t.dataset.id)} elite` : `Elite League ${t.dataset.reg}`} tier ${tier}: ${Math.round(r.ko * 100)}%`))
-        .catch((e) => Log.add('simulation failed: ' + (e?.message || e))).finally(() => { delete Views.__eliteRun[k]; renderBody(true); });
+        .then((r) => Log.add(`${act === 'elite-sim' ? `${World.dex.name(+t.dataset.id)} elite` : `Elite League ${t.dataset.reg}`} tier ${tier}: ${r ? Math.round(r.ko * 100) + '%' : noPredTxt(+t.dataset.id, 'its zone is closed right now')}`))
+        .catch((e) => Log.add(simErrTxt('simulation failed: ', e))).finally(() => { delete Views.__eliteRun[k]; renderBody(true); });
     }
     // Best Next Rewards: tap a tier -> confirm -> add its goal (Jimmy 2026-11-25)
     if (act === 'rw-ask') { Views.__rwAsk = Views.__rwAsk === t.dataset.k ? null : t.dataset.k; renderBody(true); return; }
@@ -6672,7 +6684,7 @@ Views.elite = (esc, ui = {}) => {
       ${r.next ? `<div class="dim" style="margin-top:6px">Tier ${r.next}: your status moves land ${Math.round((1 - (r.resist ?? 1)) * 100)}% less often · its poison / burn ticks take 1/${r.hurt ?? '?'} of its HP${r.hpX ? ` · HP ×${r.hpX.toFixed(1)}, power ×${r.powX.toFixed(1)} vs the catch fight` : ''}</div>` : ''}
       ${r.next ? (() => { const k = `L${r.id}:${r.next}`, sim = EliteSim.get(k), run = Views.__eliteRun?.[k];
         const inPlan = Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id);
-        return `${run != null ? `<div style="margin-top:8px">Simulating tier ${r.next}… ${run}%</div>` : sim ? `<div style="margin-top:8px">Tier ${r.next} best team: <b>${Math.round(sim.ko * 100)}%</b> KO <span class="dim">· ${sim.uids.map((u) => { const m = Engine.read('Game.getMon', null, u); return m ? nm(m.id) : ''; }).filter(Boolean).join(', ')}</span></div>` : ''}
+        return `${run != null ? `<div style="margin-top:8px">Simulating tier ${r.next}… ${run}%</div>` : sim ? `<div style="margin-top:8px">Tier ${r.next} best team: <b>${Math.round(sim.ko * 100)}%</b> KO <span class="dim">· ${sim.uids.map((u) => { const m = Engine.read('Game.getMon', null, u); return m ? nm(m.id) : ''; }).filter(Boolean).join(', ')}</span></div>` : EliteSim.whyNo[k] ? `<div class="dim" style="margin-top:8px">${esc(EliteSim.whyNo[k])}</div>` : ''}
           <div class="tools" style="grid-template-columns:1fr 1fr"><button class="btn sm" data-act="elite-sim" data-id="${r.id}" data-tier="${r.next}" ${run != null ? 'disabled' : ''}>${sim ? 'Simulate Again' : `Simulate Tier ${r.next}`}</button>
           <button class="btn sm${sim && sim.ko >= 0.3 ? ' gold' : ''}" data-act="elite-add" data-id="${r.id}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Queue' : 'Add: Beat Its Tiers'}</button></div>`; })() : ''}
       ${r.gem ? `<div class="dim" style="margin-top:4px">Its gem ranks up: ${r.users.length ? r.users.map(nm).join(', ') : '<i>none of your legendaries yet</i>'} · you hold ${r.gemHave}</div>` : ''}</div>`;
@@ -7075,6 +7087,17 @@ var ES_OPEN = '';
 // sw = his swaps (f = who goes out, to = who comes in, r = his rates at the stages in swapAt).
 // beta.117 (Jimmy: "make sure it has that build this team next to the teams"): a team key is main / A / B, or a swap of one
 // ("A+r3" = Team A with its 4th replacement in), so any replacement row can be built in Elite Prep too.
+// beta.117 (Jimmy's rule: every prediction comes from the game's engine; Game Reader's Mega Latias report): what a screen
+// says when the game's engine can't play a fight. Never a % from Mega's own model.
+function noPredTxt(foe, why) {
+  const t = "No prediction yet · the game's engine can't run this fight";
+  try { const MR = Engine.get('MegaRaid'); if (MR?.BOSSES?.includes(+foe) && !MR.open(+foe)) { const n = LmrNext.next(); return n && +n.boss === +foe ? `${t} until ${LmrNext.when(LmrNext.opensAt())} · Sim › Legendary Mega Raid plays it ahead of time` : `${t} until its raid day`; } } catch (__e) { __h('nopred', __e); }
+  return t + (why ? ` (${String(why).slice(0, 90)})` : '');
+}
+const simErrTxt = (pre, e) => { const m = String(e?.message || e); return /^No prediction/.test(m) ? m : pre + m; };
+// a Legendary Mega Raid boss's Elite tiers and shiny start only once its capture is on the save (game: nextStep 7 = capture
+// first): the save COPY a sheet or Elite Prep test plays on is marked as caught. Any other legendary: unchanged.
+function lmrCaught(elite, foe) { try { if (Engine.get('MegaRaid')?.BOSSES?.includes(+foe)) { const e = elite[foe] || {}; elite[foe] = { ...e, mc: { ...(e.mc || {}), caught: true } }; } } catch (__e) { __h('lmrcaught', __e); } }
 function sheetTeam(S, key) {
   const m = /^(main|A|B)(?:\+r(\d+))?$/.exec(String(key || '')); if (!m || !S?.teams?.[m[1]]?.team?.length) return null;
   const T = S.teams[m[1]]; if (m[2] == null) return T;
@@ -7271,7 +7294,7 @@ const SheetMaker = (() => {
       if (!on()) throw new Error('stopped');
       const mons = team.map((x) => mon(x.id, x.shiny));
       const b = Object.assign({}, skel); b.mons = skel.mons.concat(mons); b.elite = Object.assign({}, skel.elite); const tt = Math.min(5, w - 1);
-      b.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } });
+      b.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } }); lmrCaught(b.elite, foe);
       const r = await Lab.batch('elite', foe, w, mons.map((m) => m.uid), n, b, { preview: prev });
       await sleep(15);
       if (!r || !r.n) return null;
@@ -7384,7 +7407,7 @@ const SheetMaker = (() => {
     const evalT = async (mons, w, n) => {
       if (!gx.on) throw new Error('stopped');
       const b = Object.assign({}, skel); b.mons = skel.mons.concat(mons); b.elite = Object.assign({}, skel.elite); const tt = Math.min(5, w - 1);
-      b.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } });
+      b.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } }); lmrCaught(b.elite, foe);
       const r = await Lab.batch('elite', foe, w, mons.map((m) => m.uid), n, b, { preview: prev }); await sleep(15);
       return r && r.n ? r.w / r.n : null;
     };
@@ -8503,11 +8526,14 @@ const EliteSim = (() => {
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return h.toString(36);
   }
+  const whyNo = {}; // beta.117: "L<foe>:<tier>" -> why there is no prediction (the engine could not play it), for the Elite screen
   async function legendRun(foe, tier, opts = {}) {
-    if (tier > 0 && !opts.asMax && closedNow(foe)) return null;
-    const k = `L${foe}:${tier}`, sig = opts.asMax ? null : sigNow(), was = get(k);
+    const k = `L${foe}:${tier}`;
+    if (tier > 0 && !opts.asMax && closedNow(foe)) { whyNo[k] = noPredTxt(foe, 'its zone is closed right now'); return null; }
+    const sig = opts.asMax ? null : sigNow(), was = get(k);
     if (sig && !opts.force && was?.engine && was.sig === sig) { skips++; return was; }
-    const r = await Sim.search(foe, { tier, asMax: !!opts.asMax, onProgress: opts.onProgress });
+    let r; try { r = await Sim.search(foe, { tier, asMax: !!opts.asMax, onProgress: opts.onProgress }); } catch (e) { if (!opts.asMax) whyNo[k] = simErrTxt('No prediction yet · the simulator stopped: ', e); throw e; }
+    delete whyNo[k];
     return put(k, { n: +r.final.rounds || null, uids: r.team.map((m) => m.uid), ko: r.final.ko, today: r.today?.ko ?? r.final.ko, asMax: !!r.asMax, engine: !!r.engine, left: r.final.left ?? null, v2: true, sig: r.engine ? sig : null });
   }
   let skips = 0;
@@ -8635,7 +8661,7 @@ const EliteSim = (() => {
       .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite sim failed (#${id} tier ${tier}): ${e?.message || e}`); } catch (__e) { __h('65-elitesim:172', __e); } })
       .finally(() => { running.delete(k); onChange?.(); }));
   }
-  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, leagueRunning: running, get skipped() { return skips; } };
+  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, whyNo, leagueRunning: running, get skipped() { return skips; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -12700,9 +12726,10 @@ const TraineePins = (() => {
   // the picks that can train right now, in slot order (one per species, home, under their cap)
   function active() {
     const out = [], seen = new Set(), aw = away();
-    // beta.104 (Jimmy 2026-12-17 picked "Before my 5 picks"): the Elite Prep members on their leveling step train first
+    // beta.117 (Jimmy 2026-12-18: "As long as escavalier is in the override, he should always be on the team"): the picks
+    // come first, the Elite Prep members on their leveling step fill the trainee slots left (replaces beta.104's order)
     const ep = (() => { try { return ElitePrep.trainees(); } catch { return []; } })();
-    for (const u of [...ep, ...slots()]) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
+    for (const u of [...slots(), ...ep]) { const m = u != null && mon(u); if (!m || aw.has(u) || m.level >= cap(m)) continue; const sp = (() => { try { return Sim.species(m); } catch { return m.id; } })(); if (seen.has(sp)) continue; seen.add(sp); out.push(u); }
     return out;
   }
   function set(i, u) { slots(); st.slots[i] = u || null; st.at = Date.now(); save(); }
@@ -12734,10 +12761,10 @@ const TraineePins = (() => {
     const spOf = (m) => { try { return Sim.species(m); } catch { return m.id; } };
     const rows = sl.map((u, i) => { const m = u != null ? mon(u) : null;
       const first = m && !act.includes(u) && !aw.has(u) ? sl.findIndex((x, j) => j < i && x != null && mon(x) && spOf(mon(x)) === spOf(m)) : -1;
-      const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : '';
+      const note = !m ? '' : aw.has(u) ? 'Away · waits until it\'s home' : first >= 0 ? `Same species as slot ${first + 1} · waits` : act.includes(u) ? (i === N - 1 ? 'Always on the team · waits only while a 2nd carrier is needed' : 'Always on the team') : '';
       return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="k" style="min-width:14px;text-align:right">${i + 1}</span><input class="field" style="flex:1;min-width:0;margin:0" type="text" list="tpin-list" autocomplete="off" data-act="tpin" data-i="${i}" placeholder="Default (Mega's order) · type a name" value="${esc(typed[i] != null ? typed[i] : m ? (ch.find((c) => c.uid === u)?.text || label(m)) : '')}">${m ? `<button class="btn sm" style="flex:0 0 auto;width:auto" data-act="tpin-clear" data-i="${i}" title="Back to Default">✕</button>` : ''}</div>${note ? `<div class="${aw.has(u) ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${note}</div>` : ''}${miss[i] ? `<div class="${miss[i].warn ? 'warn' : 'dim'}" style="font-size:var(--t-s);margin-left:22px">${esc(miss[i].text)}</div>` : ''}`; }).join('') + `<datalist id="tpin-list">${ch.map((c) => `<option value="${esc(c.text)}"></option>`).join('')}</datalist>`;
-    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Pokémon to train first in every farming task. A pick goes back to Default at its level cap.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep goes first: ${n} Pokémon from your Elite teams train before these picks. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
-      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: Pokémon on their leveling step in Elite Prep first, then your picks in slot order, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
+    return `<div class="card"><h3>Trainee Override</h3><div class="dim" style="font-size:var(--t-s)">Your picks are always on the team in every farming task. A pick goes back to Default at its level cap.</div>${(() => { const n = (() => { try { return ElitePrep.trainees().length; } catch { return 0; } })(); return n ? `<div style="font-size:var(--t-s);margin-top:4px">Elite Prep fills the trainee slots your picks leave free: ${n} Pokémon from your Elite teams ${n === 1 ? 'is' : 'are'} in line after them. <button class="btn sm" data-act="ep-show" style="width:auto;margin:0 0 0 4px">Elite Prep</button></div>` : ''; })()}${rows}
+      <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">The team is one carrier that knocks out the chapter in one hit, then the trainees: your picks in slot order (always on the team), then Pokémon on their leveling step in Elite Prep, then Default (your Discord tier-list picks, favourites by rank, the rest by rank, shinies first, one per species). When the carrier alone doesn't knock out most of the chapter in one hit (under 60%), a 2nd carrier takes slot 2 and only 4 train, so slot 5 waits. A Pokémon in the Underground or Day Care waits until it's home. ${AxsiomRule.on() ? 'With Axsiom Plan Team for Every Farming Task on, any Pokémon can be picked.' : `Axsiom Plan Team for Every Farming Task: ${esc(AxsiomRule.why())}.`}</div></details></div>`;
   }
   return { slots, active, set, front, choices, find, card, miss, typed, N };
 })();
@@ -16495,7 +16522,7 @@ const LmrNext = (() => {
     } finally { busy = false; prog = null; }
   }
   setTimeout(() => { tick(); setInterval(tick, 30 * 60_000); }, 3 * 60_000);
-  return { next, info, row, card, state, tick, opensAt, read };
+  return { next, info, row, card, state, tick, opensAt, read, when };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -16745,7 +16772,7 @@ const ElitePrep = (() => {
     const S = sheets()[b.boss], T = sheetTeam(S, b.team); if (!T) return null;
     return T.team.map((x) => member(x, all, aw));
   }
-  // what goes first in the trainee line, before the 5 Trainee Override picks (Jimmy's pick, beta.104): members on their Level step
+  // what fills the trainee slots the Trainee Override picks leave free (beta.117; before the picks in beta.104): members on their Level step
   function trainees() {
     const all = mons(), aw = away(), out = [];
     for (const b of list) for (const r of rows(b, all, aw) || []) if (r.step === 'level' && !r.away && !out.includes(r.m.uid)) out.push(r.m.uid);
@@ -16795,7 +16822,7 @@ const ElitePrep = (() => {
       for (const [w] of STG) {
         if (res[key] !== st) return; // removed or restarted
         const skel = structuredClone(E.get('Game.S')), tt = Math.min(5, w - 1);
-        skel.elite = Object.assign({}, skel.elite); skel.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } });
+        skel.elite = Object.assign({}, skel.elite); skel.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } }); lmrCaught(skel.elite, foe);
         const r = await Lab.batch('elite', foe, w, uids, RUNS, skel, { preview: prev });
         st.by[w] = r && r.n ? r.w / r.n : null; st.done++; ver++; redraw();
         await new Promise((ok) => setTimeout(ok, 15));
@@ -16812,7 +16839,7 @@ const ElitePrep = (() => {
   // ---- the screen ----
   function view(esc) {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
-    const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], pins = safe(() => TraineePins.slots().filter(Boolean).length, 0);
+    const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
     let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
@@ -16861,7 +16888,7 @@ const ElitePrep = (() => {
           const cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null;
           const pc0 = cu && cu.give ? candNow(m.uid) : null;
           if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, Lv 90 and up only)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank 4–5'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank 4–5'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${ovr.includes(m.uid) ? ' <span class="dim">· Trainee Override pick · always on the team</span>' : ''}${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
         } else if (y.step === 'rank' && awayTxt(m.uid)) {
           note = `<span class="warn">${esc(awayTxt(m.uid))}</span> <span class="dim">· Rank Up when it's back in your PC</span>`; // beta.113 (Lugia "Not found.")
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
@@ -16883,7 +16910,7 @@ const ElitePrep = (() => {
       const busy = t && t.busy;
       h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove</button></div></div>`;
     }
-    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Pokémon on their leveling step train first in every farming task, before your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? '' : 's'}. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; Rare Candies only at Rank 4–5 and only for Lv 90–99, where a level costs the most. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
+    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; Rare Candies only at Rank 4–5 and only for Lv 90–99, where a level costs the most. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
   }
   // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
