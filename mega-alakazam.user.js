@@ -1302,6 +1302,7 @@ const Sim = (() => {
  * Thundurus, Terrakion). Every boss + tier is put through that check (4 fights) once per page load before a number
  * from a box is used for it; a fight that does not match stays on the page. A box is rebuilt when older than 10 minutes.
  * Boxes of one page share one processor thread, so there is one box; the speed comes from the light copy (see slimOf).
+ * beta.120: while a raid is played ahead of its day, a second box started on that raid day runs beside it (see pool).
  * Battle Tower runs are simulated only here, in the box (beta.98, Jimmy 2026-12-17) - never on the game's page.
  * ------------------------------------------------------------------------------------------- */
 const Lab = (() => {
@@ -1708,29 +1709,31 @@ const Lab = (() => {
   });
 
   // the boxes, started (or restarted when old) - null when the sealed copy can't be used right now
-  // clockAt: null = a copy on today's clock; a time = a copy started on that raid day (one kind of copy at a time)
+  // clockAt: null = the copy on today's clock; a time = a copy started on that raid day. One of each at most, side by
+  // side: Mega's own background fights (today's clock) and a raid check would otherwise restart the copy at every turn.
   const sameClock = (b, want) => (b.clockAt == null ? want == null : want != null && Math.abs(b.clockAt - want) < 5 * 60_000);
   async function pool(clockAt) {
     if (off()) return null;
     if (Date.now() - failAt < 5 * 60_000) return null;          // a failed start: the page's own simulator for 5 minutes
     const want = clockAt != null && isFinite(+clockAt) ? +clockAt : null;
     for (const b of boxes.slice()) if (!b.busy && Date.now() - b.at > MAX_AGE) kill(b);
-    for (const b of boxes.slice()) if (!b.busy && !sameClock(b, want)) { stats.killed--; kill(b); }
-    if (boxes.some((b) => !b.dead && !sameClock(b, want))) return null;   // a copy on the other clock is mid-fight: not now
-    const live = boxes.filter((b) => b.ready && !b.dead);
-    if (live.length >= SIZE) return live;
-    if (!building) building = (async () => {
+    for (const b of boxes.slice()) if (!b.busy && b.clockAt != null && want != null && !sameClock(b, want)) { stats.killed--; kill(b); } // another raid day's copy: not needed any more
+    const mine = () => boxes.filter((b) => b.ready && !b.dead && sameClock(b, want));
+    if (building) await building;
+    if (mine().length >= SIZE) return mine();
+    if (Date.now() - failAt < 5 * 60_000) return null;
+    building = (async () => {
       try {
         const a = await getAssets();
-        const need = SIZE - boxes.filter((b) => !b.dead).length;
+        const need = SIZE - boxes.filter((b) => !b.dead && sameClock(b, want)).length;
         const made = await Promise.all(Array.from({ length: Math.max(0, need) }, () => makeBox(a, want).catch((e) => { lastErr = String(e?.message || e); return null; })));
         stats.boots += made.filter(Boolean).length;
-        if (!boxes.some((b) => b.ready && !b.dead)) { failAt = Date.now(); tell('sealed copy: could not start (' + (lastErr || 'no reason given') + ') - the simulations run on the page for now, as before'); }
+        if (!mine().length) { failAt = Date.now(); tell('sealed copy: could not start (' + (lastErr || 'no reason given') + ') - the simulations run on the page for now, as before'); }
       } catch (e) { lastErr = String(e?.message || e); failAt = Date.now(); tell('sealed copy: could not start (' + lastErr + ') - the simulations run on the page for now, as before'); }
       finally { building = null; }
     })();
     await building;
-    const got = boxes.filter((b) => b.ready && !b.dead);
+    const got = mine();
     return got.length ? got : null;
   }
   const idle = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (!boxes.some((b) => b.busy)) for (const b of boxes.slice()) { stats.killed--; kill(b); } }, IDLE_KILL); };
@@ -1741,7 +1744,7 @@ const Lab = (() => {
   const gameNow = () => { try { const G = window.__MEGA_NS?.Game; const t = G && typeof G.now === 'function' ? +G.now() : NaN; return isFinite(t) ? t : Date.now(); } catch { return Date.now(); } };
   const weekNow = () => { try { const w = Engine.get('MegaRaid')?.week?.(); return w && w.boss ? { week: String(w.week), boss: +w.boss } : null; } catch { return null; } };
   // beta.117: foe is a Legendary Mega Raid boss -> { at }: the copy's clock for it (null = the raid day is now); any other foe -> null
-  const lmrAhead = (foe) => { try { const MR = Engine.get('MegaRaid'); if (!MR?.BOSSES?.includes(+foe)) return null; return { at: MR.next?.() ? LmrNext.opensAt() + 30 * 60_000 : null }; } catch { return null; } };
+  const lmrAhead = (foe) => { try { const MR = Engine.get('MegaRaid'); if (!MR?.BOSSES?.includes(+foe)) return null; return { at: MR.next?.() ? Math.round((LmrNext.opensAt() + 30 * 60_000) / 60_000) * 60_000 : null }; } catch { return null; } }; // beta.120: to the minute, so every fight of one check uses the same copy (before, a few milliseconds of difference restarted the copy for each stage)
   // the same seeded fights in the box and on the game's page (on the same copy of the save): true = identical
   const envText = (o) => (o ? `${new Date(o.t).toLocaleTimeString([], { hour12: false })}, ${o.phase === 'night' ? 'night' : o.phase === '?' ? 'day/night unknown' : 'day (' + o.phase + ')'}, weather ${o.wx || '?'}` : 'no answer');
   async function agree(b, kind, foe, tier, uids, base, stamp, n, again) {
