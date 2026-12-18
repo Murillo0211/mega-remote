@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797580230">
+<meta name="kbuild" content="1797584831">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -766,13 +766,14 @@ setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: '
 let mvTyping = null;
 document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; if (el.dataset.act === 'tpin') return; /* Trainee Override boxes: sent once you pick a name (change), not on every letter - each send redrew the screen (Jimmy 2026-12-17: "it keeps selecting the first field") */ clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
 function vFights() { return mvTab('fights'); }
+function openEprep() { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; MV.at.eprep = 0; window.scrollTo(0, 0); render(); } // outside mvSend: in there "tab" is the screen's own name
 function mvSend(el, kind) {
   const box = el.closest('.mv'); if (!box) return;
   const tab = box.dataset.mvtab, data = { ...el.dataset };
   if (data.act === 'fold-card') { el.closest('.card')?.classList.toggle('folded'); return; }
   if (data.act === 'tab' && data.tab) { goTab(data.tab); window.scrollTo(0, 0); render(); return; } // a link to another of Mega's screens
   if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
-  if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(() => { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); }, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
+  if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
   if (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
