@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.118
+// @version      4.0.0-beta.119
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.118';
+const VERSION = '4.0.0-beta.119';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -8607,6 +8607,17 @@ const EliteSim = (() => {
   // own thread, and eight at once dropped the game to ~9 frames a second
   let lq = Promise.resolve();
   function legend(foe, tier, opts = {}) { const p = lq.then(() => legendRun(foe, tier, opts)); lq = p.catch(() => {}); return p; }
+  // beta.119 (Jimmy 2026-12-18: Elite Prep "add task ... with that exact team that we prepped"): one exact team played in
+  // the game's engine (100 fights), kept under the tier's key with fixed: true. No search, no swap.
+  async function fixedRun(foe, tier, uids) {
+    const k = `L${foe}:${tier}`;
+    let r; try { r = await GameSim.play(foe, tier, uids, 100); } catch (e) { whyNo[k] = /^No prediction/.test(String(e?.message)) ? String(e.message) : noPredTxt(foe, e?.message || e); throw e; }
+    if (!r || typeof r.ko !== 'number') { whyNo[k] = noPredTxt(foe, 'the sealed copy did not answer'); throw new Error(whyNo[k]); }
+    delete whyNo[k];
+    return put(k, { n: +r.n || 100, uids: uids.slice(), ko: r.ko, today: r.ko, asMax: false, engine: true, left: r.left ?? null, v2: true, sig: null, fixed: true });
+  }
+  function fixed(foe, tier, uids) { const p = lq.then(() => fixedRun(foe, tier, uids)); lq = p.catch(() => {}); return p; }
+  const isFixed = (sim, uids) => !!(sim && sim.fixed && uids && sim.uids.length === uids.length && sim.uids.every((u, i) => u === uids[i]));
   // a zone with opening times (night, full moon, new moon) that's closed now can't be played in the game's engine
   // (the game won't start it - and Mega never touches the clock): it's simulated once it opens (2.18.2)
   const closedNow = (foe) => { try { const LZ = E.get('LegendZones'), z = LZ.get(+foe); return !!z && (z.when || z.moon) && !LZ.eliteOpen(z); } catch { return false; } };
@@ -8755,7 +8766,7 @@ const EliteSim = (() => {
       .catch((e) => { failed.set(k, Date.now()); try { Log.add(`Elite sim failed (#${id} tier ${tier}): ${e?.message || e}`); } catch (__e) { __h('65-elitesim:172', __e); } })
       .finally(() => { running.delete(k); onChange?.(); }));
   }
-  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, whyNo, leagueRunning: running, get skipped() { return skips; } };
+  return { get, put, drop, legend, members, leagueTeam, leagueSim, leagueFights, leagueFresh, leagueQueue, legendFresh, legendQueue, whyNo, fixed, isFixed, leagueRunning: running, get skipped() { return skips; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -10879,6 +10890,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // 4.0.0-beta.46 (Jimmy 2026-12-14: Primal Kyogre's tier 4 team was down to 3 - the Underground had the rest): the
       // week's Legendary Mega Raid is gone when the week ends, so its Pokémon stay home - the team in its zone, the
       // simulator's pick for the next tier, and the six that won its last tier (the game keeps them in S.elite)
+      if (g.type === 'elite' && g.fixed?.length) for (const u of g.fixed) out.add(u); // beta.119: an Elite Prep team stays home for its task
       if (g.type === 'elite') { try { const z = E.get('LegendZones')?.get?.(+g.foe); if (z?.mega) { for (const u of E.read('Game.zoneTeam', [], +g.foe) || []) out.add(u); for (const x of S().elite?.[+g.foe]?.team || []) if (x?.uid) out.add(x.uid); for (let t = 1; t <= 5; t++) for (const u of EliteSim.get(`L${+g.foe}:${t}`)?.uids || []) out.add(u); } } catch (__e) { __h('70-plan-04-underground:lmr', __e); } }
     }
     // ...and whatever zone the game is in right now keeps its team, whichever task put it there
@@ -12482,7 +12494,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   const whatOf = (next) => (next === 6 ? 'its shiny raid' : next === 7 ? 'its capture' : `elite tier ${next}`);
   const elite = {
     uses: 'screen',
-    label: (g) => zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`,
+    label: (g) => (zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`) + (g.fixed?.length ? ` · your Elite Prep team${g.fixedName ? ` (${g.fixedName})` : ''}` : ''),
     sprite: (g) => g.foe,
     simKey: (g) => { const lz = LZ(); const n = lz ? nextOf(g, lz) : 0; return n ? { next: n, key: `L${g.foe}:${simOf(n)}` } : null; }, // beta.96: for the Queue's prediction line
     progress: (g) => ({ have: Math.min(g.upTo || 5, (+(LZ()?.eliteBest(g.foe)) || 0) + ((g.upTo || 5) >= 6 && chromaSt(g.foe) >= 3 ? 1 : 0)), need: g.upTo || 5, unit: 'tiers' }),
@@ -12499,9 +12511,12 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (!inIt && g.rest && g.rest.tier === next && Date.now() < g.rest.until) return { state: 'wait', why: `tier ${next} set aside after ${g.rest.why} - back ${new Date(g.rest.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` };
       // an old result is simulated again (ranks and levels change)
       { const o = EliteSim.get(`L${g.foe}:${simT}`); if (o && !inIt && Date.now() - (o.at || 0) > RESIM) EliteSim.drop(`L${g.foe}:${simT}`); }
-      const sim = EliteSim.get(`L${g.foe}:${simT}`);
-      if (!sim) { eliteBusy.add(`L${g.foe}:${simT}`); EliteSim.legend(g.foe, simT).then((r) => r && Log.add(`${name(g.foe)} elite tier ${simT}: best team ${Math.round(r.ko * 100)}%`)).catch((e) => Log.add(`elite sim failed: ${e?.message || e}`)).finally(() => eliteBusy.delete(`L${g.foe}:${simT}`)); return { state: 'wait', why: `simulating tier ${next}…` }; }
-      if (sim.ko < SKIP && !g.force && !inIt) return { state: 'wait', why: `tier ${next} looks too strong for now (best team ${Math.round(sim.ko * 100)}% a try in the game's engine) - rank up / level, or press ▶ to try anyway` };
+      // beta.119: a task added from Elite Prep fights with exactly that team (g.fixed): only that team is played, never searched
+      const fx = g.fixed?.length ? g.fixed : null;
+      if (fx && !inIt) { const gone = fx.filter((u) => !E.read('Game.getMon', null, u)); if (gone.length) return { state: 'wait', why: `your Elite Prep team isn't all home (${[...new Set(gone.map((u) => { try { return awayTxt(u) || 'one is not in your PC'; } catch { return 'one is not in your PC'; } }))].join(' · ')})` }; }
+      let sim = EliteSim.get(`L${g.foe}:${simT}`); if (fx && !EliteSim.isFixed(sim, fx)) sim = null;
+      if (!sim) { eliteBusy.add(`L${g.foe}:${simT}`); (fx ? EliteSim.fixed(g.foe, simT, fx) : EliteSim.legend(g.foe, simT)).then((r) => r && Log.add(`${name(g.foe)} elite tier ${simT}: ${fx ? 'your Elite Prep team' : 'best team'} ${Math.round(r.ko * 100)}%`)).catch((e) => Log.add(`elite sim failed: ${e?.message || e}`)).finally(() => eliteBusy.delete(`L${g.foe}:${simT}`)); return { state: 'wait', why: `simulating tier ${next}…` }; }
+      if (sim.ko < SKIP && !g.force && !inIt) return { state: 'wait', why: `tier ${next} looks too strong for now (${fx ? 'your Elite Prep team' : 'best team'} ${Math.round(sim.ko * 100)}% a try in the game's engine) - rank up / level, or press ▶ to try anyway` };
       return { state: 'ready', why: null };
     },
     async step(g) {
@@ -12513,6 +12528,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       g.lastBest = +lz.eliteBest(g.foe) || 0; Plan.save();
       const inIt = inTier(a, g.foe, next);
       let sim = EliteSim.get(`L${g.foe}:${simT}`);
+      if (g.fixed?.length && !inIt && !EliteSim.isFixed(sim, g.fixed)) return 'playing your Elite Prep team in the game\'s engine first…'; // beta.119: never enter with another team
       // only CONFIG.ELITE.LEGENDS (1) Legendary/Mythical per Elite team - the game drops the others, so a team of 6
       // Legendaries fights 1v1 (2026-11-21, Elite Genesect). Drop such a saved sim and simulate a legal team.
       const cap = +(E.get('CONFIG')?.ELITE?.LEGENDS) || 1, DX = E.get('Game.DEX') || {};
@@ -16838,6 +16854,24 @@ const ElitePrep = (() => {
     list.push({ boss: String(boss), team, at: Date.now() }); save(); ver++;
     Log.add(`Elite Prep: added Shiny ${sheets()[boss].boss} · ${sheetTeamName(sheets()[boss], team)} (your tap)`); return true;
   }
+  // beta.119: the Elite task of a prepped team. fightOpen = the game would let its next tier start now.
+  const taskFor = (b) => safe(() => Plan.goals.find((g) => !g.done && g.type === 'elite' && +g.foe === +b.boss), null) || null;
+  function fightOpen(boss) {
+    const lz = E.get('LegendZones'), z = safe(() => lz.get(+boss), null);
+    if (!lz || !z) return { open: false, why: 'not in the game data' };
+    if (safe(() => lz.eliteOpen(z), false)) return { open: true, why: '' };
+    const n = safe(() => LmrNext.next(), null);
+    if (z.mega) return { open: false, why: n && +n.boss === +boss ? `opens ${LmrNext.when(LmrNext.opensAt())}` : 'not this week\'s Legendary Mega Raid' };
+    return { open: false, why: 'its zone is closed right now' };
+  }
+  function addTask(b) {
+    const S = sheets()[b.boss], r = rows(b); if (!S || !r) return 'that sheet is not here any more';
+    if (!r.length || r.some((y) => y.step !== 'ready' || !y.m)) return `not added - the team is not ${r.length || 6} of ${r.length || 6} Ready yet`;
+    const op = fightOpen(b.boss); if (!op.open) return `not added - the fight is not open (${op.why})`;
+    const uids = r.map((y) => y.m.uid), nmT = sheetTeamName(S, b.team), q = taskFor(b);
+    if (q) { q.fixed = uids; q.fixedName = nmT; if ((q.upTo || 5) < 6) q.upTo = 6; safe(() => Plan.save()); return `Elite ${S.boss}: its Queue task now fights with exactly ${nmT}`; }
+    return Plan.add('elite', { foe: +b.boss, upTo: 6, fixed: uids, fixedName: nmT }) ? `Elite ${S.boss} added to your Queue with exactly ${nmT}` : 'not added - the Queue would not take it';
+  }
   function remove(boss, team) {
     const n = list.length; list = list.filter((b) => !(String(b.boss) === String(boss) && b.team === team)); if (list.length === n) return false;
     save(); ver++; delete res[`${boss}:${team}`]; Log.add(`Elite Prep: removed Shiny ${sheets()[boss]?.boss || boss} · ${sheetTeamName(sheets()[boss], team)} (your tap)`); return true;
@@ -16947,7 +16981,7 @@ const ElitePrep = (() => {
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
     for (const x of R) {
       const { b, S, r } = x, key = kOf(b);
-      if (!S || !r) { h += `<div class="card"><h3>${esc(sheetTeamName(S, b.team))}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove</button></div>`; continue; }
+      if (!S || !r) { h += `<div class="card"><h3>${esc(sheetTeamName(S, b.team))}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove Team</button></div>`; continue; }
       const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {};
       h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))} · ${ready} of ${r.length} Ready</h3>
         <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>
@@ -17002,7 +17036,15 @@ const ElitePrep = (() => {
         if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
       }
       const busy = t && t.busy;
-      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove</button></div></div>`;
+      // beta.119 (Jimmy: "if a team is complete (6/6) and ... (fight is open) I like to be able to click add task, and it adds
+      // that fight to the queue with that exact team that we prepped")
+      if (ready === r.length && r.length) {
+        const q = taskFor(b), uids = r.map((y) => y.m.uid), same = q && q.fixed && q.fixed.join() === uids.join(), op = fightOpen(b.boss);
+        if (same) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In your Queue ✓</span> <span class="dim">· its Elite task fights with exactly this team</span></div>`;
+        else if (op.open) h += `<button class="btn gold" style="margin-top:10px" data-act="ep-task" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}">${q ? 'Use This Team in Its Queue Task' : 'Add Task'}</button><div class="dim" style="font-size:var(--t-xs);margin-top:2px">${q ? 'Its Elite task is in your Queue already: it switches to exactly this team.' : `Adds "Elite ${esc(S.boss)}" to your Queue, up to tier 5 and its shiny raid, with exactly this team.`} Mega plays this team in the game engine first, for the Queue's prediction.</div>`;
+        else h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">All ${r.length} Ready</span> <span class="dim">· Add Task shows once the fight is open (${esc(op.why)})</span></div>`;
+      }
+      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
     }
     h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; Rare Candies only at Rank 4–5 and only for Lv 90–99, where a level costs the most. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
@@ -17012,6 +17054,7 @@ const ElitePrep = (() => {
     const a = d.act;
     if (a === 'ep-add') { add(d.boss, d.team); if (!phone) show(); return 'ok'; }
     if (a === 'ep-show') { if (!phone) show(); return 'ok'; }
+    if (a === 'ep-task') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); const m = b ? addTask(b) : 'that team is not in Elite Prep any more'; try { Log.add('Elite Prep: ' + m); } catch (__e) { __h('eprep:task', __e); } redraw(); return m; }
     if (a === 'ep-open') { open[d.k] = !open[d.k]; redraw(); return 'ok'; }
     if (a === 'ep-remove') { if (!d.sure && !window.confirm(d.ask || 'Remove this team from Elite Prep?')) return 'ok'; remove(d.boss, d.team); redraw(); return 'ok'; }
     if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
