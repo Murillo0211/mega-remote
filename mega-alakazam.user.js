@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.107
+// @version      4.0.0-beta.108
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.107';
+const VERSION = '4.0.0-beta.108';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3522,11 +3522,13 @@ const DayCare = (() => {
     // beta.107 (Jimmy: "why isn't auto-collect ready eggs working?"): auto-collect hatches EVERY ready egg. Before, an egg
     // that came ready during a fight got its alert, landed on the alert list, and auto-collect skipped it from then on.
     const ripe = d.eggs.filter((e) => e.ready);
-    // auto-collect (2.13.14, Jimmy's switch on the Day Care tab): hatch ready eggs by itself, never inside a
-    // Legendary zone, league, tower or raid (the game's own hatch call, like the Hatch button)
+    // auto-collect (2.13.14, Jimmy's switch on the Day Care tab): hatch ready eggs by itself with the game's own hatch call.
+    // beta.108 (Jimmy: "Eggs can hatch during fighting, why wouldnt we allow that?"; Game Reader: hatchEgg doesn't check
+    // zones or raids): hatches mid-fight too. Only the hard rules hold it: no Elite League fight (adv.league), no open trade window.
     if (ripe.length && autoOn() && !(typeof GameMode !== 'undefined' && GameMode.on())) {
       const a = E.get('Game.S')?.adv || {};
-      if (!(a.zone || a.league || a.tower || a.raid || a.event)) {
+      const tradeOpen = [...document.querySelectorAll('.ot-pickdlg')].some((x) => x.offsetParent || x.getClientRects().length);
+      if (!a.league && !tradeOpen) {
         if (!hatching) { hatching = true; hatch().then((r) => {
           if (/^the game didn't/.test(r)) { const eg = ripe.map((e) => name(e.id) + (e.shinyParent ? ' ✨' : '')).join(', '); const line = `Day Care: the game didn't hatch the ${eg} egg${ripe.length === 1 ? '' : 's'} · Mega keeps trying every 30 s (logged once)`; if (line !== lastHatch) Log.add(line); lastHatch = line; }
           else { Log.add(`Day Care auto-collect: ${r}`); lastHatch = ''; }
@@ -3535,7 +3537,7 @@ const DayCare = (() => {
         return; // auto-collect has it (the game's server answers in a moment)
       }
     }
-    if (ready.length && !autoOn()) { // with auto-collect on, it hatches them once the fight is over - no "open the Day Care" alert
+    if (ready.length && !autoOn()) { // with auto-collect on, it hatches them itself (after an Elite League fight or trade window) - no "open the Day Care" alert
       const n = ready.map((e) => name(e.id) + (e.shinyParent ? ' ✨' : ''));
       Notify.send('egg', ready.length === 1 ? `${n[0]} egg is ready to hatch` : `${ready.length} eggs are ready to hatch`, ready.length === 1 ? 'Open the Day Care to hatch it' : n.join(', '));
     }
@@ -3911,7 +3913,7 @@ Views.daycare = (w, esc) => {
       ${e.ready ? `<button class="btn sm" style="width:auto;margin:0" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
   }
   if (ready > 1) h += `<button class="btn" style="margin-top:8px" data-act="m-egg-hatch" data-uid="">Hatch All Ready (${ready})</button>`;
-  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 seconds), but never during a Legendary zone, raid, Battle Tower, Candy Factory or league. You get a phone alert for each one it hatches.</div>`;
+  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 seconds), even during a fight. It waits only during an Elite League fight or while a trade window is open. You get a phone alert for each one it hatches.</div>`;
 
   // ---- parents ----
   h += `<div class="dch" style="margin-top:14px"><h3>Day Care parents</h3><span class="dim">${mons.length} in Day Care · ${layers.length} can be drawn</span></div>`;
@@ -5894,7 +5896,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const t = { dataset: { ...data }, checked: false, value: '', classList: cls, tagName: 'BUTTON', closest: (sel) => (sel === '[data-act]' ? t : null), matches: (sel) => !!act && sel.includes(`[data-act="${act}"]`) && sel.toLowerCase().startsWith('button') };
     onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} });
   }
-  return { css: () => CSS, mount, openTab, mvHtml, mvAct, pcAct, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
+  return { css: () => CSS, mount, openTab, mvHtml, mvAct, pcAct, onPhone: () => phoneSwap, statusFor: () => { try { return statusHtml(World.build()); } catch { return ''; } }, renderTest, frenchLeft, get pcState() { return { dex: { ...dexUi }, leg: pickKeys(legUi, LEG_KEYS), q: prefs.q }; }, refresh: () => { try { render(); } catch (__e) { __h('60-ui:546', __e); } } };
 })();
 
 /* 4.0.0-beta.4: the Trades section is gone (Jimmy 2026-12-10: "I don't use it at all"). This stub keeps the old phone
@@ -7411,7 +7413,11 @@ const DcCycle = (() => {
   function tap(checked, dev) {
     if (!checked) { setOn(false); return 'ok'; }
     if (dev === 'phone') st.okPhone = true; else st.okMac = true;
-    if (st.okMac && st.okPhone) setOn(true); else { save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`); }
+    if (st.okMac && st.okPhone) setOn(true); else {
+      save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`);
+      // beta.108 (Jimmy: "keeps unchecking itself"): it was half on - tell the phone it's waiting there
+      if (dev !== 'phone') try { Notify.send('egg', 'Confirm Day Care Auto-Cycle in Kinesis', 'You turned it on on the Mac. Open Kinesis › Day Care and tick Auto-Cycle to finish turning it on.', true); } catch (__e) { __h('dccycle:alert', __e); }
+    }
     return 'ok';
   }
   function setOn(on) {
@@ -7423,13 +7429,21 @@ const DcCycle = (() => {
     const X0 = safe(() => rowsFn(), null), pk = picks(), eggs = (P().eggs || []).length, c = cap(), sl = slots(), care = inCare(), autoC = safe(() => DayCare.autoOn(), false);
     const others = care.filter((m) => !st.boarded.includes(m.uid) && !/ditto/i.test(D()[m.id]?.name || ''));
     const b = busy(), ditto = safe(() => E.read('Game.pensionHasDitto', false), false);
-    const pend = !st.on && (st.okMac || st.okPhone) ? (st.okMac ? 'Confirmed on the Mac · now tap Auto-Cycle on the phone (Kinesis › Day Care) to confirm there too' : 'Confirmed on the phone · now tap Auto-Cycle on the Mac to confirm there too') : '';
+    // beta.108 (Jimmy: "keeps unchecking itself"): half on (one device confirmed) used to draw an empty box. Now each device says
+    // which one it's waiting for; the device that already confirmed shows the box ticked (greyed) until the other one confirms.
+    const onPh = safe(() => UI.onPhone(), false), here = onPh ? 'phone' : 'Mac', there = onPh ? 'Mac' : 'phone';
+    const half = !st.on && (st.okMac || st.okPhone), mine = half && (onPh ? st.okPhone : st.okMac);
+    const pend = half ? `Half on · waiting for the ${st.okMac ? 'phone' : 'Mac'}` : '';
+    const halfBox = !half ? '' : mine
+      ? `Half on: you confirmed on this ${here}. Now tick Auto-Cycle on the ${there}${onPh ? ' (Mega › Day Care tab)' : ' (Kinesis › Day Care). Mega sent your phone an alert'}. Berries aren't used until both are confirmed.`
+      : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : eggs ? `Waiting for the incubator to empty (${eggs} of ${c} eggs)` : 'Ready: boards on the next check';
     const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It needs this OK on the Mac and on the phone. Turn it off anytime.';
     const nextL = pk.filter((p) => p.m && !p.why && !p.inCare).slice(0, Math.max(1, sl - 1)).map((p) => nm(p.m));
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
     let h = `<div class="card"><h3>Day Care Auto-Cycle</h3><div class="dim" style="font-size:var(--t-s)">Boards your priority shinies, fills the incubator, then takes them back out for raids.</div>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on ? 'checked' : ''} data-ask="${esc(ask)}"> Auto-Cycle</label>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> Auto-Cycle${half && !mine ? ` <b>· tick to confirm on this ${here}</b>` : ''}</label>
+      ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)}</div>` : ''}
       <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On means Mega may use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It turns on once you confirm on the Mac and on the phone.</div>
       ${pend ? `<button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:0 0 4px 26px">Cancel</button>` : ''}
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
