@@ -1843,8 +1843,12 @@ const GameSim = (() => {
   // beta.107: a fight on a save that isn't loaded yet, or with none of the team in it, used to count as a loss (0%):
   // it now stops with the reason and the task asks again later
   function settle(uids, base) {
-    const S = base || E.get('Game').S; if (!S || !(S.mons || []).length) throw new Error('the save is not loaded yet');
-    if (uids && uids.length && !uids.some((u) => (S.mons || []).some((m) => m.uid === u))) throw new Error("none of that team is in the save yet - it waits");
+    const S = base || E.get('Game').S; if (!S || !(S.mons || []).length) throw new Error("No prediction yet · your save isn't loaded yet");
+    if (uids && uids.length && !uids.some((u) => (S.mons || []).some((m) => m.uid === u))) {
+      const D = E.get('Game.DEX') || {}, all = (() => { try { return everyMon(); } catch { return []; } })();
+      const names = uids.map((u) => { const m = all.find((x) => x.uid === u); return m ? `${D[m.id]?.name || '#' + m.id}${m.shiny ? ' ✨' : ''}` : 'unknown'; });
+      throw new Error(`No prediction · none of this team is in your save (Pokémon: ${names.join(', ')})`);
+    }
   }
   async function labRaw(kind, foe, tier, uids, n, base, pv = 0) {
     if (kind !== 'tower') settle(kind === 'candy' ? null : uids, base);
@@ -3523,7 +3527,9 @@ const DayCare = (() => {
     if (ripe.length && autoOn() && !(typeof GameMode !== 'undefined' && GameMode.on())) {
       const a = E.get('Game.S')?.adv || {};
       if (!(a.zone || a.league || a.tower || a.raid || a.event)) {
-        if (!hatching) { hatching = true; hatch().then((r) => { if (r !== lastHatch || !/^the game didn't/.test(r)) Log.add(`Day Care auto-collect: ${r}`); lastHatch = r;
+        if (!hatching) { hatching = true; hatch().then((r) => {
+          if (/^the game didn't/.test(r)) { const eg = ripe.map((e) => name(e.id) + (e.shinyParent ? ' ✨' : '')).join(', '); const line = `Day Care: the game didn't hatch the ${eg} egg${ripe.length === 1 ? '' : 's'} · Mega keeps trying every 30 s (logged once)`; if (line !== lastHatch) Log.add(line); lastHatch = line; }
+          else { Log.add(`Day Care auto-collect: ${r}`); lastHatch = ''; }
           if (/^hatched/.test(r)) { try { Notify.send('egg', `Day Care: ${r}`, 'Auto-collect hatched it - it is in your PC'); } catch (__e) { __h('57-daycare:35', __e); } told = [...told, ...ready.map((e) => e.uid)]; try { localStorage.setItem(DONE, JSON.stringify(told)); } catch (__e) { __h('57-daycare:35', __e); } }
         }).finally(() => { hatching = false; }); }
         return; // auto-collect has it (the game's server answers in a moment)
