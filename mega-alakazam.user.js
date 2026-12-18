@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.96
+// @version      4.0.0-beta.97
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.96';
+const VERSION = '4.0.0-beta.97';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -50,7 +50,7 @@ if ((() => {
 /* ===================================================================================================
  * Health - nothing fails silently.
  *   - Every "catch (__e) { __h('01-health:3', __e); }" in Mega reports here (the build rewrites them to __h('file:line', error)): each
- *     place is counted with its last message and time, kept 7 days on this PC, shown in Settings.
+ *     place is counted with its last message and time, kept 7 days on this Mac, shown in Settings.
  *   - A goal whose step keeps failing (5 errors in 30 minutes) sends one phone alert (at most every 2 h).
  *   - Self-test: after every update (and on demand) Mega checks every goal, planner and screen against
  *     your live save, read-only. A new version that fails it is rolled back by itself (Updater).
@@ -2643,7 +2643,7 @@ const Views = (() => {
   function engine(w, esc) {
     const a = w.audit || Engine.audit(), hk = a.hook || {};
     const N = Notify.cfg, on = (b) => (b ? 'checked' : '');
-    let h = `<div class="card"><h3>📱 Phone alerts</h3>
+    let h = `<div class="card"><h3>Phone Alerts</h3>
       <label class="chk"><input type="checkbox" data-act="n-on" ${on(N.on)}> Send alerts to my phone</label>
       ${Object.entries(Notify.KINDS).map(([k, t]) => `<label class="chk" style="margin-left:22px"><input type="checkbox" data-act="n-kind" data-k="${k}" ${on(N.kinds[k])} ${N.on ? '' : 'disabled'}> ${esc(t)}</label>`).join('')}
       <label class="chk"><input type="checkbox" data-act="n-quiet" ${on(N.quiet)}> Quiet hours 11 PM - 8 AM (problems still come through)</label>
@@ -2653,15 +2653,15 @@ const Views = (() => {
       <button class="btn" data-act="n-test">Send a test</button><button class="btn" data-act="n-week">Send the Week So Far</button><button class="btn" data-act="n-new">New topic</button>
       <div class="note dim" style="margin-top:8px">Uses the free <b>ntfy</b> app: on your iPhone install ntfy, tap +, "Subscribe to topic", type the topic above exactly. Mega took over Alakazam 4.x's topic, so if 4.x alerts reach your phone, these will too - then turn off "Send alerts to my phone" in 4.x so you don't get everything twice.</div></div>`;
     try { const r = XpChap.rank().slice(0, 6), best = r[0];
-      h += `<div class="card"><h3>📈 Leveling Chapters</h3><div class="dim" style="font-size:var(--t-s)">XP per hour = the game's XP formula for each chapter's wild Pokémon x the wins per hour Mega measures while training there. Close calls (within 10%) get a 10-minute check before Mega settles. Estimates for chapters with a leader you might lose to count less (your strongest six simulated against that leader).</div>${r.map((x) => `<div class="row"><span class="k">${x === best ? '⭐ ' : ''}${esc(x.name)} <span class="dim">Lv ${x.top}</span></span><span class="v">${XpChap.fmt(x.xpHr)} XP/h <span class="dim">· ${XpChap.fmt(x.perWin)}/win · ${Math.round(x.rate)} wins/h ${x.real ? 'measured' : x.learned ? `wins measured (${x.min} min)` : 'estimated'}${x.risk < 0.995 ? ` · <span class="warn">x${x.risk.toFixed(2)} for the chance of losing to the leader</span>` : ''}</span></span></div>`).join('') || '<div class="dim">No chapters yet.</div>'}</div>`; } catch (__e) { __h('50-views:56', __e); }
+      h += `<div class="card"><h3>Leveling Chapters</h3><div class="dim" style="font-size:var(--t-s)">XP per hour = the game's XP formula for each chapter's wild Pokémon x the wins per hour Mega measures while training there. Close calls (within 10%) get a 10-minute check before Mega settles. Estimates for chapters with a leader you might lose to count less (your strongest six simulated against that leader).</div>${r.map((x) => `<div class="row"><span class="k">${x === best ? '⭐ ' : ''}${esc(x.name)} <span class="dim">Lv ${x.top}</span></span><span class="v">${XpChap.fmt(x.xpHr)} XP/h <span class="dim">· ${XpChap.fmt(x.perWin)}/win · ${Math.round(x.rate)} wins/h ${x.real ? 'measured' : x.learned ? `wins measured (${x.min} min)` : 'estimated'}${x.risk < 0.995 ? ` · <span class="warn">x${x.risk.toFixed(2)} for the chance of losing to the leader</span>` : ''}</span></span></div>`).join('') || '<div class="dim">No chapters yet.</div>'}</div>`; } catch (__e) { __h('50-views:56', __e); }
     // ---- health: self-test + every swallowed error, by place ----
     try {
       const T = Health.test, R = Health.recent(), when = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
       // restore Mega's own data from a file (2026-11-23: the game moved to pokecatch-online.app and the browser keeps each
       // address's storage apart, so the plan, phone pairing and settings stayed behind on the old address)
-      h += `<div class="card"><h3>📦 Restore Mega Data</h3><div class="dim">Load a saved copy of Mega's data (a .json file of its entries): your plan, phone pairing and settings. Only Mega's own entries are written (the ones starting with "mega-"); the game's save is never touched. The page reloads afterwards.</div>
+      h += `<div class="card"><h3>Restore Mega Data</h3><div class="dim">Load a saved copy of Mega's data (a .json file of its entries): your queue, phone pairing and settings. Only Mega's own entries are written (the ones starting with "mega-"); the game's save is never touched. The page reloads afterwards.</div>
         <label class="btn" style="margin-top:8px;display:block;text-align:center;cursor:pointer">Choose File…<input type="file" accept=".json,application/json" data-act="restore-file" style="display:none"></label></div>`;
-      h += `<div class="card"><h3>🩺 Health</h3>`;
+      h += `<div class="card"><h3>Health</h3>`;
       h += T ? `<div class="row"><span class="k">Self-test</span><span class="v ${T.failed ? 'bad' : 'ok'}">${T.failed ? `${T.failed} of ${T.n} failed` : `all ${T.n} passed`}${T.warns ? ` <span class="warn">· ${T.warns} warning${T.warns === 1 ? '' : 's'}</span>` : ''}</span></div><div class="row"><span class="k">Last run</span><span class="v dim">${esc(when(T.at))} · v${esc(T.v)} · ${esc(T.why)}</span></div>${(T.results || []).map((r) => `<div class="note ${r.warn ? '' : 'bad'}" style="margin-top:4px"><b>${r.warn ? '⚠' : '✖'} ${esc(r.name)}</b><br>${esc(r.detail || '')}</div>`).join('')}` : '<div class="dim">The self-test hasn\'t run yet.</div>';
       h += `<button class="btn" data-act="health-test">Run Self-Test</button>`;
       h += `<div class="row" style="margin-top:8px"><span class="k">Errors (24 h)</span><span class="v ${R.length ? 'warn' : 'ok'}">${R.length ? `${R.reduce((t, x) => t + (x.n || 0), 0)} in ${R.length} place${R.length === 1 ? '' : 's'}` : 'none'}</span></div>`;
@@ -2670,57 +2670,57 @@ const Views = (() => {
       h += `<div class="note dim" style="margin-top:8px">Mega checks every goal, planner and screen against your save after each update. A new version that fails is rolled back to the one before by itself, and your phone gets an alert. A goal that keeps failing (5 errors in 30 min) alerts you too.</div></div>`;
     } catch (__e) { __h('50-views:71', __e); }
     { const U = Updater.info, av = Updater.available;
-      h += `<div class="card"><h3>⬆ Updates</h3><div class="row"><span class="k">This version</span><span class="v">${esc(VERSION)}</span></div><div class="row"><span class="k">Newest on GitHub</span><span class="v ${U.err ? 'bad' : ''}">${U.err ? 'could not check: ' + esc(U.err) : U.latest ? esc(U.latest) + (av ? ' <span class="ok">· ready</span>' : ' · up to date') : 'checking…'}</span></div>${U.checkedAt ? `<div class="row"><span class="k">Checked</span><span class="v dim">${new Date(U.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>` : ''}
+      h += `<div class="card"><h3>Updates</h3><div class="row"><span class="k">This version</span><span class="v">${esc(VERSION)}</span></div><div class="row"><span class="k">Newest on GitHub</span><span class="v ${U.err ? 'bad' : ''}">${U.err ? 'could not check: ' + esc(U.err) : U.latest ? esc(U.latest) + (av ? ' <span class="ok">· ready</span>' : ' · up to date') : 'checking…'}</span></div>${U.checkedAt ? `<div class="row"><span class="k">Checked</span><span class="v dim">${new Date(U.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>` : ''}
         ${av ? `<button class="btn" data-act="update">New Update ${esc(av)}</button>` : ''}<button class="btn" data-act="update-check">Check now</button>
         <label class="chk" style="margin-top:6px"><input type="checkbox" data-act="update-auto" ${Updater.auto ? 'checked' : ''}> Reload the game by itself to run an update (at a safe moment)</label>
         <label class="chk"><input type="checkbox" data-act="update-continue" ${Updater.autoContinue ? 'checked' : ''}> Press Continue on the title screen after a reload</label>
         <button class="btn" data-act="update-tm">Install in Tampermonkey too</button>
-        <div class="note dim" style="margin-top:8px">Mega checks every 10 minutes and downloads a new version by itself; it runs the next time the game reloads (Mega reloads it at a safe moment - not during a zone, raid, tower or league - or use Reload Game on Kinesis). A version that fails to start is skipped and this one keeps running. "Install in Tampermonkey too" makes it permanent there (optional - Tampermonkey also catches up by itself).</div></div>`; }
-    try { h += `<div class="card"><h3>🔗 Goal Chains</h3><label class="chk"><input type="checkbox" data-act="chains-on" ${Chains.on ? 'checked' : ''}> When a legendary is locked, add the goals it needs (catches, items, a Pokédex, a League)</label><div class="dim" style="font-size:var(--t-s)">Checked every 30 minutes. A goal you remove isn't added back for the same legendary. Things Mega can't do (braille doors, trainer counts) show as "needs you" on the goal.</div></div>`; } catch (__e) { __h('50-views:79', __e); }
+        <div class="note dim" style="margin-top:8px">Mega checks every 10 minutes and downloads a new version by itself; it runs the next time the game reloads (Mega reloads it at a safe moment - not during a zone, raid, Battle Tower, Candy Factory or league - or use Reload Game on Kinesis). A version that fails to start is skipped and this one keeps running. "Install in Tampermonkey too" makes it permanent there (optional - Tampermonkey also catches up by itself).</div></div>`; }
+    try { h += `<div class="card"><h3>Task Chains</h3><label class="chk"><input type="checkbox" data-act="chains-on" ${Chains.on ? 'checked' : ''}> When a legendary is locked, add the tasks it needs (catches, items, a Pokédex, a League)</label><div class="dim" style="font-size:var(--t-s)">Checked every 30 minutes. A task you remove isn't added back for the same legendary. Things Mega can't do (braille doors, trainer counts) show as "needs you" on the task.</div></div>`; } catch (__e) { __h('50-views:79', __e); }
     { // text size (2.13.5: moved here from the header, so the header keeps its fold button inside the panel)
       let i = 2; try { i = JSON.parse(localStorage.getItem('mega-alakazam-ui') || '{}').scaleIdx ?? 2; } catch (__e) { __h('50-views:81', __e); }
       const pct = [100, 110, 120, 132, 145, 160][Math.max(0, Math.min(5, i))];
       h += `<div class="card"><h3>Top Bar</h3><label class="chk"><input type="checkbox" data-act="topbar" ${TopBar.on ? 'checked' : ''}> Show what Mega is doing in the game's top bar</label></div>`;
-    h += `<div class="card"><h3>🔠 Text size</h3><div class="row"><span class="k">Mega's text</span><span class="v"><b>${pct}%</b></span></div><div class="btns"><button class="btn" data-act="smaller" ${i <= 0 ? 'disabled' : ''}>A− Smaller</button><button class="btn" data-act="bigger" ${i >= 5 ? 'disabled' : ''}>A+ Bigger</button></div><div class="dim" style="font-size:var(--t-s);margin-top:6px">The panel gets wider with bigger text, up to about 40% of the screen.</div></div>`;
+    h += `<div class="card"><h3>Text Size</h3><div class="row"><span class="k">Mega's text</span><span class="v"><b>${pct}%</b></span></div><div class="btns"><button class="btn" data-act="smaller" ${i <= 0 ? 'disabled' : ''}>A− Smaller</button><button class="btn" data-act="bigger" ${i >= 5 ? 'disabled' : ''}>A+ Bigger</button></div><div class="dim" style="font-size:var(--t-s);margin-top:6px">The panel gets wider with bigger text, up to about 40% of the screen.</div></div>`;
     }
     { const ci = Calib.info, names = { raid: 'Shiny Raids', elite: 'Elite tiers', zone: 'Legendary zones' };
       const rows = Object.entries(names).map(([k, l]) => { const c = ci[k]; return `<div class="row"><span class="k">${l}</span><span class="v">${c ? `off by ${Math.round(c.errAfter * 100)} pts <span class="dim">(was ${Math.round(c.errBefore * 100)}) · ${c.n} fights · ${new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : '<span class="dim">not enough fights yet (needs 12)</span>'}</span></div>`; }).join('');
       try { h += Misses.view(esc); } catch (__e) { __h('50-views:misses', __e); } // beta.96
-      h += `<div class="card"><h3>🎯 Simulator Accuracy</h3><div class="dim" style="font-size:var(--t-s)">Every boss fight is recorded. Once a day Mega replays them in the simulator and tunes it until its KO predictions match what really happened - so team picks and the 🥊 numbers on your phone stay honest. "Off by" is the average gap between predicted and real KO rates.</div>${rows}<button class="btn" data-act="calib-run">Tune Now</button></div>`; }
+      h += `<div class="card"><h3>Simulator Accuracy · Mac Only</h3><div class="dim" style="font-size:var(--t-s)">Every boss fight is recorded. Once a day Mega replays them in the simulator and tunes it until its KO predictions match what really happened - so team picks and the 🥊 numbers on your phone stay honest. "Off by" is the average gap between predicted and real KO rates.</div>${rows}<button class="btn" data-act="calib-run">Tune Now</button></div>`; }
       { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
         const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? 'On - running beside the game.' : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
         const chk = !pr ? 'Not checked yet on this load.' : pr.ok ? `Checked ${at}: a box could not reach your real save, cookies, the browser's databases or the network (6 of 6 tries refused by the browser), and held only the save copy, the day file and the clock file.` : `Checked ${at}: NOT sealed (${esc(pr.why || Object.entries(pr).filter(([, v]) => v === 'OPEN').map(([k]) => k).join(', ') || 'unexpected answer')}) - Mega switched it off.`;
-        h += `<div class="card"><h3>Sealed Copy Engine</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test (4 seeded fights per boss and tier, here and on the game's page): ${L.agreeOk || 0} passed, ${L.agreeBad || 0} failed since this page loaded; last ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${esc(L.agree.what)}: ${L.agree.same} of ${L.agree.n} identical.${L.agreeBad ? ' A fight that fails stays on the game\'s page.' : ''}` : 'Same-engine test: runs before the first simulation of each boss and tier.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
+        h += `<div class="card"><h3>Sealed Copy Engine · Mac Only</h3><div class="dim" style="font-size:var(--t-s)">A second copy of the game's own engine, running beside the game in closed boxes. Elite and legendary-zone fights are simulated there on a copy of your save, so thousands of fights don't slow the game. A box cannot reach your real save, your sign-in or the internet. Battle Tower runs are never simulated.</div><div style="margin:6px 0">${line}</div><div class="dim" style="font-size:var(--t-s)">${L.fights.toLocaleString()} fights simulated there since this page loaded (${L.runs.toLocaleString()} batches). ${L.agree ? `Same-engine test (4 seeded fights per boss and tier, here and on the game's page): ${L.agreeOk || 0} passed, ${L.agreeBad || 0} failed since this page loaded; last ${new Date(L.agree.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${esc(L.agree.what)}: ${L.agree.same} of ${L.agree.n} identical.${L.agreeBad ? ' A fight that fails stays on the game\'s page.' : ''}` : 'Same-engine test: runs before the first simulation of each boss and tier.'} ${chk}</div><button class="btn" data-act="lab-check">Check It Now</button> <button class="btn" data-act="lab-toggle">${L.on ? 'Turn Off' : 'Turn On'}</button></div>`; }
     { const G = Guard.results, list = Guard.CHECKS.map((c) => { const r = G[c.key]; return `<div class="row"><span class="k">${esc(c.label)}</span><span class="v ${r && !r.ok ? 'bad' : ''}">${!r ? 'not checked yet' : r.ok ? '<span class="ok">● looks right</span>' : esc(r.why)}</span></div>`; }).join('');
-      h += `<div class="card"><h3>🛡️ Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
+      h += `<div class="card"><h3>Safety Checks</h3><div class="dim" style="font-size:var(--t-s)">Before Mega starts anything you can't take back (Candy Factory, Shiny Raid, Underground, World Boss, elite zones, Elite League), it reads back the team the game will really use and won't start if it's short, too low, away or not the one it picked. Every 10 minutes it also checks the game data each goal relies on; anything that looks wrong after a game update pauses just those goals.</div>${list}<button class="btn" data-act="guard-run">Check Now</button></div>`; }
     { const R = Remote.info, ago = R.lastSent ? Math.round((Date.now() - R.lastSent) / 1000) : null;
-      h += `<div class="card"><h3>📱 Kinesis (Phone App)</h3>
+      h += `<div class="card"><h3>Kinesis (Phone App)</h3>
       <label class="chk"><input type="checkbox" data-act="rm-on" ${R.on ? 'checked' : ''}> Let my phone see and control Mega</label>
       ${R.on ? `<div style="margin-top:6px">${R.lastErr ? `<span class="warn">${esc(R.lastErr)}</span>` : ago != null ? `<span class="ok">●</span> ${R.relay ? 'live (every second)' : R.watched ? 'phone open - live' : 'phone closed - updates every hour'} · last update ${ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : 'starting…'}</div>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" data-act="rm-relay" ${R.relay ? 'checked' : ''}> Use Mega Relay on this PC (no outside service, no limits)</label>
-      ${R.relay ? `<div class="${R.relayOk ? 'ok' : 'warn'}" style="font-size:var(--t-s)">${R.relayOk ? '● Mega Relay is running - live numbers every second. On your phone open your PC\'s Tailscale address.' : R.relayOk === false ? 'Mega Relay isn\'t running: start it with start-mega-relay on this PC.' : 'checking Mega Relay…'}</div>` : ''}
+      <label class="chk" style="margin-top:6px"><input type="checkbox" data-act="rm-relay" ${R.relay ? 'checked' : ''}> Use Mega Relay on this Mac (no outside service, no limits)</label>
+      ${R.relay ? `<div class="${R.relayOk ? 'ok' : 'warn'}" style="font-size:var(--t-s)">${R.relayOk ? '● Mega Relay is running - live numbers every second. On your phone open your Mac\'s Tailscale address.' : R.relayOk === false ? 'Mega Relay isn\'t running: start it with start-mega-relay on this Mac.' : 'checking Mega Relay…'}</div>` : ''}
       ${R.relay ? '' : `<div class="dim" style="font-size:var(--t-s)">ntfy messages today: ${R.used} of ${R.budget} for the remote (ntfy's free limit is about 250 a day, shared with phone alerts). For live updates with no limit, use Mega Relay above.</div>`}
       <button class="btn gold" data-act="rm-pair" ${Notify.cfg.topic ? '' : 'disabled'}>Send Setup Link to My Phone</button>
       <button class="btn" data-act="rm-rekey">New Keys (Unpair Every Phone)</button>` : ''}
-      <div class="note dim" style="margin-top:8px">Kinesis is a web page for your phone (${esc(R.page)}): the Now screen, your queue (start, pause, add, remove, move), the Pokédex with its "ways to get it", legendary sims and settings - while the game keeps running here. Everything goes through ntfy.sh encrypted with a key only this PC and your phone have. Trades and gems still need the game window. The setup link arrives as a phone alert: tap it once on your iPhone, then add the page to your Home Screen.</div></div>`; }
-    h += `<div class="card"><h3>💤 When the Plan Is Idle</h3>
-      <label class="chk"><input type="checkbox" data-act="idle-level" ${Plan.idleOn ? 'checked' : ''}> Level Pokémon when every goal is done or waiting</label>
+      <div class="note dim" style="margin-top:8px">Kinesis is a web page for your phone (${esc(R.page)}). It shows every Mega tab, the same as here, while the game keeps running on this Mac. Everything goes through ntfy.sh encrypted with a key only this Mac and your phone have. Trades and gems still need the game window. The setup link arrives as a phone alert: tap it once on your iPhone, then add the page to your Home Screen.</div></div>`; }
+    h += `<div class="card"><h3>When the Queue Is Idle</h3>
+      <label class="chk"><input type="checkbox" data-act="idle-level" ${Plan.idleOn ? 'checked' : ''}> Level Pokémon when every task is done or waiting</label>
       <div class="note dim" style="margin-top:8px">After 2 minutes with nothing to run, Mega levels three at a time: Pokémon that took a gem first, then shinies, then the ones closest to Lv 100 (up to your level cap). It uses the best training chapter with carriers and a Pinap Berry, keeps that chapter looping so the story never moves on by itself, sends a phone alert, and puts your team, buddy and chapter back as soon as a real goal is ready.</div></div>`;
-    h += `<div class="card"><h3>🍓 Berries</h3>
-      <label class="chk"><input type="checkbox" data-act="berries" ${Berries.on ? 'checked' : ''}> Use berries while goals run</label>
-      <div class="note dim" style="margin-top:8px">One at a time, only for the goal that's running, never replacing a stronger one: Enigma + Razz while catching a missing Pokémon in the wild, Golden Razz (or Razz) at a legendary or special encounter, Pinap while leveling, Lansat while farming money, Starf + Nanab while hunting a shiny, Rowap while chasing a roaming legendary (it doubles how long it stays put).</div>
+    h += `<div class="card"><h3>Berries</h3>
+      <label class="chk"><input type="checkbox" data-act="berries" ${Berries.on ? 'checked' : ''}> Mega uses boost berries while tasks run</label>
+      <div class="note dim" style="margin-top:8px">One at a time, only for the task that's running, never replacing a stronger one: Enigma + Razz while catching a missing Pokémon in the wild, Golden Razz (or Razz) at a legendary or special encounter, Pinap while leveling, Lansat while farming money, Starf + Nanab while hunting a shiny, Rowap while chasing a roaming legendary (it doubles how long it stays put).</div>
       ${berryRows(esc)}</div>`;
     h += (() => {
       let L = []; try { L = MoveTune.list(); } catch (__e) { __h('50-views:109', __e); }
       const nm = (id) => { try { return Casing.names(Engine.get('Game.DEX')[id].name); } catch { return '#' + id; } };
-      return `<div class="card"><h3>🥋 Moves</h3>
+      return `<div class="card"><h3>Moves</h3>
       <label class="chk"><input type="checkbox" data-act="movetune" ${MoveTune.on ? 'checked' : ''}> Let Mega turn status moves on and off before boss fights</label>
       <div class="note dim" style="margin-top:8px">In a fight, a Pokémon with a status move (sleep, burn, paralysis…) uses it about 1 turn in 3 instead of attacking. Before a Legendary, Elite, World Boss or Elite League fight, Mega plays the fight in the game's own engine with each team member's status moves on and off, and keeps a change only when it clearly helps, checked twice: more wins, or the same wins at least 5% faster. It's the same as tapping the move on the Pokémon's card. Damaging moves and anything you turned off yourself are never touched.</div>
       ${L.length ? `<div style="margin-top:8px">${L.map((x) => `<div class="row"><b>${esc(nm(x.id))}</b><span class="dim">off: ${esc(x.off.join(', '))}</span></div>`).join('')}</div><button class="btn sm" data-act="movetune-back" style="margin-top:8px">Give Back Every Move Mega Turned Off</button>` : '<div class="dim" style="margin-top:8px">No moves turned off by Mega right now.</div>'}</div>`;
     })();
-    h += `<div class="card"><h3>🃏 Popups that stop the game</h3>
+    h += `<div class="card"><h3>Popups that stop the game</h3>
       <label class="chk"><input type="checkbox" data-act="cards" ${Cards.on ? 'checked' : ''}> Close the new-Pokémon card and the end-of-run recap</label>
-      <div class="note dim" style="margin-top:8px">The game stands still while these are open, so an unattended catch or Tower run would stall your plan. Mega taps Continue / the gold button after a few seconds - never while you're clicking in the game, and never any other popup (the "Two saves found" dialog, trades, shop and settings are never touched).</div></div>`;
+      <div class="note dim" style="margin-top:8px">The game stands still while these are open, so an unattended catch or Tower run would stall your queue. Mega taps Continue / the gold button after a few seconds - never while you're clicking in the game, and never any other popup (the "Two saves found" dialog, trades, shop and settings are never touched).</div></div>`;
     h += `<div class="card"><h3>Connection</h3>
       ${row('Mega Alakazam', 'v' + esc(VERSION))}
       ${row('Engine hook', hk.ok ? '<span class="ok">connected</span>' : `<span class="bad">${esc(hk.reason || 'not loaded')}</span>`)}
@@ -2875,6 +2875,7 @@ const Casing = (() => {
       const start = first || /[(:·–—\-|/]/.test(prev);
       first = false;
       if (/\d/.test(w) || /[A-Z].*[A-Z]/.test(w) || /^[A-Z]/.test(w) && w.length > 1 && w !== w[0] + w.slice(1).toLowerCase()) return w; // KO, Lv, Ch51, XP…
+      if (/^(h|min|s|ms|d)$/.test(w) && /\d\s*$/.test(all.slice(0, off))) return w; // beta.97: units after a number stay lowercase (2 h 5 min)
       if (/^[A-Z]$/.test(w)) return w; // a capital letter on its own is meant ("Tier A"); the article is written lowercase
       if (!start && SMALL.has(w.toLowerCase())) return w.toLowerCase();
       return w[0].toUpperCase() + w.slice(1);
@@ -2931,6 +2932,9 @@ const Casing = (() => {
     for (const el of root.querySelectorAll('[title]')) { const v = names(el.getAttribute('title')); if (v !== el.getAttribute('title')) el.setAttribute('title', v); } // hover text too
     for (const el of root.querySelectorAll(TITLE)) {
       if (el.closest('[data-raw]')) continue;
+      // beta.97 (UI Reviewer): a summary, checkbox label or option is a heading only when short - 5 words or fewer, no
+      // full stop or comma; a longer one is a sentence and stays in sentence case
+      if (el.matches('summary, label.chk, option')) { const t = el.textContent.trim(); if (t.split(/\s+/).length > 5 || /[.,]/.test(t)) continue; }
       // label.chk: only its own words (not nested inputs)
       textNodes(el, (t) => (t.trim() ? title(t) : t));
     }
@@ -3668,8 +3672,8 @@ Views.tplan = (w, esc) => {
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
-    <div class="row"><span class="k">Your Wishes ♥</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
-    <div class="dim" style="font-size:var(--t-s);margin-top:6px">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it). Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></div>`;
+    <div class="row"><span class="k">Your Wishes</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
+    <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it). Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></details></div>`;
   const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
@@ -3711,8 +3715,8 @@ Views.berries = (w, esc, prefs) => {
   const n = (x) => (+x || 0).toLocaleString();
   const at = (ms) => new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   // button text is title-cased by Mega ("1 h" would come out "1 H"), so buttons spell the time out
-  const big = (ms) => { const m = Math.max(0, Math.ceil(ms / 60_000)), hh = Math.floor(m / 60); return [hh ? `${hh} Hour${hh === 1 ? '' : 's'}` : '', m % 60 || !hh ? `${m % 60} Min` : ''].filter(Boolean).join(' '); };
-  const SLOTS = [['capture', 'Catching'], ['rare', 'What shows up'], ['dex', 'Missing Pokémon'], ['xp', 'XP'], ['money', 'Money'], ['shiny', 'Shiny'], ['roam', 'Roaming Legendaries'], ['horde', 'Hordes']];
+  const big = (ms) => Berries.span(ms); // beta.97: one time style everywhere, 2 h 5 min
+  const SLOTS = [['capture', 'Catching'], ['rare', 'Rare Spawns'], ['dex', 'Missing Pokémon'], ['xp', 'XP'], ['money', 'Money'], ['shiny', 'Shiny'], ['roam', 'Roaming Legendaries'], ['horde', 'Hordes']];
   const does = (k, v) => v.family === 'capture' ? `catch chance ×${v.mult}` : v.only === 'common' ? 'only Common species show up' : v.tier ? `${v.tier === 'rare' ? 'Rare' : 'Uncommon'} species ×${v.mult}` : v.family === 'dex' ? `Pokémon missing from your Pokédex ×${v.mult}` : v.family === 'xp' ? `XP ×${v.mult}` : v.family === 'money' ? `money ×${v.mult}` : v.family === 'shiny' ? `shiny chance ×${v.mult}` : v.family === 'roam' ? `roaming Legendaries ×${v.mult}` : v.family === 'horde' ? `Horde chance ×${v.mult}` : `${v.family} ×${v.mult}`;
   const fams = [...SLOTS.map(([f]) => f), ...[...new Set(Object.values(BB).map((v) => v.family))].filter((f) => !SLOTS.some(([x]) => x === f))];
   const open = prefs?.berry || '';
@@ -3745,7 +3749,7 @@ Views.berries = (w, esc, prefs) => {
     <div class="dim" style="font-size:var(--t-s)">${running} running now. Tap a berry to add time or use it.</div>
     ${last ? `<div class="note" style="margin:8px 0 0">${esc(last)}</div>` : ''}
     <div class="blist">${rows}</div>
-    <label class="chk" style="margin-top:10px"><input type="checkbox" data-act="berries" ${Berries.on ? 'checked' : ''}> Mega uses boost berries by itself while tasks run</label></div>`;
+    <label class="chk" style="margin-top:10px"><input type="checkbox" data-act="berries" ${Berries.on ? 'checked' : ''}> Mega uses boost berries while tasks run</label></div>`;
   // Day Care berries: the minutes come from the game's own table (CONFIG.PENSION.BERRIES), read live
   const P = E.get('Game.S')?.pension || {}, PB = C.PENSION?.BERRIES || {};
   const cap = +(P.open?.eggs ?? 0) || +C.PENSION?.INCUBATOR || 4, eggs = (P.eggs || []).length, room = Math.max(0, cap - eggs);
@@ -3774,7 +3778,7 @@ Views.daycare = (w, esc) => {
 
   // ---- incubator ----
   let h = `<div class="dcbox"><div class="dch"><h2>Incubator</h2></div>
-    <div class="dim dcs">Taken ${dc.used}/${dc.max || +C.INCUBATOR || 4}${dc.full ? ' · full - hatch one to make room' : ''}</div>
+    <div class="dim dcs">Incubator ${dc.used} of ${dc.max || +C.INCUBATOR || 4}${dc.full ? ' · full - hatch one to make room' : ''}</div>
     <div class="mets dcm"><div><b>${+P.bx || 0}/${+C.SHINY_BERRY_MAX || 4}</b><span>Belue charges</span></div><div><b>${ready}</b><span>Ready to claim</span></div><div><b>${hatched.toLocaleString()}</b><span>Total hatched</span></div></div>`;
   // Fill the incubator (2.20.30): Jimmy's tap only - Oran, then Pecha, then Sitrus, a Belue for Ditto before each egg
   { const it = S.items || {}, cnt = (k) => +it[k] || 0, cap = dc.max || +C.INCUBATOR || 4, room = Math.max(0, cap - dc.used);
@@ -3783,19 +3787,19 @@ Views.daycare = (w, esc) => {
   if (!dc.eggs.length) h += `<div class="dcs">No eggs in the incubator.</div>`;
   for (const e of dc.eggs) {
     const sh = mine.find((x) => x.uid === e.uid)?.shiny, pct = e.ready ? 1 : 1 - e.left / Math.max(1, e.hatchAt - e.laidAt);
-    h += `<div class="dcegg"><img src="${E.sprite(e.id)}" width="40" height="40" style="${e.ready ? '' : 'filter:grayscale(1);opacity:.55'}"><div class="grow"><b>${nm(e.id)}</b> ${sh ? '<span class="dcsh">✦ Shiny</span>' : sh === false ? '<span class="dim">Normal</span>' : (() => { const m = mine.find((x) => x.uid === e.uid); return m ? `<span class="${m.sp || m.bx ? 'dcsh' : 'dim'}">shiny odds ${rateTxt(m.odds)}${m.sp ? ' · shiny parent' : ''}${m.bx ? ' · Belue' : ''}</span>` : ''; })()}
+    h += `<div class="dcegg"><img src="${E.sprite(e.id)}" width="40" height="40" style="${e.ready ? '' : 'filter:grayscale(1);opacity:.55'}"><div class="grow"><b>${nm(e.id)}</b> ${sh ? '<span class="dcsh">✨ Shiny</span>' : sh === false ? '<span class="dim">Normal</span>' : (() => { const m = mine.find((x) => x.uid === e.uid); return m ? `<span class="${m.sp || m.bx ? 'dcsh' : 'dim'}">shiny odds ${rateTxt(m.odds)}${m.sp ? ' · shiny parent' : ''}${m.bx ? ' · Belue' : ''}</span>` : ''; })()}
       <div class="dim">${e.ready ? '<span class="ok">Ready to hatch</span>' : `${DayCare.left(e.left)} left · hatches ${at(e.hatchAt)}`}</div>${e.ready ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
-      ${e.ready ? `<button class="qbtn" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
+      ${e.ready ? `<button class="btn sm" style="width:auto;margin:0" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
   }
-  if (ready > 1) h += `<button class="qbtn" style="margin-top:8px" data-act="m-egg-hatch" data-uid="">Hatch all ready (${ready})</button>`;
-  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 seconds), but never during a Legendary zone, league, tower or raid. You get a phone alert for each one it hatches.</div>`;
+  if (ready > 1) h += `<button class="btn" style="margin-top:8px" data-act="m-egg-hatch" data-uid="">Hatch All Ready (${ready})</button>`;
+  h += `<label class="chk dcauto"><input type="checkbox" data-act="egg-auto" ${DayCare.autoOn() ? 'checked' : ''}>Auto-collect ready eggs</label><div class="dim dcs">Hatches eggs as soon as they're ready (checked every 30 seconds), but never during a Legendary zone, raid, Battle Tower, Candy Factory or league. You get a phone alert for each one it hatches.</div>`;
 
   // ---- parents ----
   h += `<div class="dch" style="margin-top:14px"><h3>Day Care parents</h3><span class="dim">${mons.length} in Day Care · ${layers.length} can be drawn</span></div>`;
   if (!mons.length) h += `<div class="dcs dim">No Pokémon in the Day Care.</div>`;
   else h += `<div class="dcpar">${mons.map((m, i) => {
     const lays = layers.some((l) => +l.id === +m.id && !!l.shiny === !!m.shiny), ditto = +m.id === 132;
-    return `<div class="dcp"><span class="qpos">${i + 1}</span><div class="grow"><b>${m.shiny ? '✦ ' : ''}${nm(m.id)}</b><div class="dim">${ditto ? 'Needed for natural eggs' : lays ? `Produces ${nm(eggOf(m.id))}` : 'Can\'t lay here'}</div></div></div>`;
+    return `<div class="dcp"><span class="qpos">${i + 1}</span><div class="grow"><b>${m.shiny ? '✨ ' : ''}${nm(m.id)}</b><div class="dim">${ditto ? 'Needed for natural eggs' : lays ? `Produces ${nm(eggOf(m.id))}` : 'Can\'t lay here'}</div></div></div>`;
   }).join('')}</div>`;
   if (dc.laying) {
     const goal = +P.eggGoal || per, prog = +P.egg || 0;
@@ -3921,7 +3925,7 @@ Views.legends = (w, ui, esc) => {
       if (stillLow.length) {
         h += `<div class="row"><span class="k">KO once leveled</span><span class="v ok">${pct(saved.ko)}</span></div>`;
         h += `<div class="row"><span class="k">KO today</span><span class="v">${pct(saved.today)}</span></div>`;
-        h += `<div class="note warn">Level these first: ${stillLow.map((x) => `${name(x.id)} (Lv ${Engine.read('Game.getMon', null, x.uid)?.level ?? x.from} → ${x.to})`).join(', ')}${sel.state !== 'done' ? '<br>Adding this legendary to your plan adds the leveling goal in front of it.' : ''}</div>`;
+        h += `<div class="note warn">Level these first: ${stillLow.map((x) => `${name(x.id)} (Lv ${Engine.read('Game.getMon', null, x.uid)?.level ?? x.from} → ${x.to})`).join(', ')}${sel.state !== 'done' ? '<br>Adding this legendary to your queue adds the leveling goal in front of it.' : ''}</div>`;
       } else h += `<div class="row"><span class="k">Simulated KO</span><span class="v">${pct(saved.ko)}</span></div>`;
       if (saved.current != null) h += `<div class="row"><span class="k">${sel.roam ? 'Your team now' : 'Zone team now'}</span><span class="v dim">${pct(saved.current)}</span></div>`;
       if (ui.real && ui.real.id === sel.id && ui.real.sim) h += `<div class="row"><span class="k">Real record</span><span class="v">${ui.real.sim.fights ? `${ui.real.sim.ko} KO · ${ui.real.sim.lost} lost` : '<span class="dim">not fought yet</span>'}</span></div>`;
@@ -3934,8 +3938,8 @@ Views.legends = (w, ui, esc) => {
 
     if (sel.state !== 'done') {
       const g = Plan.has(sel.id);
-      if (g) { const L = Plan.live(g.id); h += `<div class="note">In your plan (#${Plan.goals.filter((x) => !x.done).indexOf(g) + 1})${L?.why ? ' · ' + esc(L.why) : L?.line ? ' · ' + esc(L.line) : ''}. <button class="btn sm" data-act="tab" data-tab="plan">Open plan</button></div>`; }
-      else h += `<button class="btn gold" data-act="leg-add">Add "Catch ${esc(sel.name)}" to my plan</button>`;
+      if (g) { const L = Plan.live(g.id); h += `<div class="note">In Your Queue (#${Plan.goals.filter((x) => !x.done).indexOf(g) + 1})${L?.why ? ' · ' + esc(L.why) : L?.line ? ' · ' + esc(L.line) : ''}. <button class="btn sm" data-act="tab" data-tab="plan">Open Queue</button></div>`; }
+      else h += `<button class="btn gold" data-act="leg-add">Add "Catch ${esc(sel.name)}" to My Queue</button>`;
     }
   }
   return h;
@@ -3950,7 +3954,7 @@ Views.legends = (w, ui, esc) => {
  *                     home" (its own two scores side by side)
  *   · Recall bay N  - ends that expedition now: the game keeps the floors already cleared (their loot and XP),
  *                     the rest of the run is lost. Shows exactly how many floors.
- * Every button that changes something asks first (PC: a confirm box · Kinesis: its own sheet).
+ * Every button that changes something asks first (Mac: a confirm box · Kinesis: its own sheet).
  * ------------------------------------------------------------------------------------------- */
 const NeedCard = (() => {
   const E = Engine;
@@ -4046,7 +4050,7 @@ Views.planAdd = (w, ui, esc) => {
   const legends = Legends.list().filter((z) => z.state !== 'done' && !Plan.has(z.id));
   const order = { open: 0, closed: 1, locked: 2 };
   if (ui.addType === 'wboss') {
-    h += `<button class="btn" data-act="plan-add-wboss" ${Plan.hasType('wboss') ? 'disabled' : ''}>${Plan.hasType('wboss') ? 'In your queue' : 'Add to plan'}</button>
+    h += `<button class="btn" data-act="plan-add-wboss" ${Plan.hasType('wboss') ? 'disabled' : ''}>${Plan.hasType('wboss') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">Each edition: while the shield is up, uses your 3 daily attacks (the game's own pick: your strongest that haven't attacked today); when it falls, catches it like a legendary during the 24-hour window, with Golden Razz. Goes ahead of your other goals like the dailies. Elite tiers and the Elite League are added from Simulate.</div></div>`;
   } else if (ui.addType === 'item') {
     const items = DexInfo.rareItems(), it = items.find((x) => x.key === ui.addItem);
@@ -4066,10 +4070,10 @@ Views.planAdd = (w, ui, esc) => {
   } else if (ui.addType === 'money') {
     const have = +(Engine.get('Game.S')?.money ?? 0);
     h += `<select class="sel" data-act="add-money">${[1e6, 2e6, 5e6, 1e7, 2e7, 5e7].filter((x) => x > have).map((x) => `<option value="${x}" ${+ui.addMoney === x ? 'selected' : ''}>Up to ₽${x.toLocaleString()}</option>`).join('')}</select>
-    <button class="btn" data-act="plan-add-money">Add to plan</button>
+    <button class="btn" data-act="plan-add-money">Add to Queue</button>
     <div class="note dim">You have ₽${have.toLocaleString()}. Farms the chapter that pays the most with the Pokémon that clear it fastest, keeps a Lansat Berry going, shows ₽ per hour, and puts your team and chapter back when it reaches the target.</div></div>`;
   } else if (ui.addType === 'raid') {
-    h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In your queue' : 'Add to plan'}</button>
+    h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
   } else if (ui.addType === 'mdrop') {
     // 4.0.0-beta.6 (Jimmy: "show me if I have the Normal version, shiny version or both"): each stone says which copies
@@ -4078,87 +4082,87 @@ Views.planAdd = (w, ui, esc) => {
     const all = MegaDrops.dropSpots(), keys = Object.keys(all).filter((k) => all[k].spot), pick = mdG ? (mdG.keys || []) : (ui.mdropPick || (ui.mdropPick = keys.filter(MegaDrops.dmissing)));
     h += `<div class="note dim">Wild Pokémon of a stone's family drop it when beaten or caught in a story chapter, at that place and time (after the Kalos League). Mega farms the quickest stone that can drop right now, restarting its chapter right after the route. Laps = the average number of runs needed (from the game's encounter rates). Map spots: with the named Pokémon on your team, each chapter start rolls 1% (at most every 15 battles); Mega restarts the chapter for each roll and walks to the stone when it shows.</div>`;
     for (const k of keys.sort((a, b) => all[a].spot.laps - all[b].spot.laps)) { const x = all[k], on = pick.includes(k), have = !MegaDrops.dmissing(k), cs = (t) => { try { return Casing.names(t); } catch { return t; } }; h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mdrop-pick" data-k="${esc(k)}" ${on ? 'checked' : ''}> <b>${esc(MegaDrops.dtitle(k))}</b> <span class="dim">· ${x.map ? 'map spot · ' : ''}${esc(cs(x.spot.route))} (${esc(cs(x.spot.chName))}) · ${MegaDrops.WHEN_TXT[x.drop.when] || 'any time'} · ${Math.round(x.drop.rate * 100)}% · ${x.map ? `~${x.spot.laps} rolls (1 per chapter start, every 15 battles) · needs ${esc(x.map.team.map((id) => (Engine.get('Game.DEX') || {})[id]?.name || '#' + id).join(' and '))} on the team` : `~${x.spot.laps} laps`}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(k)}${on && MegaDrops.dryText(k) ? ` · <b>${esc(MegaDrops.dryText(k))}</b>` : ''}</div></label>`; }
-    h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to plan</button>`;
+    h += mdG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mdrop">Add to Queue</button>`;
   } else if (ui.addType === 'mraid') {
     const mrG = Plan.goals.find((g) => !g.done && g.type === 'mraid');
     const H = MegaRaidHunt, pick = mrG ? (mrG.keys || []) : (ui.mraidPick || (ui.mraidPick = [...H.DEFAULT]));
     h += `<div class="note dim">From the Discord's Mega Raids guide (v0.6.2): after the Kalos League each raid is on for an hour, about 1 hour in 14. Every win is a 3% chance at its stone (a shiny Mega, 10% of fights, drops the shiny one); each stone drops once. Lucario's raid is always shiny and drops shiny Lucarionite on the first win. Pick the raids to hunt:</div>`;
     for (const r of H.raids()) { const on = pick.includes(r.key), have = !H.missing(r.key); h += `<label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" data-act="mraid-pick" data-k="${esc(r.key)}" ${on ? 'checked' : ''}> <b>${esc(H.title(r.key))}</b>${r.shiny ? ' ✨' : ''} <span class="dim">· ${esc(r.at.join(' / '))} (${esc(r.chapter)})${H.wins(r.key) ? ` · ${H.wins(r.key)} wins` : ''}</span><div style="font-size:var(--t-s);margin-left:24px">${stoneHave(r.key)}</div></label>`; }
-    h += mrG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid">Add to plan</button>`;
+    h += mrG ? `<div class="ok" style="margin-top:8px;font-size:var(--t-s)">In your queue - the checkmarks above change it right away.</div>` : `<button class="btn" style="margin-top:8px" data-act="plan-add-mraid">Add to Queue</button>`;
   } else if (ui.addType === 'eliteall') {
     h += `<div class="note dim">Mega keeps every Elite Legendary's next tier simulated in the game's engine. This task adds the easiest tier at or above the bar to your queue, one at a time, and looks again after each win. Tiers under the bar wait until ranks or levels lift them.</div>
       <div class="row" style="gap:8px;margin-top:6px"><span>Fight tiers at</span><select class="sel" data-act="eliteall-min" style="width:auto">${[10, 25, 50, 75].map((n) => `<option value="${n}" ${(ui.eliteAllMin || 10) === n ? 'selected' : ''}>${n}% or better</option>`).join('')}</select></div>
-      <button class="btn" style="margin-top:8px" data-act="plan-add-eliteall" ${Plan.hasType('eliteall') ? 'disabled' : ''}>${Plan.hasType('eliteall') ? 'In your queue' : 'Add to plan'}</button>`;
+      <button class="btn" style="margin-top:8px" data-act="plan-add-eliteall" ${Plan.hasType('eliteall') ? 'disabled' : ''}>${Plan.hasType('eliteall') ? 'In Your Queue' : 'Add to Queue'}</button>`;
   } else if (ui.addType === 'chroma') {
     h += `<div class="note dim">Since game v0.6.24 every legendary has a shiny raid: it opens once you beat its Elite V and is fought at Elite tier 5 against its shiny form - win to catch it. Deoxys: after its Elite V, each week opens the shiny raid of that week's form. Genesect: once you have shiny Genesect and a Drive form, that Drive's shiny raid opens. This task watches for open ones and adds each to your queue as an Elite task (it finishes the tiers first if needed).</div>
-      <button class="btn" style="margin-top:8px" data-act="plan-add-chroma" ${Plan.hasType('chroma') ? 'disabled' : ''}>${Plan.hasType('chroma') ? 'In your queue' : 'Add to plan'}</button>`;
+      <button class="btn" style="margin-top:8px" data-act="plan-add-chroma" ${Plan.hasType('chroma') ? 'disabled' : ''}>${Plan.hasType('chroma') ? 'In Your Queue' : 'Add to Queue'}</button>`;
   } else if (ui.addType === 'lmraid') {
     h += `<div class="note dim">Every Tuesday after the Kalos League a Legendary Mega Raid opens (the first on Dec 15). You need the Mega's normal form to get in. Since game v0.6.245 it starts with catching the Mega (each win throws one Ball, 1% each), then Elite I to V open (Elite I now gives a Supreme Gem too), then its shiny's capture. This task watches for the raid each week and adds its Elite run to your queue.</div>${(() => { try { return LmrNext.row(esc); } catch { return ''; } })()}
-      <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In your queue' : 'Add to plan'}</button>`;
+      <button class="btn" style="margin-top:8px" data-act="plan-add-lmraid" ${Plan.hasType('lmraid') ? 'disabled' : ''}>${Plan.hasType('lmraid') ? 'In Your Queue' : 'Add to Queue'}</button>`;
   } else if (ui.addType === 'noel') {
     const n = Engine.get('Noel'), pend = (() => { try { return n.pending(); } catch { return []; } })() || [], got = (() => { try { return Engine.get('Game.S').noel?.got || {}; } catch { return {}; } })();
-    h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In your queue' : 'Add to plan'}</button>
+    h += `<button class="btn" data-act="plan-add-noel" ${Plan.hasType('noel') ? 'disabled' : ''}>${Plan.hasType('noel') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">The game's Christmas Gifts (${noelDays().txt}${noelDays().note}): a gift every day at midnight Paris time (3 PM here) - Candy, Exp. Candies, coins, money, Pokéblocks, and some days a winter shiny egg that hatches straight away. Mega opens each one with the game's own Open as soon as it's there (missed days too, until Dec 31). You have to be signed in.</div>
     <div class="note" style="margin-top:6px">${pend.length ? `<b>${pend.length} to open now</b> (Dec ${pend.join(', Dec ')})` : 'Nothing to open right now.'}${Object.keys(got).length ? ` · Opened: ${Object.entries(got).map(([d, b]) => `Dec ${d} ${esc(GoalTypes.noel.gotText(b))}`).join(', ')}` : ''}</div>`;
   } else if (ui.addType === 'fete15') {
-    h += (typeof Views.feteBlock === 'function' ? Views.feteBlock(esc) : '') + `<button class="btn" data-act="plan-add-fete15" ${Plan.hasType('fete15') ? 'disabled' : ''}>${Plan.hasType('fete15') ? 'In your queue' : 'Add to plan'}</button>
+    h += (typeof Views.feteBlock === 'function' ? Views.feteBlock(esc) : '') + `<button class="btn" data-act="plan-add-fete15" ${Plan.hasType('fete15') ? 'disabled' : ''}>${Plan.hasType('fete15') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">The game's 15,000 Trainers event, until Dec 1: each region whose League you've won opens a day apart (7 AM). You pick its shiny starter (right here, or in the game), then Mega picks your 2 and the ally trainers in the game's own engine, starts the raid and lets the game retry until it's caught (a Master Ball by the 150th try). Catching it opens the next region.</div>`;
   } else if (ui.addType === 'tower') {
-    h += `<button class="btn" data-act="plan-add-tower" ${Plan.hasType('tower') ? 'disabled' : ''}>${Plan.hasType('tower') ? 'In your queue' : 'Add to plan'}</button>
-    <div class="note dim">Plays one Battle Tower run each week (the game picks the lineup from all your Pokémon) and lets it run to the end. Goes ahead of your other goals like the other dailies.</div></div>`;
+    h += `<button class="btn" data-act="plan-add-tower" ${Plan.hasType('tower') ? 'disabled' : ''}>${Plan.hasType('tower') ? 'In Your Queue' : 'Add to Queue'}</button>
+    <div class="note dim">Plays one Battle Tower run each week (the game picks the lineup from all your Pokémon) and lets it run to the end. Goes ahead of your other tasks like the other dailies.</div></div>`;
   } else if (ui.addType === 'train') {
-    h += `<button class="btn" data-act="plan-add-train" ${Plan.hasType('train') ? 'disabled' : ''}>${Plan.hasType('train') ? 'In your queue' : 'Add to plan'}</button>
-    <div class="note dim">Exactly what the plan does when it has nothing to do - levels your team first, then your strongest in the PC, in the chapter with the best XP per hour - but as a goal in your list: goals above it go first, goals below wait. It never finishes by itself; remove or pause it when you're done.</div></div>`;
+    h += `<button class="btn" data-act="plan-add-train" ${Plan.hasType('train') ? 'disabled' : ''}>${Plan.hasType('train') ? 'In Your Queue' : 'Add to Queue'}</button>
+    <div class="note dim">Exactly what the queue does when it has nothing to do - levels your team first, then your strongest in the PC, in the chapter with the best XP per hour - but as a goal in your list: goals above it go first, goals below wait. It never finishes by itself; remove or pause it when you're done.</div></div>`;
   } else if (String(ui.addType).startsWith('discord-')) {
     const k = ui.addType.slice(8), v = (GoalTypes.discordSpots || {})[k] || {};
-    const WHY = { zcell: 'From the Discord\'s Zygarde Cells guide (v0.6.22): once you own Xerneas and Yveltal, every wild win in a Kalos chapter has a 5% chance at a Zygarde Cell; 100 opens Zygarde at Terminus Cave. Psychic Badge has the most wild fights a lap (16): about 30 cells an hour, 3.3 hours for 100. Mega restarts the chapter after its last wild route (the rest gives no cells) with your 6 fastest clearers. Don\'t use Pomeg Berries here: a horde rolls once for 5 fights.', 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The goal shows how many candies came in.' }[k] || '';
-    h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to plan</button>
+    const WHY = { zcell: 'From the Discord\'s Zygarde Cells guide (v0.6.22): once you own Xerneas and Yveltal, every wild win in a Kalos chapter has a 5% chance at a Zygarde Cell; 100 opens Zygarde at Terminus Cave. Psychic Badge has the most wild fights a lap (16): about 30 cells an hour, 3.3 hours for 100. Mega restarts the chapter after its last wild route (the rest gives no cells) with your 6 fastest clearers. Don\'t use Pomeg Berries here: a horde rolls once for 5 fights.', 'berry-gr': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Golden Razz (catch x1.5) and Bluk (uncommons x2), about 9.8 an hour each (expected from the game\'s drop tables, not measured). It levels your team while it loops.', 'berry-lpc': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Lansat (money x1.25), Pinap (XP x1.25) and Cheri (Common species only), about 7.7 an hour each (expected, not measured). It levels your team while it loops.', 'berry-ne': 'From the Discord\'s Berry Farming Guide (v0.6.01): the best Unova loop for Nanab (rares x2) and Enigma (new Pokédex x3), about 4.5 an hour each (expected, not measured). It levels your team while it loops.', money: 'The most money of every loop with an endgame team: Mega sends your 6 fastest clearers, so laps are quick.', xp: 'The whole Kanto Pokémon League (Elite Four and Champion) as one loop. Every team member gets each win\'s XP even if it never fights: one carrier that sweeps it (two if the simulation says one alone is slower) and the rest leveling - your team first, then your strongest in the PC.', axsiom: 'Axsiom\'s run: Giant Chasm with ONE carrier (his are rank V) and the other five leveling, with the Shiny berry on all the time plus a catch berry (Golden Razz, then Razz - a shiny gets one ball), Money and XP berries. Giant Chasm can drop Shiny berries, so the Shiny berry keeps itself going. Mega simulates the whole chapter to check one carrier clears it.', mix: 'The best mix of money, battle XP and Exp. Candies: Mega levels your Pokémon there with carriers, with a Lansat Berry for the money too.', candy: 'The most Exp. Candy drops (random, so it shifts run to run): your 6 fastest clearers on a loop. The task shows how many candies came in.' }[k] || '';
+    h += `<button class="btn" data-act="plan-add-discord" data-spot="${k}">Add to Queue</button>
     <div class="note dim">From the Discord's Auto-Replay Farming Guide (rerun on game v0.6.01, Dec 8 2026 - every chapter simulated in the game's engine; Mega's own measuring may still differ a little). ${WHY} While it runs, ${esc(v.where || 'the spot')} is your only loop (the game goes on to the next looped chapter after each one); your team, chapter and loops come back when you pause or remove it. It never finishes by itself.</div></div>`;
   } else if (ui.addType === 'night') {
     // the preview: who it would rank up if the Underground were done now (the real pick happens then, with the gems you have then)
     const D = Engine.get('Game.DEX') || {}, U = Engine.get('Underground'), now = [];
     try { for (const r of GoalTypes.nightOrder()) { if (now.length >= 5) break; let ro = null; try { ro = U.rankOf(r.m); } catch (__e) { __h('58-planview:63', __e); } if (ro && !ro.why) now.push(`${esc(D[r.m.id]?.name || '?')}${r.m.shiny ? ' ✨' : ''} <span class="dim">(${esc(r.list)})</span>`); } } catch (__e) { __h('58-planview:63', __e); }
     const has = Plan.hasType('night');
-    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In your queue' : 'Set End of Night'}</button>
+    h += `<button class="btn gold" data-act="plan-add-night" ${has ? 'disabled' : ''} data-ask="${esc('Set the End of Night plan? When every Underground bay is home and done for the day, Mega opens your geodes, ranks up to 5 Discord picks (Legendary S, A, pseudo-legendaries, top 10 Rares, top 10 Uncommons - each goes back to Lv 5, can\'t be undone), then switches to the Axsiom Plan with them in the party.')}">${has ? 'In Your Queue' : 'Set End of Night'}</button>
     <div class="note dim">Runs once, alongside your other tasks: waits for every Underground bay to come home (and no more runs going down today), opens all your geodes, ranks up at most 5 Discord picks in this order - Legendary S, Legendary A, Legendary B, pseudo-legendaries, the top 10 Rares, the top 10 Uncommons - each paid with its own gem type first (a two-type Pokémon can mix), then puts the Axsiom Plan first with those 5 in the party. Setting it is your go-ahead for those rank-ups.</div>
     <div class="note" style="margin-top:6px"><b>If it ran now:</b> ${now.length ? now.join(', ') : '<span class="dim">nobody on the lists has the gems yet (geodes opened at the time may change that)</span>'}</div>`;
   } else if (ui.addType === 'bloc') {
-    h += `<button class="btn" data-act="plan-add-bloc" ${Plan.hasType('bloc') ? 'disabled' : ''}>${Plan.hasType('bloc') ? 'In your queue' : 'Add to plan'}</button>
+    h += `<button class="btn" data-act="plan-add-bloc" ${Plan.hasType('bloc') ? 'disabled' : ''}>${Plan.hasType('bloc') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">Once a day, after the daily reset: tries hundreds of 10-Pokémon teams with the game's own Pokéblock Boss forecast (the same team on the same day always ends the same way), then attacks with the one that empties the most bars. The attack is instant - nobody is sent away, so the 10 stay free for raids and the Underground.</div></div>`;
   } else if (ui.addType === 'candy') {
-    h += `<button class="btn" data-act="plan-add-candy" ${Plan.hasType('candy') ? 'disabled' : ''}>${Plan.hasType('candy') ? 'In your queue' : 'Add to plan'}</button>
-    <div class="note dim">Runs the Candy Factory once a day as soon as it opens: reads the day's type, picks the six that beat it best, starts the run, and lets it play out. Dailies go ahead of your other goals, like in 4.x.</div></div>`;
+    h += `<button class="btn" data-act="plan-add-candy" ${Plan.hasType('candy') ? 'disabled' : ''}>${Plan.hasType('candy') ? 'In Your Queue' : 'Add to Queue'}</button>
+    <div class="note dim">Runs the Candy Factory once a day as soon as it opens: reads the day's type, picks the six that beat it best, starts the run, and lets it play out. Dailies go ahead of your other tasks, like in 4.x.</div></div>`;
   } else if (ui.addType === 'story') {
     // regions you've unlocked whose League isn't beaten yet (new regions show up here as the game adds them)
     const ST = Engine.get('STORY'), un = +(Engine.get('Game.S')?.adv?.unlocked ?? 0), NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' };
     const regs = (ST?.REGIONS || []).filter((r) => r && r.key).map((r) => { let chs = []; try { chs = ST.chaptersOf(r.key) || []; } catch (__e) { __h('58-planview:77', __e); } return { key: r.key, name: NM[r.key] || r.name, chs }; })
       .filter((r) => r.chs.length && un >= r.chs[0] && !Engine.read('Game.regionCleared', false, r.key));
-    h += regs.length ? `<select class="sel" data-act="add-story"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addStory === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? 'disabled' : ''}>${esc(r.name)} League${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? ' (in your plan)' : ''}</option>`).join('')}</select>
-    <button class="btn" data-act="plan-add-story" ${ui.addStory ? '' : 'disabled'}>Add to plan</button>` : `<div class="note">Every League you've unlocked is beaten.</div>`;
+    h += regs.length ? `<select class="sel" data-act="add-story"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addStory === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? 'disabled' : ''}>${esc(r.name)} League${Plan.goals.some((g) => !g.done && g.type === 'story' && g.region === r.key) ? ' (in your queue)' : ''}</option>`).join('')}</select>
+    <button class="btn" data-act="plan-add-story" ${ui.addStory ? '' : 'disabled'}>Add to Queue</button>` : `<div class="note">Every League you've unlocked is beaten.</div>`;
     h += `<div class="note dim">Plays that region's chapters in order with the Pokémon caught there: the simulator picks the 6 best for each chapter and its gym, and after 2 losses in a row it trains for 30 minutes in the best cleared chapter, then tries again. It stays in that region's chapters (an older chapter would swap your money, bag and team) and sits below your dailies, which take the screen when they're due.</div></div>`;
   } else if (ui.addType === 'league') {
     const L = GoalTypes.eliteLeagues?.() || [];
-    const lbl = (r) => `${esc(r.name)} · ${r.best} of 5 won${r.odds != null ? ` · tier ${r.best + 1}: ${r.odds >= 0.995 ? '99+' : r.odds > 0 && r.odds < 0.01 ? '<1' : Math.round(r.odds * 100)}% win` : ''}${r.best < 5 ? ` · gems: ${r.types.map((t) => t[0].toUpperCase() + t.slice(1)).join(', ')}` : ''}${r.inPlan ? ' (in your plan)' : !r.open ? ' (win its League first)' : r.best >= 5 ? ' (all won)' : ''}`;
+    const lbl = (r) => `${esc(r.name)} · ${r.best} of 5 won${r.odds != null ? ` · tier ${r.best + 1}: ${r.odds >= 0.995 ? '99+' : r.odds > 0 && r.odds < 0.01 ? '<1' : Math.round(r.odds * 100)}% win` : ''}${r.best < 5 ? ` · gems: ${r.types.map((t) => t[0].toUpperCase() + t.slice(1)).join(', ')}` : ''}${r.inPlan ? ' (in your queue)' : !r.open ? ' (win its League first)' : r.best >= 5 ? ' (all won)' : ''}`;
     h += `<select class="sel" data-act="add-league"><option value="">Choose a region…</option>${L.map((r) => `<option value="${r.key}" ${ui.addLeague === r.key ? 'selected' : ''} ${r.inPlan || !r.open || r.best >= 5 ? 'disabled' : ''}>${lbl(r)}</option>`).join('')}</select>
-    <button class="btn" data-act="plan-add-league" ${ui.addLeague ? '' : 'disabled'}>Add to plan</button>
+    <button class="btn" data-act="plan-add-league" ${ui.addLeague ? '' : 'disabled'}>Add to Queue</button>
     <div class="note dim">That region's Elite Four + Champion again, at Lv 100 and ranked to the tier (tier 1 = rank 1 … tier 5 = rank 5), with a Pokémon Center before each one. Win all five in a row to win the tier. <b>Every tier pays once: 1 Legendary gem</b> of one of that League's types (you pick it in the game), and tiers 3 and 5 also give a frame. Mega simulates each tier to pick your best 6 (any region's Pokémon can join), shows the odds, and steps back after 10 losses at one tier.</div></div>`;
   } else if (ui.addType === 'region') {
     const isMegaF = (id) => { try { return !!(Engine.get('FORMS')?.LIST || []).find((x) => +x.id === +id && (x.mega || /primal/.test(x.slug || ''))); } catch { return false; } };
     const regs = (Engine.get('STORY.REGIONS') || []).filter((r) => r && r.key).map((r) => { const m = GoalTypes.regionMissing(r.key), f = GoalTypes.formsMissing(r.key), o = GoalTypes.notOwned(r.key); return { ...r, miss: m.length, gone: o.length, forms: f.length, megaMiss: f.filter(isMegaF).length }; }).filter((r) => r.miss || r.gone || r.forms);
     h += `<select class="sel" data-act="add-reg"><option value="">Choose a region…</option>${regs.map((r) => `<option value="${r.key}" ${ui.addReg === r.key ? 'selected' : ''} ${Plan.goals.some((g) => !g.done && g.type === 'region' && g.reg === r.key) ? 'disabled' : ''}>${esc(r.name || r.key)} · ${r.miss ? `${r.miss} species missing` : 'every species in'}${r.gone ? ` · ${r.gone} no longer owned` : ''}${r.forms ? ` · ${r.forms} extra form${r.forms === 1 ? '' : 's'}${r.megaMiss ? ` (${r.megaMiss} Mega/Primal)` : ''}` : ''}</option>`).join('')}</select>
-    <button class="btn" data-act="plan-add-reg" ${ui.addReg ? '' : 'disabled'}>Add to plan</button>
-    <div class="note dim">Finds a way to get each missing Pokémon and adds those jobs to your plan right below it: catch in the wild (restarting the chapter when it can't show up any more), level to evolve, or catch the legendary. What it can't do yet is listed with the reason.</div></div>`;
+    <button class="btn" data-act="plan-add-reg" ${ui.addReg ? '' : 'disabled'}>Add to Queue</button>
+    <div class="note dim">Finds a way to get each missing Pokémon and adds those tasks to your queue right below it: catch in the wild (restarting the chapter when it can't show up any more), level to evolve, or catch the legendary. What it can't do yet is listed with the reason.</div></div>`;
   } else
   if (ui.addType === 'under') {
     const starts = (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })();
     h += ugSelects(ui.addFrom ?? 'auto', ui.addAim || 'deep', starts, 'add-from', 'add-aim') + `
-    <button class="btn" data-act="plan-add-ug" ${Plan.hasType('under') ? 'disabled' : ''}>${Plan.hasType('under') ? 'In your queue' : 'Add to plan'}</button>
-    <div class="note dim">Runs next to your other goals: brings finished expeditions home (never early), sends new ones while you have runs left today, and picks each team with the game's own expedition simulation from Pokémon your other goals and chapter team aren't using.</div></div>`;
+    <button class="btn" data-act="plan-add-ug" ${Plan.hasType('under') ? 'disabled' : ''}>${Plan.hasType('under') ? 'In Your Queue' : 'Add to Queue'}</button>
+    <div class="note dim">Runs next to your other tasks: brings finished expeditions home (never early), sends new ones while you have runs left today, and picks each team with the game's own expedition simulation from Pokémon your other tasks and chapter team aren't using.</div></div>`;
   } else {
   h += `
     <select class="sel" data-act="add-foe"><option value="">Choose a legendary…</option>${[...legends].sort((a, b) => order[a.state] - order[b.state] || a.id - b.id).map((z) =>
       `<option value="${z.id}" ${+ui.addFoe === z.id ? 'selected' : ''}>${esc(z.name)} · ${z.state === 'open' ? 'open' : z.state === 'closed' ? 'closed now' : 'locked'}</option>`).join('')}</select>
-    <button class="btn" data-act="plan-add" ${ui.addFoe ? '' : 'disabled'}>Add to plan</button>
+    <button class="btn" data-act="plan-add" ${ui.addFoe ? '' : 'disabled'}>Add to Queue</button>
     <div class="note dim">Locked ones can go on the list too: they wait until you unlock them. A legendary with no team gets one from the simulator automatically.</div></div>`;
   }
 
@@ -4173,7 +4177,7 @@ Views.planAdd = (w, ui, esc) => {
 Views.queue = (w, ui, esc) => {
   if (!w.ok) return `<div class="note">Waiting for the game engine.</div>`;
   const open = Plan.goals.filter((g) => !g.done), done = Plan.goals.filter((g) => g.done).sort((a, b) => (+b.done || 0) - (+a.done || 0));
-  const CHIP = { running: ['run', 'Running'], ready: ['run', 'Running'], queued: ['', 'Next'], wait: ['wait', 'Waiting'], paused: ['wait', 'Paused'] };
+  const CHIP = { running: ['run', 'Running'], ready: ['', 'Ready'], queued: ['', 'Next'], wait: ['wait', 'Waiting'], paused: ['wait', 'Paused'] };
   const nextUp = open.find((g) => !g.paused && ['queued', 'ready'].includes(Plan.live(g.id)?.state));
   let h = `<div class="qhead"><div><h2>Queue</h2><p>${open.length} to do · ${done.length} finished</p></div><button class="qbtn" data-act="tab" data-tab="tasks">New Task</button></div>`;
   const notice = !Plan.running ? 'Mega is stopped - press Start Mega to run the queue.' : Plan.oldOn() ? 'Alakazam 4.x is switched on, so the queue can\'t act.' : nextUp ? `Next · ${Plan.label(nextUp)}` : '';
@@ -4209,7 +4213,7 @@ Views.queue = (w, ui, esc) => {
       ${g.type === 'region' && g.rows?.length ? `<details class="qd" ${ui.openRows?.[g.id] ? 'open' : ''}><summary data-act="rows" data-id="${g.id}" style="cursor:pointer;color:var(--acc)">Show the ${g.rows.length} missing</summary>${g.rows.map((r) => `<div class="row" style="justify-content:flex-start;align-items:center;gap:8px"><img src="${Engine.sprite(r.id)}" width="32" height="32" style="image-rendering:pixelated;flex:none"><span style="flex:1"><b>${esc(World.dex.name(r.id))}</b><br><span class="${r.job ? 'ok' : 'dim'}">${esc(r.text)}</span></span></div>`).join('')}</details>` : ''}
       ${g.type === 'under' ? `<div class="qx">${ugSelects(g.from ?? 1, g.aim || 'deep', (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })(), 'ug-from', 'ug-aim', g.id)}</div>` : ''}
       ${g.type === 'discord' && ['xp', 'mix', 'axsiom'].includes(g.spot) ? `<div class="qx"><select class="sel" data-act="disc-carrier" data-id="${g.id}"><option value="">Carrier: the fastest (Mega picks)</option>${(GoalTypes.carrierChoices?.() || []).map((c) => `<option value="${c.uid}" ${g.carrier === c.uid ? 'selected' : ''}>Carrier: ${esc(c.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview Team</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
+      <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview Team</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick Team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
       ${g.type === 'under' && g.preview && !g.preview.busy ? `<p class="qd ${g.preview.error ? 'warn' : ''}">${g.preview.error ? esc(g.preview.error) : `Would send ${esc(g.preview.team.join(', '))} from floor ${g.preview.from}: about floor ${g.preview.floors}, ₽${(g.preview.value || 0).toLocaleString()} of loot`}</p>` : ''}</li>`;
   });
   if (foldOpen) h += `</ol></details></li>`;
@@ -4451,7 +4455,7 @@ const TradePick = (() => {
       const why = {}, spares = new Set();
       for (const m of list) {
         why[m.uid] = m.fav ? 'a favorite (the game won\'t trade favorites)' : m.shiny && !shinyMode ? 'shiny' : care.has(m.uid) ? 'in the Day Care'
-          : rsv.has(m.uid) ? ((s.team || []).includes(m.uid) ? 'in your team' : s.buddy?.uid === m.uid ? 'your buddy' : 'a Mega goal is using it') : '';
+          : rsv.has(m.uid) ? ((s.team || []).includes(m.uid) ? 'in your team' : s.buddy?.uid === m.uid ? 'your buddy' : 'a Mega task is using it') : '';
         if (!why[m.uid] && list.length >= 2) spares.add(m.uid);
       }
       info[id] = { n: list.length, spares, why };
@@ -4481,7 +4485,7 @@ const TradePick = (() => {
     dlg.querySelector('.mega-tpbar:not(.give)')?.remove(); dlg.classList.remove('mega-hideowned');
     if (!dlg.querySelector('.mega-tpbar.give')) {
       const bar = document.createElement('div'); bar.className = 'mega-tpbar give';
-      bar.innerHTML = `<label><input type="checkbox"> Show only spares</label><label><input type="checkbox" class="mega-tlcb"> Hide tier-list Pokémon <span class="mega-tln"></span></label><span><i class="spare">SPARE</i> you have 2+, any one can go · <i class="keep">IN USE</i> team, buddy, Day Care or a Mega goal · <i class="last">LAST ONE</i> your only copy · <i class="tl">★</i> it, or what it evolves from or into, is on a tier list or a raid team (hover for which) - keep it</span>`;
+      bar.innerHTML = `<label><input type="checkbox"> Show only spares</label><label><input type="checkbox" class="mega-tlcb"> Hide tier-list Pokémon <span class="mega-tln"></span></label><span><i class="spare">SPARE</i> you have 2+, any one can go · <i class="keep">IN USE</i> team, buddy, Day Care or a Mega task · <i class="last">LAST ONE</i> your only copy · <i class="tl">★</i> it, or what it evolves from or into, is on a tier list or a raid team (hover for which) - keep it</span>`;
       const cb = bar.querySelector('input'); cb.checked = onlySpare;
       const cb2 = bar.querySelector('.mega-tlcb'); cb2.checked = hideTl;
       cb2.addEventListener('change', () => { hideTl = cb2.checked; try { localStorage.setItem(KEY3, hideTl ? '1' : '0'); } catch (__e) { __h('58-tradepick:tl', __e); } dlg.classList.toggle('mega-hidetl', hideTl); });
@@ -4578,7 +4582,7 @@ const DexView = (() => {
       // every way in, best first - each with its own button (e.g. level Elekid OR catch Electabuzz)
       const ways = DexInfo.routes(id), AUTO = ['legend', 'wild', 'evolve', 'special', 'loot', 'breed'];
       o += `<div class="card"><h3>${ways.length > 1 ? 'Ways to Get It' : 'Best Way to Get It'}</h3>`;
-      if (inPlan) o += `<div class="note" style="margin-bottom:8px">Already in your plan: ${esc(Plan.label(inPlan))} <button class="btn sm" data-act="tab" data-tab="plan">Open plan</button></div>`;
+      if (inPlan) o += `<div class="note" style="margin-bottom:8px">Already in your queue: ${esc(Plan.label(inPlan))} <button class="btn sm" data-act="tab" data-tab="plan">Open Queue</button></div>`;
       ways.forEach((wy, k) => {
         o += `<div style="${k ? 'border-top:1px solid var(--line);margin-top:10px;padding-top:10px' : ''}">
           ${ways.length > 1 ? `<div class="dim" style="font-size:var(--t-s);font-weight:700">${k === 0 ? 'BEST' : 'OR'}</div>` : ''}
@@ -4591,7 +4595,7 @@ const DexView = (() => {
             ${c.open && !inPlan ? `<button class="btn${c.ch === wy.ch ? ' gold' : ''}" data-act="dex-add-wild" data-id="${id}" data-ch="${c.ch}">Add: Catch Here</button>` : ''}</div>`).join('')}</div></div>`;
           return;
         }
-        if (wy.kind === 'egg') o += `<div class="note dim" style="margin-top:6px">Nothing to add - a region goal in your plan hatches it as soon as it's ready.</div>`;
+        if (wy.kind === 'egg') o += `<div class="note dim" style="margin-top:6px">Nothing to add - a region task in your queue hatches it as soon as it's ready.</div>`;
         else if (AUTO.includes(wy.kind) && !inPlan) o += `<button class="btn${k === 0 ? ' gold' : ''}" data-act="dex-add" data-id="${id}" data-way="${k}">${wy.kind === 'evolve' ? 'Add: Level to Evolve' : wy.kind === 'wild' ? 'Add: Catch in the Wild' : wy.kind === 'breed' ? 'Add: Breed It' : wy.kind === 'loot' ? 'Add: Find the Egg' : 'Add This to My Plan'}</button>`;
         else if (!AUTO.includes(wy.kind)) o += `<div class="note dim" style="margin-top:6px">Mega can't do this one by itself yet.</div>`;
         o += `</div>`;
@@ -4601,7 +4605,7 @@ const DexView = (() => {
 
     if (h.eggs.length) o += `<div class="card"><h3>Egg in the Day Care</h3>${h.eggs.map((e) => row('Egg', e.ready ? '<span class="ok">ready to hatch</span>' : `hatches <b>${DexInfo.clock(e.hatchAt)}</b>`)).join('')}</div>`;
     for (const L of h.loot) {
-      o += `<div class="card"><h3>Rare find · ${esc(L.place)}</h3>${row('Item', esc(DexInfo.itemName('egg:' + id)))}${row('Chapter', `${esc(L.chapter)} <span class="dim">(ch ${L.ch})</span>`)}${row('Chance', `${DexInfo.pct(L.chance)} each time you reach its item stop`)}`;
+      o += `<div class="card"><h3>Rare Find · ${esc(L.place)}</h3>${row('Item', esc(DexInfo.itemName('egg:' + id)))}${row('Chapter', `${esc(L.chapter)} <span class="dim">(ch ${L.ch})</span>`)}${row('Chance', `${DexInfo.pct(L.chance)} each time you reach its item stop`)}`;
       o += row('Item stop', 'shows up in about 70% of chapter runs');
       if (L.blockers.length) o += row('Needs', esc(L.blockers.join(' · ')), 'warn');
       if (h.eggSlots.max) o += row('Day Care egg slots', `${h.eggSlots.used}/${h.eggSlots.max}${h.eggSlots.used >= h.eggSlots.max ? ' <span class="warn">full</span>' : ''}`);
@@ -4609,7 +4613,7 @@ const DexView = (() => {
     }
     if (h.breed) o += `<div class="card"><h3>Breeding</h3>${row('Laid by', h.breed.parents.map(nm).join(' / '))}${row('You own one', tick(h.breed.owned.length))}${row('Ditto in the Day Care', tick(h.breed.ditto))}</div>`;
     for (const sp of h.special) {
-      o += `<div class="card"><h3>Special encounter · ${esc(sp.place)}</h3>`;
+      o += `<div class="card"><h3>Special Encounter · ${esc(sp.place)}</h3>`;
       o += row('Chapter', `${esc(sp.chapter)} <span class="dim">(ch ${sp.ch})</span>`);
       o += row('Appears', esc(DexInfo.conditionText(sp)));
       o += row('Chance', sp.chance < 1 ? `${DexInfo.pct(sp.chance)} each time the chapter is built` : 'always, once the conditions are met');
@@ -4637,7 +4641,7 @@ const DexView = (() => {
         ${row(`Your ${nm(h.evolve.from)}`, h.evolve.pre ? `Lv ${h.evolve.pre.level}` : '<span class="dim">none</span>')}</div>`;
     }
     if (h.legend) {
-      o += `<div class="card"><h3>Legendary zone</h3>${row('Zone', esc(h.legend.state === 'done' ? 'caught' : h.legend.state))}${row('When', esc(h.legend.when || '?'))}`;
+      o += `<div class="card"><h3>Legendary Zone</h3>${row('Zone', esc(h.legend.state === 'done' ? 'caught' : h.legend.state))}${row('When', esc(h.legend.when || '?'))}`;
       for (const l of h.legend.progress?.lines || []) o += row(esc(l.text || ''), `${tick(l.have >= l.need)} ${l.have}/${l.need}`);
       o += `</div>`;
     }
@@ -4685,7 +4689,7 @@ const Sub = (() => {
     // 4.0.0-beta.12 (Jimmy: "organize it, clean the wording"): five sections, each card where you'd look for it
     // 4.0.0-beta.13: Sim > Elite shows one of its two halves at a time (it was 1,100 words on one screen)
     legends: [['el', 'Elite Legendaries', /^\0$/], ['lg', 'Elite League', /^\0$/], ['all', 'All', null]],
-    engine: [['plan', 'Plan', /when the plan is idle|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
+    engine: [['plan', 'Queue', /when the queue is idle|when the plan is idle|task chains|goal chains|berries|moves|game popups|leveling chapters/], ['phone', 'Phone', /phone alerts|kinesis/], ['look', 'Look', /top bar|text size/], ['data', 'Updates & Data', /^updates|restore/], ['health', 'Health', null]],
     fights: [['leg', 'Legendaries', null], ['other', 'Trainers & Others', null]],
   };
   const title = (card) => {
@@ -4759,7 +4763,7 @@ const Tasks = (() => {
   const CATS = [['day', 'Dailies'], ['week', 'Weeklies'], ['prog', 'Progress'], ['boss', 'Bosses'], ['farm', 'Farming']]; // beta.54: Weeklies split out (Jimmy: "Battle Tower / Legendary Mega Raid aren't dailies")
   // k = the task, t = the goal type it adds (planAdd's addType), ic = icon, one = only one in the plan at a time
   const LIST = [
-    { k: 'daily', cat: 'day', ic: 'clock', name: 'Daily clears', t: 'daily', hint: 'Your dailies and weeklies, all at once.' },
+    { k: 'daily', cat: 'day', ic: 'clock', name: 'Daily Clears', t: 'daily', hint: 'Your dailies and weeklies, all at once.' },
     { k: 'raid', cat: 'day', ic: 'shiny', name: 'Shiny Raid', t: 'raid', one: 1, hint: 'Every day.' },
     { k: 'candy', cat: 'day', ic: 'candy', name: 'Candy Factory', t: 'candy', one: 1, hint: 'Every day.' },
     { k: 'bloc', cat: 'day', ic: 'gift', name: 'Pokéblock Boss', t: 'bloc', one: 1, hint: 'Every day.' },
@@ -4767,28 +4771,28 @@ const Tasks = (() => {
     { k: 'under', cat: 'day', ic: 'pick', name: 'Underground', t: 'under', one: 1, hint: 'Runs alongside your other tasks.' },
     { k: 'tower', cat: 'week', ic: 'tower', name: 'Battle Tower', t: 'tower', one: 1, hint: 'Every week.' },
     { k: 'wboss', cat: 'week', ic: 'shield', name: 'World Boss', t: 'wboss', one: 1, hint: 'Every edition.' },
-    { k: 'lmraid', cat: 'week', ic: 'gift', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every week the raid is open (from Tue Dec 15), adds the Elite run for that week\'s Mega to your queue.' },
-    { k: 'story', cat: 'prog', ic: 'globe', name: 'Advance the story', t: 'story', hint: 'Beats a region\'s chapters and League, for new regions.' },
+    { k: 'lmraid', cat: 'week', ic: 'fight', name: 'Legendary Mega Raid', t: 'lmraid', one: 1, hint: 'Every raid week (Mon 3 PM → Tue 3 PM). Next week\'s teams: Sim › Legendary Mega Raid.' },
+    { k: 'story', cat: 'prog', ic: 'globe', name: 'Advance the Story', t: 'story', hint: 'Beats a region\'s chapters and League, for new regions.' },
     { k: 'region', cat: 'prog', ic: 'book', name: 'Complete the Pokédex', t: 'region', hint: 'Catches everything a region is missing.' },
-    { k: 'legend', cat: 'prog', ic: 'star', name: 'Catch a legendary', t: 'legend', hint: 'Simulates a team and catches it.' },
-    { k: 'shiny', cat: 'prog', ic: 'shiny', name: 'Shiny hunt', t: 'shiny', hint: 'Breeds or hunts the shiny you pick in the Pokédex.' },
-    { k: 'item', cat: 'prog', ic: 'pin', name: 'Find a rare item', t: 'item', hint: 'Hunts an item stop until it drops.' },
+    { k: 'legend', cat: 'prog', ic: 'star', name: 'Catch a Legendary', t: 'legend', hint: 'Simulates a team and catches it.' },
+    { k: 'shiny', cat: 'prog', ic: 'shiny', name: 'Shiny Hunt', t: 'shiny', hint: 'Breeds or hunts the shiny you pick in the Pokédex.' },
+    { k: 'item', cat: 'prog', ic: 'pin', name: 'Find a Rare Item', t: 'item', hint: 'Hunts an item stop until it drops.' },
     { k: 'league', cat: 'boss', ic: 'trophy', name: 'Elite League', t: 'league', hint: 'Win a region\'s tiers for Legendary gems.' },
-    { k: 'elite', cat: 'boss', ic: 'fight', name: 'Elite legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
-    { k: 'eliteall', cat: 'boss', ic: 'gift', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
+    { k: 'elite', cat: 'boss', ic: 'fight', name: 'Elite Legendaries', t: 'elite', hint: 'Elite tiers of a legendary, from Sim.' },
+    { k: 'eliteall', cat: 'boss', ic: 'fight', name: 'All Elites (10%+)', t: 'eliteall', one: 1, hint: 'Fights every Elite Legendary tier the game\'s engine gives 10% or better, easiest first - no adding one by one.' },
     { k: 'chroma', cat: 'boss', ic: 'shiny', name: 'Elite Shiny Raids', t: 'chroma', one: 1, hint: 'A legendary\'s shiny raid opens after its Elite V (Deoxys: the week\'s form; Genesect: each Drive). Adds each open one to your queue.' },
-    { k: 'mraid', cat: 'boss', ic: 'gift', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
-    { k: 'money', cat: 'farm', ic: 'coin', name: 'Auto money', t: 'money', one: 1, hint: 'Farms the best-paying chapter up to a target.' },
+    { k: 'mraid', cat: 'boss', ic: 'fight', name: 'Hunt Mega Raids', t: 'mraid', one: 1, hint: 'After the Kalos League: fights the Mega Raids you pick while they\'re on, for their stones.' },
+    { k: 'money', cat: 'farm', ic: 'coin', name: 'Auto Money', t: 'money', one: 1, hint: 'Farms the best-paying chapter up to a target.' },
     { k: 'train', cat: 'farm', ic: 'team', name: 'Level Pokémon', t: 'train', one: 1, hint: 'Levels your team, then your strongest in the PC.' },
     { k: 'd-xp', cat: 'farm', ic: 'trophy', name: 'Battle XP', t: 'discord-xp', hint: 'Discord guide: the Kanto League loop, candy when ready.' },
     { k: 'd-axsiom', cat: 'farm', ic: 'shiny', name: 'Axsiom Plan', t: 'discord-axsiom', hint: 'Giant Chasm with Shiny, Capture and Money berries.' },
-    { k: 'd-mix', cat: 'farm', ic: 'candy', name: 'Money + XP + candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
+    { k: 'd-mix', cat: 'farm', ic: 'candy', name: 'Money + XP + Candies', t: 'discord-mix', hint: 'Discord guide: Giant Chasm.' },
     { k: 'd-candy', cat: 'farm', ic: 'candy', name: 'Exp. Candies', t: 'discord-candy', hint: 'Discord guide: Giant Chasm.' },
     { k: 'mdrop', cat: 'farm', ic: 'candy', name: 'Farm Mega Wild Drops', t: 'mdrop', one: 1, hint: 'Pick the wild-drop Mega Stones you want; Mega farms whichever can drop right now (day, night, rain).' },
-    { k: 'd-zcell', cat: 'farm', ic: 'candy', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
-    { k: 'd-berry-gr', cat: 'farm', ic: 'candy', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
-    { k: 'd-berry-lpc', cat: 'farm', ic: 'candy', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
-    { k: 'd-berry-ne', cat: 'farm', ic: 'candy', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
+    { k: 'd-zcell', cat: 'farm', ic: 'pin', name: 'Farm Zygarde Cells', t: 'discord-zcell', hint: 'Zygarde Cells guide: Psychic Badge (Kalos), ~30 an hour once you own Xerneas and Yveltal.' },
+    { k: 'd-berry-gr', cat: 'farm', ic: 'berry', name: 'Farm Golden Razz + Bluk', t: 'discord-berry-gr', hint: 'Berry guide: Jet Badge (Unova), about 9.8 an hour each.' },
+    { k: 'd-berry-lpc', cat: 'farm', ic: 'berry', name: 'Farm Lansat + Pinap + Cheri', t: 'discord-berry-lpc', hint: 'Berry guide: Trio Badge (Unova), about 7.7 an hour each.' },
+    { k: 'd-berry-ne', cat: 'farm', ic: 'berry', name: 'Farm Nanab + Enigma', t: 'discord-berry-ne', hint: 'Berry guide: Freeze Badge (Unova), about 4.5 an hour each.' },
     { k: 'night', cat: 'farm', ic: 'trophy', name: 'End of Night', t: 'night', one: 1, hint: 'After the Underground: geodes, rank up 5, Axsiom Plan.' },
   ];
   // Daily clears = these goal types, each added once
@@ -4857,11 +4861,11 @@ const Tasks = (() => {
     const inCat = LIST.filter((x) => x.cat === ui.cat), hidden = inCat.map((T) => [T, gone(T)]).filter(([, why]) => why);
     const cards = inCat.filter((T) => !hidden.some(([H]) => H === T));
     if (ui.pick && hidden.some(([H]) => H.k === ui.pick)) ui.pick = null;
-    let h = `<div class="lbl" style="margin:2px 0 8px">Choose task</div>
+    let h = `<div class="lbl" style="margin:2px 0 8px">Choose Task</div>
       <div class="tcats">${CATS.map(([k, l]) => `<button class="tcat${ui.cat === k ? ' on' : ''}" data-act="task-cat" data-k="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="tgrid">${cards.map((T) => {
         const busy = T.one && inPlan(T.t);
-        return `<button class="tcard${ui.pick === T.k ? ' on' : ''}" data-act="task-pick" data-k="${T.k}" title="${esc(T.hint)}"><i class="ic ic-${T.ic}"></i><span>${esc(T.name)}${busy ? '<small>in your queue</small>' : ''}</span></button>`;
+        return `<button class="tcard${ui.pick === T.k ? ' on' : ''}" data-act="task-pick" data-k="${T.k}" title="${esc(T.hint)}">${ui.cat === 'day' ? '' : `<i class="ic ic-${T.ic}"></i>`}<span>${esc(T.name)}${busy ? '<small>In Your Queue</small>' : ''}</span></button>`;
       }).join('')}</div>${hidden.length ? `<div class="dim" style="font-size:var(--t-s);margin:-2px 0 8px">Hidden for now: ${hidden.map(([T, why]) => `<b>${esc(T.name)}</b> (${esc(why)})`).join(' · ')}</div>` : ''}`;
     h += options(w, planUi, esc);
     if (ui.msg) h += `<div class="note ${ui.warn ? 'warn' : 'ok'}" style="margin-top:8px">${esc(ui.msg)}</div>`;
@@ -4947,8 +4951,8 @@ const UI = (() => {
     if (!t) return '';
     const s = Math.max(0, Math.round((t - Date.now()) / 1000));
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    if (h >= 48) return `${Math.floor(h / 24)} days ${h % 24}h`;
-    return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+    if (h >= 48) return `${Math.floor(h / 24)} days${h % 24 ? ` ${h % 24} h` : ''}`;
+    return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
   };
   // Mega's panel: its own frame (rail, header, tabs, scroll area) + the shared design system
   // (design/field.css, put in by the build with SCOPE = .wrap). Theme: .th-night / .th-day on .wrap.
@@ -5099,6 +5103,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
 .ic-pick{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14.8 3.2C10.6 1.6 6 2.3 2.5 5c4-.9 8-.3 11.4 1.6L3 17.5 6.5 21 17.4 10.1c1.9 3.4 2.5 7.4 1.6 11.4 2.7-3.5 3.4-8.1 1.8-12.3l1.2-1.2-6-6z'/%3E%3C/svg%3E")}
 .ic-tower{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 2h2v2h1V2h2v2h1V2h2v4l-1 2v12h2v2H7v-2h2V8L8 6zm3 9v4h2v-4z'/%3E%3C/svg%3E")}
 .ic-candy{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM6.3 8.6 1.5 6.5 3 12l-1.5 5.5 4.8-2.1a7.4 7.4 0 0 1 0-6.8zm11.4 0 4.8-2.1L21 12l1.5 5.5-4.8-2.1a7.4 7.4 0 0 0 0-6.8z'/%3E%3C/svg%3E")}
+.ic-berry{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 9a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM12 9c.2-2.6 1.6-4.6 4.6-5.6-.4 3-2 4.9-4.6 5.6zM12 9C10.9 7 9.2 6 6.6 6.2 7.8 8.2 9.6 9.1 12 9z'/%3E%3C/svg%3E")}
 .ic-globe{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 9h-3a15 15 0 0 0-1.4-6.3A8 8 0 0 1 18.9 11zM12 4.1c.9 1.3 1.8 3.7 1.9 6.9h-3.8c.1-3.2 1-5.6 1.9-6.9zM9.5 4.7A15 15 0 0 0 8.1 11h-3a8 8 0 0 1 4.4-6.3zM5.1 13h3a15 15 0 0 0 1.4 6.3A8 8 0 0 1 5.1 13zm6.9 6.9c-.9-1.3-1.8-3.7-1.9-6.9h3.8c-.1 3.2-1 5.6-1.9 6.9zm2.5-.6a15 15 0 0 0 1.4-6.3h3a8 8 0 0 1-4.4 6.3z'/%3E%3C/svg%3E")}
 .ic-book{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2h13a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm2 4v2h9V6zm0 4v2h7v-2z'/%3E%3C/svg%3E")}
 .ic-gift{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 8h18v4H3zm1 5h7v9H4zm9 0h7v9h-7zM11 8h2v14h-2zm-4.5-6C8.6 2 10.8 4.6 12 7c1.2-2.4 3.4-5 5.5-5A2.5 2.5 0 0 1 20 4.5C20 6.4 17 7 12 7 7 7 4 6.4 4 4.5A2.5 2.5 0 0 1 6.5 2z'/%3E%3C/svg%3E")}
@@ -5232,6 +5237,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     .tabs{display:flex;gap:0;padding:0 4px;border-bottom:1px solid var(--line)}
     .th-zg .tabs{background:#152132}
     .tabs button{flex:1 1 auto;font-size:var(--t-s);border-radius:0;background:transparent;border:0;border-bottom:2px solid transparent;padding:9px 3px 8px;color:var(--mute);overflow:visible;text-overflow:clip}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr)} /* beta.97 (UI Reviewer): all 9 tabs show - two rows of 5 and 4 instead of cutting off Settings */
     .tabs button:hover{background:#ffffff0d;color:var(--ink)}
     .tabs button.on{background:transparent;color:var(--acc);border-bottom-color:var(--acc);box-shadow:none}
     .foot{padding:10px 12px 12px;border-top:1px solid var(--line);background:var(--bg);display:grid;gap:8px}
@@ -5300,7 +5306,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     // English for the phone: Mega's own panel translates on screen (Casing.apply); this html goes as text
     // (names like "Forêt d'Empoigne" are escaped, so match them with a plain ' and escape it back)
     const w = World.build();
-    return Icons.swap(Casing.names(String(asPhone(() => Sub.apply(tab, MV[tab](w), prefs, esc)) ?? '').replace(/&#39;/g, "'")).replace(/'/g, '&#39;'));
+    const raw = String(asPhone(() => Sub.apply(tab, MV[tab](w), prefs, esc)) ?? '');
+    // beta.97 (UI audit fix 2): the same Title Case pass as Mega's own panel (Casing.apply: names, game terms, headings,
+    // buttons, tabs, options), run on a detached copy, so the phone reads exactly like the Mac
+    try { const t = document.createElement('template'); t.innerHTML = raw; Casing.apply(t.content); return Icons.swap(t.innerHTML); }
+    catch (__e) { __h('60-ui:mvcase', __e); }
+    return Icons.swap(Casing.names(raw.replace(/&#39;/g, "'")).replace(/'/g, '&#39;'));
   }
   async function mvAct(d) {
     const data = { ...(d.data || {}) }, act = data.act;
@@ -5586,7 +5597,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'es-open') { ES_OPEN = ES_OPEN === t.dataset.k ? '' : t.dataset.k; renderBody(true); return; }
     if (act === 'es-run') { SheetMaker.setOn(!SheetMaker.on()); Log.add(`Elite sheets: ${SheetMaker.on() ? 'making the rest (your tap)' : 'paused (your tap)'}`); renderBody(true); return; }
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
-    if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes on the plan ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
+    if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes in the queue ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
     if (act === 'berry-open') { prefs.berry = prefs.berry === t.dataset.k ? '' : t.dataset.k; Berries.clearLast(); savePrefs(); renderBody(true); return; }
     if (act === 'berry-use') { // a berry is spent: his tap, and it asks first (the phone asks on its own sheet)
       if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Use this berry?')) return;
@@ -5691,7 +5702,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:488', __e); } }
       since = r.at;
     }
-    const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t}m` : `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
+    const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ''}`;
     return `<div class="stat"><div class="live"><i class="sdot ${!w.ok ? 'err' : Plan.running ? '' : 'off'}"></i>${word}</div>
       <b>${esc(cur ? Plan.label(cur) : Plan.running ? (Plan.top || 'Nothing to do - leveling while idle') : 'Ready - press Start')}</b>
       <div class="dim">${esc(cur ? brief([L?.why, L?.line].filter(Boolean).join(' · ')) : Plan.running ? '' : 'Pick a task, then Start Now or Add to Queue')}</div>${(() => { try { const r = Dailies.list().filter((d) => d.state === 'ready'); return r.length ? `<div class="dready" data-act="tab" data-tab="home"><b>${r.length} ${r.length === 1 ? 'daily' : 'dailies'} ready:</b> ${r.map((d) => esc(d.name)).join(', ')}</div>` : ''; } catch { return ''; } })()}</div>
@@ -5869,14 +5880,14 @@ Views.now = (w, esc, fmtIn) => {
 
   // ---- 1. status line + needs-you ----
   const problems = [];
-  if (Plan.oldOn()) problems.push('Alakazam 4.x is switched on, so the plan can\'t act (Queue tab → Switch 4.x off).');
+  if (Plan.oldOn()) problems.push('Alakazam 4.x is switched on, so the queue can\'t act (Queue tab → Switch 4.x off).');
   for (const g of open) { const L = live(g); if (/error|could not|refused|zone 3 times|did not|stuck/i.test((L.why || '') + ' ' + (L.line || ''))) problems.push(`${esc(Plan.label(g))}: ${esc(L.why || L.line)}`); }
   try { const pend = E.get('LegendZones')?.leaguePending?.() || []; if (pend.length) problems.push(`Pick your Legendary gem in the game: Elite League ${pend.map((p) => `${esc(p.reg)} tier ${p.tier}`).join(', ')}.`); } catch (__e) { __h('62-nowview:83', __e); }
   for (const f of Guard.failures()) problems.push(`Safety check: ${esc(f.label)} looks wrong (${esc(f.why)}) - goals that use it are paused until it looks right. Probably a game update.`);
   const miss = E.audit().missing || []; if (miss.length) problems.push(`${miss.length} game functions are missing after a game update - some goals may not work.`);
   try { const ug0 = w.dailies.underground; if (ug0?.finished) problems.push(`Underground: ${ug0.finished} expedition${ug0.finished === 1 ? '' : 's'} back - collect ${ug0.finished === 1 ? 'it' : 'them'}.`); } catch (__e) { __h('62-nowview:86', __e); }
   try { const rdy = (DayCare.info().eggs || []).filter((e) => e.ready).length; if (rdy) problems.push(`Day Care: ${rdy} egg${rdy === 1 ? '' : 's'} ready to hatch.`); } catch (__e) { __h('62-nowview:87', __e); }
-  const status = `<span style="float:right;font-size:var(--t-s);font-weight:700" class="${Plan.running ? 'ok' : 'warn'}">${Plan.running ? '● running' : '❚❚ paused'} · ${open.length} goal${open.length === 1 ? '' : 's'}</span>`;
+  const status = `<span style="float:right;font-size:var(--t-s);font-weight:700" class="${Plan.running ? 'ok' : 'warn'}">${Plan.running ? '● running' : '❚❚ paused'} · ${open.length} task${open.length === 1 ? '' : 's'}</span>`;
   // 4.0.0-beta.2: a banner you can't miss (the plan sat paused for hours twice, with the game replaying a chapter)
   if (!Plan.running) { const pl = [...Log.lines].reverse().find((l) => l.text === 'plan paused' || /plan paused$/.test(l.text)); h += `<div class="card" style="border-color:var(--warn, #e8b339);border-width:2px"><h3>❚❚ Mega is paused</h3><div>Nothing in your queue is running${pl ? ` · since ${new Date(pl.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div><button class="btn gold" data-act="plan-run" style="margin-top:8px">▶ Start Plan</button></div>`; }
   if (problems.length) h += `<div class="card" style="border-color:var(--bad)"><h3>⚠️ Needs You</h3>${problems.map((p) => `<div class="warn" style="margin:4px 0">${p}</div>`).join('')}</div>`;
@@ -5980,12 +5991,12 @@ Views.now = (w, esc, fmtIn) => {
     const I = Plan.idle, g = I.goal, lead = g?.uids?.[0] ? E.read('Game.getMon', null, g.uids[0]) : null;
     h += `<div class="card"><h3>Today ${status}</h3><div class="dim" style="font-size:var(--t-s);font-weight:700;letter-spacing:.04em">WORKING ON NOW · IDLE</div><div style="display:flex;gap:12px;align-items:center;margin-top:6px">
       ${lead ? `<img src="${E.sprite(lead.id)}" width="64" height="64" style="image-rendering:pixelated;flex:none;background:var(--well);border-radius:12px">` : '<span style="font-size:34px">💤</span>'}
-      <div style="flex:1;min-width:0"><div style="font-size:var(--t-m);font-weight:800">${g ? 'Leveling while every goal waits' : 'Parked - nothing to level'}</div>
+      <div style="flex:1;min-width:0"><div style="font-size:var(--t-m);font-weight:800">${g ? 'Leveling while every task waits' : 'Parked - nothing to level'}</div>
       ${g ? `<div>${g.uids.map((u) => { const m = E.read('Game.getMon', null, u); return m ? `${nm(m.id)}${MT(m)} <b>Lv ${m.level}</b>` : ''; }).filter(Boolean).join(' · ')}</div>` : ''}</div></div>
       ${I.line ? `<div class="dim" style="margin-top:8px">${esc(I.line)}</div>` : ''}
       ${where ? `<div class="dim" style="margin-top:6px">📍 ${where}${fight ? ' · ' + fight : ''}</div>` : ''}`;
   } else {
-    h += `<div class="card"><h3>Today ${status}</h3><div class="dim" style="font-size:var(--t-s);font-weight:700;letter-spacing:.04em">WORKING ON NOW</div><div style="margin-top:6px">${Plan.running ? (open.length ? 'Nothing can run right this minute - see Up Next for what each goal is waiting on.' : 'Nothing - your plan is empty. Add goals from the Pokédex, Legends or Plan tab.') : 'Nothing - the plan is paused.'}</div>
+    h += `<div class="card"><h3>Today ${status}</h3><div class="dim" style="font-size:var(--t-s);font-weight:700;letter-spacing:.04em">WORKING ON NOW</div><div style="margin-top:6px">${Plan.running ? (open.length ? 'Nothing can run right this minute - see Up Next for what each task is waiting on.' : 'Nothing - your queue is empty. Add tasks from the Tasks, Pokédex or Sim tab.') : 'Nothing - the queue is paused.'}</div>
       ${where ? `<div class="dim" style="margin-top:6px">📍 ${where}${fight ? ' · ' + fight : ''}</div>` : ''}`;
   }
 
@@ -6029,7 +6040,7 @@ Views.now = (w, esc, fmtIn) => {
       : `<span class="warn">open now: ✨ ${boss ? nm(boss) : '?'} (${rname})</span>${tries ? ` · ${tries} tries` : ''}<div class="dim">until ${DexInfo.clock(nx)}${inPlan ? '' : ' · add Shiny Raid in Tasks and Mega plays it'}</div>`);
   }
   if (d.tower) { const fl = S.tower?.best?.floor; h += tile('Battle Tower', `${fl ? `last run: floor ${fl} · ` : ''}resets in ${fmtIn(d.tower.weekEnds)}`); }
-  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `${dc.used} of ${dc.max || '?'} eggs${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:240', __e); }
+  try { const dc = DayCare.info(); if (dc.used || dc.mons.length) { const rdy = dc.eggs.filter((e) => e.ready).length; h += tile('Day Care', `Incubator ${dc.used} of ${dc.max || '?'}${rdy ? ` · <span class="warn">${rdy} ready</span>` : ''}${dc.full ? ' · <span class="warn">incubator full</span>' : dc.nextEgg != null ? ` · next egg in ${DayCare.left(dc.nextEgg)}` : ''}`); } } catch (__e) { __h('62-nowview:240', __e); }
   try { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); if (B.length) h += tile('Berries on', B.map((b) => `${esc(String(b.key).replace(/-berry$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '))} <span class="dim">${fmtIn(b.until)}</span>`).join(' · ')); } catch (__e) { __h('62-nowview:241', __e); }
   h += tile('World Boss', wb.caught ? '<span class="ok">✔ caught this edition</span>' : wb.catchable ? '<span class="warn">catchable now</span>' : wb.open ? 'shield up' : '<span class="dim">closed</span>');
   { const sm = (() => { try { return History.sideMoney(); } catch { return null; } })();
@@ -6044,11 +6055,11 @@ Views.now = (w, esc, fmtIn) => {
     const D = Dailies.list();
     if (D.length) {
       const rs = Dailies.resetAt(), wk = (() => { try { return +Engine.get('Tower').weekEnds(); } catch { return 0; } })();
-      const left = (at) => { const m = Math.max(0, Math.round((at - Date.now()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} m` : `${Math.round(m / 1440)} days`; };
+      const left = (at) => { const m = Math.max(0, Math.round((at - Date.now()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${Math.round(m / 1440)} days`; };
       const nReady = D.filter((d) => d.state === 'ready').length;
       const lab = (d) => {
         if (d.state === 'ready') return ['Ready', 'gold'];
-        if (d.state === 'run') return ['Going', 'ok'];
+        if (d.state === 'run') return ['Running', 'ok'];
         if (d.state === 'wait') return ['Waiting', 'warn'];
         if (d.state === 'load') return ['Loading…', 'dim'];
         const at = 'at' in d ? d.at : d.week ? wk : d.key === 'fete15' ? 0 : rs; // the event's regions open at 7 AM (shown in its line)
@@ -6058,7 +6069,7 @@ Views.now = (w, esc, fmtIn) => {
         + D.map((d) => { const [l, cls] = lab(d); const inQ = Plan.goals.some((g) => !g.done && !g.paused && g.type === d.key);
           const why = d.state === 'done' ? (d.week ? 'done this week' : 'done - next round') : d.line;
           return `<div class="row" data-act="task-open" data-k="${d.key}" style="cursor:pointer"><span class="k">${esc(d.name)}${why ? ` <span class="faint" style="font-size:var(--t-s)">· ${esc(why)}</span>` : ''}${d.state === 'ready' && !inQ ? ' <span class="warn" style="font-size:var(--t-s)">· not in your queue</span>' : ''}</span><span class="v"><b class="${cls}">${l}</b></span></div>`; }).join('')
-        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">${rs ? `Dailies open again ${new Date(rs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} (in ${left(rs)})` : ''} · tap one to open its task · one phone alert per daily when it opens (Settings → phone alerts → Dailies ready)</div></div>`;
+        + `<div class="dim" style="font-size:var(--t-s);margin-top:6px">${rs ? `Dailies open again ${new Date(rs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} (in ${left(rs)})` : ''} · tap one to open its task · one phone alert per daily when it opens (Settings › Phone Alerts › Dailies Ready)</div></div>`;
     }
   } catch (__e) { __h('62-nowview:271', __e); }
   // ---- coming up (2.19.0, Jimmy 2026-11-25): season / weather / time / moon windows opening today and tomorrow ----
@@ -6094,7 +6105,7 @@ Views.now = (w, esc, fmtIn) => {
       return row;
     };
     if (R.tiers.length) r += `<div class="lbl" style="margin-top:2px">Easiest tiers</div>` + R.tiers.slice(0, 3).map(tierRow).join('');
-    else r += `<div class="dim">No tiers rated yet - open Simulate › Elite or › League and Mega rates them.</div>`;
+    else r += `<div class="dim">No tiers rated yet - open Sim › Elite or Sim › Story Gyms & League and Mega rates them.</div>`;
     if (R.ready.length) r += `<div class="lbl" style="margin-top:8px">Ready to rank up</div><div>${R.ready.slice(0, 4).map((c) => `<b>${esc(c.name)}</b>${MT(c.m)} <span class="dim">→ ${RK(c.next)} (${esc(c.label)})</span>`).join(' · ')}${R.ready.length > 4 ? ` <span class="dim">+ ${R.ready.length - 4} more in Rank Up</span>` : ''}</div>`;
     if (R.shop.length) r += `<div class="lbl" style="margin-top:8px">Gem shop today</div><div>${R.shop.map((x) => `${esc(x.label)} <span class="${x.ok ? 'ok' : 'dim'}">${x.price ? x.price.toLocaleString() + ' shards' : ''}</span> <span class="dim">for ${esc(x.mons.slice(0, 2).join(', '))}</span>`).join(' · ')}</div>`;
     h += `<div class="card wrapk"><h3>Best Next Rewards</h3>${r}</div>`;
@@ -6257,7 +6268,7 @@ Views.blocs = (esc) => {
     const weekend = [0, 6].includes(new Date().getDay());
     h += `<div class="card"><h3>Pokéblock Boss</h3>
       <div class="row"><span class="k">Today</span><span class="v">${day ? `${nm(day.boss)} · ${day.taste === 'all' || (BB.isMulti && BB.isMulti(day.taste)) ? 'every colour (weekend)' : `${chip(day.taste)}${COLOUR[day.taste] || day.taste} day`}` : '<span class="dim">not loaded yet</span>'}</span></div>
-      <div class="row"><span class="k">Status</span><span class="v">${why === 'played' ? '<span class="ok">✔ done today</span>' : why === 'locked' ? 'locked (beat the Unova League)' : Plan.hasType('bloc') ? 'Mega attacks it after the daily reset' : 'not in your plan'}</span></div>
+      <div class="row"><span class="k">Status</span><span class="v">${why === 'played' ? '<span class="ok">✔ done today</span>' : why === 'locked' ? 'locked (beat the Unova League)' : Plan.hasType('bloc') ? 'Mega attacks it after the daily reset' : 'not in your queue'}</span></div>
       ${last ? `<div class="row"><span class="k">Last attack</span><span class="v">reached ${(() => { try { return esc(BB.stepName(last.step, last.taste)); } catch { return 'step ' + last.step; } })()} · ${last.got} Pokéblocks${last.rb ? ` + ${last.rb} Rainbow` : ''}</span></div>` : ''}
       <div class="row"><span class="k">Your record</span><span class="v">${(() => { try { const b = BB.best(); return b >= 0 ? esc(BB.stepName(b)) : '—'; } catch { return '—'; } })()}</span></div>
       ${weekend ? '' : '<div class="dim" style="font-size:var(--t-s);margin-top:4px">Saturday and Sunday: Pokéblocks of every colour and 5 Rainbows.</div>'}</div>`;
@@ -6471,7 +6482,7 @@ Views.elite = (esc, ui = {}) => {
   }
   // one at a time, picked from a dropdown like the Legendary list (Jimmy 2026-11-21: no more scrolling).
   // Default: the first one with a tier left that's open now, else the first unfinished, else the first.
-  const label = (r) => `${nm(r.foe)} · ${r.best}/${d.tiers.length} tiers${!r.next ? ' · done' : !(r.open && r.can) ? (r.open ? ' · locked for now' : ' · closed now') : Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id) ? ' · in your plan' : ''}`;
+  const label = (r) => `${nm(r.foe)} · ${r.best}/${d.tiers.length} tiers${!r.next ? ' · done' : !(r.open && r.can) ? (r.open ? ' · locked for now' : ' · closed now') : Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id) ? ' · in your queue' : ''}`;
   const pick = d.rows.find((r) => r.id === +ui.elitePick) || d.rows.find((r) => r.next && r.open && r.can) || d.rows.find((r) => r.next) || d.rows[0];
   h += `<select class="sel" data-act="elite-pick" style="width:100%;margin:2px 0 10px">${d.rows.map((r) => `<option value="${r.id}" ${r === pick ? 'selected' : ''}>${label(r)}</option>`).join('')}</select>`;
   for (const r of [pick]) {
@@ -6487,7 +6498,7 @@ Views.elite = (esc, ui = {}) => {
         const inPlan = Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id);
         return `${run != null ? `<div style="margin-top:8px">Simulating tier ${r.next}… ${run}%</div>` : sim ? `<div style="margin-top:8px">Tier ${r.next} best team: <b>${Math.round(sim.ko * 100)}%</b> KO <span class="dim">· ${sim.uids.map((u) => { const m = Engine.read('Game.getMon', null, u); return m ? nm(m.id) : ''; }).filter(Boolean).join(', ')}</span></div>` : ''}
           <div class="tools" style="grid-template-columns:1fr 1fr"><button class="btn sm" data-act="elite-sim" data-id="${r.id}" data-tier="${r.next}" ${run != null ? 'disabled' : ''}>${sim ? 'Simulate Again' : `Simulate Tier ${r.next}`}</button>
-          <button class="btn sm${sim && sim.ko >= 0.3 ? ' gold' : ''}" data-act="elite-add" data-id="${r.id}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Plan' : 'Add: Beat Its Tiers'}</button></div>`; })() : ''}
+          <button class="btn sm${sim && sim.ko >= 0.3 ? ' gold' : ''}" data-act="elite-add" data-id="${r.id}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Queue' : 'Add: Beat Its Tiers'}</button></div>`; })() : ''}
       ${r.gem ? `<div class="dim" style="margin-top:4px">Its gem ranks up: ${r.users.length ? r.users.map(nm).join(', ') : '<i>none of your legendaries yet</i>'} · you hold ${r.gemHave}</div>` : ''}</div>`;
   }
   return h;
@@ -6529,7 +6540,7 @@ Views.gems = (esc) => {
   const legendary = Views.legends;
   Views.legends = (w, ui, esc) => {
     const mode = ui.mode || 'legendary';
-    const MODES = [['legendary', 'Legendary'], ['elite', 'Elite'], ['lmraid', 'Legendary Mega Raid'], ['league', 'Gyms & League']]; // beta.94: Legendary Mega Raid (Jimmy: "put that in Sim")
+    const MODES = [['legendary', 'Legendary'], ['elite', 'Elite'], ['lmraid', 'Legendary Mega Raid'], ['league', 'Story Gyms & League']]; // beta.94: Legendary Mega Raid (Jimmy: "put that in Sim")
     const bar = `<div class="snav">${MODES.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="sim-mode" data-mode="${k}">${l}</button>`).join('')}</div>`;
     if (!w.ok) return bar + '<div class="note">Waiting for the game engine.</div>';
     // Sim › Elite (2.16.9, Jimmy 2026-11-25): everything Elite, as two cards - Elite Legendaries and Elite League,
@@ -6724,7 +6735,7 @@ const GemFocus = (() => {
     // ready-to-rank-up banner (Jimmy 2026-11-27): big and green at the top, so it can't be missed
     { const R = F.readyRows(), go = R.filter((r) => r.state === 'ready'), wait = R.filter((r) => r.state === 'gems'), share = R.filter((r) => r.state === 'share');
       if (go.length || wait.length) {
-        h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in hand'}</h3>`;
+        h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in Hand'}</h3>`;
         h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
           return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return (Engine.get('Underground').rankOf(r.m)?.kinds || []).length > 1; } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
@@ -6768,7 +6779,7 @@ const GemFocus = (() => {
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
-        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">READY</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? 'rank ' + c.rank + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
+        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">Ready</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? 'rank ' + c.rank + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
       };
       // the next gems worth spending: the first picks (list order) that can rank up right now
       const gap = W.filter((r) => r.rank === 0 && r.m.level >= 100 && (r.leg ? r.list === 'S' : r.pts >= 70));
@@ -7272,7 +7283,7 @@ function dcShinyCard(esc) {
   // confirm; the plan is worked out again and must match the one he confirmed (else nothing is fed). Exp. Candies go
   // first, biggest first, then the Rare Candies, one at a time through the game's own Use Item. An evolution the game
   // offers on the way is left for him (Mega never evolves anything).
-  // the last Feed's result, shown at the top of Candy Up for 3 minutes (PC and phone) so a tap never goes silent
+  // the last Feed's result, shown at the top of Candy Up for 3 minutes (Mac and phone) so a tap never goes silent
   let last = null; const say = (r) => { last = { ...r, at: Date.now() }; return r; };
   function feed(uid, sig) {
     const P = plans(), r = P?.rows.find((x) => x.m.uid === uid);
@@ -7771,7 +7782,7 @@ Views.league = (esc) => {
           ${sg && canTrain ? `<button class="btn${sg.levelFirst ? '' : ' gold'}" data-act="gym-train">${sg.levelFirst ? 'Train These (training now)' : 'Train These'}</button>` : ''}
           ${sg ? `<button class="btn${sg.trainNewest ? ' gold' : ''}" data-act="gym-newest">${sg.trainNewest ? 'Training in the newest chapter: on' : 'Train in the newest chapter: off'}</button>` : ''}</div>
           <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.trainNewest ? 'Leveling happens in the chapter you\'re stuck on (more XP per win, but a loss sends the team back to the last Pokémon Center; winning it moves the story on).' : 'Leveling happens in the best cleared chapter (Mega\'s measured XP per hour, else the newest cleared one).'}</div>
-          <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.goFight ? 'Going for the chapter and the leader now with the best team at today\'s levels. After 2 losses Mega goes back to leveling.' : sg?.levelFirst ? 'Leveling the planned team to the level cap, then Mega tries again by itself. Simulate the Fight changes who trains right away; Train These again sends the newest team in now.' : `Simulate the Fight checks every Pokémon you have. Go Fight: try the chapter and leader now.${canTrain ? ' Train These: level the planned team to the cap first.' : ' Everyone in the plan is at the level cap, so there is nothing to train.'}`}${sg && !on ? ' <span class="warn">The plan is paused - these start when it runs.</span>' : ''}</div></div>`;
+          <div class="dim" style="font-size:var(--t-s);margin-top:4px">${sg?.goFight ? 'Going for the chapter and the leader now with the best team at today\'s levels. After 2 losses Mega goes back to leveling.' : sg?.levelFirst ? 'Leveling the planned team to the level cap, then Mega tries again by itself. Simulate the Fight changes who trains right away; Train These again sends the newest team in now.' : `Simulate the Fight checks every Pokémon you have. Go Fight: try the chapter and leader now.${canTrain ? ' Train These: level the planned team to the cap first.' : ' Everyone in the queue is at the level cap, so there is nothing to train.'}`}${sg && !on ? ' <span class="warn">The queue is paused - these start when it runs.</span>' : ''}</div></div>`;
       }
     }
     // a chapter with no gym (Team Flare, Victory Road): what Mega is doing, and the Train in Newest switch (beta.102)
@@ -7824,7 +7835,7 @@ Views.eliteLeague = (esc) => {
           // 3.0 beta (Jimmy 2026-11-29: "how do I rerun sims on elite leagues?"): simulate this tier again now, in the
           // game's engine - the League task picks the new team up before its next run (never mid-run)
           const k2 = `G${r.key}:${r.next}`, run2 = Views.__eliteRun?.[k2], busy = run2 != null || runs.has(`${r.key}:${r.next}`);
-          return `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn${inPlan ? '' : ' gold'}" data-act="league-add" data-reg="${r.key}" ${inPlan ? 'disabled' : ''} style="flex:1 1 140px">${inPlan ? 'In Your Plan' : 'Add: Win Its Tiers'}</button>
+          return `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn${inPlan ? '' : ' gold'}" data-act="league-add" data-reg="${r.key}" ${inPlan ? 'disabled' : ''} style="flex:1 1 140px">${inPlan ? 'In Your Queue' : 'Add: Win Its Tiers'}</button>
             <button class="btn" data-act="league-sim" data-reg="${r.key}" data-tier="${r.next}" ${busy ? 'disabled' : ''} style="flex:1 1 140px">${busy ? `Simulating${run2 != null ? ` ${run2}%` : ''}…` : `Simulate Tier ${r.next} Again`}</button></div>`; })() : ''}</div>`;
     }
   }
@@ -8493,13 +8504,13 @@ const GymPlan = (() => {
 })();
 
 /* ---------------------------------------------------------------------------------------------
- * Mirror: what Kinesis (the phone app) can do, Mega's panel on the PC can do too - so the two match
+ * Mirror: what Kinesis (the phone app) can do, Mega's panel on the Mac can do too - so the two match
  * whether Jimmy is at the PC all day or away on his phone (2026-11-17).
  *   Activity tab   the whole log (search + filters), history graphs, "since you last looked"
  *   PC tab         every Pokémon you own: filters, sort, details, put in team, level to the cap
  *   Pokédex        every Pokémon of the open regions as a grid + a ✨ Hunt Shiny card on each page
- *   Now            🐣 Hatch on ready eggs, the 🥊 boss-fight numbers, ✏️ Change Team, 🔄 Re-pick Raid Team
- * Trading stays in the game's own Trades screen on the PC (Kinesis drives that same screen).
+ *   Now            🐣 Hatch on ready eggs, the 🥊 boss-fight numbers, ✏️ Change Team, 🔄 Re-pick Team
+ * Trading stays in the game's own Trades screen on the Mac (Kinesis drives that same screen).
  * ------------------------------------------------------------------------------------------- */
 const Mirror = (() => {
   const E = Engine;
@@ -8611,7 +8622,7 @@ const Mirror = (() => {
       ${stats.map((v, i) => `<div style="display:grid;grid-template-columns:40px 1fr 44px;gap:8px;align-items:center;margin:3px 0"><span class="dim">${names[i]}</span><div class="bar" style="margin:0"><i style="width:${(100 * v / mx).toFixed(0)}%"></i></div><b style="text-align:right">${v}</b></div>`).join('')}
       ${where === 'In your PC' ? (team.length < 6 ? `<button class="btn gold" data-act="m-box-team" data-uid="${esc(uid)}" data-out="">⚔️ Add to Team</button>`
         : `<div class="dim" style="margin-top:8px;font-weight:700">⚔️ PUT IN TEAM - REPLACE…</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center">${team.map((t) => `<div class="mon" style="cursor:pointer;padding:4px 2px" data-act="m-box-team" data-uid="${esc(uid)}" data-out="${esc(t.uid)}"><img src="${E.sprite(t.id)}" style="width:40px;height:40px">${esc(nmRaw(t.id))}</div>`).join('')}</div>`) : ''}
-      ${m.level < cap ? (lvGoal ? `<div class="dim" style="margin-top:8px">⬆️ Already in your plan to level up.</div>` : `<button class="btn" data-act="m-box-level" data-uid="${esc(uid)}">⬆️ Level to ${cap}</button>`) : ''}</div>`;
+      ${m.level < cap ? (lvGoal ? `<div class="dim" style="margin-top:8px">⬆️ Already in your queue to level up.</div>` : `<button class="btn" data-act="m-box-level" data-uid="${esc(uid)}">⬆️ Level to ${cap}</button>`) : ''}</div>`;
   }
   function putInTeam(uid, out) {
     const team = [...(S().team || [])];
@@ -8662,7 +8673,7 @@ const Mirror = (() => {
     const ok = w.way === 'breed' ? Plan.add('shinyBreed', { foe: +id, way: 'breed', parent: w.parent, parentId: w.parentId, egg: w.egg, steps: w.steps, rate: w.rate })
       : w.way === 'wild' ? Plan.add('shinyWild', { foe: w.foe || +id, target: +id, way: 'wild', ch: w.ch, rate: w.rate, steps: w.steps || null })
       : Plan.add('raid', {});
-    return ok ? null : 'already in your plan';
+    return ok ? null : 'already in your queue';
   }
 
   // ---- Now: the boss-fight numbers (same as Kinesis's 🥊 box) ----
@@ -8678,7 +8689,7 @@ const Mirror = (() => {
     return `<div class="card"><h3>🥊 ${label} · ${esc(nmRaw(f.foe))}</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px">
       <div><div class="ok" style="font-size:22px;font-weight:800">${f.kos}</div><div class="dim">KOs today</div></div><div><div style="font-size:22px;font-weight:800">${f.wipes}</div><div class="dim">wipes</div></div><div><div class="${rc}" style="font-size:22px;font-weight:800">${f.rate == null ? '-' : Math.round(f.rate * 100) + '%'}</div><div class="dim">KO rate</div></div></div>
       ${row('Catch chance per KO', pct(f.chance))}${f.pity ? row('Tries toward the guarantee', `${f.tries} of ${f.pity}`) : row('Capture tries so far', f.tries)}${f.per ? row('Time per fight', hm(f.per)) : ''}
-      ${verdict ? `<div style="margin-top:6px">${verdict}</div>` : ''}${f.k === 'raid' ? `<button class="btn" data-act="m-raid-repick">🔄 Re-pick Raid Team</button>` : ''}</div>`;
+      ${verdict ? `<div style="margin-top:6px">${verdict}</div>` : ''}${f.k === 'raid' ? `<button class="btn" data-act="m-raid-repick">🔄 Re-pick Team</button>` : ''}</div>`;
   }
 
   // ---- Change Team (same as Kinesis) ----
@@ -9730,12 +9741,12 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const now = Date.now();
       if (g.trainUntil) { g.trainUntil = 0; g.levelFirst = true; Plan.save(); } // (older versions trained for 30 min)
       // levels aren't the problem (stdAri's rule): the team that lost twice was already all at the level cap - so
-      // training it again can't help. That exact team is set aside for this gym and the plan picks the next best.
+      // training it again can't help. That exact team is set aside for this gym and the queue picks the next best.
       const capOk = (u) => { const m = E.read('Game.getMon', null, u); return !!m && m.level >= (safe(() => +E.read('Game.capFor', 0, m), 0) || 100); };
       if (deaths - (g.deaths0 || 0) >= 2 && g.lossTeam?.length && g.lossTeam.every(capOk) && safe(() => GymPlan.ban(front, g.lossTeam), false)) {
         const who = g.lossTeam.map((u) => name(E.read('Game.getMon', null, u)?.id)).join(', ');
         g.deaths0 = deaths; g.levelFirst = false; g.goFight = null; g.trainTap = false; g.teamAt = 0; g.swaps = (g.swaps || 0) + 1; g.lossTeam = null; g.banAt = Date.now(); Plan.save();
-        Log.add(`story: lost twice at ${ST.CHAPTERS[front]?.name} with everyone at the level cap (${who}) - levels aren't the problem, so that team is set aside and the plan picks the next best`);
+        Log.add(`story: lost twice at ${ST.CHAPTERS[front]?.name} with everyone at the level cap (${who}) - levels aren't the problem, so that team is set aside and the queue picks the next best`);
         try { GymPlan.get(front, { force: true }); } catch (__e) { __h('70-plan-02-story:89', __e); }
       }
       if (deaths - (g.deaths0 || 0) >= 2) {
@@ -12104,7 +12115,7 @@ const Plan = (() => {
       // idle only after 2 min with no screen goal, so a goal that waits a moment between runs doesn't flip-flop
       if (screenRuns || h) freeSince = 0; else if (!freeSince) freeSince = Date.now();
       if (!screenRuns && !h && idleOn() && (st.idle || Date.now() - freeSince > 120_000)) { await idleStep(); top = (runs.length ? `running: ${runs.map(name).join(', ')} · ` : '') + `idle: ${idleLine || 'leveling'}`; return; }
-      if (!runs.length) { top = h ? `waiting: ${h} is using the battle screen` : st.goals.some((g) => !g.done) ? 'every goal is waiting - see the reasons below' : 'nothing to do - add a goal'; return; }
+      if (!runs.length) { top = h ? `waiting: ${h} is using the battle screen` : st.goals.some((g) => !g.done) ? 'every task is waiting - see the reasons below' : 'nothing to do - add a task'; return; }
       top = `running: ${runs.map(name).join(', ')}`;
     } finally { busy = false; }
   }
@@ -12160,7 +12171,7 @@ const Plan = (() => {
       const names = uids.map((u) => E.get('Game.DEX')?.[E.read('Game.getMon', {}, u)?.id]?.name).join(', ');
       Log.add(`plan idle (every goal done or waiting): leveling ${names}`);
       const next = st.goals.filter((g) => !g.done && live[g.id]?.why).slice(0, 1).map((g) => `next: ${name(g)} - ${live[g.id].why}`)[0];
-      Notify.send('daily', 'Plan is idle - leveling Pokémon', `${names}${next ? ' · ' + next : ''}`);
+      Notify.send('daily', 'Queue is idle - leveling Pokémon', `${names}${next ? ' · ' + next : ''}`);
     }
     const g = st.idle;
     // someone reached the cap: swap in the next in line (the restore point stays the same)
@@ -12364,7 +12375,7 @@ const UgLoot = (() => {
     const from = +got.from || +sl.from || 1;
     return { at: Date.now(), from, floor: +got.floor || 0, ms: Math.max(0, +sl.end - +sl.start) || 0, value, shards: +L.shards || 0, money: +L.money || 0, geo, candy, items: Object.values(L.items || {}).reduce((a, x) => a + (+x || 0), 0) };
   }
-  const hm = (ms) => { const m = Math.round(ms / 60_000); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+  const hm = (ms) => { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
   const n = (x) => Math.round(+x || 0).toLocaleString();
   const line = (r) => `loot ${n(r.value)} Shards worth (${n(r.shards)} Shards, ${n(r.money)} P, geodes ${r.geo.filter(Boolean).length ? r.geo.map((g, t) => g ? `${g} tier ${t + 1}` : '').filter(Boolean).join(' + ') : 'none'}${r.candy ? `, ${r.candy} Rare Candy` : ''}) · started floor ${r.from}${r.ms ? ', ' + hm(r.ms) : ''}`;
   function add(r) { runs.push(r); save(); }
@@ -13258,7 +13269,7 @@ function ownsNow(id) {
   } catch { return false; }
 }
 const gotDex = (g, id) => (g?.own ? ownsNow(id) : !!Engine.read('Game.inDex', false, +id));
-// 4.0.0-beta.25: a Pokémon ranked up (by End of Night or your tap in Rank Up, PC or phone) is back at Lv 5 - it joins
+// 4.0.0-beta.25: a Pokémon ranked up (by End of Night or your tap in Rank Up, Mac or phone) is back at Lv 5 - it joins
 // the Farm Mega Wild Drops training party like End of Night's five join the Axsiom Plan. Keeps the newest 5 of the last 20 h.
 function freshRanked(uid) {
   try {
@@ -13416,7 +13427,7 @@ var Priorities;
       if (ug.length) { const n = +(G.S.under?.geodes?.[4] || 0), r = +(E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.RATE || 0.1); out.push({ w: n ? 1.6 : 3, t: `Supreme Geodes (Underground floor 150+): ${n ? `${n} unopened, ` : ''}${Math.round(r * 100)}% a Mega stone each - missing ${ug.map(([k, sh]) => ttl(k) + (sh ? ' ✨' : '')).join(', ')}` }); }
       // goals with your progress: Rank 5 stones, Battle Tower
       const gl = (MegaStones.goals() || []).filter((x) => x.left > 1 && x.key !== 'audinite' && x.key !== 'kangaskhanite').map((x) => x.t);
-      if (gl.length) out.push({ w: 2.7, t: `Mega stone goals: ${gl.join(' · ')}` });
+      if (gl.length) out.push({ w: 2.7, t: `Mega Stone tasks: ${gl.join(' · ')}` });
       // the ones that need you first (a shiny, or your casino taps)
       const you = [];
       if (!f('alakazite', false) || !f('alakazite', true)) you.push(`Alakazite${f('alakazite', false) ? ' ✨' : ''} (Casino coin pusher, your plays)`);
@@ -13668,7 +13679,7 @@ const Chains = (() => {
 const Notify = (() => {
   const E = Engine;
   const KEY = 'mega-notify', MS = 'mega-ms';
-  const KINDS = { win: 'Big wins (legendaries, shinies, goals done)', dex: 'New Pokédex entries and Lv 100s', daily: 'Daily results (raid, factory, tower, Underground)', ready: 'Dailies ready (one alert each when it is up for the day)', problem: 'Problems (Mega is stuck and needs you)', egg: 'Day Care: an egg is ready to hatch' };
+  const KINDS = { win: 'Big wins (legendaries, shinies, tasks done)', dex: 'New Pokédex entries and Lv 100s', daily: 'Daily results (raid, factory, tower, Underground)', ready: 'Dailies ready (one alert each when it is up for the day)', problem: 'Problems (Mega is stuck and needs you)', egg: 'Day Care: an egg is ready to hatch' };
   const newTopic = () => 'mega-alakazam-' + Array.from(crypto.getRandomValues(new Uint8Array(9))).map((n) => 'abcdefghijkmnpqrstuvwxyz23456789'[n % 32]).join('');
   let cfg = (() => {
     let c = null; try { c = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (__e) { __h('75-notify:16', __e); }
@@ -13766,7 +13777,7 @@ const Notify = (() => {
       if (!stuckSince.has(key)) stuckSince.set(key, Date.now());
       else if (Date.now() - stuckSince.get(key) > 10 * 60_000) { send('problem', title, body); stuckSince.set(key, Date.now() + 6 * 3_600_000); }
     };
-    check('old', Plan.oldOn(), 'Mega is waiting', 'Alakazam 4.x is switched on, so the plan can\'t act. Switch it off in Mega\'s Queue tab.');
+    check('old', Plan.oldOn(), 'Mega is waiting', 'Alakazam 4.x is switched on, so the queue can\'t act. Switch it off in Mega\'s Queue tab.');
     for (const g of Plan.goals.filter((x) => !x.done)) {
       const L = Plan.live(g.id) || {};
       check('g' + g.id, /error|could not|refused|zone 3 times|did not/i.test((L.why || '') + ' ' + (L.line || '')), `Mega: ${Plan.label(g)} is stuck`, L.why || L.line || 'see the log');
@@ -13775,7 +13786,7 @@ const Notify = (() => {
   }
 
   let timer = null;
-  // ---- weekly summary: Sunday 6 PM (your PC's time) - levels, catches, gems, money, goals finished ----
+  // ---- weekly summary: Sunday 6 PM (your Mac's time) - levels, catches, gems, money, goals finished ----
   const WK = 'mega-week';
   function weekNow() {
     const S = E.get('Game.S') || {}, mons = E.read('Game.allMons', []) || [];
@@ -13798,7 +13809,7 @@ const Notify = (() => {
       `${n(levels, 'level', 'levels')} gained · ${n(cur.l100 - base.l100, 'new Lv 100', 'new Lv 100s')}`,
       `${n(cur.dex - base.dex, 'new Pokédex entry', 'new Pokédex entries')} (${cur.dex} now) · ${n(cur.shiny - base.shiny, 'new shiny', 'new shinies')}`,
       `${n(Math.max(0, gemsIn), 'gem', 'gems')} earned${cur.gems.spent > base.gems.spent ? `, ${cur.gems.spent - base.gems.spent} spent` : ''} · money ${money >= 0 ? '+' : '-'}₽${Math.abs(money).toLocaleString()}`,
-      done.length ? `Goals finished (${done.length}): ${done.slice(-6).join(', ')}${done.length > 6 ? '…' : ''}` : 'No goals finished this week',
+      done.length ? `Goals finished (${done.length}): ${done.slice(-6).join(', ')}${done.length > 6 ? '…' : ''}` : 'No tasks finished this week',
     ];
     send('daily', 'Your week in Poke\'Catch', lines.join('\n'), true);
     if (!force) { localStorage.setItem(WK, JSON.stringify(cur)); localStorage.setItem('mega-week-done', '[]'); }
@@ -14197,7 +14208,7 @@ const GameGuard = (() => {
         if (was) Plan.setRunning(false);
         localStorage.setItem(HELD, JSON.stringify({ at: Date.now(), build: id, why, paused: was }));
         Log.add(`game guard: Poke'Catch ${changed ? 'updated' : 'changed'} and ${why} - ${was ? 'plan paused' : 'plan was already paused'}`);
-        Notify.send('problem', changed ? "Poke'Catch updated - Mega paused your plan" : 'Mega paused your plan', `${why}. Mega won't guess with a game it no longer understands. Tell Claude; Start in Tasks resumes anyway.`, true);
+        Notify.send('problem', changed ? "Poke'Catch updated - Mega paused your queue" : 'Mega paused your queue', `${why}. Mega won't guess with a game it no longer understands. Tell Claude; Start in Tasks resumes anyway.`, true);
       } else {
         localStorage.setItem(KEY, id); localStorage.removeItem(HELD);
         if (changed) {
@@ -14212,7 +14223,7 @@ const GameGuard = (() => {
 
 /* ---------------------------------------------------------------------------------------------
  * History: a sample every 10 minutes while the game is open (money, Pokédex, shinies, Lv 100s, total
- * levels, and every open goal's progress), kept 7 days on this PC. The phone draws graphs from it
+ * levels, and every open goal's progress), kept 7 days on this Mac. The phone draws graphs from it
  * and works out "while you were away". Read-only: nothing here touches the game.
  * ------------------------------------------------------------------------------------------- */
 const History = (() => {
@@ -14541,13 +14552,13 @@ const Remote = (() => {
   const used = () => (cfg.day?.d === today() ? cfg.day.n : 0);
   let holdUntil = 0;
   if (cfg.ably) { delete cfg.ably; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (__e) { __h('80-remote:50', __e); } } // Ably is gone: forget the old key
-  // Mega Relay on this PC (first choice when switched on): no outside service, no limits
+  // Mega Relay on this Mac (first choice when switched on): no outside service, no limits
   const RELAY = 'http://127.0.0.1:8787';
   const relay = () => (cfg.relayOn ? RELAY : null);
   const fast = () => !!relay();
   async function post(topic, text, force) {
     if (relay()) {
-      // 3.0 (Jimmy 2026-11-30, Kinesis stuck on "Loading from your PC"): a request to the relay that never answered
+      // 3.0 (Jimmy 2026-11-30, Kinesis stuck on "Loading from your Mac"): a request to the relay that never answered
       // left Mega waiting forever, so no full update went out again - now it gives up after 15 s and tries again
       const r = await fetch(`${RELAY}/pub/${encodeURIComponent(topic)}`, { method: 'POST', body: text, signal: AbortSignal.timeout(15_000) });
       if (!r.ok) throw new Error('Mega Relay said ' + r.status);
@@ -14609,35 +14620,35 @@ const Remote = (() => {
     'goal.top': (a) => { Plan.toTop(a.id); return 'ok'; },
     'goal.bottom': (a) => { Plan.toBottom(a.id); return 'ok'; },
     'goal.retry': (a) => { Plan.retry(a.id); return 'ok'; },
-    'goal.ugpreview': (a) => { const g = Plan.goals.find((x) => x.id === a.id && x.type === 'under'); if (!g) throw new Error('no Underground goal'); const p = GoalTypes.ugPreview(g); if (p && !p.then && p.error) return p.error; Promise.resolve(p).finally(() => push(true)); return 'trying start floors - the pick shows on the goal in a minute or two'; },
+    'goal.ugpreview': (a) => { const g = Plan.goals.find((x) => x.id === a.id && x.type === 'under'); if (!g) throw new Error('no Underground task'); const p = GoalTypes.ugPreview(g); if (p && !p.then && p.error) return p.error; Promise.resolve(p).finally(() => push(true)); return 'trying start floors - the pick shows on the task in a minute or two'; },
     'goal.carrier': (a) => {
-      const g = Plan.goals.find((x) => x.id === a.id && x.type === 'discord'); if (!g) throw new Error('no Discord goal');
+      const g = Plan.goals.find((x) => x.id === a.id && x.type === 'discord'); if (!g) throw new Error('no Discord task');
       GoalTypes.setCarrier(g, a.uid || null); Log.add(`${Plan.label(g)} (phone): carrier ${g.carrier ? (() => { try { return Casing.names(Engine.get('Game.DEX')[Engine.read('Game.getMon', {}, g.carrier)?.id].name); } catch { return 'that Pokémon'; } })() : 'picked by Mega'}`); return 'saved';
     },
     'goal.ug': (a) => {
-      const g = Plan.goals.find((x) => x.id === a.id && x.type === 'under'); if (!g) throw new Error('no Underground goal');
+      const g = Plan.goals.find((x) => x.id === a.id && x.type === 'under'); if (!g) throw new Error('no Underground task');
       if (a.from != null) g.from = a.from === 'auto' ? 'auto' : Math.max(1, +a.from || 1);
       if (a.aim != null) g.aim = a.aim === 'loot' ? 'loot' : 'deep';
       Plan.save(); Log.add(`Underground (phone): ${Plan.label(g)}`); return 'saved';
     },
     'goal.add': (a) => {
-      if (!ADD_OK.includes(a.type)) throw new Error('that goal type can only be added on the PC');
+      if (!ADD_OK.includes(a.type)) throw new Error('that task can only be added on the Mac');
       if (a.type === 'elite' && !(E.get('LegendZones')?.ZONES || []).some((z) => +z.id === +a.foe)) throw new Error('not a legendary zone');
       if (a.type === 'league' && !(E.get('STORY.REGIONS') || []).some((r) => r.key === String(a.reg))) throw new Error('unknown region');
-      if (a.type === 'league' && Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === String(a.reg))) throw new Error('already in your plan');
+      if (a.type === 'league' && Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === String(a.reg))) throw new Error('already in your queue');
       const data = a.type === 'discord' ? { spot: ['money', 'xp', 'mix', 'axsiom', 'candy'].includes(a.spot) ? a.spot : 'money' } : a.type === 'elite' ? { foe: +a.foe, upTo: 5 } : a.type === 'league' ? { reg: String(a.reg), upTo: 5 } : a.type === 'legend' ? { foe: +a.foe } : a.type === 'money' ? { target: Math.max(1, +a.target || 0) } : a.type === 'region' ? { reg: String(a.reg) } : a.type === 'under' ? { from: a.from === 'auto' || a.from == null ? 'auto' : Math.max(1, +a.from || 1), aim: a.aim === 'loot' ? 'loot' : 'deep' } : {};
       if (a.type === 'legend' && !D()[+a.foe]) throw new Error('unknown Pokémon');
       if (a.type === 'story') {
         const L = storyLeagues().find((r) => r.key === String(a.region)); if (!L) throw new Error('that League is not open, or already beaten');
-        return Plan.add('story', { region: L.key, regionName: L.name }) ? 'added' : 'already in your plan';
+        return Plan.add('story', { region: L.key, regionName: L.name }) ? 'added' : 'already in your queue';
       }
-      return Plan.add(a.type, data) ? 'added' : 'already in your plan';
+      return Plan.add(a.type, data) ? 'added' : 'already in your queue';
     },
-    'dex.add': (a) => { if (!D()[+a.id]) throw new Error('unknown Pokémon'); return addDexJob(+a.id, +a.way || 0) ? 'added' : 'could not add (already in your plan?)'; },
+    'dex.add': (a) => { if (!D()[+a.id]) throw new Error('unknown Pokémon'); return addDexJob(+a.id, +a.way || 0) ? 'added' : 'could not add (already in your queue?)'; },
     'dex.wild': (a) => { // catch it in one chosen chapter
       const id = +a.id, ch = +a.ch;
       if (!D()[id] || !DexInfo.wild(id).some((c) => c.ch === ch && c.open)) throw new Error('it isn\'t in that chapter (or the chapter is locked)');
-      return Plan.add('wild', { foe: id, ch }) ? 'added' : 'already in your plan';
+      return Plan.add('wild', { foe: id, ch }) ? 'added' : 'already in your queue';
     },
     'item.list': (a, rid) => {
       replies[rid] = { at: Date.now(), data: DexInfo.rareItems().map((x) => ({ key: x.key, name: x.name, have: x.have, need: x.need, uses: x.uses, inPlan: Plan.goals.some((g) => !g.done && g.type === 'loot' && g.item === x.key) ? 1 : 0, spots: x.spots.map((L) => [L.ch, Casing.names(L.chapter), Casing.names(L.place), L.chance, Casing.names(L.blockers.join(' · ')), L.skies ? L.skies.join(' / ') : '']) })) };
@@ -14646,7 +14657,7 @@ const Remote = (() => {
     'item.add': (a) => {
       const it = DexInfo.rareItems().find((x) => x.key === String(a.key)); if (!it) throw new Error('unknown item');
       const L = it.spots.find((x) => x.ch === +a.ch); if (!L) throw new Error('that item is not in that chapter');
-      return Plan.add('loot', { item: it.key, ch: L.ch, place: L.place, need: it.need }) ? 'added' : 'already in your plan';
+      return Plan.add('loot', { item: it.key, ch: L.ch, place: L.place, need: it.need }) ? 'added' : 'already in your queue';
     },
     'dex.missing': (a, rid) => { // every missing Pokémon of the open regions, for the phone's Pokédex tab
       const regs = (World.build().regions || []).filter((r) => r.open && r.dex);
@@ -14669,7 +14680,7 @@ const Remote = (() => {
       const ok = w.way === 'breed' ? Plan.add('shinyBreed', { foe: id, way: 'breed', parent: w.parent, parentId: w.parentId, egg: w.egg, steps: w.steps, rate: w.rate })
         : w.way === 'wild' ? Plan.add('shinyWild', { foe: w.foe || id, target: id, way: 'wild', ch: w.ch, rate: w.rate, steps: w.steps || null })
         : Plan.add('raid', {});
-      return ok ? `added: shiny ${D()[id]?.name} hunt` : (w.way === 'raid' ? 'the Shiny Raid goal is already in your plan' : 'already hunting it');
+      return ok ? `added: shiny ${D()[id]?.name} hunt` : (w.way === 'raid' ? 'the Shiny Raid task is already in your queue' : 'already hunting it');
     },
     'dex.search': (a, rid) => {
       const q = String(a.q || '').toLowerCase().trim().slice(0, 30);
@@ -14851,7 +14862,7 @@ const Remote = (() => {
   }
   async function pairRelay() {
     try { const r = await fetch(`${RELAY}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ s: cfg.status, c: cfg.cmd, k: cfg.key, relay: 1 }), signal: AbortSignal.timeout(10_000) }); relayOk = r.ok; if (!r.ok) lastErr = 'Mega Relay refused the pairing (' + r.status + ')'; }
-    catch { relayOk = false; lastErr = 'Mega Relay isn\'t running on this PC (start-mega-relay)'; }
+    catch { relayOk = false; lastErr = 'Mega Relay isn\'t running on this Mac (start-mega-relay)'; }
   }
   let relayOk = null;
   async function onMsg(m) {
@@ -14888,7 +14899,7 @@ const Remote = (() => {
   function soon() { if (!relay() || !cfg.on || soonT) return; soonT = setTimeout(() => { soonT = null; push(true); }, 500); }
   async function push(force = false) {
     if (pushing && force) { again = true; return; }
-    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Kinesis: an update to the phone never finished - Mega started over (Kinesis may have shown "Loading from your PC")'); } catch (__e) { __h('80-remote:389', __e); } }
+    if (pushing && Date.now() - pushingAt > 45_000) { pushing = false; lastErr = 'an update to the phone hung - sent again'; try { Log.add('Kinesis: an update to the phone never finished - Mega started over (Kinesis may have shown "Loading from your Mac")'); } catch (__e) { __h('80-remote:389', __e); } }
     if (!cfg.on || !cfg.status || pushing || !E.ready()) return;
     if (relay() && (relayOk !== true || Date.now() - lastPair > 60_000)) { lastPair = Date.now(); await pairRelay(); if (relayOk && es?.readyState === 2) listen(); }
     const watched = Date.now() - watchedAt < 4 * 60_000;
@@ -14992,7 +15003,7 @@ const Remote = (() => {
     // the setup link goes to the phone through its ntfy app (your alert topic), tap it to pair
     async sendPair() {
       const link = Remote.pairLink(); if (!link || !Notify.cfg.topic) return false;
-      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: Notify.cfg.topic, title: 'Kinesis: tap to pair this phone', message: 'Opens Kinesis and pairs it with your PC. Delete this alert afterwards.', click: link, tags: ['iphone'], priority: 3 }) });
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: Notify.cfg.topic, title: 'Kinesis: tap to pair this phone', message: 'Opens Kinesis and pairs it with your Mac. Delete this alert afterwards.', click: link, tags: ['iphone'], priority: 3 }) });
       return r.ok;
     },
   };
@@ -15377,11 +15388,11 @@ const UgLab = (() => {
     if (st.busy) h += `<div style="margin-top:6px">${esc(st.busy.label)}… ${st.busy.of ? Math.min(100, Math.round((st.busy.done / st.busy.of) * 100)) + '%' : ''} <button class="btn sm ugl-in" data-act="ugl-stop" style="width:auto;display:inline-block;margin:0 0 0 6px">Stop</button></div>`;
     if (st.err) h += `<div class="warn" style="margin-top:6px">${esc(st.err)}</div>`;
     const r = st.res && st.res.theme === st.theme && st.res.uids.join() === st.team.join() && st.res.from === st.from ? st.res : null;
-    if (r) { const s = sum(r.fl); h += `<div style="margin-top:8px;font-size:var(--t-l)">Average floor <b>${fmt(s.avg)}</b> · bad run <b>${fmt(s.bad)}</b></div><div class="dim" style="font-size:var(--t-s)">${s.n} runs, game engine (Underground.simulate) · bad run = 1 run in 4 ends lower · ${esc(themeName(r.theme))}, from floor ${r.from}${r.from >= 150 ? ' (x1.3 loot)' : ''}</div>`; }
+    if (r) { const s = sum(r.fl); h += `<div style="margin-top:8px;font-size:var(--t-l)">Average floor <b>${fmt(s.avg)}</b> · bad run <b>${fmt(s.bad)}</b> · game engine, ${s.n} runs</div><div class="dim" style="font-size:var(--t-s)">bad run = 1 run in 4 ends lower · ${esc(themeName(r.theme))}, from floor ${r.from}${r.from >= 150 ? ' (x1.3 loot)' : ''}</div>`; }
     const w = st.whatif && st.whatif.theme === st.theme && st.whatif.uids.join() === st.team.join() ? st.whatif : null;
     if (w) {
       h += `<div style="margin-top:10px"><b>What-ifs</b> <span class="dim" style="font-size:var(--t-s)">(${WHATIF} runs each, game engine; copies only)</span></div>`;
-      h += w.rows.map((x) => `<div class="row" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.label)}</span><span style="white-space:nowrap">avg <b>${fmt(x.avg)}</b> · bad ${fmt(x.bad)}${x.g === 'base' ? '' : ` · <span class="${x.gain > 0 ? 'ok' : x.gain < 0 ? 'warn' : 'dim'}">${x.gain > 0 ? '+' : ''}${x.gain}</span>`}${x.perGem != null ? ` <span class="dim">(${x.perGem > 0 ? '+' : ''}${x.perGem} a gem)</span>` : ''}</span></div>`).join('');
+      h += w.rows.map((x) => `<div class="row" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.label)}</span><span style="white-space:nowrap">Average <b>${fmt(x.avg)}</b> · bad run ${fmt(x.bad)}${x.g === 'base' ? '' : ` · <span class="${x.gain > 0 ? 'ok' : x.gain < 0 ? 'warn' : 'dim'}">${x.gain > 0 ? '+' : ''}${x.gain}</span>`}${x.perGem != null ? ` <span class="dim">(${x.perGem > 0 ? '+' : ''}${x.perGem} a gem)</span>` : ''}</span></div>`).join('');
       h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">A rank-up resets to Lv 5 in the game, so the rank rows assume you level it back to 100. Berries don't go on expeditions and aren't tested. Differences of a few floors are within the noise of ${WHATIF} runs.</div>`;
     }
     h += `</div>`;
