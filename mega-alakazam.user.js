@@ -2069,9 +2069,55 @@ const GameSim = (() => {
     for (let i = 0; i < n; i++) { const r = gymOnce(ch, uids, base); if (r.win) { w++; st += r.steps; } if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } }
     return { ko: w / n, n, steps: w ? st / w : 0 };
   }
+  // ---- special encounters (beta.96, Jimmy 2026-12-17: "i want all predictions to come straight from the game engine"):
+  // one run at chapter ch's static encounter `foe` in the game's own engine, from the Pokémon Center before it to the
+  // encounter. Read from the game (Game Reader, v0.6.26): setChapter turns a story step kind 'static' into a node
+  // {type:'static', id: the Pokémon, ...}; the node is left out when its `once` gift is already in S.adv.gifts, a needed
+  // item is missing, it's the wrong time or weather, or its `chance` roll fails (random per build). A win is the KO (then
+  // a 'capture' or a calm/spirit 'fled'); a loss is 'fled' with lost:true (or 'defeat' for a chapter boss); a 'fled'
+  // without lost (the fight stalled) is not a win.
+  function staticOnce(ch, foe, uids, base) {
+    if (megaOver(uids, base)) return { win: false, steps: 0, ok: true };
+    const G = E.get('Game'), A = E.get('Adventure');
+    const x = structuredClone(base || G.S);
+    x.team = uids.slice(0, 6); x.road = null;
+    try { const st = (E.get('STORY.CHAPTERS')?.[ch]?.steps || []).find((t) => t.kind === 'static' && +t.id === +foe); if (st?.once && x.adv?.gifts) delete x.adv.gifts[st.once]; } catch (__e) { __h('36-gamesim:static-once', __e); }
+    let win = false, ok = false, steps = 0, why = null;
+    sandbox(x, () => {
+      const ad = A.ensure();
+      Object.assign(ad, { event: null, tower: null, league: null, zone: null, battle: null, pending: null });
+      if (A.setChapter(+ch) === false) { why = 'the game would not open that chapter in the copy'; return; }
+      const si = (ad.nodes || []).findIndex((n) => n.type === 'static' && +n.id === +foe);
+      if (si < 0) { why = 'the game left it out of the chapter in the copy (wrong time or weather, a needed item, or its chance roll)'; return; }
+      let from = 0; for (let i = si - 1; i >= 0; i--) if (ad.nodes[i].type === 'heal') { from = i + 1; break; }
+      ad.node = from; ok = true;
+      const tCut = performance.now() + SIM_MAX_MS; for (let s = 0; s < 8000; s++) { if ((s & 63) === 0 && performance.now() > tCut) { cutRun(); return; }
+        const ev = A.step() || [];
+        for (const e of ev) {
+          const atFoe = ad.node === si || +e.enemy?.id === +foe;
+          if (e.type === 'defeat' || (e.type === 'fled' && e.lost)) { steps = s + 1; return; }
+          if (atFoe && (e.type === 'capture' || (e.type === 'fled' && (e.calm || e.spirit)))) { win = true; steps = s + 1; return; }
+          if (e.type === 'fled' && atFoe) { steps = s + 1; return; } // stalled: not a win
+        }
+        if (ad.node > si) { win = true; steps = s + 1; return; } // moved past the stop
+      }
+    });
+    return { win, steps, ok, why };
+  }
+  async function special(ch, foe, uids, n = 40) {
+    const base = snapshot();
+    let w = 0, st = 0, t0 = performance.now(), done = 0, why = null;
+    for (let i = 0; i < n * 3 && done < n; i++) { // the chance roll can leave it out of a build: try again
+      const r = staticOnce(ch, foe, uids, base); if (!r.ok) { why = r.why; continue; }
+      done++; if (r.win) { w++; st += r.steps; }
+      if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); }
+    }
+    if (!done) throw new Error(why || 'the game would not set up that encounter in the copy');
+    return { ko: w / done, n: done, steps: w ? st / w : 0 };
+  }
   // (No Battle Tower simulation: playing a Tower run on a copy leaked into the game's live Tower state and a made-up
   // floor reached the feed - 2026-11-29. Never simulate the Tower.)
-  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, sandbox, sealLog, labRaw, labOn };
+  return { eliteOnce, elite, zoneOnce, zone, play, refine, candy, raidOnce, raid, leagueOnce, league, feteOnce, fete, gymOnce, gym, staticOnce, special, sandbox, sealLog, labRaw, labOn };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -2381,6 +2427,7 @@ const BossLog = (() => {
     f.ended = reason; f.ms = Date.now() - f.at; f.turns = lastT ? lastT.turn : 0;
     f.foesLeft = lastT ? lastT.e.filter((h) => h > 0).length : null;
     try { await put(f); } catch (e) { console.warn('[Mega Alakazam] could not store boss fight', e); }
+    if (!f.replay && f.outcome === 'lost') try { Misses.fight(f, null); } catch (__e) { __h('41-bosslog:miss', __e); } // beta.96
     if (!f.replay) try { Log.add(`recorded: ${f.trainer || 'boss'} - ${f.outcome}${f.outcome === 'lost' ? ` (${f.foesLeft} of ${f.foes.length} of their Pokémon still standing)` : ''} in ${f.turns} turns; Mega's own estimate had said ${f.est.oldSim == null ? '?' : Math.round(f.est.oldSim * 100) + '%'}`); } catch (__e) { __h('41-bosslog:98', __e); }
   }
   function poll() {
@@ -2638,6 +2685,7 @@ const Views = (() => {
     }
     { const ci = Calib.info, names = { raid: 'Shiny Raids', elite: 'Elite tiers', zone: 'Legendary zones' };
       const rows = Object.entries(names).map(([k, l]) => { const c = ci[k]; return `<div class="row"><span class="k">${l}</span><span class="v">${c ? `off by ${Math.round(c.errAfter * 100)} pts <span class="dim">(was ${Math.round(c.errBefore * 100)}) · ${c.n} fights · ${new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : '<span class="dim">not enough fights yet (needs 12)</span>'}</span></div>`; }).join('');
+      try { h += Misses.view(esc); } catch (__e) { __h('50-views:misses', __e); } // beta.96
       h += `<div class="card"><h3>🎯 Simulator Accuracy</h3><div class="dim" style="font-size:var(--t-s)">Every boss fight is recorded. Once a day Mega replays them in the simulator and tunes it until its KO predictions match what really happened - so team picks and the 🥊 numbers on your phone stay honest. "Off by" is the average gap between predicted and real KO rates.</div>${rows}<button class="btn" data-act="calib-run">Tune Now</button></div>`; }
       { const L = Lab.status(), pr = L.check, at = pr ? new Date(pr.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
         const line = !L.on ? 'Off - Elite and legendary fights are simulated on the game\'s page, as before.' : L.ready ? 'On - running beside the game.' : L.lastErr ? `On, but not running: ${esc(L.lastErr)}. Until it starts, fights are simulated on the game's page.` : 'On - starts by itself with the next Elite or legendary simulation, and stops after 4 minutes without one.';
@@ -5161,7 +5209,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       background:radial-gradient(120% 140% at 0% 0%,var(--shell-hi) 0%,var(--shell-lo) 55%);border-bottom:1px solid var(--seam)}
     .hd .t{font-weight:800;font-size:var(--t-m);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;background:linear-gradient(90deg,var(--gold),#ffe08a);-webkit-background-clip:text;background-clip:text;color:transparent}
     .hd .v{color:var(--on-shell-dim);font-size:var(--t-s);margin-left:auto;margin-right:2px}
-    .hd .fold{all:unset;cursor:pointer;color:var(--on-shell);font-size:var(--t-m);font-weight:800;padding:3px 8px;border-radius:8px} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
+    .hd .fold{all:unset;cursor:pointer;color:var(--on-shell);font-size:var(--t-m);font-weight:800;padding:3px 8px;border-radius:8px}
+.fold.ugl-hb{background:var(--acc);color:var(--acc-ink);font-size:11px;padding:3px 8px;margin-right:2px;white-space:nowrap;flex:none} .hd .fold:hover{background:#ffffff24} .hd .fold[disabled]{opacity:.35;cursor:default}
     .hd .fold.upd{background:linear-gradient(180deg,var(--gold),var(--gold-lo));color:var(--on-gold);font-size:var(--t-s);padding:4px 9px}
     .hd .vtip{position:absolute;left:8px;top:100%;margin-top:2px;padding:3px 8px;border-radius:8px;background:#1d0a0e;color:#fff;font-size:var(--t-s);font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5;box-shadow:0 2px 10px #0008}
     .hd img.ver:hover + .vtip{opacity:1}
@@ -5178,7 +5227,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     .th-zg .hd{background:linear-gradient(115deg,#21364a,#1b263d);padding:11px 12px;gap:8px}
     .th-zg .hd .t{all:unset;font-weight:800;font-size:var(--t-m);color:var(--ink);white-space:nowrap}
     .th-zg .hd img.ver{background:var(--acc);border-radius:10px;padding:2px;width:30px;height:32px}
-    .vtag{font:var(--t-s) ui-monospace,monospace;color:var(--mute)}
+    .vtag{font:var(--t-s) ui-monospace,monospace;color:var(--mute);white-space:nowrap}
+.tcol{display:flex;flex-direction:column;line-height:1.15;min-width:0}.tcol .vtag{font-size:11px}
     .tabs{display:flex;gap:0;padding:0 4px;border-bottom:1px solid var(--line)}
     .th-zg .tabs{background:#152132}
     .tabs button{flex:1 1 auto;font-size:var(--t-s);border-radius:0;background:transparent;border:0;border-bottom:2px solid transparent;padding:9px 3px 8px;color:var(--mute);overflow:visible;text-overflow:clip}
@@ -5573,6 +5623,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       renderBody(true); return;
     }
     if (act === 'update') { Updater.install(); return; }
+    if (act === 'ugl-open') { try { UgLab.toggle(); } catch (__e) { __h('60-ui:ugl-open', __e); } return; } // beta.96: the Lab's button sits in Mega's header (UI Reviewer: the floating one covered the panel)
     if (act === 'update-continue') { Updater.setContinue(t.checked); renderBody(true); return; }
     if (act === 'update-tm') { try { window.open('https://raw.githubusercontent.com/Murillo0211/mega-remote/main/mega-alakazam.user.js?t=' + Date.now(), '_blank'); } catch (__e) { __h('60-ui:425', __e); } return; }
     if (act === 'update-auto') { Updater.setAuto(t.checked); renderBody(true); return; }
@@ -5605,7 +5656,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (!prefs.open) { wrap.innerHTML = `<div class="rail" data-act="toggle" title="Open Mega Alakazam v${esc(VERSION)}"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="44" height="47" alt="" style="object-fit:contain;image-rendering:pixelated"><span class="dot ${cls}" title="${esc(tip)}"></span><span class="open">›</span></div>`; return; }
     const z = scale(), keep = { v: view(), y: root?.querySelector('.body')?.scrollTop || 0 }; // a redraw (a sim finishing) keeps your place
     wrap.innerHTML = `<div class="panel" style="width:${Math.round(width() / z)}px;zoom:${z}"><div class="grip" title="Drag to resize"></div>
-      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : ''}<button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
+      <div class="hd"><img src="${MEGA_ICON}" onerror="if(this.dataset.f){this.onerror=null;this.src='${MEGA_ICON_OLD}'}else{this.dataset.f=1;this.src='${MEGA_ICON_PNG}'}" width="34" height="36" alt="" class="ver" style="object-fit:contain;image-rendering:pixelated" title="Mega Alakazam v${esc(VERSION)}"><span class="vtip">v${esc(VERSION)}</span><span class="tcol"><span class="t">Mega Alakazam</span><span class="vtag">${esc(VERSION)}</span></span><span class="dot ${cls}" title="${esc(tip)} · v${esc(VERSION)}"></span><span style="flex:1"></span>${Updater.available ? `<button class="fold upd" data-act="update" title="Reloads the game into Mega ${esc(Updater.available)}">Update ${esc(Updater.available)}</button>` : '<button class="fold ugl-hb" data-act="ugl-open" title="Simulate Underground teams on copies (nothing is sent)">Underground Lab</button>'}<button class="fold" data-act="toggle" title="Fold to a thin rail">‹</button></div>
       <div class="tabs">${tabList().map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${prefs.tab === k ? 'on' : ''}">${l}${k === 'rank' ? (() => { const n = GemFocus.readyCount(); return n ? `<span class="tcount" title="${n} ready to rank up">${n}</span>` : ''; })() : ''}</button>`).join('')}</div>
       <div class="body"></div><div class="foot"></div></div>`;
     const grip = root?.querySelector('.grip'), panel = root?.querySelector('.panel');
@@ -9445,7 +9496,7 @@ const GoalKit = (() => {
   const bossBusy = new Set();
   function bossTeam(g, ch, foe) {
     const z = safe(() => Sim.staticZone(ch, foe)); if (!z) return;
-    if (g.boss && Date.now() - g.boss.at < 6 * 3.6e6) {
+    if (g.boss && g.boss.eng !== undefined && Date.now() - g.boss.at < 6 * 3.6e6) { // beta.96: a pick from before the engine check is redone
       if (g.boss.uids.join() !== (S().team || []).slice(0, 6).join() && g.boss.uids.every((u) => E.read('Game.getMon', null, u))) { if (setChapterTeam(g.boss.uids)) Log.add(`${name(foe)}: team from the simulator (~${Math.round(g.boss.win * 100)}%)`); }
       return;
     }
@@ -9453,8 +9504,19 @@ const GoalKit = (() => {
     (async () => {
       try {
         const r = await Sim.search(+foe, { pool: Sim.sidePool(ch), zone: z });
-        g.boss = { uids: r.team.map((m) => m.uid), win: r.final.ko, at: Date.now() }; g.teamWin = r.final.ko; g.teamHow = 'simulated for this encounter'; Plan.save();
-        Log.add(`${name(foe)}: best team ${r.team.map((m) => name(m.id)).join(', ')} - wins ${Math.round(r.final.ko * 100)}% of simulated fights`);
+        g.boss = { uids: r.team.map((m) => m.uid), win: r.final.ko, at: Date.now() }; g.teamWin = r.final.ko; g.teamHow = 'simulated for this encounter';
+        // beta.96 (Jimmy: "all predictions straight from the game engine"): the team Mega's search found, and the team you
+        // have now, are played in the game's own engine from the Pokémon Center to the encounter; the better one is used
+        // and its number is the prediction. If the engine can't set it up, there is no prediction (and the reason says why).
+        try {
+          const cur = (S().team || []).slice(0, 6), opts = [g.boss.uids];
+          if (cur.length && cur.join() !== g.boss.uids.join() && cur.every((u) => E.read('Game.getMon', null, u))) opts.push(cur);
+          let best = null;
+          for (const u of opts) { const en = await GameSim.special(+ch, +foe, u, 40); if (!best || en.ko > best.en.ko) best = { u, en }; }
+          g.boss = { uids: best.u, win: best.en.ko, eng: true, n: best.en.n, at: Date.now() }; g.teamWin = best.en.ko; g.teamHow = 'played in the game\'s engine for this encounter';
+        } catch (e) { g.boss.eng = false; g.boss.engWhy = String(e?.message || e).slice(0, 160); }
+        Plan.save();
+        Log.add(`${name(foe)}: best team ${g.boss.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(', ')} - ${g.boss.eng ? `wins ${Math.round(g.boss.win * 100)}% in the game's engine (${g.boss.n} runs)` : `the game's engine couldn't play it (${g.boss.engWhy})`}`);
       } catch (e) { Log.add(`${name(foe)}: team search failed (${e?.message || e})`); }
       finally { bossBusy.delete(g.id); }
     })();
@@ -10249,6 +10311,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:185', __e); }
           Log.add(`Underground bay ${(sl.bay || 0) + 1}: back from floor ${top ?? '?'} (${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')})${lootRec ? ' · ' + UgLoot.line(lootRec) : ''}`);
           if (lootRec) { UgLoot.add(lootRec); Log.add('Underground loot so far: ' + UgLoot.summary()); }
+          // beta.96: far below the engine's bad run (more than 10% under it) is a prediction miss to investigate
+          try { const pb = g.bays?.[sl.bay]; if (pb && top != null && pb.low != null && (pb.uids || []).join() === (sl.team || []).join() && top < 0.9 * pb.low) Misses.flag({ kind: 'floor', task: 'Underground', type: 'under', pred: `floor ${pb.floors} (bad run ${pb.low}) from floor ${pb.from}, ${pb.runs || 12} engine runs`, got: `floor ${top}`, team: sl.team.map((x) => { const m = E.read('Game.getMon', null, x); return m ? `${name(m.id)} Lv ${m.level}` : x; }), theme: pb.theme, bay: (sl.bay || 0) + 1 }); } catch (__e) { __h('70-plan-04-underground:miss', __e); }
           Notify.send('daily', `Underground: back from floor ${top ?? '?'}`, `Bay ${(sl.bay || 0) + 1} · ${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')} · ${+u.left() || 0} runs left today`);
         }
       }
@@ -10961,7 +11025,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       let fl = null; try { fl = CR().floorOf(f); } catch (__e) { __h('70-plan-11-candy:35', __e); }
       const foes = (fl?.team || []).map((x) => (Array.isArray(x) ? { id: +x[0], lv: +x[1] } : { id: +x.id, lv: +x.lv || +x.level }));
       if (!foes.length) break;
-      const mult = (+fl.statMult || 1) * (1 + 0.05 * (+fl.rank || 0));
+      // beta.96 (miss Dec 17: predicted 107, reached 71): the game multiplies a foe's stats by statMult x
+      // CONFIG.UNDERGROUND.RANK_STAT (1.15) ** rank - this used 1 + 0.05 x rank, so rank 3-5 foes (floor 70+) looked
+      // 25-50% weaker than they are. floorOf's statMult already carries the +4% a floor past floor 80 (OVER_AFTER).
+      const mult = (+fl.statMult || 1) * Math.pow(+(E.get('CONFIG')?.UNDERGROUND?.RANK_STAT) || 1.15, +fl.rank || 0);
       for (const foe of foes) {
         let bi = -1, bc = Infinity;
         for (let i = 0; i < team.length; i++) { if (hp[i] <= 0) continue; const c0 = cost(team[i], foe.id, foe.lv, mult); if (c0 < bc) { bc = c0; bi = i; } }
@@ -11006,15 +11073,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     cProg = 'the best team, 12 more runs';
     const w = res[0], more = await GameSim.candy(w.uids, from, 12, day);
     const fl = w.r.floors.concat(more ? more.floors : []).sort((x, y) => x - y), at = (p) => fl[Math.min(fl.length - 1, Math.floor(p * fl.length))];
-    return { uids: w.uids, n: fl.length, med: at(0.5), bad: at(0.25), teams: res.length, runs: res.reduce((t, x) => t + x.r.n, 0) + (more ? more.n : 0) };
+    return { uids: w.uids, n: fl.length, med: at(0.5), bad: at(0.25), min: fl[0], teams: res.length, runs: res.reduce((t, x) => t + x.r.n, 0) + (more ? more.n : 0) };
   }
   function predict(g) {
     const c = CR(); if (!c) return null;
     const day = safe0(() => c.today()), last = safe0(() => c.last()), e = g.eng;
-    const h = (g.hist || [])[0], tail = h ? ` · last run (${Casing.title(String(h.type || ''))}): predicted ${h.pred}${h.engine ? '' : ' (quick estimate)'}, got ${h.got}` : '';
-    if (e && (!day || e.day === day.day) && !e.got) return (e.quick ? `Expected floor about ${e.floors} · Mega's quick estimate, not the game engine (the sealed copy was off; it has run about 20 floors high)` : `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs`) + tail;
+    const h = (g.hist || [])[0], tail = h ? ` · last run (${Casing.title(String(h.type || ''))}): ${h.engine && h.pred != null ? `predicted ${h.pred}, ` : ''}got ${h.got}` : '';
+    const played = safe0(() => c.why()) === 'played';
+    if (e && (!day || e.day === day.day) && !played) return (e.quick ? `No prediction yet · Sealed Copy Engine is off (Settings › Sealed Copy Engine)` : `Expected floor ${e.med} (bad run ${e.bad}) · game engine, ${e.n} runs`) + tail;
     if (cBusy) return `Checking today's best teams in the game's engine (${cProg})…` + tail;
-    if (safe0(() => c.why()) === 'played') return `No prediction · today's run is done${last ? ` (floor ${last.floor})` : ''}` + tail;
+    if (played) return `No prediction · today's runs are done${last ? ` (floor ${last.floor})` : ''}` + tail;
     return `No prediction yet · the game's engine checks the best teams right before today's run` + tail;
   }
   const candy = {
@@ -11026,7 +11094,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const c = CR(); if (!c || !E.read('CandyRun.unlocked', false)) return { state: 'wait', why: 'the Candy Factory is not open yet' };
       const why = (() => { try { return c.why(); } catch { return null; } })();
       // beta.96: the real result next to the prediction
-      if (why === 'played' && g && g.eng && !g.eng.got) { const l = safe0(() => c.last()); if (l && (!g.eng.day || l.day === g.eng.day)) { g.eng.got = +l.floor; (g.hist ||= []).unshift({ day: l.day, type: l.type, pred: g.eng.quick ? g.eng.floors : g.eng.med, bad: g.eng.bad ?? null, got: +l.floor, engine: !g.eng.quick }); g.hist.splice(7); Plan.save(); Log.add(`Candy Factory: predicted floor ${g.hist[0].pred}${g.eng.quick ? ' (quick estimate)' : ' (game engine)'}, got floor ${l.floor}`); } }
+      // beta.96: every run's real result next to the prediction (the game gives two runs a day once the Kalos League is
+      // done - Game Reader, Dec 17), counted by the game's own S.candy.runs; a floor below every engine run is a miss
+      { const runsNow = +safe0(() => S().candy.runs) || 0, l = safe0(() => c.last()), e = g && g.eng;
+        if (e && why !== 'running' && e.done0 == null) { e.done0 = runsNow; Plan.save(); }
+        else if (e && why !== 'running' && l && (!e.day || l.day === e.day) && runsNow > e.done0) {
+          e.done0 = runsNow; e.got = +l.floor; const pred = e.quick ? null : e.med;
+          (g.hist ||= []).unshift({ day: l.day, type: l.type, pred, bad: e.bad ?? null, got: +l.floor, engine: !e.quick }); g.hist.splice(7); Plan.save();
+          Log.add(`Candy Factory: ${pred != null ? `predicted floor ${pred} (game engine, ${e.n} runs), ` : ''}got floor ${l.floor}`);
+          if (!e.quick && e.min != null && +l.floor < e.min) Misses.flag({ kind: 'floor', task: 'Candy Factory', type: 'candy', pred: `floor ${e.med} (bad run ${e.bad}, worst engine run ${e.min}, ${e.n} runs)`, got: `floor ${l.floor}`, team: (e.uids || []).map((u) => { const m = E.read('Game.getMon', null, u); return m ? `${name(m.id)} Lv ${m.level}` : u; }), day: l.day, dayType: l.type, from: e.from });
+        } }
       if (why === 'running') return { state: 'ready', why: null };
       if (why === 'played' && g && (() => { try { return c.last()?.day; } catch { return null; } })() && g.told !== c.last().day) { const l = c.last(); g.told = l.day; Plan.save(); Notify.send('daily', `Candy Factory: floor ${l.floor}`, `Today's ${l.type} run is done${(() => { try { return c.best() ? ` · best ever floor ${c.best()}` : ''; } catch { return ''; } })()}`); }
       if (why === 'played') { const nd = (() => { try { return +E.get('Raids').nextDay(); } catch { return 0; } })(); return { state: 'wait', why: `done today${(() => { try { const l = c.last(); return l ? ` (${Casing.title(String(l.type))} day, floor ${l.floor})` : ''; } catch { return ''; } })()} · next run ${nd ? DexInfo.clock(nd) : 'after the daily reset'}` }; }
@@ -11076,10 +11153,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         const ekey = `${day.day}|${from}`;
         if (est && (!g.eng || g.eng.key !== ekey)) {
           if (safe0(() => Lab.usable()) && !g.engTried?.[ekey]) {
-            if (!cBusy) { cBusy = true; cProg = 'starting'; const tops = est.tops?.length ? est.tops : [est.uids]; (async () => { let r = null; try { r = await engineCheck(tops, from, day); } catch (e) { __h('70-plan-11-candy:eng', e); } finally { cBusy = false; } (g.engTried ||= {})[ekey] = 1; if (r) { g.eng = { key: ekey, day: day.day, type: day.type, from, ...r }; Log.add(`Candy Factory (${day.type}): ${r.teams} teams played in the game's engine (${r.runs} runs) - the best reaches floor ${r.med}, floor ${r.bad} on a bad run`); } Plan.save(); })(); }
+            if (!cBusy) { cBusy = true; cProg = 'starting'; const tops = est.tops?.length ? est.tops : [est.uids]; (async () => { let r = null; try { r = await engineCheck(tops, from, day); } catch (e) { __h('70-plan-11-candy:eng', e); } finally { cBusy = false; } (g.engTried ||= {})[ekey] = 1; if (r) { g.eng = { key: ekey, day: day.day, type: day.type, from, done0: +safe0(() => S().candy.runs) || 0, ...r }; Log.add(`Candy Factory (${day.type}): ${r.teams} teams played in the game's engine (${r.runs} runs) - the best reaches floor ${r.med}, floor ${r.bad} on a bad run`); } Plan.save(); })(); }
             return `checking today's best teams in the game's engine (${cProg})…`;
           }
-          g.eng = { key: ekey, day: day.day, type: day.type, from, quick: true, floors: from + Math.floor(est.floors), uids: est.uids }; Plan.save();
+          g.eng = { key: ekey, day: day.day, type: day.type, from, done0: +safe0(() => S().candy.runs) || 0, quick: true, floors: from + Math.floor(est.floors), uids: est.uids }; Plan.save();
         }
         if (g.eng?.key === ekey && g.eng.uids?.length === uids.length && g.eng.uids.every((u) => E.read('Game.getMon', null, u))) uids = g.eng.uids.slice();
         candyWant = uids; candyNeed = Math.min(size, ranked.length);
@@ -12041,18 +12118,18 @@ const Plan = (() => {
       let uids = (S0.team || []).slice(0, 6), win = null, how = '';
       // a zone (legend / Elite / the World Boss's catch): the zone's own team, and its saved sim with where it came from
       // (3.0 alpha: the saved sims keep .ko, not .final - the odds never showed; the World Boss catch showed the road team)
-      const zoneInfo = (foe) => { const zt = E.read('Game.zoneTeam', [], foe) || []; if (zt.length) uids = zt; const sim = Legends.sims()[foe], ko = sim ? (sim.ko ?? sim.final?.ko) : null; if (ko != null && sim.uids?.join() === zt.join()) { win = ko; how = `${sim.engine ? "the game's engine" : "Mega's own estimate"}, simulated ${DexInfo.clock(+sim.at || Date.now())}${sim.steps ? ` · wins in about ${Math.round(sim.steps * (+E.get('CONFIG')?.STEP_MS || 650) / 1000)} s` : ''}`; } else how = zt.length ? 'the zone team · not simulated yet - Mega simulates it before the first fight' : how; };
+      const zoneInfo = (foe) => { const zt = E.read('Game.zoneTeam', [], foe) || []; if (zt.length) uids = zt; const sim = Legends.sims()[foe], ko = sim ? (sim.ko ?? sim.final?.ko) : null; if (ko != null && sim.uids?.join() === zt.join()) { win = sim.engine ? ko : null; how = `${sim.engine ? "the game's engine" : "not played in the game's engine yet (no prediction)"}, simulated ${DexInfo.clock(+sim.at || Date.now())}${sim.steps ? ` · wins in about ${Math.round(sim.steps * (+E.get('CONFIG')?.STEP_MS || 650) / 1000)} s` : ''}`; } else how = zt.length ? 'the zone team · not simulated yet - Mega simulates it before the first fight' : how; };
       if (g.type === 'legend' || g.type === 'elite') zoneInfo(g.foe);
       // an Elite tier keeps its own simulation (EliteSim, per tier) - not the legendary's catch sim (3.0 beta: Genesect
       // tier 2 said "no simulation for it yet" while its 78% engine sim was right there)
       if (g.type === 'elite') {
         const tier = +(S0.adv?.zone?.tier ?? g.tierAt?.tier ?? 0), r = tier ? EliteSim.get(`L${g.foe}:${tier}`) : null, zt = E.read('Game.zoneTeam', [], g.foe) || [];
-        if (r && typeof r.ko === 'number') { win = r.ko; const same = (r.uids || []).join() === zt.join(); how = `tier ${tier} · ${r.engine ? "the game's engine" : "Mega's own estimate"}, simulated ${DexInfo.clock(+r.at || Date.now())}${same ? '' : ' (for a slightly different team)'}`; }
+        if (r && typeof r.ko === 'number') { win = r.engine ? r.ko : null; const same = (r.uids || []).join() === zt.join(); how = `tier ${tier} · ${r.engine ? "the game's engine" : "not played in the game's engine yet (no prediction)"}, simulated ${DexInfo.clock(+r.at || Date.now())}${same ? '' : ' (for a slightly different team)'}`; }
         else if (tier) how = `tier ${tier} · not simulated yet - Mega simulates it before the first fight`;
       }
       else if (g.type === 'raid' && g.pick) { uids = g.pick.mine || uids; win = g.pick.ko ?? null; how = "the game's engine, with the ally trainers"; }
-      else if (g.type === 'story') { win = g.planWin ?? g.nowWin ?? null; const P = (() => { try { return GymPlan.get(+S0.adv?.chapter); } catch { return null; } })(); how = P ? ((g.planWin != null ? P.plan?.engine : P.now?.engine) ? "the game's engine, Pokémon Center to the leader" : "Mega's own gym estimate") : "Mega's own gym estimate"; } // (3.0 beta: it said "the game's win estimate", but GymPlan is Mega's model)
-      else if (g.type === 'special' && g.boss) { win = g.boss.win; how = "Mega's own estimate for this encounter"; }
+      else if (g.type === 'story') { const P = (() => { try { return GymPlan.get(+S0.adv?.chapter); } catch { return null; } })(), en = P ? (g.planWin != null ? P.plan?.engine : P.now?.engine) : false; win = en ? (g.planWin ?? g.nowWin ?? null) : null; how = en ? "the game's engine, Pokémon Center to the leader" : "not played in the game's engine yet (no prediction)"; } // beta.96: engine numbers only // (3.0 beta: it said "the game's win estimate", but GymPlan is Mega's model)
+      else if (g.type === 'special' && g.boss) { win = g.boss.eng ? g.boss.win : null; how = g.boss.eng ? `the game's engine, Pokémon Center to the encounter (${g.boss.n} runs)` : `no prediction · ${g.boss.engWhy || "not played in the game's engine yet"}`; }
       else if (g.type === 'wboss') { const st = (() => { try { return E.get('WorldBoss').state() || {}; } catch { return {}; } })(); if (st.phase === 'capture') { const z = GoalKit.wbZone(); if (z) zoneInfo(z.id); } else how = "the game's pick - the most damage possible (damage grows with total power)"; }
       else if (g.type === 'tower') { uids = []; how = 'the game fields your whole box, strongest first'; }
       else if (g.type === 'league') { const lg = S0.adv?.league, tier = +(lg?.tier ?? 0), r = lg && tier ? EliteSim.get(`G${g.reg}:${tier}`) : null; if (lg?.team?.length) uids = lg.team.slice(0, 6); if (r && typeof r.ko === 'number') { win = r.ko; how = `tier ${tier} · to win all the fights · the game's engine, simulated ${DexInfo.clock(+r.at || Date.now())}`; } else if (tier) how = `tier ${tier} · not simulated yet`; }
@@ -15341,14 +15418,12 @@ const UgLab = (() => {
     host = document.createElement('div'); host.id = 'mega-uglab';
     const sh = host.attachShadow({ mode: 'open' });
     sh.innerHTML = `<style>${safe(() => UI.css(), '')}
-      .ugl-btn{all:unset;position:fixed;right:12px;bottom:12px;z-index:2147483000;cursor:pointer;background:var(--acc);color:var(--acc-ink);font:800 13px/18px var(--font);padding:7px 12px;border-radius:9px;box-shadow:0 2px 8px #0006}
-      @media (max-width:760px){.ugl-btn{bottom:auto;top:8px}} /* beta.96 (UI Reviewer): on a narrow window Mega's panel fills the bottom - the button moves to the top corner */
-      .ugl-win{position:fixed;right:12px;bottom:52px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.4 var(--font)}
+      .ugl-win{position:fixed;right:12px;bottom:12px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.4 var(--font)}
       .ugl-win[hidden]{display:none}.ugl-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ugl-win .btn.sm.ugl-in{width:auto;flex:none;margin:0}</style>
-      <div class="wrap th-night th-zg"><button class="ugl-btn" data-act="ugl-open">Underground Lab</button><div class="ugl-win" hidden><div class="ugl-top"><button class="btn sm ugl-in" data-act="ugl-close">Close</button></div><div class="ugl-body"></div></div></div>`;
+      <div class="wrap th-night th-zg"><div class="ugl-win" hidden><div class="ugl-top"><button class="btn sm ugl-in" data-act="ugl-close">Close</button></div><div class="ugl-body"></div></div></div>`;
     rootEl = sh;
     sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
-      if (a === 'ugl-open') { open = !open; redraw(); return; } if (a === 'ugl-close') { open = false; redraw(); return; }
+      if (a === 'ugl-close') { open = false; redraw(); return; }
       if (a === 'ugl-q' || a === 'ugl-real') return; act({ ...t.dataset }); });
     sh.addEventListener('input', (e) => { const t = e.target; if (t.dataset?.act === 'ugl-q') { st.q = t.value; clearTimeout(mount.qt); mount.qt = setTimeout(() => redraw(true), 300); } });
     sh.addEventListener('change', (e) => { const t = e.target; if (t.dataset?.act === 'ugl-real') act({ ...t.dataset }, t.value); });
@@ -15363,7 +15438,7 @@ const UgLab = (() => {
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   function boot() { const t = setInterval(() => { if (!Engine.ready()) return; clearInterval(t); try { mount(); } catch (e) { __h('uglab:mount', e); } }, 2000); }
-  return { boot, view, act, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
+  return { boot, view, act, toggle: () => { mount(); open = !open; redraw(); }, get state() { return st; }, get history() { return hist.slice(); }, _play: play, nextBay };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -15496,20 +15571,69 @@ const LmrNext = (() => {
 })();
 
 /* ---------------------------------------------------------------------------------------------
+ * Misses (4.0.0-beta.96, Jimmy 2026-12-17: "if it ever performs way poorer than the sim/prediction, i want it
+ * investigated, fixed, and explained why"). Mega flags a result that is far below the game engine's prediction and keeps
+ * everything needed to find out why (the team, the prediction, the result, the fight record id). A Claude thread reads
+ * them (window.__MEGA.Misses.list(), or Settings › Prediction Misses), finds the cause, fixes it and explains it.
+ * What counts as far below:
+ *   fight   lost a fight the engine gave 80% or more (once per task a day, so a run of losses is one entry)
+ *   floor   Candy Factory: below the worst of the engine's runs; Underground: more than 10% under the engine's bad run
+ * Only engine predictions are checked (there are no others any more). Kept in localStorage mega-misses, last 30.
+ * ------------------------------------------------------------------------------------------- */
+const Misses = (() => {
+  const KEY = 'mega-misses';
+  const list = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch { return []; } };
+  const save = (L) => { try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 30))); } catch (__e) { __h('misses:save', __e); } };
+  const nm = (id) => { try { return Casing.names(Engine.get('Game.DEX')[id].name); } catch { return '#' + id; } };
+  const day = () => new Date().toDateString();
+  function flag(m) {
+    const L = list(), key = `${m.task}|${m.kind}|${day()}`;
+    if (m.kind === 'fight' && L.some((x) => x.key === key)) return false;
+    const e = { key, at: Date.now(), status: 'to investigate', ...m };
+    L.unshift(e); save(L);
+    try { Log.add(`Prediction miss: ${m.task} - predicted ${m.pred}, got ${m.got}. Mega saved the details for Claude to investigate.`); } catch (__e) { __h('misses:log', __e); }
+    try { Notify.send('problem', `Prediction miss: ${m.task}`, `Predicted ${m.pred}, got ${m.got}. Details saved in Settings › Prediction Misses for Claude to investigate.`); } catch (__e) { __h('misses:notify', __e); }
+    return true;
+  }
+  // a lost fight: the running task for that foe, and the engine's number behind its prediction
+  function fight(f, foe) {
+    const goals = (Plan.goals || []).filter((g) => !g.done && (foe == null || +g.foe === +foe || g.type === 'story' || g.type === 'league' || g.type === 'raid' || g.type === 'fete15' || g.type === 'wboss'));
+    const g = goals.find((x) => safe0(() => Plan.live(x.id)?.state) === 'running') || null;
+    if (!g) return false;
+    const p = safe0(() => Predict.num(g)); if (!p || !(p.ko >= 0.8)) return false;
+    return flag({ kind: 'fight', task: Plan.label(g), type: g.type, pred: `${Math.round(p.ko * 100)}% win${p.what ? ' (' + p.what + ')' : ''}${p.n ? `, ${p.n} engine fights` : ''}`, got: 'lost',
+      team: (f.team || []).map((t) => `${nm(t.id)} Lv ${t.level}${t.rank ? ' R' + t.rank : ''}`), foe: foe != null ? nm(foe) : f.trainer || null, fightId: f.id || null, tier: f.elite || null });
+  }
+  const safe0 = (fn) => { try { return fn(); } catch { return null; } };
+  function view(esc) {
+    const L = list();
+    let h = `<div class="card"><h3>Prediction Misses</h3><div class="dim" style="font-size:var(--t-s)">Runs that did far worse than the game engine predicted, kept with the team so Claude can find the cause.</div><details style="margin-top:4px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">A miss is a lost fight the engine gave 80% or more (one per task a day), a Candy Factory floor below every one of its engine runs, or an Underground floor more than 10% under its bad run. Each is kept with its team, the prediction and the result, and you get a phone alert.</div></details>`;
+    if (!L.length) return h + `<div style="margin-top:6px">None so far.</div></div>`;
+    for (const m of L.slice(0, 10)) h += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><b>${esc(m.task)}</b> <span class="dim">· ${esc(new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${esc(m.status)}</span><div>Predicted ${esc(m.pred)} · got ${esc(m.got)}</div>${m.team?.length ? `<div class="dim" style="font-size:var(--t-s)">Team: ${esc(m.team.join(', '))}</div>` : ''}${m.why ? `<div class="dim" style="font-size:var(--t-s)">${esc(m.why)}</div>` : ''}</div>`;
+    return h + '</div>';
+  }
+  function setStatus(at, status, why) { const L = list(), m = L.find((x) => x.at === +at); if (!m) return false; m.status = status; if (why) m.why = why; save(L); return true; }
+  try { Recorder.onFight((f) => { if (f.outcome === 'wipe' && !f.replay) fight(f, f.foeId); }); } catch (__e) { __h('misses:hook', __e); }
+  return { list, flag, fight, view, setStatus };
+})();
+
+/* ---------------------------------------------------------------------------------------------
  * Predict (4.0.0-beta.96, Jimmy tapped "Whole plan, every task"): one prediction line per Queue task, always in the same
  * form, and always saying where the number comes from:
  *   floor tasks  "Expected floor 84 (bad run 78) · game engine, 100 runs"
  *   fight tasks  "Clears: yes, 92% win · game engine, 240 fights"   (yes = 50% or better)
  *   others       "No prediction · <why>"
  * Every number is read from what the tasks already simulated (nothing is simulated here). "game engine" = the game's own
- * code playing the fight or run (the sealed copy or a sandboxed copy of the save); "Mega's own model" = Mega's quick
- * damage math, shown only where the game's engine can't play that fight yet. The Battle Tower is never simulated.
+ * code playing the fight or run (the sealed copy or a sandboxed copy of the save). Jimmy 2026-12-17: "i want all predictions
+ * to come straight from the game engine" - a number from Mega's own quick math is never shown as a prediction; until the
+ * engine has played it the line says "No prediction yet" and why. The Battle Tower is never simulated (Jimmy's rule).
  * ------------------------------------------------------------------------------------------- */
 const Predict = (() => {
   const E = Engine, safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
   const pct = (x) => Math.round((+x || 0) * 100);
-  const src = (eng, n, unit) => (eng ? `game engine${n ? `, ${n} ${unit}` : ''}` : `Mega's own model, not the game engine${n ? ` (${n} ${unit})` : ''}`);
-  const clears = (ko, eng, n, pre = '') => `${pre}Clears: ${ko >= 0.5 ? 'yes' : 'no'}, ${pct(ko)}% win · ${src(eng, n, 'fights')}`;
+  const src = (n, unit) => `game engine${n ? `, ${n} ${unit}` : ''}`;
+  const NOT_ENG = 'not played in the game\'s engine yet';
+  const clears = (ko, eng, n, pre = '') => (eng ? `${pre}Clears: ${ko >= 0.5 ? 'yes' : 'no'}, ${pct(ko)}% win · ${src(n, 'fights')}` : `${pre}No prediction yet · ${NOT_ENG}`);
   const none = (why) => `No prediction · ${why}`;
   const fromLegends = (id, pre = '') => { const s = safe(() => Legends.sims()[+id], null); return s && s.ko != null ? clears(s.ko, !!s.engine, s.rounds, pre) : null; };
   const TIER = { 7: 'Capture', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny stage' };
@@ -15537,7 +15661,7 @@ const Predict = (() => {
     raid: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null, 'Today\'s raid: ') : none('simulated when today\'s raid is drawn')),
     fete15: (g) => (g.pick && g.pick.ko != null ? clears(g.pick.ko, !!g.pick.engine, g.pick.engine ? 100 : null) : none('simulated when its raid opens')),
     story: (g) => (g.nowWin != null ? clears(g.nowWin, !!g.nowEng, null, 'Next gym: ') : none('the gym is simulated once the team is planned')),
-    special: (g) => (g.boss && g.boss.win != null ? clears(g.boss.win, false, null) + ' (the game\'s engine can\'t start this fight outside its chapter yet)' : none('simulated when the encounter is found')),
+    special: (g) => (g.boss && g.boss.eng ? clears(g.boss.win, true, g.boss.n) : g.boss && g.boss.eng === false ? `No prediction yet · the game's engine couldn't play it: ${g.boss.engWhy || 'unknown reason'}` : none('played in the game\'s engine, Pokémon Center to the encounter, when it\'s this task\'s turn')),
     tower: () => none('the Battle Tower is never simulated (your rule)'),
     lmraid: () => none('the week\'s Elite task shows its own; next week\'s stages are in Sim › Legendary Mega Raid'),
     chroma: () => none('each shiny raid it adds shows its own'),
@@ -15556,11 +15680,23 @@ const Predict = (() => {
     souls: () => none('a collection task'),
     breed: () => none('Day Care eggs, no fight to win'),
   };
+  // the engine's win chance behind a fight task's line, or null (used by Misses to catch a loss the engine called likely)
+  function num(g) {
+    const t = g?.type, L = (id) => { const x = safe(() => Legends.sims()[+id], null); return x && x.engine && x.ko != null ? { ko: x.ko, n: x.rounds } : null; };
+    if (t === 'elite') { const k = safe(() => GoalTypes.elite.simKey(g), null), x = k && safe(() => EliteSim.get(k.key), null); return x && x.engine && x.ko != null ? { ko: x.ko, n: x.n, what: TIER[k.next] || 'tier ' + k.next } : null; }
+    if (t === 'league') { const lg = safe(() => E.get('Game.S').adv.league, null), tier = +(lg?.tier || 0) || (+safe(() => E.get('LegendZones').leagueBest(g.reg), 0) || 0) + 1, x = safe(() => EliteSim.get(`G${g.reg}:${tier}`), null); return x && x.engine && x.ko != null ? { ko: x.ko, what: 'tier ' + tier } : null; }
+    if (t === 'legend' || t === 'roam') return L(g.foe);
+    if (t === 'wboss') { const z = safe(() => GoalKit.wbZone(), null); return z ? L(z.id) : null; }
+    if (t === 'raid' || t === 'fete15') return g.pick && g.pick.engine && g.pick.ko != null ? { ko: g.pick.ko, n: 100 } : null;
+    if (t === 'story') return g.nowEng && g.nowWin != null ? { ko: g.nowWin, what: 'next gym' } : null;
+    if (t === 'special') return g.boss && g.boss.eng ? { ko: g.boss.win, n: g.boss.n } : null;
+    return null;
+  }
   function line(g) { const f = R[g?.type]; let t = null; try { t = f ? f(g) : null; } catch (__e) { __h('predict:' + g?.type, __e); } return t || none('this kind of task has no simulation'); }
-  return { line };
+  return { line, num };
 })();
 
-window.__MEGA = { VERSION, Predict, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, Predict, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
