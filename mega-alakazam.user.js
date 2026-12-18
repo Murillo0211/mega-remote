@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.113
+// @version      4.0.0-beta.114
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.113';
+const VERSION = '4.0.0-beta.114';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4157,7 +4157,7 @@ const NeedCard = (() => {
 // Underground settings: where a run starts and what it's after (used on the add form and on the goal itself)
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
-  return `<select class="sel" data-act="${actFrom}"${d}><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' ? 'selected' : ''}>Start at floor ${f}</option>`).join('')}</select>`
+  return `<select class="sel" data-act="${actFrom}"${d}><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
     + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
@@ -4335,7 +4335,7 @@ Views.queue = (w, ui, esc) => {
       ${g.type === 'under' ? `<div class="qx">${ugSelects(g.from ?? 1, g.aim || 'deep', (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })(), 'ug-from', 'ug-aim', g.id)}</div>` : ''}
       ${g.type === 'discord' && ['xp', 'mix', 'axsiom'].includes(g.spot) ? `<div class="qx"><select class="sel" data-act="disc-carrier" data-id="${g.id}"><option value="">Carrier: the fastest (Mega picks)</option>${(GoalTypes.carrierChoices?.() || []).map((c) => `<option value="${c.uid}" ${g.carrier === c.uid ? 'selected' : ''}>Carrier: ${esc(c.name)}</option>`).join('')}</select></div>` : ''}
       <div class="qact"><button data-act="g-top" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Top</button><button data-act="g-up" data-id="${g.id}" ${i === 0 ? 'disabled' : ''}>Up</button><button data-act="g-down" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Down</button><button data-act="g-bottom" data-id="${g.id}" ${i === open.length - 1 ? 'disabled' : ''}>Bottom</button><button data-act="g-pause" data-id="${g.id}">${g.paused ? 'Resume' : 'Pause'}</button>${g.type === 'under' ? `<button data-act="ug-preview" data-id="${g.id}">Preview Team</button>` : ''}${g.type === 'raid' ? '<button data-act="m-raid-repick">Re-pick Team</button>' : ''}${/zone 3 times|try anyway/.test(L.why || '') ? `<button data-act="g-retry" data-id="${g.id}">${/try anyway/.test(L.why || '') ? 'Try anyway' : 'Try again'}</button>` : ''}<button class="rm" data-act="g-del" data-id="${g.id}">Remove</button></div>
-      ${g.type === 'under' && g.preview && !g.preview.busy ? `<p class="qd ${g.preview.error ? 'warn' : ''}">${g.preview.error ? esc(g.preview.error) : `Would send ${esc(g.preview.team.join(', '))} from floor ${g.preview.from}: about floor ${g.preview.floors}, ₽${(g.preview.value || 0).toLocaleString()} of loot`}</p>` : ''}</li>`;
+      ${g.type === 'under' && g.preview && !g.preview.busy ? `<p class="qd ${g.preview.error ? 'warn' : ''}">${g.preview.error ? esc(g.preview.error) : `Would send ${esc(g.preview.team.join(', '))} from floor ${g.preview.from}: about floor ${g.preview.floors}${g.preview.risky ? ' (Risky: runs vary a lot)' : ''}, about ${(g.preview.value || 0).toLocaleString()} Shards' worth of loot a run${g.preview.why ? ` · start floor ${g.preview.from}: ${esc(g.preview.why)}` : ''}`}</p>` : ''}</li>`;
   });
   if (foldOpen) h += `</ol></details></li>`;
   for (const g of done.slice(0, 10)) h += `<li class="qjob"><div class="qjh"><span class="qpos">✔</span><strong>${esc(Plan.label(g))}</strong><span class="qst run">Done</span></div><p class="qd">${new Date(g.done).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p></li>`;
@@ -10625,25 +10625,37 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // One expedition by the game's own simulation. r.floors is the floor it reached (floors below the start count as
   // passed: a team that starts at 100 and loses to that floor's guard reads 99 with nothing earned), r.loot one list
   // per floor. Mega used to add the start floor on top (99 + 99 = "floor 198") - fixed.
-  const LOOT_V = { shards: 400, geode: 2500, plate: 8000, fossil: 3000, item: 600 }; // rough ₽ worth, for "most loot"
   // runs = 2 while searching (fast); the finalists get FINAL_RUNS and are judged on a BAD run, not the average
   // (Jimmy 2026-11-22: estimates ran ~13 floors high - 5 of 10 teams stopped at 99, in front of floor 100's guard).
   // With: deep / cleared = the 25th percentile (one run in four does worse), med = the middle run.
   // 4.0.0-beta.95 (Jimmy tapped "Fix both, then go deep"): Deepest Floor plays 6 finalists x 40 runs (most loot stays 4 x 12)
-  const FINAL_RUNS = 12, FINALISTS = 4, DEEP_RUNS = 40, DEEP_FINALISTS = 6, CONFIRM_RUNS = 100;
+  // beta.114 (Game Reader, Dec 18: real runs spread ~25% for strong teams, ~50% for mixed ones, while Mega's "bad run" was
+  // only 5-8% under its guess): finalists play 20 runs, the guess is the middle run and the bad run is the 10th percentile
+  // (1 run in 10 does worse); a bad run under 75% of the middle run's floors is shown as risky
+  const FINAL_RUNS = 20, FINALISTS = 4, DEEP_RUNS = 40, DEEP_FINALISTS = 6, CONFIRM_RUNS = 100, BAD_Q = 0.1;
+  // beta.114: loot valued in Shards the way the loot log does (UgLoot): Shards + P/5,000 + each geode at half its gem price
+  // (CONFIG.UNDERGROUND.GEM_PRICE) + a Rare Candy 20. Before, 1 P counted 1 and 1 Shard only 400 P (LOOT_V), so money
+  // outweighed Shards ~12x and start floors were compared on money. Summed by the game's own lootSum when it's there.
+  const lootShards = (r) => {
+    const P = E.get('CONFIG')?.UNDERGROUND?.GEM_PRICE || [100, 170, 340, 1000, 5000];
+    let L = null; try { L = U().lootSum(null, r.floors, r.loot); } catch { L = null; }
+    if (!L) { L = { shards: 0, money: 0, geodes: [0, 0, 0, 0, 0], items: {} }; for (const f of r?.loot || []) for (const x of f || []) { const n = x.n == null ? 1 : +x.n || 0; if (x.k === 'money') L.money += +x.n || 0; else if (x.k === 'shards') L.shards += +x.n || 0; else if (x.k === 'geode') L.geodes[+x.t || 0] += n; else if (x.k === 'item' && x.id) L.items[x.id] = (L.items[x.id] || 0) + n; } }
+    const geo = (L.geodes || []).reduce((a, x, t) => a + (+x || 0) * (+P[t] || 0) / 2, 0);
+    return (+L.shards || 0) + (+L.money || 0) / 5000 + geo + (+(L.items || {})['rare-candy'] || 0) * 20;
+  };
   const q = (a, p) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; };
   async function depth(team, theme, from, runs = 2) {
     const deeps = [], cls = []; let value = 0;
     for (let i = 0; i < runs; i++) {
       const r = await U().simulate(team, theme, from);
       const fl = +r?.floors || 0; deeps.push(fl); cls.push(Math.max(0, fl - (from - 1)));
-      for (const f of r?.loot || []) for (const x of f || []) value += x.k === 'money' ? +x.n || 0 : x.k === 'shards' ? (+x.n || 0) * LOOT_V.shards : LOOT_V[x.k] || 0;
+      try { value += lootShards(r || {}); } catch (__e) { __h('ug:loot', __e); }
       await new Promise((x) => setTimeout(x, 0));
     }
     const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
-    return runs >= 4
-      ? { deep: q(deeps, 0.25), cleared: q(cls, 0.25), value: value / runs, med: q(deeps, 0.5), runs }
-      : { deep: avg(deeps), cleared: avg(cls), value: value / runs, med: avg(deeps), runs };
+    if (runs < 4) return { deep: avg(deeps), cleared: avg(cls), value: value / runs, med: avg(deeps), runs };
+    const cMed = q(cls, 0.5), cBad = q(cls, BAD_Q);
+    return { deep: q(deeps, BAD_Q), cleared: cBad, value: value / runs, med: q(deeps, 0.5), runs, risky: cMed > 0 && cBad < 0.75 * cMed };
   }
   // what the goal is after: the deepest floor (raises your record, which opens higher start floors and better loot
   // bands) or the most loot this run
@@ -10652,7 +10664,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   const record = () => { try { return +U().best() || 0; } catch { return 0; } };
   // beta.95: "Deepest" = the highest floor reached (a bad run's, 1 in 4 does worse, once the finalists are played) and
   // nothing else - before, floors past the record counted first and floors cleared broke ties, so a lower start could win
-  const scoreOf = (d, aim) => (d.cleared < 1 ? -1e9 + d.cleared : aim === 'loot' ? d.value + d.deep : d.deep * 1000 + d.cleared + d.value / 1e9);
+  const scoreOf = (d, aim) => (d.cleared < 1 ? -1e9 + d.cleared : aim === 'loot' ? d.value + d.deep / 1e4 : d.deep * 1000 + d.cleared + d.value / 1e9);
   // the Pokémon worth trying for this bay: the strongest, plus the best against the theme's types and the guards of
   // the floors the run starts at (a guard every GUARD_EVERY floors, x GUARD_MULT strength - the start floor's
   // guard is the first wall: a plain Lv 100 team lost to it on floor 100)
@@ -10758,20 +10770,29 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     if (fin) { team = fin.t; bestD = fin.d; }
     if (confirm) bestD = await depth(team, theme, from, CONFIRM_RUNS); // beta.96: the number shown comes from 100 runs of the team that is sent
     const gs = new Set(guide.map((m) => m.uid));
-    return { uids: team.map((m) => m.uid), guide: team.filter((m) => gs.has(m.uid)).length, floors: Math.round(bestD.med ?? bestD.deep), low: Math.round(bestD.deep), cleared: Math.round(bestD.cleared), value: Math.round(bestD.value), runs: bestD.runs, from, theme: themeName(theme) };
+    return { uids: team.map((m) => m.uid), guide: team.filter((m) => gs.has(m.uid)).length, floors: Math.round(bestD.med ?? bestD.deep), low: Math.round(bestD.deep), cleared: Math.round(bestD.cleared), value: Math.round(bestD.value), runs: bestD.runs, risky: !!bestD.risky, from, theme: themeName(theme) };
   }
   // "Best (auto)": a team for each start floor the game offers, keep the one that does best for the aim
-  async function ugPickAuto(bay, taken, aim) {
-    const starts = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })();
-    let win = null;
+  // beta.114 (Jimmy tapped "Start weaker teams lower", Dec 18: two weaker teams sent from floor 150 lasted 8 and 36 min for
+  // ~550 Shards' worth each, while strong teams from floors 1-75 brought 2,000-6,400): each team's start floor is the one
+  // where the engine gives it the most loot per run (in Shards). With Deepest Floor, a team the engine says passes your
+  // record on a bad run still takes the start that goes deepest; every other team starts where its loot is best.
+  // A picked start floor (not "best") is the highest start Mega may use; lower ones are tried too.
+  async function ugPickAuto(bay, taken, aim, top = Infinity) {
+    const all = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })();
+    const starts = all.filter((f) => f <= top).length ? all.filter((f) => f <= top) : [Math.min(...all)];
+    const rec = record(), tried = [];
     for (const f of starts) {
       ugStatus = `trying a start at floor ${f} (${starts.length} start floors)…`;
       const r = await ugPick(bay, f, taken, aim, false); if (r.error) return r;
-      const v = scoreOf({ deep: r.low ?? r.floors, cleared: r.cleared, value: r.value }, aim);
-      if (!win || v > win.v) win = { ...r, v };
+      if (r.cleared >= 1) tried.push(r);
     }
-    if (win && win.cleared < 1) return { error: 'no start floor where a free team clears even one floor' };
-    if (win) { ugStatus = 'playing the chosen team 100 more times…'; const th = U().theme(bay), tm = win.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean); if (tm.length === win.uids.length) { const d = await depth(tm, th, win.from, CONFIRM_RUNS); win.floors = Math.round(d.med); win.low = Math.round(d.deep); win.cleared = Math.round(d.cleared); win.runs = d.runs; } }
+    if (!tried.length) return { error: 'no start floor where a free team clears even one floor' };
+    const byLoot = (a, b) => (b.value - a.value) || ((b.low ?? b.floors) - (a.low ?? a.floors));
+    const pushers = aim === 'deep' ? tried.filter((r) => (r.low ?? r.floors) > rec) : [];
+    let win = pushers.length ? pushers.sort((a, b) => (b.low ?? b.floors) - (a.low ?? a.floors) || byLoot(a, b))[0] : tried.slice().sort(byLoot)[0];
+    win = { ...win, why: pushers.length ? `passes your record (floor ${rec}) on a bad run` : `most loot a run (about ${Math.round(win.value).toLocaleString()} Shards' worth)${tried.length > 1 ? ` of ${tried.length} start floors` : ''}` };
+    if (win) { ugStatus = 'playing the chosen team 100 more times…'; const th = U().theme(bay), tm = win.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean); if (tm.length === win.uids.length) { const d = await depth(tm, th, win.from, CONFIRM_RUNS); win.floors = Math.round(d.med); win.low = Math.round(d.deep); win.cleared = Math.round(d.cleared); win.value = Math.round(d.value); win.risky = !!d.risky; win.runs = d.runs; } }
     return win;
   }
 
@@ -10780,7 +10801,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   setTimeout(() => { try { if (!UG_DEEP_ONCE || localStorage.getItem('mega-ug-deep95') === '1') return; localStorage.setItem('mega-ug-deep95', '1'); const gs = Plan.goals.filter((g) => !g.done && g.type === 'under' && g.aim === 'loot'); if (!gs.length) return; for (const g of gs) g.aim = 'deep'; Plan.save(); Log.add('Underground: aim switched to Deepest Floor (Jimmy\'s tap on the beta.95 card)'); } catch (__e) { __h('70-plan-under:deep95', __e); } }, 20_000);
   const under = {
     uses: 'background',
-    label: (g) => `Underground · ${g.from === 'auto' ? 'best start floor' : 'from floor ' + (g.from || 1)} · ${g.aim === 'loot' ? 'most loot' : 'deepest floor'}`,
+    label: (g) => `Underground · ${g.from === 'auto' ? 'best start floor' : 'start up to floor ' + (g.from || 1)} · ${g.aim === 'loot' ? 'most loot' : 'deepest floor'}`,
     sprite: () => null,
     check(g) {
       if (!E.read('Underground.unlocked', false)) return { state: 'wait', why: 'the Underground is not open yet' };
@@ -10849,7 +10870,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
             }
           }
           if (!pl || pl.sig !== sig || pl.uids.some((x) => taken.has(x))) {
-            const r = (auto ? await ugPickAuto(bay, taken, aim) : await ugPick(bay, from, taken, aim)) || { error: 'no team found' };
+            const r = (auto ? await ugPickAuto(bay, taken, aim) : await ugPickAuto(bay, taken, aim, from)) || { error: 'no team found' }; // beta.114: a picked floor is the highest start
             if (r.error) { ugStatus = r.error; return; }
             pl = ugPlans[bay] = { sig, ...r };
           }
@@ -10865,8 +10886,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           if (res?.error) { Log.add(`Underground bay ${bay + 1}: the game said "${res.error}"`); delete ugPlans[bay]; ugStatus = 'could not send: ' + res.error; return; }
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:242', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:243', __e); }
-          Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (${pl.cleared}+ floors cleared, about ₽${pl.value.toLocaleString()} worth of loot) by the game's own simulation`);
-          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, theme: pl.theme, runs: pl.runs || null };
+          Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (1 in 10 does worse; ${pl.cleared}+ floors cleared, about ${(+pl.value || 0).toLocaleString()} Shards' worth of loot${pl.risky ? '; risky: runs vary a lot' : ''})${pl.why ? ` · start floor ${pl.from}: ${pl.why}` : ''} · game engine, ${pl.runs || 20} runs`);
+          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, value: pl.value, risky: !!pl.risky, why: pl.why || null, theme: pl.theme, runs: pl.runs || null };
           (g.bays ||= {})[bay] = { ...g.lastSend, uids: pl.uids.slice() }; Plan.save(); // the Underground card on Now shows it per bay
           if (pl.booked) { saveBook(null); Log.add('Underground: your booked team is on its way'); }
           delete ugPlans[bay];
@@ -10890,8 +10911,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const aim = g.aim === 'loot' ? 'loot' : 'deep';
       const st = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })();
       const from = g.from === 'auto' ? null : st.includes(+g.from || 1) ? +g.from || 1 : 1; // the same fallback the real send uses
-      const r = from ? await ugPick(0, from, new Set(), aim) : await ugPickAuto(0, new Set(), aim);
-      g.preview = !r || r.error ? { error: r?.error || 'no team found', at: Date.now() } : { at: Date.now(), guide: r.guide || 0, from: r.from, floors: r.floors, low: r.low, cleared: r.cleared, value: r.value, runs: r.runs || null, theme: r.theme, team: r.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)) };
+      const r = await ugPickAuto(0, new Set(), aim, from || Infinity); // beta.114: same choice as the real send
+      g.preview = !r || r.error ? { error: r?.error || 'no team found', at: Date.now() } : { at: Date.now(), guide: r.guide || 0, from: r.from, floors: r.floors, low: r.low, cleared: r.cleared, value: r.value, risky: !!r.risky, why: r.why || null, runs: r.runs || null, theme: r.theme, team: r.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)) };
     } catch (e) { g.preview = { error: e?.message || String(e), at: Date.now() }; } finally { pvBusy = false; ugBusy = false; ugStatus = keepStatus; Plan.save(); }
     return g.preview;
   }
@@ -16390,7 +16411,7 @@ const Predict = (() => {
     under: (g) => {
       const p = g.lastSend && Date.now() - g.lastSend.at < 36 * 3600_000 ? g.lastSend : g.preview && !g.preview.error && !g.preview.busy ? g.preview : null;
       if (!p) return none('worked out when a bay is free (the game\'s own expedition simulation)');
-      return `Expected floor ${p.floors} (bad run ${p.low ?? p.floors}) from floor ${p.from} · game engine, ${p.runs || 12} runs${p === g.lastSend ? ' · the team sent last' : ' · preview'}`;
+      return `Expected floor ${p.floors} (bad run ${p.low ?? p.floors})${p.risky ? ' · Risky: runs vary a lot' : ''} from floor ${p.from}${p.value != null ? ` · about ${(+p.value).toLocaleString()} Shards' worth a run` : ''} · game engine, ${p.runs || 12} runs${p === g.lastSend ? ' · the team sent last' : ' · preview'}`;
     },
     elite: (g) => {
       const k = safe(() => GoalTypes.elite.simKey(g), null); if (!k) return none('every tier is done');
