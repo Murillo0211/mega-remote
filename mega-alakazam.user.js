@@ -7472,7 +7472,8 @@ const DcCycle = (() => {
   // Jimmy's rule: a spend needs his OK on the Mac AND on the phone - the standing OK turns on once both confirmed
   function tap(checked, dev) {
     if (!checked) { setOn(false); return 'ok'; }
-    if (dev === 'phone') st.okPhone = true; else st.okMac = true;
+    // beta.112 (Jimmy: "Just need to either tap on the phone or Mac, not both"): one confirm, on either device, turns it on
+    st.okMac = true; st.okPhone = true;
     if (st.okMac && st.okPhone) setOn(true); else {
       save(); Log.add(`Day Care Auto-Cycle: confirmed on the ${dev === 'phone' ? 'phone' : 'Mac'} - waiting for the ${dev === 'phone' ? 'Mac' : 'phone'}`);
       // beta.108 (Jimmy: "keeps unchecking itself"): it was half on - tell the phone it's waiting there
@@ -7481,7 +7482,7 @@ const DcCycle = (() => {
     return 'ok';
   }
   function setOn(on) {
-    st.on = !!on; if (!on) { st.okMac = false; st.okPhone = false; } save(); Log.add(`Day Care Auto-Cycle ${on ? 'on (confirmed on the Mac and the phone: standing OK for incubator berries)' : 'off'}`);
+    st.on = !!on; if (!on) { st.okMac = false; st.okPhone = false; } save(); Log.add(`Day Care Auto-Cycle ${on ? 'on (you confirmed: standing OK for incubator berries)' : 'off'}`);
     if (!on && st.boarded.length) { const t = unboard('Auto-Cycle turned off'); if (t) log(t); }
     if (on) setTimeout(() => tick(), 500);
   }
@@ -7492,20 +7493,20 @@ const DcCycle = (() => {
     // beta.108 (Jimmy: "keeps unchecking itself"): half on (one device confirmed) used to draw an empty box. Now each device says
     // which one it's waiting for; the device that already confirmed shows the box ticked (greyed) until the other one confirms.
     const onPh = safe(() => UI.onPhone(), false), here = onPh ? 'phone' : 'Mac', there = onPh ? 'Mac' : 'phone';
-    const half = !st.on && (st.okMac || st.okPhone), mine = half && (onPh ? st.okPhone : st.okMac);
+    const half = false, mine = half && (onPh ? st.okPhone : st.okMac);
     const pend = half ? `Half on · waiting for the ${st.okMac ? 'phone' : 'Mac'}` : '';
     const halfBox = !half ? '' : mine
       ? `Half on: confirmed on this ${here}. Tick Auto-Cycle on the ${there} ${onPh ? '(Mega › Day Care tab) to finish' : '(Helper › Day Care) to finish; an alert was sent'}. Berries aren't used until then.`
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : eggs >= c ? `Incubator full (${eggs} of ${c}) · the shinies go in again when an egg is ready` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : `${c - eggs} free incubator slot${c - eggs === 1 ? '' : 's'} · boards on the next check (every 30 s)`;
     const plain = safe(() => plainLayers(), []);
-    const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It needs this OK on the Mac and on the phone. Turn it off anytime.';
+    const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. Turn it off anytime.';
     const nextL = pk.filter((p) => p.m && !p.why && !p.inCare).slice(0, Math.max(1, sl - 1)).map((p) => nm(p.m));
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
     let h = `<div class="card"><h3>Day Care Auto-Cycle</h3><div class="dim" style="font-size:var(--t-s)">Boards your priority shinies, fills the incubator, then takes them back out for raids.</div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> Auto-Cycle${half && !mine ? ` <b>· tick to confirm on this ${here}</b>` : ''}</label>
       ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)} <button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:4px 0 0">Cancel</button></div>` : ''}
-      <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On means Mega may use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It turns on once you confirm on the Mac and on the phone.</div>
+      <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On means Mega may use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It asks you to confirm first (on the Mac or the phone).</div>
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
       <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
       <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
@@ -16369,18 +16370,15 @@ const ElitePrep = (() => {
   const kOf = (b) => `${b.boss}:${b.team}`;
   const has = (boss, team) => list.some((b) => String(b.boss) === String(boss) && b.team === team);
   const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
-  // Candy Up needs Jimmy's OK on the Mac AND on the phone (UI Reviewer, beta.106): the first confirm waits for the other
+  // (beta.106-111 waited for a second confirm on the other device; Jimmy dropped that rule Dec 18 - cand stays null)
+  // was: Candy Up needs Jimmy's OK on the Mac AND on the phone (UI Reviewer, beta.106): the first confirm waits for the other
   // device for 10 minutes; the plan fed is the one confirmed (CandyUp.feed checks it still reaches that level)
   // beta.112: one pending two-device OK at a time, for Candy Up, Rank Up, Candy Up All and Rank Up All (key says which)
   let cand = null; const CAND_MS = 10 * 60_000;
   const candNow = (key) => cand && cand.uid === key && Date.now() - cand.at < CAND_MS ? cand : null;
   const EP = { ep: true }; // the Elite Prep candy plan: never past Lv 100; Rare Candy only Lv 90-99 at Rank IV-V
-  function twoOk(key, sig, phone, label, run) {
-    if (!candNow(key) || cand.sig !== sig) cand = { uid: key, sig, mac: false, phone: false, at: Date.now() };
-    cand[phone ? 'phone' : 'mac'] = true;
-    if (!(cand.mac && cand.phone)) { Log.add(`${label}: confirmed on the ${phone ? 'phone' : 'Mac'} - waiting for the ${phone ? 'Mac' : 'phone'}`); return; }
-    cand = null; run();
-  }
+  // beta.112 (Jimmy: "Just need to either tap on the phone or Mac, not both"): your tap + confirm on either device spends
+  function twoOk(key, sig, phone, label, run) { cand = null; run(); }
   function candyOk(uid, sig, phone) {
     twoOk(uid, sig, phone, 'Candy Up', () => { const r = safe(() => CandyUp.feed(uid, sig, EP), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) Log.add('Candy Up: ' + r.why); });
   }
@@ -16388,14 +16386,16 @@ const ElitePrep = (() => {
   function rankPick(m) {
     const ro = safe(() => E.get('Underground').rankOf(m), null); if (!ro || ro.why) return null;
     const k = (ro.kinds || []).find((x) => x.have >= ro.need); if (!k) return { ro, k: null };
-    return { ro, k, split: `${k.key}=${ro.need}`, txt: `${ro.need} ${safe(() => GemFocus.label(k.key), k.key)}${ro.need === 1 ? '' : 's'}` };
+    const tc = (t) => String(t).replace(/\b\w/g, (c) => c.toUpperCase()), type = tc(String(k.key).split(':')[0]), full = tc(safe(() => GemFocus.label(k.key), k.key)).replace(/s$/, '');
+    // button: "5 Dragon Gems"; confirm: with the tier ("5 Uncommon Dragon Gems")
+    return { ro, k, split: `${k.key}=${ro.need}`, txt: `${ro.need} ${type} Gem${ro.need === 1 ? '' : 's'}`, full: `${ro.need} ${full}${ro.need === 1 ? '' : 's'}` };
   }
   function rankNow(uid, sig) {
     const m = E.read('Game.getMon', null, uid), U = E.get('Underground'); if (!m || !U) return 'that Pokémon is gone';
     const [rk, sp] = String(sig).split('|'), i = sp.lastIndexOf('='), split = { [sp.slice(0, i)]: +sp.slice(i + 1) };
     if (+rk !== (+m.rank || 0) || (+m.level || 0) < 100 || !safe(() => U.rankSplit(m, split), null)) return `${nm(m.id)}: its rank, level or your gems changed - nothing spent, check Elite Prep`;
     const r = safe(() => U.rankUp(m.uid, split), null); if (!r) return `the game said no to ranking up ${nm(m.id)}`;
-    Log.add(`Elite Prep (your tap, Mac and phone): ranked up ${nm(m.id)} to Rank ${ROM[r.rank] || r.rank} with ${Object.entries(split).map(([k, n]) => `${n} ${safe(() => GemFocus.label(k), k)}`).join(' + ')} (back to Lv 5)`);
+    Log.add(`Elite Prep (your tap): ranked up ${nm(m.id)} to Rank ${r.rank} with ${Object.entries(split).map(([k, n]) => `${n} ${safe(() => GemFocus.label(k), k)}`).join(' + ')} (back to Lv 5)`);
     safe(() => freshRanked(m.uid)); return '';
   }
   // the Rank-Up Round (Jimmy: "I wait until 3pm because they won't hit level 100 before then. So I just candies and then
@@ -16423,7 +16423,7 @@ const ElitePrep = (() => {
     if (!list.length || !safe(() => E.ready(), false)) return;
     let t = {}; try { t = JSON.parse(localStorage.getItem(TOLD) || '{}') || {}; } catch { t = {}; }
     const R = round(), keep = {}; let ch = false;
-    for (const x of R.rs) { const k = `${x.m.uid}:${+x.m.rank || 0}`; keep[k] = 1; if (!t[k]) { ch = true; safe(() => Notify.send('ready', `Elite Prep: ${nm(x.m.id)}${x.m.shiny ? ' ✨' : ''} is Lv 100`, `Rank Up to Rank ${ROM[(+x.m.rank || 0) + 1]} with ${x.pk.txt}: tap Rank Up in Elite Prep (Mac or Helper), then confirm on the Mac and the phone.`)); } }
+    for (const x of R.rs) { const k = `${x.m.uid}:${+x.m.rank || 0}`; keep[k] = 1; if (!t[k]) { ch = true; safe(() => Notify.send('ready', `Elite Prep: ${nm(x.m.id)}${x.m.shiny ? ' ✨' : ''} is Lv 100`, `Rank Up to ${(+x.m.rank || 0) + 1} with ${x.pk.txt}: tap Rank Up in Elite Prep (Mac or Helper) and confirm.`)); } }
     const next = +safe(() => E.call('Raids.nextDay'), 0) || 0, day = next ? String(next) : '';
     if (day && t.day !== day && Date.now() >= next - 24 * 3_600_000 && (R.cs.length || R.rs.length)) {
       keep.day = day; ch = true;
@@ -16539,9 +16539,9 @@ const ElitePrep = (() => {
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
-      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">Your routine: after the 3 PM reset, before the dailies, candy everyone who can reach Lv 100, then Rank Up whoever is at Lv 100. Exp. Candies never go past Lv 100; Rare Candies only for Lv 90–99 at Rank IV–V. Each button needs a confirm on the Mac and the phone.</div>`;
+      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up. Every button asks you to confirm.</div>`;
       if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} → ${ROM[x.pk.ro.next]} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${ROM[x.pk.ro.next]} with ${x.pk.txt}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to Rank ${x.pk.ro.next} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       h += `</div>`; } }
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
@@ -16574,27 +16574,27 @@ const ElitePrep = (() => {
             if (w.no) note = `<span class="dim">${esc(w.no[0].toUpperCase() + w.no.slice(1))}</span>`;
             else if (w.on) note = `<span class="ok">On your Trade Wishes ✓ (${esc(nm(w.ask))} ✨)</span> <span class="dim">· first in the Trades tab's Daily Plan</span>`;
             else if (w.full) note = `<span class="dim">First in the Trades tab's Daily Plan · your 5 Wishes are all Elite Prep picks</span>`;
-            else { btn = `<button class="btn sm gold" data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}" style="width:auto;margin:0;flex:none">Add to Trade Wishes</button>`;
+            else { btn = `<button class="btn sm gold" data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}" style="width:auto;margin:0 0 0 auto;flex:none">Add to Trade Wishes</button>`;
               note = `<span class="dim">Asks for ${esc(nm(w.ask))} ✨ (cheapest stage) · first in the Trades tab's Daily Plan</span>`; }
           }
         } else if (y.step === 'level') {
           const pos = line.indexOf(m.uid) + 1;
           const cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null;
           const pc0 = cu && cu.give ? candNow(m.uid) : null;
-          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, Lv 90+ only)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank IV–V'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, Lv 90 and up only)' : ''}. Nothing goes past Lv ${cu.cap}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? ' · lands on Lv ' + cu.cap + ', nothing lost' : ` · stops short so no XP is lost: ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}${y.rank >= 4 ? (cu.to < 90 ? ' · Rare Candy from Lv 90' : '') : ' · Rare Candy only at Rank 4–5'}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
-          // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, confirmed on the Mac AND the phone
+          // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
-          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROM[pk.ro.next]} with ${pk.txt}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up → ${ROM[pk.ro.next]} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
+          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
           note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
         } else if (y.step === 'rank') {
-          const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
+          const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
           if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
         } else if (y.step === 'taste') {
-          btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
+          btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
         } else note = `<span class="ok" style="font-weight:800">Ready</span>`;
-        h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
+        h += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1 1 170px;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
           <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}</div>${btn}</div>`;
         if (isOpen && m && y.step === 'rank') h += tlRankPanel(m, 'ep|' + m.uid, esc);
         if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
@@ -16602,7 +16602,7 @@ const ElitePrep = (() => {
       const busy = t && t.busy;
       h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${TEAMS[b.team]} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove</button></div></div>`;
     }
-    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Pokémon on their leveling step train first in every farming task, before your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? '' : 's'}. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved).</div></details></div>`;
+    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Pokémon on their leveling step train first in every farming task, before your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? '' : 's'}. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; Rare Candies only at Rank 4–5 and only for Lv 90–99, where a level costs the most. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
   }
   // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
