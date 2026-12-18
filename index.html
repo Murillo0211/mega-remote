@@ -106,7 +106,7 @@ a{color:var(--acc)}
 /* ---- inputs ---- */
 input.q,select.sel,.field{all:unset;box-sizing:border-box;display:block;width:100%;font:var(--t-m)/20px var(--font);color:var(--ink);background:var(--well);border:1px solid var(--line-2);border-radius:var(--r-m);padding:9px var(--s3);margin:0 0 var(--s3)}
 input.q:focus,select.sel:focus,.field:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--focus)}
-input.q::placeholder{color:var(--faint)}
+input.q::placeholder,.field::placeholder{color:var(--faint)}
 select.sel{appearance:auto;-webkit-appearance:menulist}
 label.chk{display:flex;gap:var(--s2);align-items:flex-start;margin:var(--s2) 0 0;color:var(--ink);cursor:pointer;line-height:1.4}
 label.chk input{flex:none;margin:2px 0 0;width:17px;height:17px;accent-color:var(--acc)}
@@ -771,7 +771,7 @@ document.addEventListener('click', (e) => {
   if (el.tagName !== 'INPUT') e.preventDefault();
   mvSend(el, 'click');
 }, true);
-document.addEventListener('change', (e) => { const el = e.target.closest('.mv select[data-act], .mv select'); if (el && el.closest('.mv')) mvSend(el, 'change'); }, true);
+document.addEventListener('change', (e) => { const el = e.target.closest('.mv select[data-act], .mv select, .mv input[list][data-act]'); if (el && el.closest('.mv')) mvSend(el, 'change'); }, true); // input[list]: Trainee Override's type-a-name slots (Mega 4.0.0-beta.101)
 // corner guard: on by default on an iPhone, remembered per phone
 const cornerOn = () => { const v = localStorage.getItem('k-corner'); return v == null ? /iPhone/.test(navigator.userAgent) : v === '1'; };
 const cornerApply = () => document.body.classList.toggle('corner', cornerOn());
