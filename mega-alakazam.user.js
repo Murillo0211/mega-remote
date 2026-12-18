@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.124
+// @version      4.0.0-beta.125
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.124';
+const VERSION = '4.0.0-beta.125';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2592,7 +2592,7 @@ const BossLog = (() => {
     };
     { const hp = cur.team.reduce((x, t) => x + (t.hp || 0), 0), mx = cur.team.reduce((x, t) => x + (t.maxHp || 0), 0); cur.startHp = mx ? +(hp / mx).toFixed(3) : null; }
     sample(b);
-    if (!cur.replay) try { Log.add(`recording ${cur.trainer || 'a boss'} fight (${cur.foes.length} Pokémon, power ×${cur.gym.power}) - Mega's own estimate ${cur.est.oldSim == null ? '?' : Math.round(cur.est.oldSim * 100) + '%'}`); } catch (__e) { __h('41-bosslog:78', __e); }
+    if (!cur.replay) try { Log.add(`recording ${cur.trainer || 'a boss'} fight (${cur.foes.length} Pokémon, power ×${cur.gym.power})`); } catch (__e) { __h('41-bosslog:78', __e); }
   }
   function sample(b) {
     const s = { t: Date.now() - cur.at, turn: +b.turn, e: b.enemies.map((e) => +e.hp), a: cur.team.map((t) => { const m = mon(t.uid); return m ? curHp(m) : 0; }), on: (b.allies || []).map((u) => cur.team.findIndex((t) => t.uid === u)), of: (b.foes || []).map((u) => b.enemies.findIndex((e) => e.uid === u)) };
@@ -2613,7 +2613,7 @@ const BossLog = (() => {
     f.foesLeft = lastT ? lastT.e.filter((h) => h > 0).length : null;
     try { await put(f); } catch (e) { console.warn('[Mega Alakazam] could not store boss fight', e); }
     if (!f.replay && f.outcome === 'lost') try { Misses.fight(f, null); } catch (__e) { __h('41-bosslog:miss', __e); } // beta.96
-    if (!f.replay) try { Log.add(`recorded: ${f.trainer || 'boss'} - ${f.outcome}${f.outcome === 'lost' ? ` (${f.foesLeft} of ${f.foes.length} of their Pokémon still standing)` : ''} in ${f.turns} turns; Mega's own estimate had said ${f.est.oldSim == null ? '?' : Math.round(f.est.oldSim * 100) + '%'}`); } catch (__e) { __h('41-bosslog:98', __e); }
+    if (!f.replay) try { Log.add(`recorded: ${f.trainer || 'boss'} - ${f.outcome}${f.outcome === 'lost' ? ` (${f.foesLeft} of ${f.foes.length} of their Pokémon still standing)` : ''} in ${f.turns} turns`); } catch (__e) { __h('41-bosslog:98', __e); }
   }
   function poll() {
     const b = S().adv?.battle;
@@ -4186,7 +4186,7 @@ const NeedCard = (() => {
     }
     let alt = '';
     if (n.alt?.kind === 'gate' && n.alt.home) alt = `<div class="dim" style="font-size:var(--t-s);margin-top:4px">With who's home: ${esc(n.alt.home)} · with them back: ${esc(n.alt.full || '?')}</div>`;
-    if (n.alt?.kind === 'zone' && a?.uids) alt = `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Next-best from who's home: ${a.uids.map((u) => esc(nm(E.read('Game.getMon', null, u)?.id))).join(', ')} - ${Math.round(a.ko * 100)}% in the game's engine (${ago(a.at)})</div>`;
+    if (n.alt?.kind === 'zone' && a?.uids) alt = `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Next-best from who's home: ${a.uids.map((u) => esc(nm(E.read('Game.getMon', null, u)?.id))).join(', ')} - ${a.engine === false ? "not played in the game's engine, so no number" : `${Math.round(a.ko * 100)}% in the game's engine`} (${ago(a.at)})</div>`;
     if (a?.err) alt += `<div class="bad" style="font-size:var(--t-s)">${esc(a.err)}</div>`;
     return `<div class="needc"><div class="lbl">Waiting for</div>${rows}${alt}
       <div class="dim" style="font-size:var(--t-s);margin-top:4px">Meanwhile the next task in your queue runs. You can wait, or:</div>
@@ -4200,8 +4200,8 @@ const NeedCard = (() => {
     try {
       const r = await Sim.search(+foe, {}); // who's home only; zones and the World Boss play in the game's engine
       alts[id] = { at: Date.now(), ko: r.final.ko, uids: r.team.map((m) => m.uid), r, foe: +foe, engine: !!r.engine };
-      if (!r.engine) alts[id].err = "the game's engine couldn't play it - this is Mega's own estimate";
-      Log.add(`${Plan.label(g)}: next-best team from who's home - ${Math.round(r.final.ko * 100)}%${r.engine ? " in the game's engine" : " (Mega's estimate)"}`);
+      if (!r.engine) alts[id].err = "The game's engine couldn't play this team, so there is no win chance for it.";
+      Log.add(`${Plan.label(g)}: next-best team from who's home - ${r.engine ? `${Math.round(r.final.ko * 100)}% in the game's engine` : "not played in the game's engine, so no number"}`);
     } catch (e) { alts[id] = { err: simErrTxt('the simulation failed: ', e) }; }
     redraw?.();
   }
@@ -5701,6 +5701,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-add-discord' && t.dataset.spot) { Plan.add('discord', { spot: t.dataset.spot }); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-night') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set the End of Night plan?')) return; if (!Plan.hasType('night')) { Plan.add('night', {}); Log.add('End of Night set (your tap): waits for the Underground, then geodes, up to 5 rank-ups, Axsiom Plan'); } planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-bloc') { Plan.add('bloc', {}); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'rg-test') { Promise.resolve(RaidGoal.test(true)).finally(() => renderBody(true)); setTimeout(() => renderBody(true), 300); return; } // beta.125: Play My Plan Now (a simulation only)
     if (act === 'lmr-find') { Promise.resolve(LmrNext.tick(true)).finally(() => renderBody(true)); setTimeout(() => renderBody(true), 300); return; } // beta.94: Sim > Legendary Mega Raid's Find Team Now (a simulation only)
     if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
     const id = legUi.pick;
@@ -6116,7 +6117,7 @@ Views.now = (w, esc, fmtIn) => {
     return p;
   };
   const goals = Plan.goals, open = goals.filter((g) => !g.done), live = (g) => Plan.live(g.id) || {};
-  let h = (() => { try { return Journey.card(esc) + Stuck.card(esc); } catch (__e) { __h('62-nowview:journey', __e); return ''; } })() + Problems.card(esc); // beta.124: where you are in the region, then what went wrong in the last 24 h
+  let h = (() => { try { return Journey.card(esc) + Stuck.card(esc); } catch (__e) { __h('62-nowview:journey', __e); return ''; } })() + (() => { try { return RaidGoal.card(esc); } catch (__e) { __h('62-nowview:raidgoal', __e); return ''; } })() + Problems.card(esc); // beta.124: where you are in the region, then what went wrong in the last 24 h
   // the team block every battle task shares (3.0, Jimmy's layout for the Shiny Raid / Candy Factory cards): section
   // headers, one row per Pokémon (sprite, name ✨ rank, level, an HP bar while it fights), then the odds with where
   // they came from. A fight in progress adds the opponent(s) with their HP on top.
@@ -7277,13 +7278,15 @@ function eliteSheetsCard(esc) {
   // beta.120: a normal line under the short heading (before: five lines of capitals inside the heading)
   const axTag = (T) => T?.unchecked ? `<div class="warn" style="font-size:var(--t-xs);margin-top:2px">Team from Axsiom's guide · Axsiom's sim: Capture ${Math.round(T.ax ?? 0)}% · ${playing ? '<b>Playing now…</b>' : 'not played in the game engine yet · tap Check His Teams'}</div>` : T?.src === 'axsiom' ? `<div class="ok" style="font-size:var(--t-xs);margin-top:2px">Team from Axsiom's guide · Capture: game engine ${Math.round((T.st?.[6] || 0) * 100)}%${T.ax != null ? ` · Axsiom's sim ${Math.round(T.ax)}%` : ''}${T.was != null ? ` · Mega's team ${Math.round(T.was * 100)}%` : ''}</div>` : '';
   // beta.117: Build This Team on a replacement row builds that team with the swap in (Elite Prep keeps it as its own team)
-  const buildBtn = (key) => { const inP = (() => { try { return ElitePrep.has(S.id, key); } catch { return false; } })(); return inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">In Elite Prep ✓</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${esc(key)}" style="width:auto;margin:0;flex:none">Build This Team</button>`; };
+  const buildBtn = (key) => { const inP = (() => { try { return ElitePrep.has(S.id, key); } catch { return false; } })(); return inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">${(() => { try { return RaidGoal.isPlan(S.id, key); } catch { return false; } })() ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${esc(key)}" style="width:auto;margin:0;flex:none">Build This Team</button>`; };
+  const rgHas = (() => { try { return RaidGoal.hasPlan(S.id); } catch { return false; } })(), rgIs = (k) => { try { return RaidGoal.isPlan(S.id, k); } catch { return false; } };
   const sec = (t, tk, sub = '') => {
     if (!tk) return `<div class="bslot" style="margin-top:12px">${t}</div>${sub}`;
+    if (rgHas) t += rgIs(tk) ? ' · <span class="ok">your raid plan</span>' : ' · <span class="dim">backup</span>';
     // beta.104 (Jimmy: "have a button next to each team option, that builds a task to prioritize that"): Build This Team
     // puts the team in Elite Prep, which tracks each member's next step (trade wish, rank up, leveling, taste)
     const inP = (() => { try { return ElitePrep.has(S.id, tk); } catch { return false; } })();
-    return `<div class="bslot" style="margin-top:12px;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0">${t}</span>${inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">In Elite Prep ✓</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}" style="width:auto;margin:0;flex:none">Build This Team</button>`}</div>${sub}`;
+    return `<div class="bslot" style="margin-top:12px;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0">${t}</span>${inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">${rgIs(tk) ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}" style="width:auto;margin:0;flex:none">Build This Team</button>`}</div>${sub}`;
   };
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Teams of any Pokémon at Rank 5, Lv 100, shiny, taste on the attacking stat · 200 fights per stage in the game engine · Capture = winning the shiny stage.</div>
@@ -8873,7 +8876,7 @@ const Berries = (() => {
     if (ber.length && !out.has(fam)) {
       out.add(fam);
       const held = ber.filter(([k]) => { const p = pref(k); return p.off || (+E.read('Game.itemCount', 0, k) || 0) > 0; });
-      Log.add(held.length ? `not using ${fam === 'capture' ? 'Razz' : Casing.title(label(ber[0][0]))} berries for ${why}: switched off or down to the number you keep (Settings › Berries)` : `no ${fam === 'capture' ? 'Razz' : Casing.title(label(ber[0][0]))} berries left for ${why}`);
+      Log.add(held.length ? `not using ${fam === 'capture' ? 'Razz' : Casing.title(label(ber[0][0]))} berries for ${why}: switched off or down to the number you keep (Settings › Berries)` : `no ${fam === 'capture' ? 'Razz berries' : Casing.title(label(ber[0][0])).replace(/ Berry$/i, '') + ' Berries'} left for ${why}`);
     }
     return '';
   }
@@ -9056,7 +9059,7 @@ const GymPlan = (() => {
     c.k = Math.max(0.2, Math.min(1.2, c.k + 0.15 * ((fight.p || 0) - (won ? 1 : 0))));
     c.n++; c.log = [...(c.log || []), { at: Date.now(), gym: fight.gym, p: Math.round((fight.p || 0) * 100), won: !!won, k: Math.round(c.k * 100) / 100 }].slice(-30);
     try { localStorage.setItem(CAL, JSON.stringify(c)); } catch (__e) { __h('66-gymplan:95', __e); }
-    try { Log.add(`gym estimate: ${won ? 'won' : 'lost'} against ${fight.gym} (estimate was ${Math.round((fight.p || 0) * 100)}%) - power weighting ${before.toFixed(2)} → ${c.k.toFixed(2)}`); } catch (__e) { __h('66-gymplan:96', __e); }
+    try { Log.add(`gym result: ${won ? 'won' : 'lost'} against ${fight.gym} - power weighting ${before.toFixed(2)} → ${c.k.toFixed(2)}`); } catch (__e) { __h('66-gymplan:96', __e); }
     if (fight.ch != null && saved[fight.ch]) saved[fight.ch].at = 0; // re-plan that gym with the new weighting (not every saved plan)
   }
   // the estimate for a team you're sending in right now (used when a gym fight starts)
@@ -9270,7 +9273,7 @@ const GymPlan = (() => {
       };
       saved[ch] = r; for (const k of Object.keys(saved).sort((a, b) => saved[b].at - saved[a].at).slice(3)) delete saved[k]; keep();
       try { if (G.guide) Log.add(`gym plan for ${G.name}: going with the Discord team${guideTeams(ch).length > 1 ? ' #' + G.guide : ''} - catches and training for it come first`); } catch (__e) { __h('66-gymplan:guide', __e); }
-      try { Log.add(`gym plan for ${G.name}: your team now ${Math.round(now.win * 100)}% (${now.engine ? "game's engine" : "Mega's estimate"}), best possible ${Math.round(plan.win * 100)}% (${plan.engine ? "game's engine" : "Mega's estimate - needs catches first"}) (${r.plan.team.map((t) => D()[t.id]?.name).join(', ')})${G.trainers ? ` - ranked on the ${G.trainers} trainers after the last Pokémon Center too` : ''}`); } catch (__e) { __h('66-gymplan:290', __e); }
+      try { Log.add(`gym plan for ${G.name}: your team now: ${now.engine ? `${Math.round(now.win * 100)}% (game's engine)` : "not played in the game's engine yet"}; the planned team: ${plan.engine ? `${Math.round(plan.win * 100)}% (game's engine)` : "not played in the game's engine yet (it needs catches first)"} (${r.plan.team.map((t) => D()[t.id]?.name).join(', ')})${G.trainers ? ` - ranked on the ${G.trainers} trainers after the last Pokémon Center too` : ''}`); } catch (__e) { __h('66-gymplan:290', __e); }
       try { UI.refresh?.(); } catch (__e) { __h('66-gymplan:291', __e); }
       return r;
     } finally { busy = null; }
@@ -9869,7 +9872,7 @@ const MoveTune = (() => {
       }
       done[sig] = { at: Date.now(), ...r };
       const tick = (+E.get('CONFIG')?.STEP_MS || 650) / 1000, sec = (x) => (isFinite(x) ? `${Math.round(x * tick)} s a win` : 'no wins');
-      if (changed.length) Log.add(`moves for ${who || 'the fight'}: ${changed.join('; ')} - ${r.engine ? `in the game's engine: wins ${Math.round(r.koBase * 100)}% → ${Math.round(r.ko * 100)}%, ${sec(r.secBase)} → ${sec(r.sec)}` : `Mega's own estimate: ${Math.round(r.base * 100)} → ${Math.round(r.best * 100)} points`}`);
+      if (changed.length) Log.add(`moves for ${who || 'the fight'}: ${changed.join('; ')} - ${r.engine ? `in the game's engine: wins ${Math.round(r.koBase * 100)}% → ${Math.round(r.ko * 100)}%, ${sec(r.secBase)} → ${sec(r.sec)}` : `picked without the game's engine, so no win chance`}`);
       return '';
     } catch (e) { done[sig] = { at: Date.now(), error: String(e) }; try { Log.add(`moves for ${who || 'the fight'}: could not be checked (${String(e?.message || e).slice(0, 120)}) - every move stays as it is`); } catch (__e) { __h('69-movetune:136', __e); } return ''; } finally { busy = false; }
   }
@@ -12980,7 +12983,7 @@ const Stuck = (() => {
     // levels as they are now (the list is from the story task's last turn; a catch for the gym plan can be playing meanwhile)
     const low = (Array.isArray(g.lvLow) ? g.lvLow : []).map(([id, lv, cap, uid]) => { const m = uid != null ? E.read('Game.getMon', null, uid) : null; return [id, m ? m.level : lv, cap]; }).filter((x) => x[1] < x[2]);
     const chk = safe(() => GoalTypes.story.check(g), null), first = chk && chk.state === 'wait' && chk.why ? nmz(String(chk.why)).replace(/^./, (c) => c.toUpperCase()) : '';
-    const lvl = low.length ? `evel ${low.map(([id, lv]) => `${nm(id)} (Lv ${lv})`).join(', ')} to Lv ${low[0][2]}${P && P.need ? ` · ${Math.max(0, P.need - low.length)} of ${P.need} of the gym team are there` : ''}.` : '';
+    const lvl = low.length ? `evel ${low.map(([id, lv]) => `${nm(id)} (Lv ${lv})`).join(', ')} to Lv ${low[0][2]}${P && P.need ? ` · ${Math.max(0, P.need - low.length)} of the ${P.need} in the gym team ${P.need - low.length === 1 ? 'is' : 'are'} there` : ''}.` : '';
     const training = first ? `${first}.${lvl ? ' Then l' + lvl : ''}` : lvl ? 'L' + lvl : plan ? 'Fight again with the planned team, in the planned order.' : 'Working out the gym plan.';
     const eta = low.length && g.xpEta && Date.now() - g.xpEta.at < 10 * 60_000 ? g.xpEta : null, at = eta ? eta.at + eta.ms : 0;
     const retry = first ? `After that${low.length ? `, once they are all at Lv ${low[0][2]}` : ''}.` : low.length ? `As soon as they are all at Lv ${low[0][2]}${eta ? ` · about ${mins(Math.max(0, at - Date.now()))}, around ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (XP still needed from the game's XP table; speed measured over the last ${mins(eta.over)})` : ' · no time yet: Mega measures the XP speed for 3 minutes first'}.` : 'Right away.';
@@ -13357,7 +13360,7 @@ const Plan = (() => {
       else if (g.type === 'tower') { uids = []; how = 'the game fields your whole box, strongest first'; }
       else if (g.type === 'league') { const lg = S0.adv?.league, tier = +(lg?.tier ?? 0), r = lg && tier ? EliteSim.get(`G${g.reg}:${tier}`) : null; if (lg?.team?.length) uids = lg.team.slice(0, 6); if (r && typeof r.ko === 'number') { win = r.ko; how = `tier ${tier} · to win all the fights · the game's engine, simulated ${DexInfo.clock(+r.at || Date.now())}`; } else if (tier) how = `tier ${tier} · not simulated yet`; }
       else if (g.type === 'candy') { const run = S0.candy?.run; if (run?.mons?.length) uids = run.mons.map((m) => m.src || String(m.uid).replace(/^c:/, '')); how = run ? `the run's own team · floor ${run.floor}` : 'simulated floor by floor'; } // (3.0 beta: showed the training team)
-      else if (['level', 'money', 'wild', 'souls', 'loot', 'shinyWild'].includes(g.type)) how = "the fastest carriers for this chapter (Mega's own estimate)";
+      else if (['level', 'money', 'wild', 'souls', 'loot', 'shinyWild'].includes(g.type)) how = "the fastest carriers for this chapter · farming has no win odds";
       return { uids, win, how };
     } catch { return null; }
   }
@@ -16793,7 +16796,8 @@ const LmrNext = (() => {
     if (!x) { h += now ? kv('Next raid', 'announced Wednesday') : `<div class="note">Next raid: not announced yet (the game announces it Wednesday).</div>`; return h + '</div>'; }
     h += `<div class="row" style="gap:8px;align-items:center;margin-top:6px">${sp(x.boss, 32)}<div style="flex:1"><b>Next week: ${esc(x.name)}</b> <span class="dim">(${esc(x.types)})</span><div class="dim" style="font-size:var(--t-s)">opens ${esc(when(x.at))} → ${esc(hr(x.at + 86_400_000))} (the game's raid day, Tuesday in Paris)</div></div></div>`;
     h += kv('Entry', x.owned ? `you own ${esc(x.baseName)}` : `you need ${esc(x.baseName)} (the game's rule)`);
-    h += `<div class="bslot" style="margin-top:10px">Every stage · suggested team</div>`;
+    const rgPlan = (() => { try { return RaidGoal.raid()?.boss === x.boss ? RaidGoal.planBlock(esc) : ''; } catch (__e) { __h('lmrnext:plan', __e); return ''; } })();
+    h += rgPlan + `<div class="bslot" style="margin-top:10px">${rgPlan ? 'Backup · the engine\'s own pick for every stage' : 'Every stage · suggested team'}</div>`;
     for (const s of ORDER) {
       const v = x.res?.st?.[s], isDone = x.done.has(s), live = x.busy && x.prog?.stage === s;
       let body;
@@ -17161,9 +17165,9 @@ const ElitePrep = (() => {
   async function test(b) {
     const key = kOf(b), R = rows(b); if (!R) return;
     if (!safe(() => GameSim.labOn(), false)) { res[key] = { err: 'The Sealed Copy Engine is off (Settings > Sealed Copy Engine), so there is no test.' }; return; }
-    const use = R.filter((r) => r.m || r.plain), uids = use.map((r) => (r.m || r.plain).uid);
+    const F = safe(() => RaidGoal.fit(R), null) || { use: R.filter((r) => r.m || r.plain), out: [] }, use = F.use, uids = use.map((r) => (r.m || r.plain).uid); // beta.125: a plain copy that would be a 2nd Mega sits out (two Megas lose every fight outright)
     if (!uids.length) { res[key] = { err: 'You have none of this team yet.' }; return; }
-    const st = res[key] = { busy: true, done: 0, by: {}, uids, n: RUNS, at: Date.now(), missing: R.filter((r) => !r.m && !r.plain).map((r) => r.id), plain: R.filter((r) => !r.m && r.plain).map((r) => r.id) };
+    const st = res[key] = { busy: true, done: 0, by: {}, uids, n: RUNS, at: Date.now(), missing: R.filter((r) => !r.m && !r.plain).concat(F.out).map((r) => r.id), plain: use.filter((r) => !r.m && r.plain).map((r) => r.id) };
     const foe = +b.boss, prev = safe(() => { const x = E.get('MegaRaid').boss(); return +(x?.id || x) || 73821; }, 73821);
     try {
       for (const [w] of STG) {
@@ -17188,7 +17192,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = you have it (shiny where the sheet says so), Rank V, Lv 100, taste set.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
@@ -17203,7 +17207,7 @@ const ElitePrep = (() => {
       if (!S || !r) { h += `<div class="card"><h3>${esc(sheetTeamName(S, b.team))}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove Team</button></div>`; continue; }
       const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {};
       h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))} · ${ready} of ${r.length} Ready</h3>
-        <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>
+        <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>${(() => { try { const rx = RaidGoal.raid(); if (!rx || +rx.boss !== +b.boss) return ''; const pl = RaidGoal.plan(rx); return pl && pl.b.team === b.team ? `<div class="ok" style="font-size:var(--t-s);margin-bottom:4px">Your raid plan · ${rx.live ? 'the raid is open now' : 'the raid opens ' + esc(RaidGoal.when(rx.at))} · Now and Sim › Legendary Mega Raid show this team</div>` : pl ? `<div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Backup · your raid plan is ${esc(pl.name)} (the first team you built for this raid)</div>` : ''; } catch (__e) { __h('eprep:raidplan', __e); return ''; } })()}
         <div style="font-size:var(--t-s)">Fully built: ${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· ${st[5] == null && st[6] == null ? 'tap Check His Teams on its sheet' : `game engine, 200 fights (sheet of ${esc(S.at || '')})`}</span></div>`;
       const t = res[key];
       if (t) {
@@ -17326,7 +17330,228 @@ const ElitePrep = (() => {
   return { boot, view, act, has, add, remove, rows, round, tell, trainees, wants, wishFor, addWish, test, show, close: () => { isOpen = false; redraw(); }, toggle: () => { mount(); if (isOpen) { isOpen = false; redraw(); } else show(); }, get list() { return list.slice(); }, get res() { return res; }, get ver() { return ver; } };
 })();
 
-window.__MEGA = { VERSION, NoGame, Journey, Stuck, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+/* ---------------------------------------------------------------------------------------------
+ * RaidGoal (4.0.0-beta.125; Jimmy picked "All 6" of the Player Tester's endgame ideas, 2026-12-18): one plan per goal.
+ * The Legendary Mega Raid team you are building in Elite Prep IS the plan: Now, Sim > Legendary Mega Raid, the Elite Team
+ * Sheet and Elite Prep all name that one team; any other team is a backup.
+ * The card on Now: when the raid opens, how many of the 6 are Ready, what each of the others still needs (XP from the
+ * game's XP table, time from the leveling task's own measured XP an hour), and the catch chance:
+ *   a fight's win chance   the game's engine, in the sealed copy, with your Pokémon as they are today (200 fights a stage)
+ *   a Ball's chance        CONFIG.ELITE.CHROMA.CATCH (game v0.6.27: 0.01; one Ball per win, for the first catch and the shiny)
+ *   fights in the 24 h     only from real Mega raid fights timed on this Mac (the Recorder); no number before that
+ * The game (v0.6.27 guide text + code): catch it first (1% a Ball), then Elite I-V once each, then its shiny stage: one
+ * win opens the shiny capture, then 1% a Ball again. What is not done waits for the boss's return.
+ * Reads and simulates only: nothing is sent, spent or changed. Kept in localStorage mega-raid-goal (under 1K).
+ * ------------------------------------------------------------------------------------------- */
+const RaidGoal = (() => {
+  const E = Engine, KEY = 'mega-raid-goal', RUNS = 200, ROM = ['0', 'I', 'II', 'III', 'IV', 'V'];
+  const safe = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const MR = () => E.get('MegaRaid'), D = () => E.get('Game.DEX') || {};
+  const nm = (id) => { const d = D(), n = d[+id]?.name || d[+safe(() => E.get('FORMS').baseOf(+id), id)]?.name; return n ? safe(() => Casing.names(n), n) : '#' + id; };
+  const ORDER = [7, 1, 2, 3, 4, 5, 6], NAME = { 7: 'Catch', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny stage' };
+  const ballP = () => { const c = +safe(() => E.get('CONFIG').ELITE.CHROMA.CATCH, 0); return c > 0 && c < 1 ? c : null; };
+  const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
+  const write = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (__e) { __h('raidgoal:write', __e); } };
+  const sheets = () => Object.assign({}, safe(() => SheetMaker.pre(), {}) || {}, ELITE_SHEETS, safe(() => SheetMaker.made(), {}) || {});
+  const inTxt = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 2880 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+  const xpTxt = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(x >= 1e7 ? 0 : 1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}K` : String(Math.round(x)));
+  const pc = (v) => (v == null ? '–' : v > 0.995 && v < 1 ? '99+%' : `${Math.round(v * 100)}%`);
+  // which raid: this week's while its day is on, else the one the game has announced (Wednesday to Monday)
+  function raid() {
+    const r = MR(); if (!r || !safe(() => r.unlocked(), false)) return null;
+    const now = safe(() => r.boss(), null), id = now ? +(now.id || now) : 0;
+    if (id) return { boss: id, live: true, at: LmrNext.opensAt() - 7 * 86_400_000, ends: LmrNext.opensAt() - 6 * 86_400_000, owned: !!safe(() => r.ready(id), true) };
+    const n = safe(() => LmrNext.next(), null); if (!n) return null;
+    const at = LmrNext.opensAt(); return { boss: +n.boss, live: false, at, ends: at + 86_400_000, owned: !!safe(() => LmrNext.info().owned, true) };
+  }
+  // the plan: the first team for this boss in Elite Prep (your Build This Team); other teams for it are backups
+  function plan(x = raid()) {
+    if (!x) return null;
+    const b = (safe(() => ElitePrep.list, []) || []).find((y) => +y.boss === +x.boss); if (!b) return null;
+    const S = sheets()[b.boss], rows = safe(() => ElitePrep.rows(b), null); if (!S || !rows) return null;
+    return { b, key: `${b.boss}:${b.team}`, name: sheetTeamName(S, b.team), rows, ready: rows.filter((r) => r.step === 'ready' && r.m).length, of: rows.length };
+  }
+  const isPlan = (boss, team) => { const p = safe(() => plan(), null); return !!p && String(p.b.boss) === String(boss) && p.b.team === team; };
+  const hasPlan = (boss) => { const p = safe(() => plan(), null); return !!p && String(p.b.boss) === String(boss); };
+  // where you are in the raid, from your save: the stages still to do
+  function stage(boss) {
+    const r = MR(), ns = +safe(() => r.nextStep(boss), 0) || 0, best = +safe(() => r.best(boss), 0) || 0, q = !!safe(() => r.capture(boss), false);
+    const todo = ns === 7 ? ORDER.slice() : ns >= 1 && ns <= 5 ? ORDER.filter((s) => s !== 7 && s >= ns) : ns === 6 ? [6] : [];
+    return { ns, best, qualified: q, todo };
+  }
+  // who plays: your copy of each member; where you only have a plain (not shiny) copy, that one stands in - unless it
+  // is a Mega and the team already has one (the game allows one Mega a team and loses the fight outright with two)
+  let megaIds = null;
+  function fit(rows) {
+    if (!megaIds) megaIds = new Set(((E.get('FORMS') || {}).LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
+    const use = [], out = []; let megas = rows.filter((r) => r.m && megaIds.has(+r.m.id)).length;
+    for (const r of rows) { if (r.m) use.push(r); else if (r.plain) { if (megaIds.has(+r.plain.id)) { if (megas >= 1) { out.push(r); continue; } megas++; } use.push(r); } }
+    return { use, out };
+  }
+  // ---- the plan, played in the game's engine with your Pokémon as they are now ----
+  let busy = false, prog = null, err = '';
+  const fighting = () => { const a = E.get('Game.S')?.adv || {}; return !!(a.league || a.tower || +a.zone?.elite || (a.zone && a.battle)); };
+  async function test(force) {
+    if (busy) return; const x = raid(), p = plan(x); if (!x || !p) return;
+    const st = stage(x.boss); if (!st.todo.length) return;
+    const s0 = read(), same = s0 && s0.key === p.key && +s0.boss === +x.boss;
+    if (!force && same && Date.now() - s0.at < 20 * 3600_000 && st.todo.every((s) => s0.by?.[s])) return;
+    const F = fit(p.rows), use = F.use, uids = use.map((r) => (r.m || r.plain).uid);
+    if (!uids.length) { err = 'You have none of this team yet, so there is nothing to play.'; return; }
+    if (!safe(() => Lab.usable(), false)) { err = 'Waiting for the sealed copy (it starts on the Mac a minute after the game loads; Settings › Sealed Copy Engine).'; return; }
+    if (fighting()) { if (force) err = 'An Elite, League or Tower fight is on. Try again after it.'; return; }
+    busy = true; err = '';
+    const foe = +x.boss, prev = safe(() => { const b = MR().boss(); return +(b?.id || b) || 73821; }, 73821);
+    const rec = { key: p.key, boss: foe, at: Date.now(), n: RUNS, by: {},
+      team: use.map((r) => { const m = r.m || r.plain; return [+m.id, +m.level || 0, +m.rank || 0, m.shiny ? 1 : 0]; }),
+      missing: p.rows.filter((r) => !r.m && !r.plain).map((r) => +r.id), plain: use.filter((r) => !r.m && r.plain).map((r) => +r.id), mega2: F.out.map((r) => +r.id) };
+    try {
+      let k = 0;
+      for (const s of st.todo) {
+        k++; prog = { s, i: k, of: st.todo.length }; redraw();
+        if (fighting()) { err = 'Stopped for a fight. The rest runs later.'; break; }
+        // the copy: for the catch your save as it is (not caught, the capture is fought like Elite I); for a later stage
+        // marked as caught with the tiers before it beaten - the same way the Elite Team Sheets and Elite Prep play them
+        const skel = structuredClone(E.get('Game.S')), w = s === 7 ? 1 : s, tt = s === 7 ? 0 : Math.min(5, w - 1);
+        skel.elite = Object.assign({}, skel.elite);
+        if (s !== 7) { skel.elite[foe] = Object.assign({}, skel.elite?.[foe] || {}, { t: tt, r: { t: tt, ats: {} } }); lmrCaught(skel.elite, foe); }
+        let r = null; try { r = await Lab.batch('elite', foe, w, uids, RUNS, skel, { preview: prev }); } catch (e) { err = `${NAME[s]}: the sealed copy could not play it (${String(e?.message || e).slice(0, 60)}).`; __h('raidgoal:batch', e); break; }
+        if (!r || !r.n) { err = `${NAME[s]}: the sealed copy did not finish it. Mega tries again in 30 minutes.`; break; }
+        rec.by[s] = { w: Math.round((r.w / r.n) * 1000) / 1000, n: r.n };
+        rec.at = Date.now(); write(rec);
+        await new Promise((ok) => setTimeout(ok, 15));
+      }
+      const got = st.todo.filter((s) => rec.by[s]);
+      if (got.length) Log.add(`Raid plan (${nm(foe)} · ${p.name}) played in the game's engine with your Pokémon as they are now: ${got.map((s) => `${NAME[s]} ${pc(rec.by[s].w)}`).join(', ')} · ${RUNS} fights each`);
+    } finally { busy = false; prog = null; redraw(); }
+  }
+  const redraw = () => { try { UI.refresh?.(); } catch (__e) { /* the panel may be folded */ } };
+  const odds = (x = raid(), p = plan(x)) => { const s = read(); return s && p && s.key === p.key && +s.boss === +x.boss && s.by && Object.keys(s.by).length ? s : null; };
+  // ---- the real pace: the time from one Mega raid fight to the next, as recorded on this Mac ----
+  let paceC = null, paceAt = 0, paceBusy = false;
+  async function paceCalc() {
+    const x = raid(); if (!x) return null;
+    const ids = [x.boss, ...((MR()?.BOSSES || []).map(Number).filter((b) => b !== +x.boss))];
+    for (const id of ids) { // this raid's own fights first, else the last Mega raid fought on this Mac
+      let L = []; try { L = (await Recorder.all(+id)).filter((f) => !f.raid).map((f) => +f.at).sort((a, b) => a - b).slice(-300); } catch (__e) { __h('raidgoal:pace', __e); }
+      const gaps = []; for (let i = 1; i < L.length; i++) { const g = L[i] - L[i - 1]; if (g > 3000 && g < 15 * 60_000) gaps.push(g); }
+      if (gaps.length >= 10) { gaps.sort((a, b) => a - b); return { ms: gaps[gaps.length >> 1], n: gaps.length, boss: +id, own: +id === +x.boss }; }
+    }
+    return null;
+  }
+  function pace() {
+    if (Date.now() - paceAt > 60_000 && !paceBusy) { paceBusy = true; paceAt = Date.now(); paceCalc().then((v) => { const ch = JSON.stringify(v) !== JSON.stringify(paceC); paceC = v; if (ch) redraw(); }).catch(() => {}).finally(() => { paceBusy = false; }); }
+    return paceC;
+  }
+  // ---- the chance: every stage still to do, in the game's order, over M fights ----
+  function chance(by, st, M) {
+    const C = ballP(); if (!C) return null;
+    const w = (s) => (by?.[s] ? +by[s].w : null), steps = [];
+    if (st.ns === 7) steps.push({ s: 7, p: w(7) == null ? null : w(7) * C, ball: true });
+    for (const t of st.todo) if (t >= 1 && t <= 5) steps.push({ s: t, p: w(t) });
+    if (st.todo.includes(6)) { if (!st.qualified) steps.push({ s: 6, p: w(6) }); steps.push({ s: 6, p: w(6) == null ? null : w(6) * C, ball: true }); }
+    if (!steps.length) return null;
+    const first = st.ns === 7 && steps[0].p != null ? steps[0].p : null; // a capture fight that ends with Mega Latias caught
+    const need = (q) => (first > 0 ? Math.ceil(Math.log(1 - q) / Math.log(1 - first)) : null);
+    const out = { steps, perFight: first, n50: need(0.5), n90: need(0.9), M: null, pFirst: null, pAll: null, hole: steps.find((x) => x.p == null) || null, dead: steps.find((x) => x.p === 0) || null };
+    if (M > 0) {
+      out.M = M; if (first != null) out.pFirst = 1 - Math.pow(1 - first, M);
+      if (!out.hole) { const v = new Array(steps.length + 1).fill(0); v[0] = 1; for (let m = 0; m < M; m++) for (let k = steps.length - 1; k >= 0; k--) { const mv = v[k] * steps[k].p; v[k] -= mv; v[k + 1] += mv; } out.pAll = v[steps.length]; }
+    }
+    return out;
+  }
+  // ---- leveling: the XP a member still needs to be Rank V at Lv 100 (a Rank Up needs Lv 100 and goes back to Lv 5) ----
+  function xpLeft(m) {
+    const G = E.get('Game'), r0 = +m.rank || 0; let t = -(+m.xp || 0);
+    for (let rk = r0; rk <= 5; rk++) { const mm = rk === r0 ? m : { ...m, rank: rk }; for (let l = rk === r0 ? +m.level || 1 : 5; l < 100; l++) t += +G.xpForNext(l, mm) || 0; }
+    return Math.max(0, t);
+  }
+  // XP an hour for one trainee: what the leveling task measured while it was the one training
+  function rate() {
+    const g = safe(() => Plan.goals.find((y) => !y.done && !y.paused && y.type === 'discord' && y.job), null); if (!g) return null;
+    const X = safe(() => GoalTypes.xpRateOf(g), null); if (!X || !(X.perH > 0)) return null;
+    const n = Math.max(1, (safe(() => GoalTypes.trainRows(g), []) || []).length);
+    return { perH: X.perH / n, n, ms: X.ms };
+  }
+  function info() {
+    const x = raid(); if (!x) return null;
+    const p = plan(x), st = stage(x.boss), now = Date.now(), R = rate();
+    const left = x.live ? Math.max(0, x.ends - now) : Math.max(0, x.at - now);
+    const mem = !p ? [] : p.rows.filter((r) => !(r.step === 'ready' && r.m)).map((r) => {
+      const name = nm(r.id) + (r.shinyNeeded ? ' ✨' : '');
+      if (!r.m) return { name, kind: 'get', text: r.plain ? `yours is not shiny yet (Rank ${ROM[+r.plain.rank || 0]} · Lv ${r.plain.level})` : r.legend ? 'you don\'t have it yet · it can\'t come from a trade' : 'you don\'t have one yet · Trade Wish in Elite Prep', block: true };
+      if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank V · Lv 100 · its taste is not set: your tap in Elite Prep' };
+      const xp = safe(() => xpLeft(r.m), null), hrs = xp != null && R ? xp / R.perH : null, fits = hrs == null ? null : x.live ? false : now + hrs * 3.6e6 <= x.at;
+      const ups = 5 - r.rank, canRank = r.step === 'rank' && r.lv >= 100;
+      return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank V · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
+    });
+    const O = odds(x, p), P = pace(), M = P ? Math.floor((x.live ? left : 86_400_000) / P.ms) : 0;
+    return { x, p, st, left, mem, R, O, P, C: O ? chance(O.by, st, M) : null, ball: ballP(), busy, prog, err };
+  }
+  const whenTxt = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' });
+  const hrTxt = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric' });
+  const hrsTxt = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
+  // the plan's stage odds, one line (also for Sim > Legendary Mega Raid)
+  function oddsLine(I, esc) {
+    if (!I.p) return '';
+    if (!I.O) return `<span class="dim">${I.busy ? `Playing your plan now: ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : 'Not played in the game\'s engine yet, so no odds.'}</span>`;
+    const O = I.O, lv = O.team.filter((t) => t[1] < 100 || t[2] < 5).map((t) => `${nm(t[0])} Lv ${t[1]} Rank ${ROM[t[2]]}`);
+    return `${I.st.todo.filter((s) => O.by[s]).map((s) => `${NAME[s]} <b>${pc(O.by[s].w)}</b>`).join(' · ')}${I.busy ? ` <span class="dim">· playing ${NAME[I.prog?.s] || ''} now…</span>` : ''}
+      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, ${O.n} fights a stage, played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} with your Pokémon as they were then${lv.length ? ` (${esc(lv.join(', '))})` : ' (all Rank V · Lv 100)'}${O.missing?.length ? ` · without ${O.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : ''}${O.plain?.length ? ` · ${O.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy played)` : ''}${O.mega2?.length ? ` · without ${O.mega2.map((i) => esc(nm(i))).join(', ')} (your copy holds a Mega Stone, and a team takes one Mega)` : ''}.</div>`;
+  }
+  function card(esc) {
+    const I = info(); if (!I) return '';
+    const { x, p, st } = I, boss = nm(x.boss), kv = (k, v) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    let h = `<div class="card"><h3>${esc(boss)} Raid</h3><div><b>${x.live ? `Open now · closes in ${inTxt(I.left)}` : `Opens in ${inTxt(I.left)}`}</b> <span class="dim">· ${esc(whenTxt(x.at))} → ${esc(hrTxt(x.ends))}</span></div>`;
+    if (!st.todo.length) return h + `<div class="ok" style="margin-top:4px">All done: ${esc(boss)} and its shiny are yours.</div></div>`;
+    if (!x.owned) h += `<div class="warn" style="margin-top:4px">You need ${esc(nm(safe(() => E.get('FORMS').baseOf(x.boss), x.boss)))} to enter (the game's rule).</div>`;
+    h += `<div class="dim" style="font-size:var(--t-s)">Still to do: ${st.todo.map((s) => NAME[s]).join(' → ')}${st.todo.includes(6) ? ' → its shiny' : ''}</div>`;
+    if (!p) return h + `<div class="note" style="margin-top:6px">No plan yet. Open Sim › Elite › Elite Team Sheets, pick a ${esc(boss)} team and tap Build This Team: that team becomes your plan here, in Elite Prep and in Sim › Legendary Mega Raid.</div><button class="btn" data-act="tab" data-tab="legends" style="margin-top:6px">Open Elite Team Sheets</button></div>`;
+    h += `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="flex:1;min-width:0"><b>Your plan: ${esc(p.name)}</b> · ${p.ready} of ${p.of} Ready<div class="dim" style="font-size:var(--t-xs)">Ready = you have it (shiny where the plan says so), Rank V, Lv 100, taste set.</div></span><button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">Elite Prep</button></div>`;
+    for (const m of I.mem) {
+      let eta = '';
+      if (m.kind === 'level' && m.xp != null) eta = m.hrs == null ? ' <span class="dim">· no time yet: your leveling task has not been measured</span>'
+        : ` · about ${hrsTxt(m.hrs)} of training <span class="dim">(at ${xpTxt(I.R.perH)} XP an hour for one trainee, measured on your leveling task)</span>${x.live ? '' : m.fits ? ' · <span class="ok">fits</span>' : ' · <span class="warn">does not fit by training alone</span>'}`;
+      h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(m.name)}</b> · ${esc(m.text)}${eta}</div>`;
+    }
+    if (!x.live) {
+      const miss = I.mem.filter((m) => m.block), late = I.mem.filter((m) => m.kind === 'level' && m.fits === false), unk = I.mem.filter((m) => m.kind === 'level' && m.fits == null);
+      const v = !I.mem.length ? '<span class="ok">Ready: all 6 are built</span>'
+        : miss.length ? `<span class="warn">Not yet</span> · missing: ${miss.map((m) => esc(m.name)).join(', ')}${late.length ? ` · too slow by training alone: ${late.map((m) => esc(m.name)).join(', ')} (Exp. Candies: Elite Prep › Candy Up)` : ''}`
+        : late.length ? `<span class="warn">Not by training alone</span> · ${late.map((m) => esc(m.name)).join(', ')} need${late.length === 1 ? 's' : ''} Exp. Candies (Elite Prep › Candy Up)`
+        : unk.length ? '<span class="dim">Can\'t tell yet · the leveling task needs 2 minutes of training to be measured</span>'
+        : `<span class="ok">On track</span> · if leveling keeps running and you tap each Rank Up and taste`;
+      h += kv('Ready by ' + esc(hrTxt(x.at)) + '?', v);
+    }
+    // the catch
+    h += `<div class="bslot" style="margin-top:10px">Catch chance</div><div style="font-size:var(--t-s);margin-top:2px">${oddsLine(I, esc)}</div>`;
+    const C = I.C;
+    if (C && I.ball) {
+      const bp = `${Math.round(I.ball * 1000) / 10}%`;
+      if (C.perFight != null) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)}: one Ball per win, <b>${bp} a Ball</b> (the game's code) = ${(C.perFight * 100).toFixed(2)}% a fight${C.n50 ? ` · half the time caught within <b>${C.n50} fights</b>, 9 times in 10 within ${C.n90}` : ''}.</div>`;
+      else if (st.ns !== 7) h += `<div style="font-size:var(--t-s);margin-top:4px">${esc(boss)} is caught ✓. Its shiny: one win opens the capture, then one Ball per win, <b>${bp} a Ball</b> (the game's code).</div>`;
+      if (C.dead) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${NAME[C.dead.s]}: 0 wins in ${I.O.n} engine fights with the team as it was, so the shiny is out of reach until it is stronger.</div>`;
+      if (C.M) h += `<div style="font-size:var(--t-s);margin-top:4px">${x.live ? 'Until it closes' : 'In its 24 hours'}: about <b>${C.M.toLocaleString('en-US')} fights</b> at one every ${Math.round(I.P.ms / 1000)} s <span class="dim">(real pace on this Mac: the middle of ${I.P.n} timed ${I.P.own ? 'fights of this raid' : `${esc(nm(I.P.boss))} raid fights`}; if Mega fights the raid the whole time)</span>${C.pFirst != null ? ` → ${esc(boss)} <b>${pc(C.pFirst)}</b>` : ''}${C.pAll != null ? ` · ${st.ns === 7 ? 'and ' : ''}its shiny <b>${pc(C.pAll)}</b>` : C.hole ? ` <span class="dim">· no shiny number: ${NAME[C.hole.s]} is not played yet</span>` : ''}.</div>`;
+      else h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">No 24-hour number yet: Mega has not timed Mega raid fights on this Mac. It shows after the first 10 fights of the raid.</div>`;
+    }
+    if (I.err && !I.busy) h += `<div class="note warn" style="margin-top:6px">${esc(I.err)}</div>`;
+    h += `<button class="btn" style="margin-top:8px" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>
+      <div class="dim" style="font-size:var(--t-xs);margin-top:4px">A simulation in the sealed copy on the Mac, a few minutes: nothing is sent, spent or changed. Mega replays it once a day. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div>`;
+    return h + '</div>';
+  }
+  // Sim > Legendary Mega Raid: the plan first; the engine's own picks below it are backups
+  function planBlock(esc) {
+    const I = info(); if (!I || !I.p) return '';
+    return `<div class="bslot" style="margin-top:10px">Your plan · ${esc(I.p.name)} · ${I.p.ready} of ${I.p.of} Ready</div>
+      <div style="font-size:var(--t-s);margin-top:2px">${I.p.rows.map((r) => `${r.m ? '' : '<span class="dim">'}${esc(nm(r.id))}${r.shinyNeeded ? ' ✨' : ''}${r.m ? '' : ' (not yours yet)</span>'}`).join(', ')}</div>
+      <div style="font-size:var(--t-s);margin-top:2px">${oddsLine(I, esc)}</div>
+      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The team you are building in Elite Prep. Now and its Elite Team Sheet show the same one.</div>`;
+  }
+  setTimeout(() => { const run = () => { try { if (E.ready() && !NoGame.on()) test(false); } catch (__e) { __h('raidgoal:tick', __e); } }; run(); setInterval(run, 30 * 60_000); }, 4 * 60_000);
+  return { raid, plan, isPlan, hasPlan, stage, fit, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
+})();
+
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLab, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
