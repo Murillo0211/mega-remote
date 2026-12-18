@@ -5412,7 +5412,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure)) return 'confirm on the phone';
     if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
@@ -16246,6 +16246,16 @@ const ElitePrep = (() => {
   const kOf = (b) => `${b.boss}:${b.team}`;
   const has = (boss, team) => list.some((b) => String(b.boss) === String(boss) && b.team === team);
   const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
+  // Candy Up needs Jimmy's OK on the Mac AND on the phone (UI Reviewer, beta.106): the first confirm waits for the other
+  // device for 10 minutes; the plan fed is the one confirmed (CandyUp.feed checks it still reaches that level)
+  let cand = null; const CAND_MS = 10 * 60_000;
+  const candNow = (uid) => cand && cand.uid === uid && Date.now() - cand.at < CAND_MS ? cand : null;
+  function candyOk(uid, sig, phone) {
+    if (!candNow(uid) || cand.sig !== sig) cand = { uid, sig, mac: false, phone: false, at: Date.now() };
+    cand[phone ? 'phone' : 'mac'] = true;
+    if (!(cand.mac && cand.phone)) { Log.add(`Candy Up: confirmed on the ${phone ? 'phone' : 'Mac'} - waiting for the ${phone ? 'Mac' : 'phone'}`); return; }
+    cand = null; const r = safe(() => CandyUp.feed(uid, sig), { ok: false, why: 'Candy Up is not ready' }); if (!r.ok) Log.add('Candy Up: ' + r.why);
+  }
   let ver = 0;
   function add(boss, team) {
     if (has(boss, team) || !TEAMS[team] || !sheets()[boss]?.teams?.[team]) return false;
@@ -16349,7 +16359,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], pins = safe(() => TraineePins.slots().filter(Boolean).length, 0);
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Add one with Build This Team on Sim › Elite. Nothing here spends by itself: Rank Up, Candy Up and Set Taste ask first.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
@@ -16377,19 +16387,20 @@ const ElitePrep = (() => {
         let btn = '', note = '';
         if (y.step === 'get') {
           if (y.legend) note = `<span class="dim">Can't come from a trade · catch it with Tasks › Catch a Legendary${y.shinyNeeded ? ' (its shiny stage)' : ''}</span>`;
-          else if (!y.shinyNeeded) note = `<span class="dim">Not owned yet</span>`;
+          else if (!y.shinyNeeded) note = '';
           else { const w = wishFor(y.sp);
             if (w.no) note = `<span class="dim">${esc(w.no[0].toUpperCase() + w.no.slice(1))}</span>`;
             else if (w.on) note = `<span class="ok">On your Trade Wishes ✓ (${esc(nm(w.ask))} ✨)</span> <span class="dim">· first in the Trades tab's Daily Plan</span>`;
             else if (w.full) note = `<span class="dim">First in the Trades tab's Daily Plan · your 5 Wishes are all Elite Prep picks</span>`;
             else { btn = `<button class="btn sm gold" data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}" style="width:auto;margin:0;flex:none">Add to Trade Wishes</button>`;
-              note = `<span class="dim">Asks for ${esc(nm(w.ask))} ✨ (its cheapest stage) · first in the Trades tab's Daily Plan</span>`; }
+              note = `<span class="dim">Asks for ${esc(nm(w.ask))} ✨ (cheapest stage) · first in the Trades tab's Daily Plan</span>`; }
           }
         } else if (y.step === 'level') {
           const pos = line.indexOf(m.uid) + 1;
           const cu = !y.away ? safe(() => CandyUp.one(m.uid), null) : null;
-          if (cu && cu.give) btn = `<button class="btn sm gold" data-act="candy-feed" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last)' : ''}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Candy Up (Lv ${m.level} → ${cu.to})</button>`;
-          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · ${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : ' · exact, nothing lost') : ` · then ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}`}</div>` : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          const pc0 = cu && cu.give ? candNow(m.uid) : null;
+          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last)' : ''}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · ${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : ' · exact, nothing lost') : ` · then ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
           if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
@@ -16415,6 +16426,8 @@ const ElitePrep = (() => {
     if (a === 'ep-open') { open[d.k] = !open[d.k]; redraw(); return 'ok'; }
     if (a === 'ep-remove') { if (!d.sure && !window.confirm(d.ask || 'Remove this team from Elite Prep?')) return 'ok'; remove(d.boss, d.team); redraw(); return 'ok'; }
     if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
+    if (a === 'ep-candy') { if (!d.sure && !window.confirm(d.ask || 'Feed these candies?')) return 'ok'; candyOk(d.uid, d.sig, !!phone); redraw(); return 'ok'; }
+    if (a === 'ep-candy-cancel') { cand = null; redraw(); return 'ok'; }
     if (a === 'ep-test') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (b && !res[kOf(b)]?.busy) { test(b); redraw(); } return 'ok'; }
     return 'ok';
   }
