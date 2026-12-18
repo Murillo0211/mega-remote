@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797624128">
+<meta name="kbuild" content="1797630934">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -778,7 +778,7 @@ function mvSend(el, kind) {
   if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
   if ((data.act === 'rm-on' || data.act === 'rm-relay') && el.type === 'checkbox' && !el.checked && !data.sure) { // Mega 4.0.0-beta.121: cutting the phone's own link asks first
     askConfirm(data.ask || (data.act === 'rm-on' ? 'Turn off Helper? Your phone can no longer see or control Mega until you turn this back on at the Mac.' : "Turn off Mega Relay? Helper at your Mac's address stops updating until Mega Relay is back on.")).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; offBy = { act: data.act, at: Date.now() }; store.set('mr-offby', offBy); setTimeout(setSub, 300); } else el.checked = true; }); return; }
-  if (data.act === 'tpin-clear' && data.locked === '1' && !data.sure) { askConfirm(data.ask || 'Remove this locked pick from Trainee Override?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; } // Mega 4.0.0-beta.123: a locked pick isn't dropped by one stray tap
+  if (data.act === 'tpin-clear' && data.locked === '1' && !data.sure) { askConfirm(data.ask || 'Remove this locked pick from Trainee Override?', data.yes).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; } // Mega 4.0.0-beta.123: a locked pick isn't dropped by one stray tap
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
@@ -791,7 +791,7 @@ function mvSend(el, kind) {
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
   if (el.tagName === 'SELECT') MV_PICK.set(pickKey(tab, el), el.value); // your pick stays shown until Mega's answer comes
-  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, false, data.done || '');
+  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp', data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message
 }
 document.addEventListener('click', (e) => {
   const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
@@ -1245,11 +1245,11 @@ function loadElite() { cmd('elite.list', {}, 'Load elite legendaries', (r, data)
 function loadLeague() { cmd('league.list', {}, 'Load Elite League', (r, data) => { ui.league = data || []; render(); }); }
 function loadItems() { cmd('item.list', {}, 'Load rare items', (r, data) => { ui.items = data || []; render(); }); }
 function loadSims() { cmd('sim.list', {}, 'Load legendaries', (r, data) => { ui.sims = data || []; render(); }); }
-function askConfirm(text) {
+function askConfirm(text, yes) {
   return new Promise((res) => {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:9;padding:20px';
-    d.innerHTML = `<div class="card" style="max-width:420px;width:100%"><div style="font-size:17px">${esc(text)}</div><button class="btn danger" data-ok>Yes</button><button class="btn" data-no>Cancel</button></div>`;
+    d.innerHTML = `<div class="card" style="max-width:420px;width:100%"><div style="font-size:17px">${esc(text)}</div><button class="btn danger" data-ok>${esc(yes || 'Yes')}</button><button class="btn" data-no>Cancel</button></div>`;
     d.onclick = (e) => { if (e.target.closest('[data-ok]')) { d.remove(); res(true); } else if (e.target.closest('[data-no]') || e.target === d) { d.remove(); res(false); } };
     document.body.appendChild(d);
   });
