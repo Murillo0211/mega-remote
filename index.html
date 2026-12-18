@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797578854">
+<meta name="kbuild" content="1797580230">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -775,7 +775,7 @@ function mvSend(el, kind) {
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(() => { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); }, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
-  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
+  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
   // the phone's own sheets for what must be confirmed here (Mega never does these from a phone tap by itself)
   if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
@@ -1086,7 +1086,11 @@ function render() {
   const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the Mac is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
   $('#main').className = ['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '';
   { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
-    M0.innerHTML = Icons.swap(why + (tab === 'set' ? '' : banner) + V()); if (y) window.scrollTo(0, y);
+    const fresh = Icons.swap(why + (tab === 'set' ? '' : banner) + V());
+    // typing in a box on Mega's screens (a search, a Trainee Override slot): update the page AROUND the box instead of rebuilding it,
+    // so the same box stays (on an iPhone a rebuilt box loses the keyboard and the next letters). Jimmy 2026-12-18: "searching isn't working"
+    if (mvFocus && mvFocus.text && ae.isConnected) { const t = M0.cloneNode(false); t.innerHTML = fresh; gmMorph(M0, t); /* same id and class: only what's inside changes */ } else M0.innerHTML = fresh;
+    if (y) window.scrollTo(0, y);
     // the phone can still throw the page up after a redraw (Jimmy 2026-11-30, Queue, at the last task): put it back
     // for the next half second, and tell Mega's Log once when it happens so the cause can be found
     if (y > 200) { const want = y, seenAt = view(); const fix = (n) => { if (view() !== seenAt || scrolling()) return; const now = window.scrollY; if (now < want - 150) { window.scrollTo(0, want); if (!fix.told && Date.now() - lastJumpNote > 60_000) { fix.told = 1; lastJumpNote = Date.now(); cmd('k.note', { t: `scroll jump on ${seenAt}: ${Math.round(want)} to ${Math.round(now)} (page ${document.documentElement.scrollHeight}, screen ${innerHeight}) ${n === 0 ? 'right after' : (n * 100) + ' ms after'} a redraw - put back` }, '', null, true); } } if (n < 5) setTimeout(() => fix(n + 1), 100); }; requestAnimationFrame(() => fix(0)); }
