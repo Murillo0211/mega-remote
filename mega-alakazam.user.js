@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.105
+// @version      4.0.0-beta.106
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.105';
+const VERSION = '4.0.0-beta.106';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7491,14 +7491,15 @@ const DcCycle = (() => {
     return { use, over: -rem, xp: X - rem };
   }
 
-  function plans() {
-    const G = safe(() => E.get('Game'), null); if (!G) return null;
+  // extra (beta.106, Elite Prep): uids planned too, ranked or not
+  function plans(extra) {
+    const G = safe(() => E.get('Game'), null); if (!G) return null; const xs = new Set(extra || []);
     const bag = KINDS.map(([id, nm]) => ({ id, nm, n: +E.read('Game.itemCount', 0, id) || 0, v: +safe(() => G.expCandyXp(id), 0) || 0 })).filter((k) => k.v > 0);
     const rare = +E.read('Game.itemCount', 0, 'rare-candy') || 0;
     const expAll = bag.reduce((t, k) => t + k.n * k.v, 0);
     // Jimmy 2026-11-30: the training party of the Axsiom Plan / Battle XP comes first (ranked or not), then ranked Pokémon
     const party = new Set(); for (const g of (typeof Plan !== 'undefined' ? Plan.goals : [])) if (!g.done && g.type === 'discord' && ['axsiom', 'xp'].includes(g.spot)) for (const u of g.job?.uids || []) party.add(u);
-    const mons = (E.get('Game.S')?.mons || []).filter((m) => party.has(m.uid) || (m.rank || 0) >= 1);
+    const mons = (E.get('Game.S')?.mons || []).filter((m) => party.has(m.uid) || (m.rank || 0) >= 1 || xs.has(m.uid));
     const rows = [];
     for (const m of mons) {
       const cap = Math.min(100, +E.read('Game.capFor', 100, m) || 100); if (m.level >= cap) continue;
@@ -7535,7 +7536,7 @@ const DcCycle = (() => {
   // the last Feed's result, shown at the top of Candy Up for 3 minutes (Mac and phone) so a tap never goes silent
   let last = null; const say = (r) => { last = { ...r, at: Date.now() }; return r; };
   function feed(uid, sig) {
-    const P = plans(), r = P?.rows.find((x) => x.m.uid === uid);
+    const P = plans([uid]), r = P?.rows.find((x) => x.m.uid === uid);
     if (!r) return say({ ok: false, why: 'that Pokémon has nothing to feed any more' });
     // the bag keeps growing while the party farms, and a party member keeps earning XP, so the exact counts move from
     // minute to minute: what must hold is the level you confirmed - the plan fed is the exact one for right now
@@ -7592,7 +7593,14 @@ const DcCycle = (() => {
     } catch (e) { h = `<div class="card"><h3>Candy Up</h3><div class="dim">Couldn't work it out: ${esc(String(e?.message || e))}</div></div>`; }
     return gemsView(esc) + h;
   };
-  var CandyUp = { plans, feed }; // reached from 90-main and 60-ui
+  // beta.106 (Jimmy: "in elite prep, also give the option to candy up for those not 100. and use the optimal amount of
+  // candy, using rare candy last"): one Pokémon's plan - the same plan and the same Feed as Candy Up
+  function one(uid) {
+    const P = plans([uid]), r = P?.rows.find((x) => x.m.uid === uid); if (!r) return null;
+    const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
+    return { ...r, give, sig: sigOf(r), last };
+  }
+  var CandyUp = { plans, feed, one }; // reached from 90-main and 60-ui
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -16341,7 +16349,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], pins = safe(() => TraineePins.slots().filter(Boolean).length, 0);
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Add one with Build This Team on Sim › Elite. Nothing here spends by itself: Rank Up and Set Taste ask first.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Add one with Build This Team on Sim › Elite. Nothing here spends by itself: Rank Up, Candy Up and Set Taste ask first.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
@@ -16379,7 +16387,9 @@ const ElitePrep = (() => {
           }
         } else if (y.step === 'level') {
           const pos = line.indexOf(m.uid) + 1;
-          note = y.away ? `<span class="dim">Away (Underground or Day Care) · joins the trainee line once it's home</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`;
+          const cu = !y.away ? safe(() => CandyUp.one(m.uid), null) : null;
+          if (cu && cu.give) btn = `<button class="btn sm gold" data-act="candy-feed" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last)' : ''}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Candy Up (Lv ${m.level} → ${cu.to})</button>`;
+          note = (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · ${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : ' · exact, nothing lost') : ` · then ${cu.left.toLocaleString()} XP more to Lv ${cu.cap}`}</div>` : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
           if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
