@@ -1564,6 +1564,17 @@ const Lab = (() => {
     // Mac sleeps). The real game's clock, Date.now and the page's Game.setClock (forbidden in Engine) are never touched.
     var clockOn = function (a, now) { try { if (now != null && isFinite(+now) && a && a.Game && typeof a.Game.setClock === 'function') { a.Game.setClock(+now); return true; } } catch (e) {} return false; };
     var clockOff = function (a, on) { if (on) { try { a.Game.setClock(null); } catch (e) {} } };
+    // beta.118 (Game Reader, app.c2ff35abc4): the raid-day check, weekKey() and loadWeek() read Game.time(), which
+    // Game.setClock does not move (it only overrides Game.now). So for a raid boss played ahead of time the COPY's own
+    // Game.time is swapped for "the raid's opening + the real time that passes" for that one step and put back after.
+    // Only this property of the copy's Game object: never the game's Clock (its floor is what gets written to
+    // "pokecatch.clock"), and the copy's storage is the pretend one above, so the real key can't be written from here.
+    var raidOn = function (a, at) {
+      var tk = { c: clockOn(a, at), o: null };
+      try { var G = a.Game; if (G && typeof G.time === 'function' && isFinite(+at)) { var o = G.time, t0 = Date.now(); G.time = function () { return +at + (Date.now() - t0); }; if (Math.abs(+G.time() - +at) < 60000) tk.o = o; else G.time = o; } } catch (e) {}
+      return tk;
+    };
+    var raidOff = function (a, tk) { try { if (tk && tk.o) a.Game.time = tk.o; } catch (e) {} clockOff(a, tk && tk.c); };
     var netTest = function (done) {
       var o = { origin: String(location.origin), href: String(location.href).slice(0, 14) };
       var real = function (f) { try { f(); return 'OPEN'; } catch (e) { return 'blocked'; } };
@@ -1585,13 +1596,13 @@ const Lab = (() => {
           var fin = function () { say('saved', { j: d.j, mons: (save.mons || []).length }); };
           // this week's Legendary Mega Raid (week and boss number, read on the page): the game asks its server for it,
           // which a box cannot do - the box's own "ask the server" is replaced by the answer the page already has
-          // beta.117 (Game Reader, app.c2ff35abc4): the game opens a Legendary Mega Raid only on its raid day (Paris Tuesday
+          // beta.118 (Game Reader, app.c2ff35abc4): the game opens a Legendary Mega Raid only on its raid day (Paris Tuesday
           // of Game.time()), keeps the week answer only if its key is MegaRaid.weekKey() at that clock, and loadWeek() asks
           // only when signed in or DayFile.on(). So for a boss played ahead of time (d.week.at = the raid's opening) the
-          // COPY's own clock (Game.setClock, as for every fight here) is put on the raid day, the copy works out that day's
-          // key itself, and DayFile.on answers yes for this one call. Nothing here reaches the real save, clock or server.
+          // COPY's own time (raidOn) is put on the raid day, the copy works out that day's key itself, and DayFile.on
+          // answers yes for this one call. Nothing here reaches the real save, clock or server.
           try { if (d.week && a && a.Cloud && a.Cloud.megaRaid && a.MegaRaid && a.MegaRaid.loadWeek) {
-            var fxw = d.week.at != null ? clockOn(a, d.week.at) : false;
+            var fxw = d.week.at != null ? raidOn(a, d.week.at) : null;
             var wk = { week: String(d.week.week), boss: +d.week.boss };
             try { if (fxw && typeof a.MegaRaid.weekKey === 'function') wk.week = String(a.MegaRaid.weekKey()); } catch (e) {}
             a.Cloud.megaRaid.week = function () { return Promise.resolve({ data: wk }); };
@@ -1600,7 +1611,7 @@ const Lab = (() => {
             var finW = function () {
               try { if (oOn && d.week.at != null) DF.on = oOn; if (tmpU) a.Cloud.user = null; } catch (e) {}
               var okW = null; try { var w = a.MegaRaid.week && a.MegaRaid.week(); okW = !!(w && +w.boss === wk.boss); } catch (e) {}
-              clockOff(a, fxw);
+              raidOff(a, fxw);
               say('saved', { j: d.j, mons: (save.mons || []).length, week: okW, key: wk.week });
             };
             var pw = a.MegaRaid.loadWeek(); if (pw && pw.then) { pw.then(finW, finW); return; } finW(); return;
@@ -1619,16 +1630,18 @@ const Lab = (() => {
           var out = { j: d.j, n: 0, w: 0, left: [], steps: 0, bad: 0, cut: 0, slim: false }, t0 = performance.now();
           if (!a || !save) { out.err = 'not ready'; say('ran', out); return; }
           if (megaOver(a, d.uids)) { out.n = d.n; for (var z = 0; z < d.n; z++) out.left.push(1); say('ran', out); return; }
-          var fx = clockOn(a, d.now);
+          var fx = d.raid ? raidOn(a, d.now) : { c: clockOn(a, d.now), o: null };
           try {
           var c = copyFor(a, d.kind, d.foe, d.tier, d.uids), sb = boxSandbox(a); out.slim = c.slim;
+          // the copy's save says it was last played at this very moment of the raid day, so the game runs no "time away" catch-up
+          if (d.raid) c = { save: Object.assign({}, c.save, { lastTick: +d.now }), slim: c.slim };
           while (out.n + out.bad < d.n && performance.now() - t0 < chunkMs && stopAt < d.j) {
             var r = core(a, sb, c.save, d.kind, d.foe, d.tier, d.uids, null);
             if (!r.ok) { out.bad++; if (out.bad >= 3) break; continue; }
             out.n++; if (r.cut) out.cut++;
             if (r.win) { out.w++; out.steps += r.steps; } else out.left.push(Math.round(r.left * 1000) / 1000);
           }
-          } finally { clockOff(a, fx); }
+          } finally { raidOff(a, fx); }
           out.ms = Math.round(performance.now() - t0);
           say('ran', out);
         }
@@ -1787,7 +1800,7 @@ const Lab = (() => {
           }
           let left = want, guard = 0;
           while (left > 0 && !b.dead && guard++ < 400) {
-            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: wk && wk.at ? wk.at : gameNow() }, kind === 'candy' || kind === 'tower' ? 55_000 : CHUNK_MS + 9000);
+            const r = await ask(b, { k: 'run', kind, foe: +foe, tier: +tier, uids, n: left, now: wk && wk.at ? wk.at : gameNow(), raid: !!(wk && wk.at) }, kind === 'candy' || kind === 'tower' ? 55_000 : CHUNK_MS + 9000);
             if (!r || r.err) { if (r?.err) lastErr = r.err; break; }
             out.n += r.n; out.w += r.w; out.steps += r.steps; out.cut += r.cut; out.bad += r.bad; for (const v of r.left) out.left.push(v); if (r.slim) out.light += r.n;
             left -= r.n; if (r.bad && !r.n) break;
@@ -7239,7 +7252,7 @@ function eliteSheetsCard(esc) {
   };
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
     <div class="dim" style="font-size:var(--t-s)">Teams of any Pokémon at Rank 5, Lv 100, shiny, taste on the attacking stat · 200 fights per stage in the game engine · Capture = winning the shiny stage.</div>
-    <details style="margin:4px 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams, one legendary and one Mega per team (the game's rule), played in the game's own engine on a copy of your save (nothing is written to your save). Capture is winning the shiny stage, not the 1% catch.${Object.keys(S.bonuses || {}).length ? ` Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}).` : ''}${S.at ? ` Made ${esc(S.at)}${S.game ? ` on game v${esc(S.game)}` : ''}.` : ''} Check His Teams: Mega plays every team from Axsiom's guides (his numbers come from his own sim) 200 fights per stage in the game's engine on the Mac, with your shiny bonuses, his tastes and his turned-off moves, and keeps whichever team wins Capture more. It works from the phone too and spends nothing.</div></details>
+    <details style="margin:4px 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams, one legendary and one Mega per team (the game's rule), played in the game's own engine on a copy of your save (nothing is written to your save). Capture is winning the shiny stage, not the 1% catch.${Object.keys(S.bonuses || {}).length ? ` Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}).` : ''}${S.at ? ` Made ${esc(S.at)}${S.game ? ` on game v${esc(S.game)}` : ''}.` : ''} Check His Teams: Mega plays every team from Axsiom's guides (his numbers come from his own sim) 200 fights per stage in the game's engine on the Mac, with your shiny bonuses, his tastes and his turned-off moves, and keeps whichever team wins Capture more. Where you have no Pokémon for a slot of his team, the check also tries Pokémon from your box in that slot ("from your box": the 10 best fits get 60 fights each, the best 3 get 200 per stage; never a second Mega or another legendary; played fully built, shiny only if yours is). A Legendary Mega Raid boss (Mega Latias, Mega Rayquaza and the others) is played with the sealed copy's own clock set to the raid's opening, because the game only starts it on its raid day; your real game, save and clock are not touched. It works from the phone too and spends nothing.</div></details>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
     ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
       return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''}${wt.length ? ` · waiting for their zone to open: ${wt.map((x) => `${esc(D[x]?.name || '#' + x)} (${esc(M.opensAt(x))})`).join(', ')}` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
@@ -7473,19 +7486,20 @@ const SheetMaker = (() => {
           for (const w of [6, 5, 4]) { gx.phase = `${best.name}: ${sw.f} → ${sw.to.n} · ${w === 6 ? 'Capture' : 'Elite ' + ['I', 'II', 'III', 'IV', 'V'][w - 1]}`; const r = await evalT(mons2, w, 200); st2[w] = r == null ? null : Math.round(r * 1000) / 1000; }
           out.repl[k].push({ from: +best.team[at].id, to: +inn.id, st: st2, ax: sw.r ? sw.r[sw.r.length - 1] : null, m: { id: +inn.id, shiny: !!sw.to.sh, normalLegend: !!sw.to.nl, taste: tasteTxt(sw.to.t) + (sw.to.ban?.length ? ` · ${sw.to.ban.join(', ')} turned off` : '') } });
         }
-        // beta.117 (Jimmy picked "Wait for real odds", Dec 18): the flexible slot of his team - the one his guide swaps, or
-        // a Pokémon you don't own - is also tried with Pokémon from your own box. One Mega per team (the game's rule) and
+        // beta.118 (Jimmy picked "Wait for real odds", Dec 18): a slot of his team you have no Pokémon for (Tyranitar on
+        // Mega Latias Team A) is also tried with Pokémon from your own box, next to his own swaps (Scizor). One Mega per team (the game's rule) and
         // the Elite legendary limit stay as his team has them: only non-Mega, non-legendary Pokémon are tried. Each is
         // played fully built like every sheet number (Rank V, Lv 100, its best taste), shiny only if your copy is shiny.
         try {
           const F = Engine.get('FORMS'), megaSet = new Set((F?.LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
           const bOf = (x) => { try { return +F.baseOf(x) || +x; } catch { return +x; } }, legOf = (x) => { try { return !!G.isLegend(x) || !!G.isLegend(bOf(x)); } catch { return false; } };
           const box = (Engine.read('Game.allMons', null) || skel.mons || []).filter((m) => m && D[m.id]?.stats && D[m.id]?.types);
-          const ownSp = new Set(box.flatMap((m) => [+m.id, bOf(m.id)]));
-          const flex = [...new Set([...best.sw.map((sw) => best.team.findIndex((x) => norm(D[x.id]?.name) === norm(sw.f) || +x.id === id(sw.f))), ...best.team.map((x, j) => (ownSp.has(+x.id) || ownSp.has(bOf(x.id)) ? -1 : j))])].filter((j) => j >= 0 && !megaSet.has(+best.team[j].id) && !legOf(best.team[j].id)).slice(0, 2);
+          // a slot is open when you have no copy the sheet can use (a shiny one where the sheet's is shiny), like Elite Prep's "get" step
+          const have = (x) => box.some((m) => (+m.id === +x.id || bOf(m.id) === bOf(x.id)) && (x.normalLegend || !x.shiny || m.shiny));
+          const flex = best.team.map((x, j) => (have(x) ? -1 : j)).filter((j) => j >= 0 && !megaSet.has(+best.team[j].id) && !legOf(best.team[j].id)).slice(0, 2);
           const ft = D[foe].types || [], sc = (m) => { const d = D[m.id], t = d.stats; const off = Math.max(...d.types.map((y) => eff(y, ft))) * 1.5 * Math.max(t.atk, t.spa); const hit = ft.reduce((a, y) => a + eff(y, d.types), 0) / (ft.length || 1); return off * Math.sqrt((t.hp + (t.def + t.spd) / 2) / (hit + 0.25)) * (1 + t.spe / 400) * (m.shiny ? 1.05 : 1); };
           for (const at of flex) {
-            const inTeam = new Set(best.team.filter((_, j) => j !== at).map((x) => D[x.id]?.name)), bySp = new Map();
+            const inTeam = new Set([...best.team.filter((_, j) => j !== at).map((x) => D[x.id]?.name), ...out.repl[k].map((x) => D[x.to]?.name)]), bySp = new Map(); // his own swaps (Scizor ...) are rows already
             for (const m of box) { if (megaSet.has(+m.id) || legOf(m.id) || inTeam.has(D[m.id].name) || D[m.id].name === D[best.team[at].id]?.name) continue; const o = bySp.get(D[m.id].name); if (!o || (+!!m.shiny - +!!o.shiny || (+m.rank || 0) - (+o.rank || 0) || (+m.level || 0) - (+o.level || 0)) > 0) bySp.set(D[m.id].name, m); }
             const top = [...bySp.values()].sort((a, b) => sc(b) - sc(a)).slice(0, 10), tried = [];
             for (const [n, m] of top.entries()) {
@@ -16548,7 +16562,7 @@ const LmrNext = (() => {
     if (todo.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">A few minutes a stage (${todo.length} to do), in the background on the Mac.</div>`;
     const tips = (safe(() => r.tips(x.boss), []) || []).map(Number).filter((id) => Dx[id]);
     if (tips.length) { const have = tips.filter(ownsSp); h += `<div class="bslot" style="margin-top:10px">The game's ${tips.length} suggested Pokémon · you have ${have.length}</div><div style="font-size:var(--t-s);margin-top:2px">${tips.map((id) => ownsSp(id) ? `<b>${esc(nameOf(id))}</b>` : `<span class="dim">${esc(nameOf(id))}</span>`).join(', ')}</div>`; }
-    h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Each stage is played in the sealed copy on a copy of your save, told this boss is this week's (the game itself can't start it until Tuesday); for a later stage the copy is set as if the earlier ones were beaten. It's a preview: nothing is sent, spent or changed, and Mega's tasks don't use it. Once the raid opens, its Elite task finds its own team in the game's engine.</div>`;
+    h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Each stage is played in the sealed copy on a copy of your save, with the copy's own clock set to the raid's opening (${esc(when(x.at))}) and told this boss is that week's, because the game only starts it on its raid day; for a later stage the copy is set as if the earlier ones were beaten. Your real game, save and clock are not touched. It's a preview: nothing is sent, spent or changed, and Mega's tasks don't use it. Once the raid opens, its Elite task finds its own team in the game's engine.</div>`;
     return h + '</div>';
   }
   // for the phone
