@@ -12492,9 +12492,20 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   const inTier = (a, foe, next) => +(a.zone?.id) === +foe && (next === 6 ? !!a.zone?.chroma : +(a.zone?.elite) === (next === 7 ? 1 : next) && !a.zone?.chroma);
   const simOf = (next) => (next === 7 ? 1 : Math.min(next, 5));
   const whatOf = (next) => (next === 6 ? 'its shiny raid' : next === 7 ? 'its capture' : `elite tier ${next}`);
+  // beta.119: who of an Elite Prep team is away, and where ("Scizor (Underground, back about 10:49 AM)")
+  const fixedAway = (g, u) => {
+    const S0 = S(), find = (l) => (l || []).map((x) => x?.mon || x).find((m) => m?.uid === u), i = (g.fixed || []).indexOf(u);
+    let m = null, where = 'not in your PC';
+    const sl = (S0.under?.slots || []).find((x) => find(x?.mons));
+    if (sl) { m = find(sl.mons); const end = +sl.end || 0; where = end > Date.now() ? `Underground, back about ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Underground, its run is over'; }
+    else if ((m = find(S0.pension?.mons))) where = 'Day Care';
+    else if ((m = find(E.read('Game.underMons', [])))) where = 'Underground';
+    const id = m ? m.id : g.fixedIds?.[i];
+    return `${id != null ? name(id) : 'one Pokémon'} (${where})`;
+  };
   const elite = {
     uses: 'screen',
-    label: (g) => (zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`) + (g.fixed?.length ? ` · your Elite Prep team${g.fixedName ? ` (${g.fixedName})` : ''}` : ''),
+    label: (g) => (g.fixed?.length ? `Elite ${name(g.foe)} · to tier ${Math.min(g.upTo || 5, 5)}${(g.upTo || 5) >= 6 ? ' + shiny raid' : ''} · Elite Prep ${String(g.fixedName || 'team').replace(/ with (.+)$/, ' ($1)')}` : zoneObj(g.foe)?.chromaOf ? `Shiny raid: ${name(g.foe)}` : (g.upTo || 5) >= 6 ? `Elite ${name(g.foe)} up to tier 5 + its shiny raid` : `Elite ${name(g.foe)} up to tier ${g.upTo || 5}`),
     sprite: (g) => g.foe,
     simKey: (g) => { const lz = LZ(); const n = lz ? nextOf(g, lz) : 0; return n ? { next: n, key: `L${g.foe}:${simOf(n)}` } : null; }, // beta.96: for the Queue's prediction line
     progress: (g) => ({ have: Math.min(g.upTo || 5, (+(LZ()?.eliteBest(g.foe)) || 0) + ((g.upTo || 5) >= 6 && chromaSt(g.foe) >= 3 ? 1 : 0)), need: g.upTo || 5, unit: 'tiers' }),
@@ -12512,8 +12523,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       // an old result is simulated again (ranks and levels change)
       { const o = EliteSim.get(`L${g.foe}:${simT}`); if (o && !inIt && Date.now() - (o.at || 0) > RESIM) EliteSim.drop(`L${g.foe}:${simT}`); }
       // beta.119: a task added from Elite Prep fights with exactly that team (g.fixed): only that team is played, never searched
+      if (g.fixedNext && !inIt) { g.fixed = g.fixedNext.uids; g.fixedIds = g.fixedNext.ids; g.fixedName = g.fixedNext.name; delete g.fixedNext; Plan.save(); } // a swap asked mid-fight lands once that fight is over
       const fx = g.fixed?.length ? g.fixed : null;
-      if (fx && !inIt) { const gone = fx.filter((u) => !E.read('Game.getMon', null, u)); if (gone.length) return { state: 'wait', why: `your Elite Prep team isn't all home (${[...new Set(gone.map((u) => { try { return awayTxt(u) || 'one is not in your PC'; } catch { return 'one is not in your PC'; } }))].join(' · ')})` }; }
+      if (fx && !inIt) { const home = new Set((E.read('Game.allMons', []) || []).map((m) => m.uid)), gone = fx.filter((u) => !home.has(u)); if (gone.length) return { state: 'wait', why: `Elite Prep team not all home: ${gone.map((u) => fixedAway(g, u)).join(', ')}` }; }
       let sim = EliteSim.get(`L${g.foe}:${simT}`); if (fx && !EliteSim.isFixed(sim, fx)) sim = null;
       if (!sim) { eliteBusy.add(`L${g.foe}:${simT}`); (fx ? EliteSim.fixed(g.foe, simT, fx) : EliteSim.legend(g.foe, simT)).then((r) => r && Log.add(`${name(g.foe)} elite tier ${simT}: ${fx ? 'your Elite Prep team' : 'best team'} ${Math.round(r.ko * 100)}%`)).catch((e) => Log.add(`elite sim failed: ${e?.message || e}`)).finally(() => eliteBusy.delete(`L${g.foe}:${simT}`)); return { state: 'wait', why: `simulating tier ${next}…` }; }
       if (sim.ko < SKIP && !g.force && !inIt) return { state: 'wait', why: `tier ${next} looks too strong for now (${fx ? 'your Elite Prep team' : 'best team'} ${Math.round(sim.ko * 100)}% a try in the game's engine) - rank up / level, or press ▶ to try anyway` };
@@ -16856,21 +16868,24 @@ const ElitePrep = (() => {
   }
   // beta.119: the Elite task of a prepped team. fightOpen = the game would let its next tier start now.
   const taskFor = (b) => safe(() => Plan.goals.find((g) => !g.done && g.type === 'elite' && +g.foe === +b.boss), null) || null;
+  const taskMsg = {}; // team key -> the last Add to Queue answer (shown on the card for 2 minutes)
+  const inFight = (boss) => safe(() => +(E.get('Game.S').adv?.zone?.id) === +boss, false);
   function fightOpen(boss) {
     const lz = E.get('LegendZones'), z = safe(() => lz.get(+boss), null);
     if (!lz || !z) return { open: false, why: 'not in the game data' };
     if (safe(() => lz.eliteOpen(z), false)) return { open: true, why: '' };
     const n = safe(() => LmrNext.next(), null);
-    if (z.mega) return { open: false, why: n && +n.boss === +boss ? `opens ${LmrNext.when(LmrNext.opensAt())}` : 'not this week\'s Legendary Mega Raid' };
+    if (z.mega) return { open: false, why: n && +n.boss === +boss ? LmrNext.when(LmrNext.opensAt()) : 'not this week\'s Legendary Mega Raid' };
     return { open: false, why: 'its zone is closed right now' };
   }
   function addTask(b) {
-    const S = sheets()[b.boss], r = rows(b); if (!S || !r) return 'that sheet is not here any more';
-    if (!r.length || r.some((y) => y.step !== 'ready' || !y.m)) return `not added - the team is not ${r.length || 6} of ${r.length || 6} Ready yet`;
-    const op = fightOpen(b.boss); if (!op.open) return `not added - the fight is not open (${op.why})`;
-    const uids = r.map((y) => y.m.uid), nmT = sheetTeamName(S, b.team), q = taskFor(b);
-    if (q) { q.fixed = uids; q.fixedName = nmT; if ((q.upTo || 5) < 6) q.upTo = 6; safe(() => Plan.save()); return `Elite ${S.boss}: its Queue task now fights with exactly ${nmT}`; }
-    return Plan.add('elite', { foe: +b.boss, upTo: 6, fixed: uids, fixedName: nmT }) ? `Elite ${S.boss} added to your Queue with exactly ${nmT}` : 'not added - the Queue would not take it';
+    const S = sheets()[b.boss], r = rows(b); if (!S || !r) return 'Not added · that sheet is not here any more';
+    if (!r.length || r.some((y) => y.step !== 'ready' || !y.m)) return `Not added · the team is not ${r.length || 6} of ${r.length || 6} Ready yet`;
+    const op = fightOpen(b.boss); if (!op.open) return `Not added · the fight is not open (${op.why})`;
+    const uids = r.map((y) => y.m.uid), ids = r.map((y) => +y.m.id), nmT = sheetTeamName(S, b.team), q = taskFor(b);
+    if (q && inFight(b.boss)) { q.fixedNext = { uids, ids, name: nmT }; safe(() => Plan.save()); return `Its fight is running · ${nmT} swaps in when the fight ends, nothing changes before`; }
+    if (q) { q.fixed = uids; q.fixedIds = ids; q.fixedName = nmT; delete q.fixedNext; if ((q.upTo || 5) < 6) q.upTo = 6; safe(() => Plan.save()); return `Elite ${S.boss}: its Queue task now fights with exactly ${nmT}`; }
+    return Plan.add('elite', { foe: +b.boss, upTo: 6, fixed: uids, fixedIds: ids, fixedName: nmT }) ? `Elite ${S.boss} added to your Queue with exactly ${nmT}` : 'Not added · the Queue would not take it';
   }
   function remove(boss, team) {
     const n = list.length; list = list.filter((b) => !(String(b.boss) === String(boss) && b.team === team)); if (list.length === n) return false;
@@ -17038,13 +17053,16 @@ const ElitePrep = (() => {
       const busy = t && t.busy;
       // beta.119 (Jimmy: "if a team is complete (6/6) and ... (fight is open) I like to be able to click add task, and it adds
       // that fight to the queue with that exact team that we prepped")
+      let addShown = false;
       if (ready === r.length && r.length) {
-        const q = taskFor(b), uids = r.map((y) => y.m.uid), same = q && q.fixed && q.fixed.join() === uids.join(), op = fightOpen(b.boss);
-        if (same) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In your Queue ✓</span> <span class="dim">· its Elite task fights with exactly this team</span></div>`;
-        else if (op.open) h += `<button class="btn gold" style="margin-top:10px" data-act="ep-task" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}">${q ? 'Use This Team in Its Queue Task' : 'Add Task'}</button><div class="dim" style="font-size:var(--t-xs);margin-top:2px">${q ? 'Its Elite task is in your Queue already: it switches to exactly this team.' : `Adds "Elite ${esc(S.boss)}" to your Queue, up to tier 5 and its shiny raid, with exactly this team.`} Mega plays this team in the game engine first, for the Queue's prediction.</div>`;
-        else h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">All ${r.length} Ready</span> <span class="dim">· Add Task shows once the fight is open (${esc(op.why)})</span></div>`;
+        const q = taskFor(b), uids = r.map((y) => y.m.uid), same = q && q.fixed && q.fixed.join() === uids.join(), next = q && q.fixedNext && q.fixedNext.uids.join() === uids.join(), op = fightOpen(b.boss);
+        if (next) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In Your Queue ✓</span> <span class="dim">· swaps in when the fight under way ends</span></div>`;
+        else if (same) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In Your Queue ✓</span> <span class="dim">· fights with exactly this team</span></div>`;
+        else if (op.open) { addShown = true; h += `<button class="btn gold" style="margin-top:10px" data-act="ep-task" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}">${q ? 'Use This Team in the Queue' : 'Add to Queue'}</button><div class="dim" style="font-size:var(--t-xs);margin-top:2px">${q ? `Swaps this team into your Elite ${esc(S.boss)} task.${inFight(b.boss) ? ' That task is mid-fight: the swap waits until the fight ends.' : ''}` : `Adds Elite ${esc(S.boss)} to your Queue: up to tier 5 and its shiny raid, with exactly this team.`}</div>`; }
+        else h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">All ${r.length} Ready</span> <span class="dim">· Add to Queue shows once the fight opens (${esc(op.why)})</span></div>`;
       }
-      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
+      { const tm = taskMsg[key]; if (tm && Date.now() - tm.at < 120_000) h += `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:6px;font-size:var(--t-s)">${esc(tm.m)}</div>`; } // the last Add to Queue answer, on the Mac and the phone alike
+      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : addShown ? '' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
     }
     h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; Rare Candies only at Rank 4–5 and only for Lv 90–99, where a level costs the most. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
@@ -17054,7 +17072,7 @@ const ElitePrep = (() => {
     const a = d.act;
     if (a === 'ep-add') { add(d.boss, d.team); if (!phone) show(); return 'ok'; }
     if (a === 'ep-show') { if (!phone) show(); return 'ok'; }
-    if (a === 'ep-task') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); const m = b ? addTask(b) : 'that team is not in Elite Prep any more'; try { Log.add('Elite Prep: ' + m); } catch (__e) { __h('eprep:task', __e); } redraw(); return m; }
+    if (a === 'ep-task') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); const m = b ? addTask(b) : 'Not added · that team is not in Elite Prep any more'; if (b) taskMsg[kOf(b)] = { m, at: Date.now(), bad: /^Not /.test(m) }; try { Log.add('Elite Prep: ' + m); } catch (__e) { __h('eprep:task', __e); } redraw(); return m; }
     if (a === 'ep-open') { open[d.k] = !open[d.k]; redraw(); return 'ok'; }
     if (a === 'ep-remove') { if (!d.sure && !window.confirm(d.ask || 'Remove this team from Elite Prep?')) return 'ok'; remove(d.boss, d.team); redraw(); return 'ok'; }
     if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
