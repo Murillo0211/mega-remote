@@ -6849,7 +6849,7 @@ const GemFocus = (() => {
   const gems = () => E.get('Game.S')?.under?.gems || {};
   const tierOf = (k) => +String(k).split(':')[1] || 0;
   const typeOf = (k) => String(k).split(':')[0];
-  const label = (k) => { try { return U().gemName(k); } catch { return `${TIER[tierOf(k)]} ${typeOf(k)} gem`; } };
+  const label = (k) => { let t; try { t = U().gemName(k); } catch { t = `${TIER[tierOf(k)]} ${typeOf(k)} gem`; } return String(t).replace(/ gem$/i, ' Gem'); }; // beta.120: "Gem" with a capital everywhere (buy and rank confirms read the same)
   const owned = () => E.read('Game.ownedMons', []) || [];
   // a Pokémon on an expedition: the game can't rank it up (it answers "Not found.")
   const away = (m) => { try { return (E.read('Game.underMons', []) || []).some((x) => x.uid === m.uid); } catch { return false; } };
@@ -7011,7 +7011,7 @@ const GemFocus = (() => {
         if (r.rank >= r.max) return '';
         if (!r.why && okKeys(r).length) return `<button class="btn sm gold" data-act="gem-pick-open" data-uid="${r.m.uid}" style="width:auto;margin:0;flex:none">${F.openPick === r.m.uid ? 'Close' : 'Rank Up'}</button>`;
         const c = !r.why || /gem/i.test(r.why) ? combineFor(r) : null;
-        if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
+        if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)}s into ${c.n} ${esc(c.x.label)}${c.n === 1 ? '' : 's'} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
         return '';
       };
       const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}=${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
@@ -7070,7 +7070,7 @@ function tlRankPanel(m, rk, esc) {
   let h = `<div>${esc(nm)} · Rank ${ROMAN[+m.rank || 0] || 0} → ${ROMAN[ro.next]}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} (it goes back to Lv 5)</div>`;
   const kinds = ro.kinds || [];
   const whole = kinds.filter((k) => k.have >= ro.need);
-  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(gemsTxt(ro.need, k.key))}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
+  if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(gemsTxt(ro.need, k.key))}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))}${+ro.need === 1 ? '' : 's'} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
   if (kinds.length > 1) {
     let sp = TL_SPLIT.get(rk);
     if (!sp || Object.keys(sp).some((k) => !kinds.some((x) => x.key === k))) { let d = null; try { d = U.rankSplit(m); } catch { d = null; } sp = d || Object.fromEntries(kinds.map((k, i) => [k.key, i === 0 ? Math.min(k.have, ro.need) : 0])); TL_SPLIT.set(rk, sp); }
@@ -15841,7 +15841,7 @@ const Remote = (() => {
       const pay = split || (a.key ? { [String(a.key)]: ro.need } : null);
       if (!pay || !U.rankSplit(m, pay)) throw new Error('your gems changed - refresh and try again');
       const r = U.rankUp(m.uid, pay); if (!r) throw new Error('the game said no');
-      const txt = Object.entries(pay).map(([k, n]) => `${n} ${GemFocus.label(k)}`).join(' + ');
+      const txt = Object.entries(pay).map(([k, n]) => `${n} ${GemFocus.label(k)}${+n === 1 ? '' : 's'}`).join(' + ');
       Log.add(`phone: ranked up ${D()[m.id]?.name} to rank ${r.rank} with ${txt} (back to Lv 5)`); freshRanked(m.uid); try { push(true); } catch (__e) { __h('80-remote:264', __e); }
       return `${D()[m.id]?.name} is rank ${r.rank} now (back to Lv 5)`;
     },
@@ -16851,7 +16851,7 @@ const ElitePrep = (() => {
     const [rk, sp] = String(sig).split('|'), i = sp.lastIndexOf('='), split = { [sp.slice(0, i)]: +sp.slice(i + 1) };
     if (+rk !== (+m.rank || 0) || (+m.level || 0) < 100 || !safe(() => U.rankSplit(m, split), null)) return `${nm(m.id)}: its rank, level or your gems changed - nothing spent, check Elite Prep`;
     const r = safe(() => U.rankUp(m.uid, split), null); if (!r) return `the game said no to ranking up ${nm(m.id)}`;
-    Log.add(`Elite Prep (your tap): ranked up ${nm(m.id)} to Rank ${r.rank} with ${Object.entries(split).map(([k, n]) => `${n} ${safe(() => GemFocus.label(k), k)}`).join(' + ')} (back to Lv 5)`);
+    Log.add(`Elite Prep (your tap): ranked up ${nm(m.id)} to Rank ${r.rank} with ${Object.entries(split).map(([k, n]) => `${n} ${safe(() => GemFocus.label(k), k)}${+n === 1 ? '' : 's'}`).join(' + ')} (back to Lv 5)`);
     safe(() => freshRanked(m.uid)); return '';
   }
   // the Rank-Up Round (Jimmy: "I wait until 3pm because they won't hit level 100 before then. So I just candies and then
