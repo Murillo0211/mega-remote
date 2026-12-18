@@ -747,7 +747,7 @@ function mvTab(tab) { return mvBox(tab); } // 2.14.1: exactly Mega's screen (ref
 setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', uglab: 'uglab', eprep: 'eprep' }[view()] || null; if (!t || document.hidden) return;
   const fast = Date.now() < (MV.fastUntil || 0) || t === 'now'; if (Date.now() - (MV.at[t] || 0) > (fast ? (t === 'now' ? 5000 : 3000) : 20000)) mvLoad(t); }, 1000);
 let mvTyping = null;
-document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
+document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; if (el.dataset.act === 'tpin') return; /* Trainee Override boxes: sent once you pick a name (change), not on every letter - each send redrew the screen (Jimmy 2026-12-17: "it keeps selecting the first field") */ clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
 function vFights() { return mvTab('fights'); }
 function mvSend(el, kind) {
   const box = el.closest('.mv'); if (!box) return;
@@ -1060,7 +1060,9 @@ function render() {
   const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'set' || vt === 'team' || vt === 'uglab' || vt === 'eprep' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
   const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your Mac's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
   const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
-  const ae = document.activeElement, mvFocus = ae && ae.closest?.('.mv') && ae.matches('input') ? { tab: ae.closest('.mv').dataset.mvtab, sel: ae.className ? 'input.' + ae.className.trim().split(/\s+/)[0] : 'input', pos } : null;
+  // the box you're typing in comes back focused after a redraw: the SAME box (by its data-act / data-i, else its place on the
+  // screen) with what you typed. Before, it took the first box with the same look - typing in Trainee Override slot 3 jumped to slot 1.
+  const ae = document.activeElement, mvBox = ae && ae.closest?.('.mv'), mvFocus = mvBox && ae.matches('input') ? { tab: mvBox.dataset.mvtab, act: ae.dataset.act || '', i: ae.dataset.i ?? null, idx: [...mvBox.querySelectorAll('input')].indexOf(ae), v: ae.value, text: !/^(checkbox|radio|button|submit|range)$/i.test(ae.type || ''), pos } : null;
   const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the Mac is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
   $('#main').className = ['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '';
   { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
@@ -1070,7 +1072,9 @@ function render() {
     if (y > 200) { const want = y, seenAt = view(); const fix = (n) => { if (view() !== seenAt || scrolling()) return; const now = window.scrollY; if (now < want - 150) { window.scrollTo(0, want); if (!fix.told && Date.now() - lastJumpNote > 60_000) { fix.told = 1; lastJumpNote = Date.now(); cmd('k.note', { t: `scroll jump on ${seenAt}: ${Math.round(want)} to ${Math.round(now)} (page ${document.documentElement.scrollHeight}, screen ${innerHeight}) ${n === 0 ? 'right after' : (n * 100) + ' ms after'} a redraw - put back` }, '', null, true); } } if (n < 5) setTimeout(() => fix(n + 1), 100); }; requestAnimationFrame(() => fix(0)); }
     clearTimeout(render.mh); render.mh = setTimeout(() => { M0.style.minHeight = ''; }, 1500); }
   animateHp();
-  if (mvFocus) { const el = document.querySelector(`.mv[data-mvtab="${mvFocus.tab}"] ${mvFocus.sel}`); if (el) { el.focus(); try { el.setSelectionRange(mvFocus.pos, mvFocus.pos); } catch {} } }
+  if (mvFocus) { const box = document.querySelector(`.mv[data-mvtab="${mvFocus.tab}"]`), all = box ? [...box.querySelectorAll('input')] : [];
+    const el = (mvFocus.act && all.find((x) => x.dataset.act === mvFocus.act && (mvFocus.i == null || x.dataset.i === mvFocus.i))) || all[mvFocus.idx];
+    if (el) { if (mvFocus.text && el.value !== mvFocus.v) el.value = mvFocus.v; el.focus({ preventScroll: true }); try { el.setSelectionRange(mvFocus.pos, mvFocus.pos); } catch {} } }
   mvFolds();
   if (focus === 'trQ') { const el = $('#trQ'); el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
   if (focus === 'dxQ') { const el = $('#dxQ'); el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
