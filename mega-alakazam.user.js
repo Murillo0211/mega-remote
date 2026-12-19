@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0-beta.129
+// @version      4.0.0-beta.130
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0-beta.129';
+const VERSION = '4.0.0-beta.130';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3864,7 +3864,8 @@ Views.tplan = (w, esc) => {
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
   const acc = (t) => perDay * (+P.accept?.[t] || 0), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
-  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.tier <= 2 ? ` · ${accTxt(acc(x.tier))} a day you can accept` : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
+  const accRow = (n) => `you can accept ${n >= 1 ? `about ${Math.round(n * 10) / 10} a day` : `about 1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days`} (the game's offer odds)`; // beta.130
+  const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.tier <= 2 ? ` · ${accRow(acc(x.tier))}` : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
@@ -7706,11 +7707,12 @@ function dcShinyHtml(esc, E, D, C, rows, need, none, done) {
     <div style="font-size:var(--t-xs)">${ownTxt(r)}</div>
     <div class="dim" style="font-size:var(--t-xs)">${r.sh.length || r.eggs ? '' : 'No shiny yet · '}${r.eggs ? `${r.eggs === 1 ? 'a shiny egg' : r.eggs + ' shiny eggs'} in the incubator${r.sh.length ? '' : ' (hatch it, then board it)'} · ` : ''}eggs hatch as ${esc(D[r.egg]?.name || '')}${fam[r.egg].length > 1 ? ` (same family as ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))} - one Day Care spot for both)` : ''}</div></div></div>`;
   let h = `<div class="card"><h3>Shiny Breeding Priorities</h3>
-    <div class="dim" style="font-size:var(--t-s)">Families whose Mega and regular form are both on a Discord tier list: a second shiny lets you Mega one and keep one normal. The game's rule: an egg from a shiny parent is shiny 1 in ${p} (1 in ${Math.round(1 / (+C.SHINY_RATE || 0.00195))} otherwise), and a Belue Berry doubles that. Each parent lays an egg about every ${hrs} h, so a shiny takes about ${p * hrs} h per parent on average, or about ${p * hrs / 2} h with Belue. A boarded Pokémon can't fight while it's there, so board a copy your teams can spare. A shiny earlier stage counts for its family (a shiny Snover for Abomasnow), and so does an egg the game has already marked shiny.</div>`;
+    <div class="dim" style="font-size:var(--t-s)">Families whose Mega and regular form are both on a Discord tier list: a second shiny lets you Mega one and keep one normal.</div>`;
+  const how = `<details style="margin-top:10px"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">The game's rule: an egg from a shiny parent is shiny 1 in ${p} (1 in ${Math.round(1 / (+C.SHINY_RATE || 0.00195))} otherwise), and a Belue Berry doubles that. Each parent lays an egg about every ${hrs} h, so a shiny takes about ${p * hrs} h per parent on average, or about ${p * hrs / 2} h with Belue. A boarded Pokémon can't fight while it's there, so board a copy your teams can spare. A shiny earlier stage counts for its family (a shiny Snover for Abomasnow), and so does an egg the game has already marked shiny.</div></details>`;
   h += need.length ? `<div class="bslot" style="margin-top:10px">Board these - you have one shiny</div>${need.map(line).join('')}` : '<div class="ok" style="margin-top:8px">Every listed family where you have a shiny already has two.</div>';
-  if (none.length) h += `<div class="bslot" style="margin-top:12px">No shiny yet - get one first (Trades tab), then breed</div>${none.map((r) => line(r)).join('')}`;
-  if (done.length) h += `<div class="bslot" style="margin-top:12px">Done - two or more shinies</div><div style="font-size:var(--t-s);margin-top:4px">${done.map((r) => `✓ ${esc(D[r.base].name)} (${r.sh.length + r.eggs}${r.eggs ? `, ${r.eggs} as an egg` : ''})`).join(' · ')}</div>`;
-  return h + `</div>`;
+  if (none.length) h += `<details style="margin-top:12px"><summary class="bslot" style="cursor:pointer">No shiny yet · ${none.length} · get one first (Trades tab), then breed</summary>${none.map((r) => line(r)).join('')}</details>`;
+  if (done.length) h += `<details style="margin-top:12px"><summary class="bslot" style="cursor:pointer">Done · ${done.length} · two or more shinies</summary><div style="font-size:var(--t-s);margin-top:4px">${done.map((r) => `✓ ${esc(D[r.base].name)} (${r.sh.length + r.eggs}${r.eggs ? `, ${r.eggs} as an egg` : ''})`).join(' · ')}</div></details>`;
+  return h + how + `</div>`;
 }
 { const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = dcShinyCard(esc); } catch (__e) { __h('dc:shiny', __e); } return h + c; }; }
 /* ---------------------------------------------------------------------------------------------
