@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.12
+// @version      4.0.13
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.12';
+const VERSION = '4.0.13';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5893,6 +5893,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'mstone-board') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Board it at the Day Care?')) return; MegaStones.setLast(MegaStones.board(+t.dataset.id)); renderBody(true); return; }
     if (act === 'taste-rainbow') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed Rainbows?')) return; Tastes.rainbow(t.dataset.uid, t.dataset.want, +t.dataset.n || 0); renderBody(true); return; }
     if (act === 'taste-feed') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these Pokéblocks?')) return; Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0); renderBody(true); return; }
+    if (act === 'candy-ack') { CandyAlert.ok(t.dataset.uid); renderBody(true); return; } // 4.0.13
     if (act === 'candy-feed') {
       if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Feed these candies?')) return;
       const r = CandyUp.feed(t.dataset.uid, t.dataset.sig); if (!r.ok) Log.add('Candy Up: ' + r.why);
@@ -6251,7 +6252,7 @@ Views.now = (w, esc, fmtIn) => {
     h += `<div class="card"><h3>Today ${status}</h3><div class="dim" style="font-size:var(--t-s);font-weight:700;letter-spacing:.04em">WORKING ON NOW</div><div style="display:flex;gap:12px;align-items:center;margin-top:6px">${isRaid ? raidPic : pic(scrGoal, 64)}<div style="flex:1;min-width:0">
       <div style="font-size:var(--t-m);font-weight:800">${esc(Plan.label(scrGoal))}</div>
       ${p ? `<div style="font-size:22px;font-weight:800;margin-top:2px">${p.money ? '₽' : ''}${(+p.have).toLocaleString()} <span class="dim" style="font-size:var(--t-m)">of ${p.money ? '₽' : ''}${(+p.need).toLocaleString()}${p.unit ? ' ' + esc(p.unit) : ''}</span></div>` : ''}
-      </div></div>${p ? bar(p.have / p.need) : ''}
+      </div></div>${p ? bar(p.have / p.need) : ''}${(() => { try { return CandyAlert.box(esc); } catch (__e) { __h('62-nowview:candyalert', __e); return ''; } })()}
       ${(() => { // 3.0 beta (Jimmy 2026-11-29): a leveling task's line keeps only where it trains and the berries; the
         // trainees, carrier and levels are shown below in their own sections
         const lv = scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot);
@@ -8172,6 +8173,30 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   }
   const bagNow = () => Object.fromEntries([...KINDS.map(([id]) => id), 'rare-candy'].map((id) => [id, +E.read('Game.itemCount', 0, id) || 0]));
   var CandyUp = { plans, feed, one, bagNow }; // reached from 90-main and 60-ui
+  // 4.0.13 (Jimmy, Dec 19: "When a pokemon being trained reaches destryyy's candy threshold, put up a small alert box ... in
+  // the working now card ... make it so I can acknowledge it and have it disappear until the next time"): a trainee in the
+  // training party at or past its rank's switch level (the Candy Up plan's sw: the lowest level worth a Rare Candy, game XP)
+  // with candies that fit. OK hides it until that Pokémon's rank changes and it reaches the new switch level.
+  var CandyAlert = (() => {
+    const KEY = 'mega-candy-ack';
+    const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
+    function due() {
+      const P = safe(() => plans([]), null); if (!P || !P.sw?.length) return [];
+      const ack = read(), out = [];
+      for (const r of P.rows) { if (!r.party) continue; const rk = +r.m.rank || 0, L = P.sw[rk]; if (L == null || r.m.level < L || r.m.level >= 100 || ack[r.m.uid] === rk) continue; const cu = safe(() => one(r.m.uid), null); if (cu && cu.give) out.push({ m: r.m, rk, L, cu }); }
+      return out;
+    }
+    function ok(uid) { const m = E.read('Game.getMon', null, uid); if (!m) return; const a = read(); a[uid] = +m.rank || 0; try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (__e) { __h('candyalert:ack', __e); } }
+    function box(esc) {
+      const L = due(); if (!L.length) return '';
+      const D = E.get('Game.DEX') || {};
+      return `<div style="margin-top:10px;padding:8px 10px;border:1px solid var(--gold);border-radius:10px;background:var(--well)"><div style="font-weight:800">🍬 Candy Up time</div>${L.map((x) => { const nm = D[x.m.id]?.name || '#' + x.m.id;
+        return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><div style="flex:1;min-width:0;font-size:var(--t-s)"><b>${esc(nm)}</b>${x.m.shiny ? ' ✨' : ''}${x.rk > 0 ? RK(x.rk) : ' unranked'} · Lv ${x.m.level} <span class="dim">(switch Lv ${x.L})</span><div class="dim">${esc(x.cu.give)} → Lv ${x.cu.to}</div></div>`
+          + `<button class="btn sm gold" data-act="candy-feed" data-uid="${esc(x.m.uid)}" data-sig="${esc(x.cu.sig)}" data-name="${esc(nm)}" data-ask="${esc(`Feed ${nm} ${x.cu.give}? Lv ${x.m.level} to ${x.cu.to}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Candy Up</button>`
+          + `<button class="btn sm" data-act="candy-ack" data-uid="${esc(x.m.uid)}" data-say="OK" style="width:auto;margin:0;flex:none">OK</button></div>`; }).join('')}</div>`;
+    }
+    return { due, ok, box };
+  })();
 }
 
 /* ---------------------------------------------------------------------------------------------
