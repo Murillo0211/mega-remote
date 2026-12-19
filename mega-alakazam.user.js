@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.9
+// @version      4.0.10
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.9';
+const VERSION = '4.0.10';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3753,9 +3753,9 @@ const TradePlan = (() => {
     for (const [label, names] of safe(() => TierList.RAID, []) || []) { const k = Object.keys(RW).find((x) => label.startsWith(x)); const [sc, why] = RW[k] || [70, label]; for (const n of names) out.push([n, sc, why]); }
     const SW = { S: 90, A: 80, B: 60, C: 40, D: 30 };
     for (const grp of Object.values(SMR_LIST)) for (const [t, names] of Object.entries(grp)) for (const n of names) out.push([n, SW[t], `Shiny Mega Raids tier ${t}`]);
-    (L.MEGA || []).forEach((r, i) => out.push([r[0], 85 - (r[2] || i + 1), `Best Megas #${r[2] || i + 1}`]));
-    for (const r of L.NON || []) out.push([r[0], r[1] === 'Pseudo' ? 72 : r[1] === 'Rare' ? 70 - r[2] / 2 : r[1] === 'Uncommon' ? 66 - r[2] / 2 : 55, `${r[1]} #${r[2]}`]);
-    for (const r of L.LEG || []) out.push([r[0], 60, `Legendary ${r[1]} #${r[2]}`]);
+    (L.MEGA || []).forEach((r, i) => out.push([r[0], 85 - (r[2] || i + 1), 'Best Megas']));
+    for (const r of L.NON || []) out.push([r[0], r[1] === 'Pseudo' ? 72 : r[1] === 'Rare' ? 70 - r[2] / 2 : r[1] === 'Uncommon' ? 66 - r[2] / 2 : 55, `${r[1]}`]);
+    for (const r of L.LEG || []) out.push([r[0], 60, `Legendary · tier ${r[1]}`]);
     for (const list of Object.values(L.UG || {})) for (const n of list) out.push([n, 45, 'Underground pick']);
     // beta.104: Elite Prep's missing shinies go first (Jimmy: "puts it on the top of my Trades wishlist and daily plan")
     for (const x of safe(() => ElitePrep.wants(), []) || []) if (x.name) out.push([x.name, 200, x.why]);
@@ -4495,9 +4495,9 @@ const TierList = (() => {
     const m = new Map(), add = (name, label, rank) => { const k = norm(name); if (!k) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).some((x) => x.label === label)) m.get(k).push({ label, rank, name }); };
     for (const [label, names] of RAID) for (const n of names) add(n, label, 0);
     const L = GemFocus.LISTS || {};
-    for (const r of L.LEG || []) add(r[0], `Legendary ${r[1]} #${r[2]}`, 10 + r[2]);
-    for (const r of L.NON || []) add(r[0], `${r[1]} #${r[2]}`, 10 + r[2]);
-    (L.MEGA || []).forEach((r, i) => add(r[0], `Best Mega #${r[2] || i + 1}`, 12 + (r[2] || i + 1)));
+    for (const r of L.LEG || []) add(r[0], `Legendary · tier ${r[1]}`, 10 + r[2]);
+    for (const r of L.NON || []) add(r[0], `${r[1]}`, 10 + r[2]);
+    (L.MEGA || []).forEach((r, i) => add(r[0], 'Best Megas', 12 + (r[2] || i + 1)));
     const TR = { S: 6, A: 24, B: 44, C: 54, D: 58 };
     for (const grp of Object.values(SMR_LIST)) for (const [t, names] of Object.entries(grp)) for (const n of names) add(n, `Shiny Mega Raid ${t}`, TR[t]);
     for (const list of Object.values(L.UG || {})) for (const n of list) add(n, 'Underground pick', 60);
@@ -4534,7 +4534,7 @@ const TierList = (() => {
     for (const [g, tiers] of Object.entries(SMR_LIST)) out.push({ key: 'smr-' + g, title: `Shiny Mega Raids · ${grp[g]}`, rows: Object.entries(tiers).flatMap(([t, ns]) => ns.map((n) => ({ tier: `${t}${SMR_SCORE[n] != null ? ' · score ' + SMR_SCORE[n] : ''}${SMR_SHOWN[n] ? ` · "${SMR_SHOWN[n]}" on the sheet` : ''}`, name: n }))) });
     if ((L.MEGA || []).length) out.push({ key: 'mega', title: 'Best Megas · Top 20', rows: L.MEGA.map((r, i) => ({ tier: '#' + (r[2] || i + 1), name: r[0] })) });
     if ((L.LEG || []).length) out.push({ key: 'leg', title: 'Legendary Gem Tier List', rows: L.LEG.map((r) => ({ tier: r[1], name: r[0] })) });
-    if ((L.NON || []).length) out.push({ key: 'non', title: 'Rare & Uncommon Tier List', rows: L.NON.map((r) => ({ tier: `${r[1]} #${r[2]}`, name: r[0] })) });
+    if ((L.NON || []).length) out.push({ key: 'non', title: 'Rare & Uncommon Tier List', rows: L.NON.map((r) => ({ tier: `${r[1]}`, name: r[0] })) });
     for (const [label, names] of RAID) out.push({ key: 'raid-' + label.split(' ')[0].toLowerCase(), title: `Shiny ${label.replace(/ raid team$/, '')} raid team (Discord)`, rows: names.map((n, i) => ({ tier: String(i + 1), name: n })) });
     for (const [th, names] of Object.entries(L.UG || {})) out.push({ key: 'ug-' + th, title: `Underground · ${TH[th] || th}`, rows: names.map((n, i) => ({ tier: i < 8 ? 'Best 8' : i < names.length - 8 ? 'No legendaries' : 'Best Mega', name: n })) });
     return out;
@@ -4553,9 +4553,9 @@ const TierList = (() => {
     const entries = [], TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
     const grp = { pokemon: 'Pokémon', mega: 'Megas', legendary: 'Legendaries' };
     for (const [g, tiers] of Object.entries(SMR_LIST)) for (const [t, ns] of Object.entries(tiers)) for (const n of ns) entries.push([n, smrWhere(n, t, ns, `Shiny Mega Raids (${grp[g]})`)]);
-    (L.MEGA || []).forEach((r, i) => entries.push([r[0], `Best Megas: #${r[2] || i + 1} of 20`]));
-    for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list: ${r[1]} #${r[2]}`]);
-    for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list: ${r[1]} #${r[2]}`]);
+    (L.MEGA || []).forEach((r) => entries.push([r[0], 'Best Megas']));
+    for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list · tier ${r[1]}`]);
+    for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list · ${r[1]}`]);
     for (const [label, ns] of RAID) ns.forEach((n) => entries.push([n, `Shiny ${label.replace(/ raid team$/, '')} raid team`]));
     for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8 #' + (i + 1) : i < ns.length - 8 ? 'No legendaries #' + (i - 7) : 'Best Mega #' + (i - (ns.length - 8) + 1)}`]));
     const isMegaName = (n) => /^(Mega|Primal)\s/i.test(n);
@@ -6872,7 +6872,7 @@ const GemFocus = (() => {
   // Since v0.6.2 a Mega ranks up with gems of its types at its species' rarity (rare from 600 base stats); a legendary's
   // Mega (Primal Kyogre) with Supreme Gems (the former Opals). r[5] = that rarity. They show here once you have that Mega.
   const MEGA = [['Mega Gyarados', 'Mega', 1, null, 'best Mega: strong in Elite legendary fights and the Underground', 'rare'], ['Mega Heracross', 'Mega', 2, null, 'strong in Elite legendary fights and the Underground', 'rare'], ['Mega Abomasnow', 'Mega', 3, null, '', 'uncommon'], ['Mega Venusaur', 'Mega', 4, null, 'best Mega in Elite legendary fights', 'rare'], ['Mega Metagross', 'Mega', 5, null, '', 'rare'], ['Mega Garchomp', 'Mega', 6, null, '', 'rare'], ['Mega Swampert', 'Mega', 7, null, '', 'rare'], ['Mega Tyranitar', 'Mega', 8, null, 'most of its edge was in the Elite Leagues', 'rare'], ['Mega Altaria', 'Mega', 9, null, '', 'uncommon'], ['Mega Gallade', 'Mega', 10, null, '', 'rare'], ['Mega Slowbro', 'Mega', 11, null, '', 'uncommon'], ['Mega Salamence', 'Mega', 12, null, '', 'rare'], ['Mega Ampharos', 'Mega', 13, null, '', 'rare'], ['Mega Aggron', 'Mega', 14, null, '', 'rare'], ['Mega Scizor', 'Mega', 15, null, '', 'rare'], ['Mega Steelix', 'Mega', 16, null, '', 'rare'], ['Mega Charizard Y', 'Mega', 17, null, '', 'rare'], ['Mega Lucario', 'Mega', 18, null, '', 'rare'], ['Primal Kyogre', 'Mega', 19, null, 'best in the Underground, takes the Elite legendary slot', 'Supreme'], ['Mega Lopunny', 'Mega', 20, null, '', 'uncommon']];
-  const tagOf = (r) => r[1] === 'Mega' ? `Best Megas #${r[2]}${r[4] ? ` · ${r[4]}` : ''} · ranks up with ${r[5] === 'Supreme' ? 'Supreme Gems' : `${r[5] || 'its'} gems of its types`}` : (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `${r[1]} tier · #${r[2]} of the legendaries` : `${r[1]} #${r[2]} · ${r[3]} pts`) + (r[4] ? ` · ${r[4]}` : '');
+  const tagOf = (r) => r[1] === 'Mega' ? `Best Megas${r[4] ? ` · ${r[4]}` : ''} · ranks up with ${r[5] === 'Supreme' ? 'Supreme Gems' : `${r[5] || 'its'} gems of its types`}` : (r[1] === 'S' || r[1] === 'A' || r[1] === 'B' ? `Legendary · tier ${r[1]}` : `${r[1]} · score ${r[3]}`) + (r[4] ? ` · ${r[4]}` : '');
   // the Discord's top player (has cleared everything and every Elite tier) - his rank-5 picks, Jimmy 2026-11-23:
   // a tag on the ones the lists have, and listed last (after the lists) for the ones they don't
   const TOP = ['Skuntank', 'Venomoth', 'White Kyurem', 'Dialga', 'Metagross', 'Magcargo', 'Gardevoir'];
@@ -8274,7 +8274,7 @@ var MegaStones;
           // megastone (because the non megastone is in a tier list) until I have a spare"): the Discord lists decide.
           const adv = megaAdvice(x, esc);
           h += `<div style="font-size:var(--t-s);margin-top:6px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}${adv.html}`;
-          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${m.rank ? ' R' + m.rank : ''} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
+          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${RK(m.rank)} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
           h += `</div>`;
         }
       }
