@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797710000">
+<meta name="kbuild" content="1797720000">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -688,10 +688,11 @@ function vTrades() {
 }
 // a confirmation sheet with the full summary (the only way a trade is sent)
 // gem rank-up: only after this sheet on the phone (Mega never spends gems by itself)
+const RKN = (n) => (+n > 0 ? `<span class="rkn" title="Rank ${+n}">${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][+n] || +n}</span>` : ''); // Roman rank badge, as Mega draws it
 async function gemSheet(d) {
   const N = (id) => (d.nm ? esc(d.nm) : esc(snap?.nm?.[id] || 'this Pokémon')); // never "#717"
   const ok = await confirmSheet(`<h3>Rank up ${N(+d.i)}?</h3>${img(+d.i, 64)}
-    ${row('Uses', d.tx ? esc(d.tx) : `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${d.r} → ${+d.r + 1}`)}${d.g ? row('Stats at Lv 100', `+${d.g}`) : ''}
+    ${row('Uses', d.tx ? esc(d.tx) : `${d.n} ${esc(d.lb)} gem${+d.n > 1 ? 's' : ''}`)}${row('Rank', `${RKN(+d.r) || '–'} → ${RKN(+d.r + 1)}`)}${d.g ? row('Stats at Lv 100', `+${d.g}`) : ''}
     <div class="warn" style="margin:8px 0">It goes back to <b>Lv 5</b>${d.lv ? ` (it's Lv ${d.lv} now)` : ''} and has to level up again. This can't be undone.</div>${+d.ev ? `<div class="warn">⚠ It won't evolve any more once ranked.</div>` : ''}`, `Rank Up ${N(+d.i)}`);
   if (!ok) return;
   cmd('gem.rank', { uid: d.u, key: d.k, split: d.sp, rank: +d.r }, `Rank up ${N(+d.i)}`); /* game v0.5.21: split = the exact gems, a two-type Pokémon can mix */
