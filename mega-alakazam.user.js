@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.0
+// @version      4.0.1
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.0';
+const VERSION = '4.0.1';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -9897,11 +9897,27 @@ const MoveTune = (() => {
       return '';
     } catch (e) { done[sig] = { at: Date.now(), error: String(e) }; try { Log.add(`moves for ${who || 'the fight'}: could not be checked (${String(e?.message || e).slice(0, 120)}) - every move stays as it is`); } catch (__e) { __h('69-movetune:136', __e); } return ''; } finally { busy = false; }
   }
+  // 4.0.1 (Jimmy's card 2026-12-18 "Add a one-tap switch"): moves you switch through Mega's own button (Elite Prep ›
+  // Moves). The same as tapping each move on the Pokémon's card, one at a time: only moves it has learned, never its last
+  // attacking move. They count as yours, so MoveTune keeps them off. Returns the moves that changed (null = not in your PC).
+  function setYours(uid, add, del) {
+    const m = live(uid); if (!m) return null;
+    const L = (() => { try { return G().learnAllOf(m).filter(([lv]) => lv <= m.level).map(([, k]) => k); } catch { return []; } })();
+    let ban = (m.ban || []).slice(); const ch = [];
+    for (const k of del || []) if (ban.includes(k)) { ban = ban.filter((x) => x !== k); ch.push(k); }
+    for (const k of add || []) { if (ban.includes(k) || !L.includes(k)) continue; const next = [...ban, k]; if (!L.some((x) => attacks(x, m) && !next.includes(x))) continue; ban = next; ch.push(k); }
+    if (!ch.length) return ch;
+    if (mine[uid]) { mine[uid] = mine[uid].filter((k) => !ch.includes(k)); if (!mine[uid].length) delete mine[uid]; save(); }
+    m.ban = ban.length ? ban : undefined;
+    try { E.call('Game.save'); } catch (__e) { __h('69-movetune:yours', __e); }
+    try { E.ns().dispatchEvent(new CustomEvent('mon-moves', { detail: uid })); } catch (__e) { __h('69-movetune:yours2', __e); }
+    return ch;
+  }
   // Settings: turn it off / give every move back
   function giveBack() { let n = 0; for (const u of Object.keys(mine)) if (setOff(u, [])) n++; else delete mine[u]; save(); return n; }
   function set(v) { on = !!v; try { localStorage.setItem(PKEY, JSON.stringify(on)); } catch (__e) { __h('69-movetune:140', __e); } if (!on) giveBack(); }
   const list = () => Object.entries(mine).map(([uid, off]) => ({ uid, id: live(uid)?.id, off: off.map(nm) })).filter((x) => x.id);
-  return { ensure, tune, options, statusMoves, setOff, giveBack, set, list, get on() { return on; }, get mine() { return mine; } };
+  return { ensure, tune, options, statusMoves, setOff, setYours, giveBack, set, list, get on() { return on; }, get mine() { return mine; } };
 })();
 
 /* ---------------------------------------------------------------------------------------------
@@ -16030,7 +16046,7 @@ const Remote = (() => {
     // ---- actions from Kinesis ----
     // Mega's own screens on the phone (Settings, Fights): the HTML, and a button press on them
     'ui.html': async (a, rid) => { replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab)) } }; return 'ok'; },
-    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (typeof r0 === 'string' && /^No game yet/.test(r0)) return 'error: ' + r0; if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Helper page? close and reopen Helper`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Helper page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return 'ok'; },
+    'ui.act': async (a, rid) => { const r0 = await UI.mvAct(a); if (typeof r0 === 'string' && /^No game yet/.test(r0)) return 'error: ' + r0; if (r0 === 'confirm on the phone') { Log.add(`phone: "${a?.data?.act}" needs the phone's own confirm - an old Helper page? close and reopen Helper`); Problems.add({ key: 'kinesis-old', what: `A tap on your phone ("${a?.data?.act}") did nothing: it needs the phone's own confirm, and your Helper page didn't ask`, did: 'nothing was changed or spent', you: true }); } replies[rid] = { at: Date.now(), once: 1, data: { tab: a.tab, html: await UI.mvHtml(String(a.tab || 'engine')) } }; return a?.data?.act === 'ep-moves' && typeof r0 === 'string' && r0 ? r0 : 'ok'; },
     // rank up a Pokémon with a gem - only from your tap and a confirmation on the phone; the game's own
     // rank-up (Underground.rankUp): rank +1, back to Lv 5. Mega never spends gems by itself.
     'gem.rank': (a) => {
@@ -16742,6 +16758,79 @@ const Predict = (() => {
 })();
 
 /* ---------------------------------------------------------------------------------------------
+ * AxMoves (4.0.1, Jimmy 2026-12-18 10:40 PM PT: "on his sheet it has move bans. Once I'm 6/6 and the fight opens and I
+ * click go fight. Will it ban the moves he listed"; his card 10:42 PM: "Add a one-tap switch"). Axsiom's guides list
+ * moves to switch off on some Pokémon. Until now they were only text on the sheet, used on the copies Check His Teams
+ * plays. Elite Prep now shows, per team, where each of those moves stands on YOUR copy and switches them with one tap,
+ * through the game's own move switch (MoveTune.setYours). Free; the switch is on the Pokémon, so it counts in every
+ * fight until turned back on. Give Back Axsiom's Moves gives back only the moves this button switched off (localStorage
+ * mega-ax-moves: uid -> move keys). Never during an Elite League fight.
+ * ------------------------------------------------------------------------------------------- */
+const AxMoves = (() => {
+  const E = Engine, KEY = 'mega-ax-moves';
+  let by = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(by)); } catch (__e) { __h('axmoves:save', __e); } };
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  let idx = null;
+  const keyOf = (name) => {
+    if (!idx) { const M = E.get('MOVES') || E.get('Game.MOVES') || {}, x = new Map(); for (const [k, v] of Object.entries(M)) { x.set(norm(k), k); if (v?.name) x.set(norm(v.name), k); } if (!x.size) return null; idx = x; }
+    return idx.get(norm(name)) || null;
+  };
+  // the sheet's list for each member of a team (the sheet keeps it at the end of the taste text: "· X, Y turned off")
+  const listed = (S, key) => { const T = sheetTeam(S, key); return !T ? [] : T.team.map((x) => { const m = /· ([^·]+) turned off$/.exec(String(x.taste || '')); return m ? m[1].split(',').map((t) => t.trim()).filter(Boolean) : []; }); };
+  // where each listed move stands on your copy: off, on (learned, can be switched off), later (not learned yet), last (the
+  // game keeps one attacking move, so this one stays), none (not one of its moves), wait (the Pokémon is not yours yet).
+  // only = the rows to count (the ones that play), all of them when left out
+  function state(S, key, rows, only) {
+    const L = listed(S, key), G = E.get('Game'), out = { mons: [], off: 0, on: 0, later: 0, last: 0, wait: 0, total: 0, undo: 0, sig: '' };
+    (rows || []).forEach((r, i) => {
+      const names = L[i] || []; if (!names.length || (only && !only.has(r))) return;
+      const c = r.m || r.plain || null, here = c ? (() => { try { return G.getMon(c.uid) || null; } catch { return null; } })() : null, m = here || c;
+      const o = { id: +r.id, uid: c ? c.uid : null, have: !!c, away: !!c && !here, moves: [], undo: [] };
+      if (!c) { out.wait += names.length; o.moves = names.map((n) => ({ name: n, st: 'wait' })); out.mons.push(o); return; }
+      let learn = []; try { learn = G.learnAllOf(m) || []; } catch { learn = []; }
+      const ban = m.ban || [], pow = (k) => { try { return G.movePower(k, m) > 0; } catch { return false; } };
+      const known = learn.filter(([lv]) => lv <= m.level).map(([, k]) => k);
+      for (const n of names) {
+        const k = keyOf(n), at = k ? learn.filter(([, x]) => x === k).map(([lv]) => +lv).sort((a, b) => a - b)[0] : null;
+        let st = 'none';
+        if (k && ban.includes(k)) st = 'off'; else if (k && at != null && at <= m.level) st = 'on'; else if (k && at != null) st = 'later';
+        o.moves.push({ name: n, key: k, st, lv: at });
+      }
+      { let b = ban.slice(); for (const mv of o.moves) if (mv.st === 'on') { const next = [...b, mv.key]; if (known.some((x) => pow(x) && !next.includes(x))) b = next; else mv.st = 'last'; } }
+      for (const mv of o.moves) { if (mv.st === 'off') out.off++; else if (mv.st === 'on') out.on++; else if (mv.st === 'later') out.later++; else if (mv.st === 'last') out.last++; }
+      o.undo = (by[c.uid] || []).filter((k) => ban.includes(k) && o.moves.some((mv) => mv.key === k)); out.undo += o.undo.length;
+      out.mons.push(o);
+    });
+    out.total = out.off + out.on + out.later + out.last;
+    out.sig = out.mons.filter((o) => o.have).map((o) => `${o.uid}:${o.moves.filter((mv) => mv.st === 'off').map((mv) => mv.key).sort().join('.')}`).join('|');
+    return out;
+  }
+  // for a played result: how many of the listed moves its Pokémon had learned, and how many of those were off
+  const played = (A) => (A ? { off: A.off, on: A.on + A.last, sig: A.sig } : null);
+  const txt = (a) => (!a || !(a.off + a.on) ? '' : a.on === 0 ? `all ${a.off} of Axsiom's listed moves were off` : a.off === 0 ? `none of Axsiom's ${a.on} listed moves were off` : `${a.off} of Axsiom's ${a.off + a.on} listed moves were off`);
+  const fightOn = () => { try { return !!E.get('Game.S')?.adv?.league; } catch { return false; } };
+  // the tap. off = switch the listed moves off; else give back the ones this button switched off
+  function apply(S, key, rows, off, nm) {
+    if (fightOn()) return { err: 'An Elite League fight is on. Try again after it.' };
+    const st = state(S, key, rows), done = [], skip = [];
+    for (const o of st.mons) {
+      if (!o.have) continue;
+      const want = off ? o.moves.filter((mv) => mv.st === 'on').map((mv) => mv.key) : o.undo;
+      if (!want.length) continue;
+      const ch = off ? MoveTune.setYours(o.uid, want, []) : MoveTune.setYours(o.uid, [], want);
+      if (ch == null) { skip.push(nm(o.id)); continue; }
+      if (!ch.length) continue;
+      if (off) by[o.uid] = [...new Set([...(by[o.uid] || []), ...ch])]; else { by[o.uid] = (by[o.uid] || []).filter((k) => !ch.includes(k)); if (!by[o.uid].length) delete by[o.uid]; }
+      done.push({ id: o.id, moves: o.moves.filter((mv) => ch.includes(mv.key)).map((mv) => mv.name) });
+    }
+    save();
+    return { done, skip, n: done.reduce((a, d) => a + d.moves.length, 0) };
+  }
+  return { state, played, txt, apply, listed, get by() { return by; } };
+})();
+
+/* ---------------------------------------------------------------------------------------------
  * Elite Prep (4.0.0-beta.104, Jimmy 2026-12-17: "under the elite team sheets, have a button next to each team option, that
  * builds a task to prioritize that ... allows me to rank Groudon, Escadrill, Lucario, and then adds it to the axsiom level
  * priority, and then for conkeldurr, since i don't have a shiny version, it puts it on the top of my Trades wishlist and
@@ -16765,6 +16854,35 @@ const ElitePrep = (() => {
   const kOf = (b) => `${b.boss}:${b.team}`;
   const has = (boss, team) => list.some((b) => String(b.boss) === String(boss) && b.team === team);
   const open = {}, res = {}; // open: row key -> its panel is open; res: build key -> Test My Version
+  const mvMsg = {}; // build key -> the last Moves tap's answer (shown 2 minutes, on the Mac and the phone alike)
+  // 4.0.1: Axsiom's listed moves on your copies of one team (AxMoves), with the one-tap switch
+  function movesBlock(A, b, S, esc) {
+    const key = kOf(b), parts = [], W = { off: 'off ✓', on: 'on', last: 'stays on: the game keeps one attacking move', none: 'not one of its moves' };
+    if (A.on) parts.push(`<b>${A.on} still on</b>`);
+    if (A.later) parts.push(`${A.later} not learned yet`);
+    if (A.last) parts.push(`${A.last} must stay on (the game keeps one attacking move)`);
+    if (A.wait) parts.push(`${A.wait} on Pokémon that are not yours yet`);
+    const head = !A.total ? `<span class="dim">Axsiom lists ${A.wait} move${A.wait === 1 ? '' : 's'} to switch off, on Pokémon that are not yours yet.</span>`
+      : !parts.length ? `<span class="ok">✓ All ${A.total} of Axsiom's listed moves are off</span>`
+      : `${A.off} of ${A.total} of Axsiom's listed moves are off · ${parts.join(' · ')}`;
+    const rowsH = A.mons.map((o) => `<div style="margin-top:2px"><b>${esc(nm(o.id))}</b>${!o.have ? ' <span class="dim">(not yours yet)</span>' : o.away ? ' <span class="dim">(away now: Underground or Day Care)</span>' : ''}: ${o.moves.map((mv) => `${esc(mv.name)}${mv.st === 'wait' ? '' : ` <span class="${mv.st === 'off' ? 'ok' : mv.st === 'on' ? 'warn' : 'dim'}">(${mv.st === 'later' ? `learns it at Lv ${mv.lv}` : W[mv.st]})</span>`}`).join(', ')}</div>`).join('');
+    const tm = mvMsg[key], d = `data-boss="${esc(b.boss)}" data-team="${esc(b.team)}"`;
+    return `<div class="bslot" style="margin-top:10px">Moves</div><div style="font-size:var(--t-s);margin-top:2px">${head}</div>
+      <details style="margin:4px 0 0"><summary class="dim" style="font-size:var(--t-s)">Which Moves · ${esc(S.boss)} ${esc(sheetTeamName(S, b.team))}</summary><div style="font-size:var(--t-s);line-height:1.5">${rowsH}</div></details>
+      ${tm && Date.now() - tm.at < 120_000 ? `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:4px;font-size:var(--t-s)">${esc(tm.m)}</div>` : ''}
+      ${A.on || A.undo ? `<div class="btns" style="margin-top:6px">${A.on ? `<button class="btn gold" data-act="ep-moves" data-off="1" ${d} data-say="Switch off Axsiom's moves">Switch Off Axsiom's Moves (${A.on})</button>` : ''}${A.undo ? `<button class="btn" data-act="ep-moves" data-off="0" ${d} data-say="Give back Axsiom's moves">Give Back Axsiom's Moves (${A.undo})</button>` : ''}</div>` : ''}
+      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The game's own move switch, the same as tapping a move on the Pokémon's card. Free. It counts in every fight until you turn the moves back on.</div>`;
+  }
+  function movesTap(d) {
+    const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (!b) return 'error: that team is not in Elite Prep any more';
+    const S = sheets()[b.boss], r = rows(b); if (!S || !r) return 'error: that sheet is not here any more';
+    const off = String(d.off) === '1', R = AxMoves.apply(S, b.team, r, off, nm), n = R.n || 0, away = (R.skip || []).length ? `${R.skip.join(', ')} ${R.skip.length === 1 ? 'is' : 'are'} away now (Underground or Day Care)` : '';
+    const long = R.err ? R.err : !n ? `Nothing changed${away ? ' · ' + away : ''}` : `${n} move${n === 1 ? '' : 's'} ${off ? 'switched off' : 'back on'} · ${R.done.map((x) => `${nm(x.id)}: ${x.moves.join(', ')}`).join(' · ')}${away ? ' · ' + away : ''}`;
+    const bad = !!R.err || !n; mvMsg[kOf(b)] = { m: long, at: Date.now(), bad };
+    if (n) { try { Log.add(`Elite Prep (your tap) · Shiny ${S.boss} · ${sheetTeamName(S, b.team)}: ${long}`); } catch (__e) { __h('eprep:moveslog', __e); } }
+    ver++; redraw();
+    return bad ? 'error: ' + long : `${n} move${n === 1 ? '' : 's'} ${off ? 'switched off' : 'back on'} (${R.done.length} Pokémon)`;
+  }
   // (beta.106-111 waited for a second confirm on the other device; Jimmy dropped that rule Dec 18 - cand stays null)
   // was: Candy Up needs Jimmy's OK on the Mac AND on the phone (UI Reviewer, beta.106): the first confirm waits for the other
   // device for 10 minutes; the plan fed is the one confirmed (CandyUp.feed checks it still reaches that level)
@@ -16851,6 +16969,7 @@ const ElitePrep = (() => {
   function addTask(b) {
     const S = sheets()[b.boss], r = rows(b); if (!S || !r) return 'Not added · that sheet is not here any more';
     if (!r.length || r.some((y) => y.step !== 'ready' || !y.m)) return `Not added · the team is not ${r.length || 6} of ${r.length || 6} Ready yet`;
+    { const F2 = safe(() => RaidGoal.fit(r), null); if (F2 && F2.out.length) return `Not added · ${F2.out.map((y) => nm(y.id)).join(', ')} holds a Mega Stone and the team already has its Mega (a team takes one Mega)`; }
     const op = fightOpen(b.boss); if (!op.open) return `Not added · the fight is not open (${op.why})`;
     const uids = r.map((y) => y.m.uid), ids = r.map((y) => +y.m.id), nmT = sheetTeamName(S, b.team), q = taskFor(b);
     if (q && inFight(b.boss)) { q.fixedNext = { uids, ids, name: nmT }; safe(() => Plan.save()); return `Its fight is running · ${nmT} swaps in when the fight ends, nothing changes before`; }
@@ -16929,7 +17048,8 @@ const ElitePrep = (() => {
     if (!safe(() => GameSim.labOn(), false)) { res[key] = { err: 'The Sealed Copy Engine is off (Settings > Sealed Copy Engine), so there is no test.' }; return; }
     const F = safe(() => RaidGoal.fit(R), null) || { use: R.filter((r) => r.m || r.plain), out: [] }, use = F.use, uids = use.map((r) => (r.m || r.plain).uid); // beta.125: a plain copy that would be a 2nd Mega sits out (two Megas lose every fight outright)
     if (!uids.length) { res[key] = { err: 'You have none of this team yet.' }; return; }
-    const st = res[key] = { busy: true, done: 0, by: {}, uids, n: RUNS, at: Date.now(), missing: R.filter((r) => !r.m && !r.plain).concat(F.out).map((r) => r.id), plain: use.filter((r) => !r.m && r.plain).map((r) => r.id) };
+    const st = res[key] = { busy: true, done: 0, by: {}, uids, n: RUNS, at: Date.now(), missing: R.filter((r) => !r.m && !r.plain).map((r) => r.id), mega2: F.out.map((r) => r.id), plain: use.filter((r) => !r.m && r.plain).map((r) => r.id),
+      ax: safe(() => AxMoves.played(AxMoves.state(sheets()[b.boss], b.team, R, new Set(use))), null) };
     const foe = +b.boss, prev = safe(() => { const x = E.get('MegaRaid').boss(); return +(x?.id || x) || 73821; }, 73821);
     try {
       for (const [w] of STG) {
@@ -16977,9 +17097,10 @@ const ElitePrep = (() => {
         if (t.busy && !got.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Testing your copies: ${STG[t.done]?.[1] || ''}… (game engine, ${t.n} fights each stage)</div>`;
         else if (!got.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(t.err || 'No result yet.')}</div>`;
         else h += `<div style="font-size:var(--t-s);margin-top:4px">Your copies now: ${got.map(([w, l]) => `${l} ${pc(t.by[w])}`).join(' · ')}${t.busy ? ` · <span class="dim">testing ${STG[t.done]?.[1] || ''}…</span>` : ''} <span class="dim">· game engine, ${t.n} fights each</span></div>`
-          + (t.missing.length || t.plain.length ? `<div class="dim" style="font-size:var(--t-xs)">${t.missing.length ? `Plays without ${t.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : ''}${t.missing.length && t.plain.length ? ' · ' : ''}${t.plain.length ? `${t.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy plays)` : ''}</div>` : '')
+          + ((() => { const P = [t.missing.length ? `Plays without ${t.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : '', (t.mega2 || []).length ? `${t.mega2.map((i) => esc(nm(i))).join(', ')} sits out (yours holds a Mega Stone; a team takes one Mega)` : '', t.plain.length ? `${t.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy plays)` : '', esc(AxMoves.txt(t.ax))].filter(Boolean); return P.length ? `<div class="dim" style="font-size:var(--t-xs)">${P.join(' · ')}</div>` : ''; })())
           + (t.err ? `<div class="warn" style="font-size:var(--t-xs)">${esc(t.err)}</div>` : '');
       }
+      const FT = safe(() => RaidGoal.fit(r), null), sat = new Set(FT ? FT.out : []), megaKept = FT ? FT.use.find((u) => megaIds && megaIds.has(+(u.m || u.plain).id)) : null;
       for (let i = 0; i < r.length; i++) {
         const y = r[i], rk = `${key}:${i}`, isOpen = !!open[rk], m = y.m;
         const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `Shiny ${z.S?.boss || ''} · ${sheetTeamName(z.S, z.b.team)}`);
@@ -17016,10 +17137,11 @@ const ElitePrep = (() => {
           btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
         } else note = `<span class="ok" style="font-weight:800">Ready</span>`;
         h += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1 1 170px;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
-          <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}</div>${btn}</div>`;
+          <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}${sat.has(y) ? `<div class="warn" style="font-size:var(--t-xs)">Yours holds a Mega Stone. A team takes one Mega${megaKept ? ` and this team's is ${esc(nm((megaKept.m || megaKept.plain).id))}` : ''}, so it sits out of Play My Plan, Test My Version and Add to Queue.</div>` : ''}</div>${btn}</div>`;
         if (isOpen && m && y.step === 'rank') h += tlRankPanel(m, 'ep|' + m.uid, esc);
         if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
       }
+      try { const A = AxMoves.state(S, b.team, r); if (A.mons.length) h += movesBlock(A, b, S, esc); } catch (__e) { __h('eprep:moves', __e); }
       const busy = t && t.busy;
       // beta.119 (Jimmy: "if a team is complete (6/6) and ... (fight is open) I like to be able to click add task, and it adds
       // that fight to the queue with that exact team that we prepped")
@@ -17034,7 +17156,7 @@ const ElitePrep = (() => {
       { const tm = taskMsg[key]; if (tm && Date.now() - tm.at < 120_000) h += `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:6px;font-size:var(--t-s)">${esc(tm.m)}</div>`; } // the last Add to Queue answer, on the Mac and the phone alike
       h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : addShown ? '' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
     }
-    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste). Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; a Rare Candy only goes on a level worth 5 Big Candies or more (from Lv 90 at Rank 1 down to Lv 66 at Rank 5, by the game's XP per level), and the rest are kept for later. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
+    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste, and the moves Axsiom lists switched off). Moves: Switch Off Axsiom's Moves does that on your own copies with the game's own move switch. It is free, takes only moves a Pokémon has learned, never its last attacking move, and Give Back Axsiom's Moves turns back on exactly the moves that button switched off. Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; a Rare Candy only goes on a level worth 5 Big Candies or more (from Lv 90 at Rank 1 down to Lv 66 at Rank 5, by the game's XP per level), and the rest are kept for later. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
   }
   // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
@@ -17044,6 +17166,7 @@ const ElitePrep = (() => {
     if (a === 'ep-show') { if (!phone) show(); return 'ok'; }
     if (a === 'ep-task') { const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); const m = b ? addTask(b) : 'Not added · that team is not in Elite Prep any more'; if (b) taskMsg[kOf(b)] = { m, at: Date.now(), bad: /^Not /.test(m) }; try { Log.add('Elite Prep: ' + m); } catch (__e) { __h('eprep:task', __e); } redraw(); return m; }
     if (a === 'ep-open') { open[d.k] = !open[d.k]; redraw(); return 'ok'; }
+    if (a === 'ep-moves') return movesTap(d);
     if (a === 'ep-remove') { if (!d.sure && !window.confirm(d.ask || 'Remove this team from Elite Prep?')) return 'ok'; remove(d.boss, d.team); redraw(); return 'ok'; }
     if (a === 'ep-wish') { if (!d.sure && !window.confirm(d.ask || 'Add it to your Trade Wishes?')) return 'ok'; const r = addWish(+d.id); if (r && /^not changed/.test(r)) Log.add('Elite Prep: ' + r); redraw(); return 'ok'; }
     if (a === 'ep-candy') { if (!d.sure && !window.confirm(d.ask || 'Feed these candies?')) return 'ok'; candyOk(d.uid, d.sig, !!phone); redraw(); return 'ok'; }
@@ -17187,8 +17310,14 @@ const RaidGoal = (() => {
   let megaIds = null;
   function fit(rows) {
     if (!megaIds) megaIds = new Set(((E.get('FORMS') || {}).LIST || []).filter((f) => f.mega || /primal/.test(f.slug || '')).map((f) => +f.id));
-    const use = [], out = []; let megas = rows.filter((r) => r.m && megaIds.has(+r.m.id)).length;
-    for (const r of rows) { if (r.m) use.push(r); else if (r.plain) { if (megaIds.has(+r.plain.id)) { if (megas >= 1) { out.push(r); continue; } megas++; } use.push(r); } }
+    // 4.0.1: any second Mega sits out, a shiny copy too (before, only a plain stand-in did, and a shiny that held a Mega
+    // Stone made every simulated fight a loss). The Mega that stays: the one the sheet itself uses, your counted copy first.
+    const use = [], out = [], c = rows.map((r) => r.m || r.plain || null), isM = (i) => !!c[i] && megaIds.has(+c[i].id), want = (i) => megaIds.has(+rows[i].id);
+    let keep = rows.findIndex((r, i) => isM(i) && want(i) && r.m);
+    if (keep < 0) keep = rows.findIndex((r, i) => isM(i) && want(i));
+    if (keep < 0) keep = rows.findIndex((r, i) => isM(i) && r.m);
+    if (keep < 0) keep = rows.findIndex((r, i) => isM(i));
+    rows.forEach((r, i) => { if (!c[i]) return; if (isM(i) && i !== keep) out.push(r); else use.push(r); });
     return { use, out };
   }
   // ---- the plan, played in the game's engine with your Pokémon as they are now ----
@@ -17198,14 +17327,15 @@ const RaidGoal = (() => {
     if (busy) return; const x = raid(), p = plan(x); if (!x || !p) return;
     const st = stage(x.boss); if (!st.todo.length) return;
     const s0 = read(), same = s0 && s0.key === p.key && +s0.boss === +x.boss;
-    if (!force && same && Date.now() - s0.at < 20 * 3600_000 && st.todo.every((s) => s0.by?.[s])) return;
     const F = fit(p.rows), use = F.use, uids = use.map((r) => (r.m || r.plain).uid);
+    const AX = safe(() => AxMoves.played(AxMoves.state(sheets()[p.b.boss], p.b.team, p.rows, new Set(use))), null); // 4.0.1: a change of the listed moves replays the plan
+    if (!force && same && Date.now() - s0.at < 20 * 3600_000 && st.todo.every((s) => s0.by?.[s]) && (s0.ax?.sig ?? '') === (AX?.sig ?? '')) return;
     if (!uids.length) { err = 'You have none of this team yet, so there is nothing to play.'; return; }
     if (!safe(() => Lab.usable(), false)) { err = 'Waiting for the sealed copy (it starts on the Mac a minute after the game loads; Settings › Sealed Copy Engine).'; return; }
     if (fighting()) { if (force) err = 'An Elite, League or Tower fight is on. Try again after it.'; return; }
     busy = true; err = '';
     const foe = +x.boss, prev = safe(() => { const b = MR().boss(); return +(b?.id || b) || 73821; }, 73821);
-    const rec = { key: p.key, boss: foe, at: Date.now(), n: RUNS, by: {},
+    const rec = { key: p.key, boss: foe, at: Date.now(), n: RUNS, by: {}, ax: AX,
       team: use.map((r) => { const m = r.m || r.plain; return [+m.id, +m.level || 0, +m.rank || 0, m.shiny ? 1 : 0]; }),
       missing: p.rows.filter((r) => !r.m && !r.plain).map((r) => +r.id), plain: use.filter((r) => !r.m && r.plain).map((r) => +r.id), mega2: F.out.map((r) => +r.id) };
     try {
@@ -17229,7 +17359,7 @@ const RaidGoal = (() => {
         await new Promise((ok) => setTimeout(ok, 15));
       }
       const got = st.todo.filter((s) => rec.by[s]);
-      if (got.length) Log.add(`Raid plan (${nm(foe)} · ${p.name}) played in the game's engine with your Pokémon as they are now: ${got.map((s) => `${NAME[s]} ${pc(rec.by[s].w)}`).join(', ')} · up to ${rec.n} fights a tier`);
+      if (got.length) Log.add(`Raid plan (${nm(foe)} · ${p.name}) played in the game's engine with your Pokémon as they are now: ${got.map((s) => `${NAME[s]} ${pc(rec.by[s].w)}`).join(', ')} · up to ${rec.n} fights a tier${AxMoves.txt(rec.ax) ? ' · ' + AxMoves.txt(rec.ax) : ''}`);
     } finally { busy = false; prog = null; redraw(); }
   }
   const redraw = () => { try { UI.refresh?.(); } catch (__e) { /* the panel may be folded */ } };
@@ -17307,7 +17437,7 @@ const RaidGoal = (() => {
     const sat = [...(O.missing || []), ...(O.mega2 || [])], six = I.p.of;
     const head = sat.length || O.plain?.length ? `<div class="warn">${sat.length ? `Played with ${O.team.length} of the ${six}: without ${[(O.missing || []).length ? `${O.missing.map((i) => esc(nm(i))).join(', ')} (not yours yet)` : '', (O.mega2 || []).length ? `${O.mega2.map((i) => esc(nm(i))).join(', ')} (yours holds a Mega Stone; a team takes one Mega)` : ''].filter(Boolean).join(' and ')}` : ''}${sat.length && O.plain?.length ? ' · ' : ''}${O.plain?.length ? `${O.plain.map((i) => esc(nm(i))).join(', ')} played as your plain copy (not shiny yet)` : ''}.</div>` : '';
     return `${head}${I.st.todo.filter((s) => O.by[s]).map((s) => `${NAME[s]} <b>${pc(O.by[s].w)}</b>`).join(' · ')}${I.busy ? ` <span class="dim">· playing ${NAME[I.prog?.s] || ''} now…</span>` : ''}
-      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, up to ${O.n} fights a tier, good to about ±${margin(O, I.st.todo)} points · played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}${lv.length ? ` with ${esc(lv.join(', '))}` : ' with all at Rank 5 · Lv 100'}.</div>`;
+      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, up to ${O.n} fights a tier, good to about ±${margin(O, I.st.todo)} points · played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}${lv.length ? ` with ${esc(lv.join(', '))}` : ' with all at Rank 5 · Lv 100'}${AxMoves.txt(O.ax) ? ` · ${esc(AxMoves.txt(O.ax))}` : ''}.</div>${(() => { try { const now = AxMoves.played(AxMoves.state(sheets()[I.p.b.boss], I.p.b.team, I.p.rows, new Set(fit(I.p.rows).use))); return O.ax && now && now.sig !== O.ax.sig && !I.busy ? '<div class="warn" style="font-size:var(--t-xs)">The team or its moves changed since this play. Mega replays it within 30 minutes, or tap Play My Plan Again.</div>' : ''; } catch (__e) { __h('raidgoal:axnow', __e); return ''; } })()}`;
   }
   function card(esc) {
     const I = info(); if (!I) return '';
@@ -17348,12 +17478,12 @@ const RaidGoal = (() => {
     }
     if (I.err && !I.busy) h += `<div class="note warn" style="margin-top:6px">${esc(I.err)}</div>`;
     h += `<button class="btn${I.busy ? '' : ' gold'}" style="margin-top:8px" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>
-      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Ready = you have it (shiny where the plan says so), Rank 5, Lv 100, taste set. ${how}Play My Plan is a simulation in the sealed copy on the Mac, a few minutes: ${RUNS} fights a tier, and ${MORE} more unless every fight ended the same. Nothing is sent, spent or changed, and Mega replays it once a day. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div></details>`;
+      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Ready = you have it (shiny where the plan says so), Rank 5, Lv 100, taste set. ${how}Play My Plan is a simulation in the sealed copy on the Mac, a few minutes: ${RUNS} fights a tier, and ${MORE} more unless every fight ended the same. Nothing is sent, spent or changed, and Mega replays it once a day and after the team's moves change. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div></details>`;
     return h + '</div>';
   }
   function todayLine(b, esc) {
     const I = info(); if (!I || !I.p || !I.O || String(I.p.b.boss) !== String(b.boss) || I.p.b.team !== b.team) return '';
-    return `<div style="font-size:var(--t-s);margin-top:2px">As it is today: ${I.st.todo.filter((s) => I.O.by[s]).map((s) => `${NAME[s]} ${pc(I.O.by[s].w)}`).join(' · ')} <span class="dim">· game's engine, up to ${I.O.n} fights a tier, ${I.O.team.length} of the ${I.p.of} played · the Raid card on Now has the details</span></div>`;
+    return `<div style="font-size:var(--t-s);margin-top:2px">As it is today: ${I.st.todo.filter((s) => I.O.by[s]).map((s) => `${NAME[s]} ${pc(I.O.by[s].w)}`).join(' · ')} <span class="dim">· game's engine, up to ${I.O.n} fights a tier, ${I.O.team.length} of the ${I.p.of} played${AxMoves.txt(I.O.ax) ? ` · ${esc(AxMoves.txt(I.O.ax))}` : ''} · the Raid card on Now has the details</span></div>`;
   }
   // Sim > Legendary Mega Raid: the plan first; the engine's own picks below it are backups
   function planBlock(esc) {
@@ -17367,7 +17497,7 @@ const RaidGoal = (() => {
   return { raid, plan, isPlan, hasPlan, stage, fit, todayLine, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
 })();
 
-window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AxMoves, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
