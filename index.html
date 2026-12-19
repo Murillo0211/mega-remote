@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797630934">
+<meta name="kbuild" content="1797660226">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -321,7 +321,7 @@ html .dcard .row .k,html .wrapk .row .k{white-space:normal;flex:1 1 60%;min-widt
 </style>
 </head>
 <body>
-<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Helper</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="uglab" title="Underground Lab: simulate teams on copies (nothing is sent)">Underground Lab</button><button class="zbtn" data-x="eprep" title="Elite Prep: the Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
+<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Helper</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="eprep" title="Elite Prep: the Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
 <div class="tabs" id="tabs"></div>
 <main id="main"></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
@@ -518,7 +518,7 @@ function onSnap() {
   }
   // replies that arrive later (a sim finishing)
   for (const [id, w] of watch) { const r = snap.re?.[id]; if (r && w(r.data)) watch.delete(id); }
-  if (GM.on || !['now', 'tasks', 'plan', 'care', 'berries', 'tplan', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act', 'uglab', 'eprep'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
+  if (GM.on || !['now', 'tasks', 'plan', 'care', 'berries', 'tplan', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act', 'eprep'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
 }
 const watch = new Map();
 // live ticks (every 2 s while this app is open): just the numbers that move, merged into the last full update
@@ -555,7 +555,7 @@ function goTab(k) { k = MEGA_TAB[k] || k; const g = groupOf(k); if (g) { tab = g
 const view = () => (GROUPS[tab] ? (GROUPS[tab].some(([x]) => x === grp[tab]) ? grp[tab] : GROUPS[tab][0][0]) : tab);
 let tab = store.get('mr-tab', 'home');
 const ui = { sub: store.get('mr-sub', {}), simMode: store.get('mr-sm', 'legendary'), elite: null, league: null, eliteRes: {}, items: null, dex: null, dexInfo: null, dexQ: '', dexHits: null, sims: null, simPick: null, simRes: {}, asMax: false, addType: 'legend', addVal: '' };
-if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'uglab' && tab !== 'eprep') goTab(tab);
+if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'eprep') goTab(tab); // Mega 4.0.0: the Underground Lab is gone - a phone that was left on it goes home
 let offBy = store.get('mr-offby', null); // you switched Helper / Mega Relay off from this phone: say so until an update comes in again
 function setSub() {
   const el = $('#sub'); if (!pair) { el.textContent = 'not paired'; return; }
@@ -764,7 +764,7 @@ const noFold = (h3) => /needs you|mega is paused|prediction misses/i.test(h3.tex
 function mvFolds() { for (const h of document.querySelectorAll('.mv .card > h3')) { if (noFold(h)) { h.classList.add('nofold'); continue; } if (MV_FOLD.has(foldKey(h.closest('.mv').dataset.mvtab, h))) h.parentElement.classList.add('folded'); } }
 function mvTab(tab) { return mvBox(tab); } // 2.14.1: exactly Mega's screen (refreshes by itself)
 // keep the open screen fresh: every 20 s, and every 3 s for a minute after a tap (sim progress, a run starting)
-setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', uglab: 'uglab', eprep: 'eprep' }[view()] || null; if (!t || document.hidden) return;
+setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', eprep: 'eprep' }[view()] || null; if (!t || document.hidden) return;
   const fast = Date.now() < (MV.fastUntil || 0) || t === 'now'; if (Date.now() - (MV.at[t] || 0) > (fast ? (t === 'now' ? 5000 : 3000) : 20000)) mvLoad(t); }, 1000);
 let mvTyping = null;
 document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; if (el.dataset.act === 'tpin') return; /* Trainee Override boxes: sent once you pick a name (change), not on every letter - each send redrew the screen (Jimmy 2026-12-17: "it keeps selecting the first field") */ clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
@@ -1082,9 +1082,9 @@ function render() {
   // 1.0: Pokédex, PC, Simulate, Gems and Activity are Mega's own screens (Now, Plan and Trades keep their phone shape)
   // 2.14: Tasks, Queue and Day Care are Mega's own screens too; Now keeps its phone shape (live numbers), overview only
   const vt = view();
-  const V0 = { uglab: () => mvTab('uglab'), eprep: () => mvTab('eprep'), box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), tplan: () => mvTab('tplan'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
+  const V0 = { eprep: () => mvTab('eprep'), box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), tplan: () => mvTab('tplan'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
   // the status card (Mega's own, from the snapshot) and the section row, like Mega's panel
-  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'team' || vt === 'uglab' || vt === 'eprep' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
+  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'team' || vt === 'eprep' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
   const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your Mac's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
   const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   // the box you're typing in comes back focused after a redraw: the SAME box (by its data-act / data-i, else its place on the
@@ -1205,7 +1205,6 @@ document.addEventListener('click', async (e) => {
     cmd('goal.add', args, 'Add goal', () => { ui.addVal = ''; if (ty === 'legend') loadSims(); });
   }
   if (x === 'eprep') { tab = tab === 'eprep' ? 'home' : 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); return; } // Mega 4.0.0-beta.104: Elite Prep, Mega's own screen
-  if (x === 'uglab') { tab = tab === 'uglab' ? 'home' : 'uglab'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); return; } // Mega 4.0.0-beta.92: the Underground Lab, Mega's own screen
   if (x === 'unpair') { if (await askConfirm('Unpair this phone? You can pair again from Mega\'s Settings.')) { localStorage.clear(); pair = null; snap = null; history.replaceState(null, '', location.pathname); try { es?.close(); } catch {} render(); } }
 });
 document.addEventListener('change', (e) => {
