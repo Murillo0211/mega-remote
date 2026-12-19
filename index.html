@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797720000">
+<meta name="kbuild" content="1797730000">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -342,7 +342,7 @@ const Icons = (() => {
   const keys = [...Object.keys(ICON), ...Object.keys(GLYPH), ...DROP].sort((a, b) => b.length - a.length);
   const RE = new RegExp(`(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\uFE0F?( ?)`, 'gu');
   // in text: icon <i>, symbol, or nothing; inside <option> (no tags allowed there): symbol or nothing
-  const one = (plain) => (m, k, sp) => ICON[k] ? (plain ? '' : `<i class="ic ic-${ICON[k]}"></i>${sp}`) : GLYPH[k] ? GLYPH[k] + sp : '';
+  const one = (plain) => (m, k, sp) => ICON[k] ? (plain ? (k === '✨' ? '✨' + sp : '') : `<i class="ic ic-${ICON[k]}"></i>${sp}`) : GLYPH[k] ? GLYPH[k] + sp : ''; // Mega 4.0.13: a shiny keeps its ✨ in a dropdown
   function swap(html) {
     if (!html) return html;
     RE.lastIndex = 0;
@@ -792,7 +792,7 @@ function mvSend(el, kind) {
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
   if (el.tagName === 'SELECT') MV_PICK.set(pickKey(tab, el), el.value); // your pick stays shown until Mega's answer comes
-  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp', data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message
+  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || el.textContent.trim().slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp' || ['dexinfo', 'dexback', 'dex-copy', 'tl-open', 'tl-adj', 'gem-pick-open', 'ep-open'].includes(data.act), data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message (Mega 4.0.13: nor opening a Pokédex page, a copy or a gem picker)
 }
 document.addEventListener('click', (e) => {
   const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
