@@ -11462,7 +11462,7 @@ const LapModel = (() => {
     const hm = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h * 10) / 10} h` : `${Math.round(h / 24)} days`);
     const nm0 = { morning: 'Morning', day: 'Day', night: 'Night' };
     return { perH: cur.perH, share: cur.perH / Math.max(1, cur.wildH), berry: bk ? Casing.title(bk.replace(/-/g, ' ')).replace(/ Berry$/, '') : '',
-      text: (rate) => `${['morning', 'day', 'night'].filter((k) => by[k]).map((k) => `${nm0[k]} ${hm(1 / (by[k].perH * rate))}`).join(' · ')} · source: game's encounter table + Mega's lap model (smart restart, ${StopTimes.src()})` };
+      text: (rate) => `${['morning', 'day', 'night'].filter((k) => by[k]).map((k) => `${nm0[k]} ${hm(1 / (by[k].perH * rate))}`).join(' · ')} · source: game · lap model` };
   }
   function shinyWays(id) {
     id = +id;
@@ -11774,7 +11774,7 @@ const LapModel = (() => {
       let tb = null; if (g.type === 'wild') { try { const t = E.get('Game').tierOf(+g.foe)?.key || null; tb = Berries.forTier(t); if (tb) tb = [tb, t]; } catch (__e) { __h('wild:tier', __e); } }
       const berry = (dexHelps ? Berries.keep('dex', `catching ${name(g.foe)}`) : '') + Berries.keep('capture', `catching ${name(g.foe)}`, { strongest: false }) + (tb ? Berries.keepKey(tb[0], `finding ${name(g.foe)} (${tb[1]}) more often`) : '');
       const pct = Math.max(0, ...wildSpots(g.foe, g.ch).filter((x) => x.on).map((x) => x.pct));
-      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${(() => { const rr = +g.rerolls || 0, n = (+g.restarts || 0) - rr; return (n > 0 ? ` · restarted ${n}×` : '') + (rr ? ` · ${rr} laps re-rolled (began with a trainer)` : ''); })()}${berry}`;
+      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${(() => { const rr = +g.rerolls || 0, n = (+g.restarts || 0) - rr; return (n > 0 ? ` · restarted ${n}×` : '') + (rr ? ` · ${rr} lap${rr === 1 ? '' : 's'} re-rolled (began with a trainer)` : ''); })()}${berry}`;
     },
     finish(g) {
       const r = g.restore; if (!r) return;
