@@ -2995,7 +2995,7 @@ const BerryStock = (() => {
   }
   function line(k, have) {
     const L = lasts(k, have), src = SRC[base(k)];
-    const l = !L ? 'stock history starts now (needs 6 h)' : L.up ? `not going down (last ${Math.round(L.hrs)} h)` : `lasts about ${L.days < 2 ? Math.round(L.days * 24) + ' h' : Math.round(L.days) + ' days'} (-${L.perDay < 10 ? L.perDay.toFixed(1) : Math.round(L.perDay)}/day over the last ${Math.round(L.hrs)} h)`;
+    const l = !L ? 'stock history starts now (needs 6 h)' : L.up ? `not going down (last ${Math.round(L.hrs)} h)` : `lasts ${L.days < 2 ? 'about ' + Math.round(L.days * 24) + ' h' : L.days >= 365 ? '1+ year' : 'about ' + Math.round(L.days) + ' days'} (-${L.perDay < 10 ? L.perDay.toFixed(1) : Math.round(L.perDay)}/day over the last ${Math.round(L.hrs)} h)`;
     return `${l}${src ? ` · best source: ${src}` : ''}`;
   }
   setInterval(snap, 10 * 60_000); setTimeout(snap, 60_000);
@@ -3987,7 +3987,7 @@ Views.berries = (w, esc, prefs) => {
   const dc = [...Object.keys(PB), 'belue-berry'].filter((k, i, a) => a.indexOf(k) === i);
   h += `<div class="card"><h3>Day Care Berries</h3>
     <div class="dim" style="font-size:var(--t-s)">Incubator ${eggs} of ${cap}${room ? '' : ' - full, a berry fed now would be wasted'}.${+P.bx > 0 ? ' Ditto is holding a Belue Berry for the next egg.' : ''}</div>
-    <div class="blist">${dc.map((k) => `<div class="brow flat"><span class="bn"><b>${esc(nm(k))}</b><span class="dim">${esc(k === 'belue-berry' ? 'shiny chance ×2 on the next egg (given to Ditto)' : mins(k))}</span></span><span class="bq">×${n(cnt(k))}</span><span class="bt dim">${esc((() => { const L = BerryStock.lasts(k, cnt(k)); return !L ? '' : L.up ? 'not going down' : `lasts ~${L.days < 2 ? Math.round(L.days * 24) + ' h' : Math.round(L.days) + ' days'}`; })())}</span></div>`).join('')}</div>
+    <div class="blist">${dc.map((k) => `<div class="brow flat"><span class="bn"><b>${esc(nm(k))}</b><span class="dim">${esc(k === 'belue-berry' ? 'shiny chance ×2 on the next egg (given to Ditto)' : mins(k))}</span></span><span class="bq">×${n(cnt(k))}</span><span class="bt dim">${esc((() => { const L = BerryStock.lasts(k, cnt(k)); return !L ? '' : L.up ? 'not going down' : `lasts ${L.days < 2 ? '~' + Math.round(L.days * 24) + ' h' : L.days >= 365 ? '1+ year' : '~' + Math.round(L.days) + ' days'}`; })())}</span></div>`).join('')}</div>
     <div class="row" style="gap:8px;margin-top:8px"><button class="btn gold" style="flex:1;margin:0" data-act="egg-fill" data-ask="Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full." ${room && !DayCare.filling() ? '' : 'disabled'}>${DayCare.filling() ? 'Filling…' : room ? `Fill the incubator (${room} egg${room === 1 ? '' : 's'})` : 'Incubator full'}</button><button class="btn" style="margin:0" data-act="tab" data-tab="care">Open Day Care</button></div></div>`;
   return h;
 };
@@ -17242,7 +17242,7 @@ const ElitePrep = (() => {
     if (!list.length || !safe(() => E.ready(), false)) return;
     let t = {}; try { t = JSON.parse(localStorage.getItem(TOLD) || '{}') || {}; } catch { t = {}; }
     const R = round(), keep = {}; let ch = false;
-    for (const x of R.rs) { const k = `${x.m.uid}:${+x.m.rank || 0}`; keep[k] = 1; if (!t[k]) { ch = true; safe(() => Notify.send('ready', `Elite Prep: ${nm(x.m.id)}${x.m.shiny ? ' ✨' : ''} is Lv 100`, `Rank Up to ${(+x.m.rank || 0) + 1} with ${x.pk.txt}: tap Rank Up in Elite Prep (Mac or Helper) and confirm.`)); } }
+    for (const x of R.rs) { const k = `${x.m.uid}:${+x.m.rank || 0}`; keep[k] = 1; if (!t[k]) { ch = true; safe(() => Notify.send('ready', `Elite Prep: ${nm(x.m.id)}${x.m.shiny ? ' ✨' : ''} is Lv 100`, `${nm(x.m.id)}: Rank Up to ${ROMAN[(+x.m.rank || 0) + 1] || ((+x.m.rank || 0) + 1)} · ${x.pk.txt}`)); } }
     const next = +safe(() => E.call('Raids.nextDay'), 0) || 0, day = next ? String(next) : '';
     if (day && t.day !== day && Date.now() >= next - 24 * 3_600_000 && (R.cs.length || R.rs.length)) {
       keep.day = day; ch = true;
