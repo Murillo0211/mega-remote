@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.10
+// @version      4.0.11
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.10';
+const VERSION = '4.0.11';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3831,13 +3831,34 @@ const TradePlan = (() => {
       if (d === 0 && !day.some((x) => x.asks.length)) { days.push(null); continue; } // today's trades are used up
       days.push(day);
     }
-    // beta.93 (game v0.6.26): a shiny offer asks for a shiny you hold SHINY_ACCEPT[0] -> [1] of the time, sliding with your
-    // share of that tier's species already shiny (Game.shinyGot) - the rest ask for one you lack, which you can't give
-    const C = E.get('CONFIG')?.WORLD_TRADE || {}, SA = Array.isArray(C.SHINY_ACCEPT) ? C.SHINY_ACCEPT : [0.03, 0.01], G = E.get('Game');
+    // 4.0.11 (game v0.6.281, WorldTrade Re()/O()): a shiny board offer (a Wish one too) asks for a shiny you hold when a roll
+    // is under shinyAcc[tier] x mood: shinyAcc = SHINY_ACCEPT (0.1) x max(SHINY_FLOOR 0.15, share of that tier's pool you have
+    // ever caught shiny, Game.shinyGot), mood = WorldTrade.mood(t) for that hour (x0.3 quiet, 1 steady, 2 busy, 3 rush). The pool
+    // is the Trades screen's: base species (id < 10000, FORMS.baseOf(id) === id) of the open regions, not legendary/mythical/
+    // unique/Mega, trade-allowed (Game.questTrade), Game.tierIndex 0-2. It also needs a shiny of that tier you can trade
+    // (Game.shinyTradeOk). Older games (SHINY_ACCEPT [3%, 1%]) keep the old slide.
+    const C = E.get('CONFIG')?.WORLD_TRADE || {}, G = E.get('Game'), WT = E.get('WorldTrade');
     const sg = (id) => { const f = G?.shinyGot; if (typeof f === 'function') return !!safe(() => f.call(G, id), false); if (f instanceof Set) return f.has(id) || f.has(String(id)); if (f && typeof f === 'object') return !!f[id]; return shinyIds.has(id); };
-    const pools = [[], [], []]; for (const k of Object.keys(D)) { const id = +k; if (id >= 1e4 || !D[id] || D[id].legendary || D[id].mythical) continue; const t = +safe(() => E.call('Game.tierIndex', id), 9); if (t <= 2) pools[t].push(id); }
-    const accept = pools.map((p) => { const share = p.length ? p.filter(sg).length / p.length : 0; return +SA[0] + (+SA[1] - +SA[0]) * share; });
-    cache = { all, trade, no, by, caps, used, wishes, days, accept, have: all.filter((x) => x.have).length, total: all.length };
+    const openRegs = new Set((E.get('STORY.REGIONS') || []).filter((r) => r && r.open && r.dex).map((r) => safe(() => G.regionOfDex(r.dex[0]), r.key) || r.key));
+    const baseOf = (id) => +safe(() => E.get('FORMS').baseOf(id), id) || id;
+    const tradeOk = (id) => { const qt = typeof G?.questTrade === 'function' ? safe(() => G.questTrade(id, false), true) : true; return !!qt && !D[id]?.unique && !D[id]?.mega; };
+    const regOk = (id) => { if (!openRegs.size || typeof G?.regionOfDex !== 'function') return true; return openRegs.has(safe(() => G.regionOfDex(id), null)); };
+    const pools = [[], [], []];
+    for (const k of Object.keys(D)) { const id = +k; if (id >= 1e4 || !D[id] || D[id].legendary || D[id].mythical || baseOf(id) !== id || !regOk(id) || !tradeOk(id)) continue; const t = +safe(() => E.call('Game.tierIndex', id), 9); if (t <= 2) pools[t].push(id); }
+    const share = pools.map((p) => (p.length ? p.filter(sg).length / p.length : 0));
+    const canGive = [0, 1, 2].map((t) => mons.some((m) => m?.shiny && +safe(() => E.call('Game.tierIndex', +m.id), 9) === t && (typeof G?.shinyTradeOk !== 'function' || safe(() => G.shinyTradeOk(+m.id), false))));
+    const newRule = typeof C.SHINY_ACCEPT === 'number';
+    const accept = newRule ? share.map((sh) => (+C.SHINY_ACCEPT || 0.1) * Math.max(+C.SHINY_FLOOR || 0, sh))
+      : (() => { const SA = Array.isArray(C.SHINY_ACCEPT) ? C.SHINY_ACCEPT : [0.03, 0.01]; return share.map((sh) => +SA[0] + (+SA[1] - +SA[0]) * sh); })();
+    // the market: WorldTrade.moodLevel(t) is fixed per hour (and SHINY_GOLDEN hours are always Rush), so the next 24 hours are known
+    const MOOD = Array.isArray(C.SHINY_MOOD) ? C.SHINY_MOOD : null, hr0 = Math.floor(Date.now() / 36e5) * 36e5;
+    const hours = []; for (let k = 0; k < 24; k++) { const at = hr0 + k * 36e5, lv = +safe(() => WT.moodLevel(at), -1), mu = +safe(() => WT.mood(at), 1) || 1, sp = +safe(() => WT.speed(at), 1) || 1; hours.push({ at, lv: isFinite(lv) ? lv : -1, mu, sp }); }
+    const hasMood = !!MOOD && typeof WT?.moodLevel === 'function';
+    const wishPerMin = (+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2);
+    // a shiny Wish's offers you can accept in the next 24 h, per tier: each hour 60 x WISH_RATE x BOARD_SHINY x min(1, shinyAcc x mood)
+    const acceptDay = [0, 1, 2].map((t) => (canGive[t] || !newRule ? hours.reduce((n, h) => n + 60 * wishPerMin * Math.min(1, accept[t] * (newRule ? h.mu : 1)), 0) : 0));
+    const market = hasMood ? { now: hours[0], next: hours.slice(1).find((h) => h.lv >= 2) || null, rush: hours.slice(1).find((h) => h.lv >= 3) || null, hours, golden: Array.isArray(C.SHINY_GOLDEN) ? C.SHINY_GOLDEN : [] } : null;
+    cache = { all, trade, no, by, caps, used, wishes, days, accept, acceptDay, canGive, share, pools: pools.map((p) => p.length), market, newRule, have: all.filter((x) => x.have).length, total: all.length };
     cacheAt = Date.now(); return cache;
   }
   const auto = () => { try { return localStorage.getItem(AUTO) === '1'; } catch { return false; } };
@@ -3866,14 +3887,22 @@ Views.tplan = (w, esc) => {
   const perDay = Math.round((+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2) * 1440);
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
-  const acc = (t) => perDay * (+P.accept?.[t] || 0), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
-  const accRow = (n) => `you can accept ${n >= 1 ? `about ${Math.round(n * 10) / 10} a day` : `about 1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days`} (the game's offer odds)`; // beta.130
+  const acc = (t) => (P.acceptDay ? +P.acceptDay[t] || 0 : perDay * (+P.accept?.[t] || 0)), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
+  const accRow = (n, t) => (P.newRule && t != null && !P.canGive?.[t] ? `you can accept none yet: hold a shiny of this tier to trade` : `you can accept ${n >= 1 ? `about ${Math.round(n * 10) / 10} a day` : `about 1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days`} (the game's offer odds)`); // beta.130, 4.0.11
   const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // 4.0.11: the market mood (game v0.6.281 WorldTrade.moodLevel / mood / speed), now and the next Busy and Rush hours
+  const MK = P.market, MNAME = ['Quiet', 'Steady', 'Busy', 'Rush'];
+  const hhmm = (at) => { const d = new Date(at), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x).toDateString(); return day(at) === day(Date.now()) ? t : day(at) === day(Date.now() + 864e5) ? `tomorrow ${t}` : `${d.toLocaleDateString([], { weekday: 'short' })} ${t}`; };
+  const mkName = (h) => `${MNAME[h.lv] || '?'} ×${Math.round(h.mu * 10) / 10}`;
+  const mktRows = MK ? `<div class="row"><span class="k">Market</span><span class="v"><b>${mkName(MK.now)}</b> until ${hhmm(MK.now.at + 36e5)}</span></div>
+    <div class="row"><span class="k">Next Busy</span><span class="v">${MK.now.lv >= 2 ? 'now' : MK.next ? `${hhmm(MK.next.at)} · ${mkName(MK.next)}` : 'none in 24 h'}</span></div>
+    <div class="row"><span class="k">Next Rush</span><span class="v">${MK.now.lv >= 3 ? 'now' : MK.rush ? hhmm(MK.rush.at) : 'none in 24 h'}</span></div>
+    <div class="dim" style="font-size:var(--t-s)">Post your shiny offers in Busy or Rush: they're accepted ×2 or ×3 as often and come back sooner (the game's market mood).</div>` : '';
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
-    <div class="row"><span class="k">Your Wishes</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>
-    <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it). Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></details></div>`;
+    <div class="row"><span class="k">Your Wishes</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>${mktRows}
+    <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and ${P.newRule ? `it asks for one you hold ${Math.round((P.accept[0] || 0) * 1000) / 10}% / ${Math.round((P.accept[1] || 0) * 1000) / 10}% / ${Math.round((P.accept[2] || 0) * 1000) / 10}% of the time (common / uncommon / rare) in a Steady hour, ×0.3 Quiet, ×2 Busy, ×3 Rush (the game's SHINY_ACCEPT 10% × your share of that tier caught shiny, at least 15%)` : `only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it)`}. Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></details></div>`;
   const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
@@ -3896,7 +3925,7 @@ Views.tplan = (w, esc) => {
     ${shown.map((day, d) => !day ? `<div class="bslot" style="margin-top:10px">${dayName(d)} · all used</div>` : `<div class="bslot" style="margin-top:10px">${dayName(d)}</div><div style="font-size:var(--t-s);margin-top:2px">${day.filter((x) => x.asks.length).map((x) => `<div><span class="dim">${T[x.t]}:</span> ${x.asks.map((a) => `<b>${esc(a.name)}</b>${a.wants.some((n) => nn2(n) !== nn2(a.name)) ? ` <span class="dim">(${esc(a.wants.filter((n) => nn2(n) !== nn2(a.name))[0])})</span>` : ''}`).join(', ')}</div>`).join('')}</div>`).join('')}
     ${more.length ? `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Then ${more.length} more day${more.length === 1 ? '' : 's'}, mostly the rare tier (1 a day).</div>` : ''}</div>`;
   h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them. Your shinies count wherever they are, an egg the game has already marked shiny included.</div>`;
-  for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing</div><div class="dim" style="font-size:var(--t-xs)">The game lets you take ${P.caps[t]} a day in this tier, so ${days} day${days === 1 ? '' : 's'} at the very best. For each Wish ${accRow(acc(t))}.</div>${L.map(row).join('')}`; }
+  for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing</div><div class="dim" style="font-size:var(--t-xs)">The game lets you take ${P.caps[t]} a day in this tier, so ${days} day${days === 1 ? '' : 's'} at the very best. For each Wish ${accRow(acc(t), t)}.</div>${L.map(row).join('')}`; }
   h += `</div>`;
   if (P.no.length) {
     const forms = P.no.filter((x) => x.formOnly), legs = P.no.filter((x) => !x.formOnly);
@@ -4557,7 +4586,7 @@ const TierList = (() => {
     for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list · tier ${r[1]}`]);
     for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list · ${r[1]}`]);
     for (const [label, ns] of RAID) ns.forEach((n) => entries.push([n, `Shiny ${label.replace(/ raid team$/, '')} raid team`]));
-    for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8 #' + (i + 1) : i < ns.length - 8 ? 'No legendaries #' + (i - 7) : 'Best Mega #' + (i - (ns.length - 8) + 1)}`]));
+    for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8' : i < ns.length - 8 ? 'No legendaries' : 'Best Mega'}`]));
     const isMegaName = (n) => /^(Mega|Primal)\s/i.test(n);
     const self = new Map();
     for (const [n, lab] of entries) { if (isMegaName(n) || !famNames.has(nn(n))) continue; if (!self.has(n)) self.set(n, []); if (!self.get(n).includes(lab)) self.get(n).push(lab); }
@@ -5860,7 +5889,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       const ro = (() => { try { return U.rankOf(m); } catch { return null; } })(); if (!ro || ro.why) { Log.add('gem: ' + (ro?.why || 'that gem does not fit')); renderBody(true); return; }
       if (+t.dataset.rank !== (+m.rank || 0) || !(() => { try { return U.rankSplit(m, split); } catch { return null; } })()) { Log.add('gem: its rank or your gems changed - check Rank Up and tap again'); renderBody(true); return; }
       const nm = Engine.get('Game.DEX')?.[m.id]?.name || 'it', txt = Object.entries(split).map(([k, n]) => `${n} ${String(GemFocus.label(k)).replace(/ gem$/i, ' Gem')}${+n === 1 ? '' : 's'}`).join(' + ');
-      if (!t.dataset.sure && !window.confirm(`Rank up ${nm} (Lv ${m.level}) to Rank ${ro.next} with ${txt}?\n\nIt goes back to Lv 5 and has to level up again. This can't be undone.`)) return;
+      if (!t.dataset.sure && !window.confirm(`Rank up ${nm} (Lv ${m.level}) to Rank ${ROMAN[ro.next] || ro.next} with ${txt}?\n\nIt goes back to Lv 5 and has to level up again. This can't be undone.`)) return;
       const r = U.rankUp(m.uid, split); if (r) { Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`); freshRanked(m.uid); } else Log.add(`gem: the game said no to ranking up ${nm}`);
       renderBody(true); return;
     }
@@ -7011,7 +7040,7 @@ const GemFocus = (() => {
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in Hand'}</h3>`;
         h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
-          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return (Engine.get('Underground').rankOf(r.m)?.kinds || []).length > 1; } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
+          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return (Engine.get('Underground').rankOf(r.m)?.kinds || []).length > 1; } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
           const by = new Map(); for (const r of wait) { const k = /level 100/i.test(r.why) ? 'Lv 100' : /underground/i.test(r.why) ? 'it to come back from the Underground' : r.why; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -7049,7 +7078,7 @@ const GemFocus = (() => {
         if (c) return `<button class="btn sm" data-act="gem-fuse" data-ask="Combine ${c.n * c.f.per} ${esc(c.f.lowerLabel)}s into ${c.n} ${esc(c.x.label)}${c.n === 1 ? '' : 's'} for ${esc(r.name)}?" data-key="${c.x.k}" data-n="${c.n}" title="Fuse ${c.n * c.f.per} ${esc(c.f.lowerLabel)} into ${c.n} ${esc(c.x.label)} - then it can rank up" style="width:auto;margin:0;flex:none">Combine ${c.n * c.f.per} → ${c.n}</button>`;
         return '';
       };
-      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}=${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
+      const pickChoices = (r) => `<div style="margin:4px 0 6px 44px;display:flex;gap:6px;flex-wrap:wrap">${okKeys(r).map((w) => { const txt = F.splitText(r, w), sp = Object.entries(w).map(([k, n]) => `${k}=${n}`).join(','); return `<button class="btn sm gold" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(sp)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}" data-lv="${r.m.level}" style="width:auto;margin:0">Use ${esc(txt)}</button>`; }).join('')}</div>`;
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
@@ -8274,7 +8303,7 @@ var MegaStones;
           // megastone (because the non megastone is in a tier list) until I have a spare"): the Discord lists decide.
           const adv = megaAdvice(x, esc);
           h += `<div style="font-size:var(--t-s);margin-top:6px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}${adv.html}`;
-          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${RK(m.rank)} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
+          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${+m.rank > 0 ? RK(m.rank) : ' unranked'} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
           h += `</div>`;
         }
       }
@@ -17278,7 +17307,7 @@ const ElitePrep = (() => {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
       h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up.</div>`;
       if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100, in this order:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}${Q.wait ? ` <span class="dim">· ${Q.wait} more wait${Q.wait === 1 ? 's' : ''}: the bag runs out first</span>` : ''}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100, in this order? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to Rank ${x.pk.ro.next} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
+      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to ${RK1(x.pk.ro.next)} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${ROMAN[x.pk.ro.next] || x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       h += `</div>`; } }
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
@@ -17326,7 +17355,7 @@ const ElitePrep = (() => {
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
           // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
-          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
+          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
           note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
