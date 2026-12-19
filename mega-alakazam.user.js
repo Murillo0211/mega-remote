@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.8
+// @version      4.0.9
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.8';
+const VERSION = '4.0.9';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7139,7 +7139,7 @@ function tierListsCard(esc) {
     const best = mine.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)) || (b.shiny - a.shiny))[0];
     const sh = mine.filter((m) => m.shiny), shBest = sh.sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0];
     if (best) haveN++; if (sh.length) shinyN++;
-    const cp = (m) => `${m.rank ? 'Rank ' + ROMAN[+m.rank] + ' · ' : ''}Lv ${m.level}`;
+    const cp = (m) => `Rank ${+m.rank || 0} · Lv ${m.level}`, cpTxt = (m) => `${+m.rank ? ROMAN[+m.rank] : 'unranked'} · Lv ${m.level}`;
     const shinyTxt = sh.length ? `<span class="ok">✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${RKT(esc(cp(shBest)))}</span>` : '<span class="warn">Shiny: no</span>';
     const img = id != null ? `<img src="${E.sprite(id)}" width="36" height="36" style="image-rendering:pixelated;flex:none">` : '<span style="width:36px;flex:none"></span>';
     // beta.87 (Jimmy: "rank up the pokemon in the tier list card, exactly how it's setup in the discord card... if I can
@@ -7149,7 +7149,7 @@ function tierListsCard(esc) {
     const copyOf = mine.find((m) => m.uid === pickUid) || shBest || best;
     const aw = copyOf && (+copyOf.rank || 0) < 5 ? awayTxt(copyOf.uid) : '';
     const rBtn = aw ? `<span class="warn" style="flex:none;max-width:45%;font-size:var(--t-xs);text-align:right">${esc(aw)}</span>` : copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? `<span class="ok" style="flex:none;font-size:var(--t-s)">${RK1(5)} ✓</span>` : '';
-    const copies = mine.length > 1 ? `<select class="sel" data-act="tl-copy" data-k="${esc(rk)}" style="margin-top:4px;font-size:var(--t-xs)">${mine.slice().sort((a, b) => (b.shiny - a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0))).map((m) => `<option value="${esc(m.uid)}" ${m === copyOf ? 'selected' : ''}>${esc(D[m.id]?.name || '')}${m.shiny ? ' ✨' : ''} · ${esc(cp(m))}</option>`).join('')}</select>` : '';
+    const copies = mine.length > 1 ? `<select class="sel" data-act="tl-copy" data-k="${esc(rk)}" style="margin-top:4px;font-size:var(--t-xs)">${mine.slice().sort((a, b) => (b.shiny - a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0))).map((m) => `<option value="${esc(m.uid)}" ${m === copyOf ? 'selected' : ''}>${esc(D[m.id]?.name || '')}${m.shiny ? ' ✨' : ''} · ${esc(cpTxt(m))}</option>`).join('')}</select>` : '';
     return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${RKT(esc(cp(best)))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div>${copies}</div>${rBtn}</div>${TL_OPEN === rk && copyOf ? tlRankPanel(copyOf, rk, esc) : ''}`;
   }).join('');
   return `<div class="card"><h3>Tier Lists</h3><div class="dim" style="font-size:var(--t-s)">The Discord's lists Mega uses. For each pick: your best copy, whether you own a shiny one, and Rank Up (it picks your shiny copy first; the menu under a name picks another).</div>
@@ -7302,7 +7302,7 @@ function eliteSheetsCard(esc) {
     return `<div class="bslot" style="margin-top:12px;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0">${t}</span>${inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">${rgIs(tk) ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}" style="width:auto;margin:0;flex:none">Build This Team</button>`}</div>${sub}`;
   };
   return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
-    <div class="dim" style="font-size:var(--t-s)">Teams of any Pokémon at Rank 5, Lv 100, shiny, taste on the attacking stat · 200 fights per stage in the game engine · Capture = winning the shiny stage.</div>
+    <div class="dim" style="font-size:var(--t-s)">Built = ${RK1(5)} · Lv 100 · shiny · taste set · 200 fights a stage, game engine · Capture = the shiny stage</div>
     <details style="margin:4px 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams, one legendary and one Mega per team (the game's rule), played in the game's own engine on a copy of your save (nothing is written to your save). Capture is winning the shiny stage, not the 1% catch.${Object.keys(S.bonuses || {}).length ? ` Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}).` : ''}${S.at ? ` Made ${esc(S.at)}${S.game ? ` on game v${esc(S.game)}` : ''}.` : ''} Check His Teams: Mega plays every team from Axsiom's guides (his numbers come from his own sim) 200 fights per stage in the game's engine on the Mac, with your shiny bonuses, his tastes and his turned-off moves, and keeps whichever team wins Capture more. Where you have no Pokémon for a slot of his team, the check also tries Pokémon from your box in that slot ("from your box": the 10 best fits get 60 fights each, the best 3 get 200 per stage; never a second Mega or another legendary; played fully built, shiny only if yours is). A Legendary Mega Raid boss only starts on its raid day, so the sealed copy plays it with its own clock set to the raid's opening${(() => { try { return LmrNext.next() ? ` (${esc(LmrNext.when(LmrNext.opensAt()))})` : ''; } catch { return ''; } })()}. Your real game, save and clock are never touched. It works from the phone too and spends nothing.</div></details>
     <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
     ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
