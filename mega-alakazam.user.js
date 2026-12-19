@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.7
+// @version      4.0.8
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.7';
+const VERSION = '4.0.8';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2928,7 +2928,7 @@ const Views = (() => {
     const cur = Recorder.current;
     let h = '';
     if (cur && !cur.skip) h += `<div class="note">Recording now: <b>${esc(World.dex.name(cur.foeId))}</b> · ${cur.events.length} actions so far${cur.complete ? '' : ' (joined mid-fight, so it won\u2019t count toward the KO rate)'}</div>`;
-    else h += `<div class="note">Mega records every legendary, raid and boss fight in the background. Only fights watched from the first turn count toward the KO rate.</div>`;
+    else h += `<div class="note">Counts fights watched from turn 1.</div>`;
     if (!data) return h + '<div class="dim">Loading…</div>';
     if (!data.list.length) return h + '<div class="dim">No fights recorded yet.</div>';
     const byFoe = new Map();
@@ -7140,7 +7140,7 @@ function tierListsCard(esc) {
     const sh = mine.filter((m) => m.shiny), shBest = sh.sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0];
     if (best) haveN++; if (sh.length) shinyN++;
     const cp = (m) => `${m.rank ? 'Rank ' + ROMAN[+m.rank] + ' · ' : ''}Lv ${m.level}`;
-    const shinyTxt = sh.length ? `<span class="ok">✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${esc(cp(shBest))}</span>` : '<span class="warn">Shiny: no</span>';
+    const shinyTxt = sh.length ? `<span class="ok">✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${RKT(esc(cp(shBest)))}</span>` : '<span class="warn">Shiny: no</span>';
     const img = id != null ? `<img src="${E.sprite(id)}" width="36" height="36" style="image-rendering:pixelated;flex:none">` : '<span style="width:36px;flex:none"></span>';
     // beta.87 (Jimmy: "rank up the pokemon in the tier list card, exactly how it's setup in the discord card... if I can
     // select the amount of gems to use if there are multiple gem types"): Rank Up opens the gem choice for the copy shown
@@ -7148,9 +7148,9 @@ function tierListsCard(esc) {
     const rk = `${cur.key}|${r.name}`, pickUid = TL_COPY.get(rk);
     const copyOf = mine.find((m) => m.uid === pickUid) || shBest || best;
     const aw = copyOf && (+copyOf.rank || 0) < 5 ? awayTxt(copyOf.uid) : '';
-    const rBtn = aw ? `<span class="warn" style="flex:none;max-width:45%;font-size:var(--t-xs);text-align:right">${esc(aw)}</span>` : copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? '<span class="ok" style="flex:none;font-size:var(--t-s)">Rank V ✓</span>' : '';
+    const rBtn = aw ? `<span class="warn" style="flex:none;max-width:45%;font-size:var(--t-xs);text-align:right">${esc(aw)}</span>` : copyOf && (+copyOf.rank || 0) < 5 ? `<button class="btn sm${TL_OPEN === rk ? '' : ' gold'}" data-act="tl-open" data-k="${esc(rk)}" style="width:auto;margin:0;flex:none">${TL_OPEN === rk ? 'Close' : 'Rank Up'}</button>` : copyOf ? `<span class="ok" style="flex:none;font-size:var(--t-s)">${RK1(5)} ✓</span>` : '';
     const copies = mine.length > 1 ? `<select class="sel" data-act="tl-copy" data-k="${esc(rk)}" style="margin-top:4px;font-size:var(--t-xs)">${mine.slice().sort((a, b) => (b.shiny - a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0))).map((m) => `<option value="${esc(m.uid)}" ${m === copyOf ? 'selected' : ''}>${esc(D[m.id]?.name || '')}${m.shiny ? ' ✨' : ''} · ${esc(cp(m))}</option>`).join('')}</select>` : '';
-    return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${esc(cp(best))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div>${copies}</div>${rBtn}</div>${TL_OPEN === rk && copyOf ? tlRankPanel(copyOf, rk, esc) : ''}`;
+    return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${img}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="dim">· ${esc(r.tier)}</span><div style="font-size:var(--t-s)">${best ? `<span class="dim">Yours: ${RKT(esc(cp(best)))}${best.shiny ? ' ✨' : ''}</span>` : '<span class="dim">Not owned</span>'} · ${shinyTxt}</div>${copies}</div>${rBtn}</div>${TL_OPEN === rk && copyOf ? tlRankPanel(copyOf, rk, esc) : ''}`;
   }).join('');
   return `<div class="card"><h3>Tier Lists</h3><div class="dim" style="font-size:var(--t-s)">The Discord's lists Mega uses. For each pick: your best copy, whether you own a shiny one, and Rank Up (it picks your shiny copy first; the menu under a name picks another).</div>
     <select class="sel" data-act="tl-pick" style="margin-top:8px">${all.map((x) => `<option value="${esc(x.key)}" ${x.key === cur.key ? 'selected' : ''}>${esc(x.title)} (${x.rows.length})</option>`).join('')}</select>
@@ -7255,10 +7255,10 @@ function eliteSheetsCard(esc) {
     if (shinyNeeded) {
       if (!bs) return `<span class="warn">◐ yours: ${rk(ba)} (not shiny) · no shiny yet</span>`;
       const r = +bs.rank || 0;
-      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours ✨ ${RK1(5)}</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
+      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: ${RK1(5)} ✨</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
     }
     const r = +ba.rank || 0;
-    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours${ba.shiny ? ' ✨' : ''} ${RK1(5)}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
+    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: ${RK1(5)}${ba.shiny ? ' ✨' : ''}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
   };
   const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
   // 4.0.0-beta.82 (Jimmy: "allow me to tap the pokemon on the list and allow to rank it from there or adjust the taste"):
@@ -7926,7 +7926,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
       h += `<div style="font-size:var(--t-s);overflow-wrap:anywhere">${(s.team || []).map((u) => nm(u, s)).join(', ')}</div>`;
       h += `<div style="margin-top:3px">${done ? '' : `Floor <b>${p?.floor ?? '?'}</b> now · `}reaches floor <b>${reach ?? '?'}</b>${p?.ko ? ' <span class="warn">· team knocked out</span>' : ''}</div>`;
       if (!done) h += bar((now - s.start) / Math.max(1, s.end - s.start));
-      h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Reaches floor: the game's result, set when sent${estOk ? ` · Mega expected ${est.floors} · 1 in 4 runs end under ${est.low ?? est.floors}${est.p05 != null ? ` · 1 in 20 under ${est.p05}` : ''}` : ''}</div>`;
+      if (estOk) h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Expected floor ${est.floors} · 1 in 4 under ${est.low ?? est.floors}${est.p05 != null ? ` · 1 in 20 under ${est.p05}` : ''}</div>`;
       h += `</div>`;
     }
     return h + `</div>`;
@@ -8197,7 +8197,8 @@ var MegaStones;
       if (safe(() => M.found(key, sh), false)) continue; const b = best(id, sh); if (b < 0) continue;
       out.push({ key, sh, uid: null, t: `${title(key)}${sh ? ' ✨' : ''}: your ${sh ? 'shiny ' : ''}${nm(+id)} is Rank ${b} of 5`, left: 5 - b });
     }
-    const T = M.TOWER_GEM; if (T) { const top = +(S.tower?.top || 0); for (const [sh, f] of [[false, T.floor], [true, T.shiny]]) if (!safe(() => M.found(T.key, sh), false)) out.push({ key: T.key, sh, t: `${title(T.key)}${sh ? ' ✨' : ''}: Battle Tower best floor ${top} of ${f}`, left: 99 }); }
+    const T = M.TOWER_GEM; if (T) { const top = +(S.tower?.top || 0), need = [[false, T.floor], [true, T.shiny]].filter(([sh]) => !safe(() => M.found(T.key, sh), false));
+      if (need.length) out.push({ key: T.key, sh: need.length === 1 && need[0][0], t: `${title(T.key)}: Battle Tower best floor ${top} · ${need.map(([sh, f]) => `${sh ? 'shiny at' : 'at'} ${f}`).join(' · ')}`, left: 99 }); }
     if (!safe(() => M.found('audinite', false), false)) { const n = safe(() => M.nurseCount(), null); out.push({ key: 'audinite', t: `Audinite: ${n ? `${n.n} of ${n.need} eggs hatched with Audino boarded` : 'Audino not boarded'}`, left: 98 }); }
     if (!safe(() => M.found('kangaskhanite', false), false)) { const egg = (S.pension?.eggs || []).some((e) => +e.id === 115 || +e.k === 115); out.push({ key: 'kangaskhanite', t: `Kangaskhanite: ${egg ? 'a Kangaskhan egg is in the Day Care - the stone comes at the game\'s next check' : 'no Kangaskhan egg yet - board a Kangaskhan at the Day Care'}`, left: egg ? 0 : 97 }); }
     return out.sort((a, b) => a.left - b.left);
@@ -14911,7 +14912,7 @@ var Priorities;
       const base = (id) => +safe(() => E.get('FORMS').baseOf(+id), +id) || +id, ownsShiny = (id) => mons.some((m) => base(m.id) === +id && m.shiny);
       // Underground: Supreme Geodes (tier 4) roll a stone when opened
       const UGk = E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.KEYS || [], ug = UGk.flatMap((k) => [[k, false], [k, true]]).filter(([k, sh]) => !f(k, sh));
-      if (ug.length) { const n = +(G.S.under?.geodes?.[4] || 0), r = +(E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.RATE || 0.1); out.push({ w: n ? 1.6 : 3, t: `Supreme Geodes (Underground floor 150+): ${n ? `${n} unopened, ` : ''}${Math.round(r * 100)}% a Mega stone each - missing ${ug.map(([k, sh]) => ttl(k) + (sh ? ' ✨' : '')).join(', ')}` }); }
+      if (ug.length) { const n = +(G.S.under?.geodes?.[4] || 0), r = +(E.get('CONFIG')?.UNDERGROUND?.MEGA_STONES?.RATE || 0.1); out.push({ w: n ? 1.6 : 3, t: `Supreme Geodes (Underground floor 150+): ${n ? `${n} unopened, ` : ''}${Math.round(r * 100)}% a Mega stone each - missing ${[...new Set(ug.map(([k]) => k))].map((k) => { const both = ug.filter(([x]) => x === k).length > 1, sh = ug.find(([x]) => x === k)[1]; return ttl(k) + (both ? ' (+ shiny)' : sh ? ' (shiny)' : ''); }).join(', ')}` }); }
       // goals with your progress: Rank 5 stones, Battle Tower
       const gl = (MegaStones.goals() || []).filter((x) => x.left > 1 && x.key !== 'audinite' && x.key !== 'kangaskhanite').map((x) => x.t);
       if (gl.length) out.push({ w: 2.7, t: `Mega Stone tasks: ${gl.join(' · ')}` });
@@ -17271,11 +17272,11 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = owned (✨ if listed) · ${RK1(5)} · Lv 100 · taste set</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
-      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up. Every button asks you to confirm.</div>`;
+      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up.</div>`;
       if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100, in this order:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}${Q.wait ? ` <span class="dim">· ${Q.wait} more wait${Q.wait === 1 ? 's' : ''}: the bag runs out first</span>` : ''}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100, in this order? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to Rank ${x.pk.ro.next} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
       h += `</div>`; } }
@@ -17614,7 +17615,7 @@ const RaidGoal = (() => {
     const mem = !p ? [] : p.rows.filter((r) => !(r.step === 'ready' && r.m)).map((r) => {
       const name = nm(r.id) + (r.shinyNeeded ? ' ✨' : '');
       if (!r.m) return { name, kind: 'get', text: r.plain ? `yours is not shiny yet (Rank ${ROM[+r.plain.rank || 0]} · Lv ${r.plain.level})` : r.legend ? 'you don\'t have it yet · it can\'t come from a trade' : 'you don\'t have one yet · Trade Wish in Elite Prep', block: true };
-      if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank 5 · Lv 100 · its taste is not set: your tap in Elite Prep' };
+      if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank 5 · Lv 100 · Taste: not set' };
       const xp = safe(() => xpLeft(r.m), null), hrs = xp != null && R ? xp / R.perH : null, fits = hrs == null ? null : x.live ? false : now + hrs * 3.6e6 <= x.at;
       const ups = 5 - r.rank, canRank = r.step === 'rank' && r.lv >= 100;
       return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank 5 · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
