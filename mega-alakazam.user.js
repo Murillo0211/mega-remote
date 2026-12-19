@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.1
+// @version      4.0.2
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.1';
+const VERSION = '4.0.2';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -16813,6 +16813,7 @@ const AxMoves = (() => {
   // the tap. off = switch the listed moves off; else give back the ones this button switched off
   function apply(S, key, rows, off, nm) {
     if (fightOn()) return { err: 'An Elite League fight is on. Try again after it.' };
+    if ([...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length)) return { err: 'A trade window is open. Try again once it is closed.' }; // 4.0.2
     const st = state(S, key, rows), done = [], skip = [];
     for (const o of st.mons) {
       if (!o.have) continue;
@@ -16871,7 +16872,7 @@ const ElitePrep = (() => {
       <details style="margin:4px 0 0"><summary class="dim" style="font-size:var(--t-s)">Which Moves · ${esc(S.boss)} ${esc(sheetTeamName(S, b.team))}</summary><div style="font-size:var(--t-s);line-height:1.5">${rowsH}</div></details>
       ${tm && Date.now() - tm.at < 120_000 ? `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:4px;font-size:var(--t-s)">${esc(tm.m)}</div>` : ''}
       ${A.on || A.undo ? `<div class="btns" style="margin-top:6px">${A.on ? `<button class="btn gold" data-act="ep-moves" data-off="1" ${d} data-say="Switch off Axsiom's moves">Switch Off Axsiom's Moves (${A.on})</button>` : ''}${A.undo ? `<button class="btn" data-act="ep-moves" data-off="0" ${d} data-say="Give back Axsiom's moves">Give Back Axsiom's Moves (${A.undo})</button>` : ''}</div>` : ''}
-      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The game's own move switch, the same as tapping a move on the Pokémon's card. Free. It counts in every fight until you turn the moves back on.</div>`;
+      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The game's own move switch, the same as tapping a move on the Pokémon's card. Free. It counts right away and in every fight, farming too: these Pokémon fight with fewer moves until you tap Give Back Axsiom's Moves. Not during an Elite League fight or while a trade window is open.</div>`;
   }
   function movesTap(d) {
     const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (!b) return 'error: that team is not in Elite Prep any more';
