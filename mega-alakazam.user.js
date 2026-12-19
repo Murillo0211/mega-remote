@@ -7866,13 +7866,13 @@ const DcCycle = (() => {
       : `Half on: you confirmed on the ${there}. Tick Auto-Cycle here to finish turning it on.`;
     const state = pend ? pend : !st.on ? 'Off' : !ditto ? 'Waiting: put Ditto in the Day Care' : b ? `Paused: ${b}` : eggs >= c ? `Incubator full (${eggs} of ${c}) · the shinies go in again when an egg is ready` : st.boarded.length ? `Shinies in: ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · filling to ${c}` : `${c - eggs} free incubator slot${c - eggs === 1 ? '' : 's'} · boards on the next check (every 30 s)`;
     const plain = safe(() => plainLayers(), []);
-    const ask = 'Turn on Day Care Auto-Cycle?\n\nMega may then use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. Turn it off anytime.';
+    const ask = 'Turn on Day Care Auto-Cycle?\n\nMega boards and swaps your Day Care Pokémon by itself and keeps the incubator fed. Turn it off anytime.';
     const nextL = pk.filter((p) => p.m && !p.why && !p.inCare).slice(0, Math.max(1, sl - 1)).map((p) => nm(p.m));
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
     let h = `<div class="card"><h3>Day Care Auto-Cycle</h3><div class="dim" style="font-size:var(--t-s)">Boards your priority shinies, fills the incubator, then takes them back out for raids.</div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> Auto-Cycle${half && !mine ? ` <b>· tick to confirm on this ${here}</b>` : ''}</label>
       ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)} <button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:4px 0 0">Cancel</button></div>` : ''}
-      <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On means Mega may use Oran, Pecha, Sitrus and Belue Berries on the incubator without asking each time. It asks you to confirm first (on the Mac or the phone).</div>
+      <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On: Mega boards and swaps Day Care Pokémon and feeds the incubator. Turning it on asks once.</div>
       <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
       <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
       <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
@@ -8948,7 +8948,7 @@ const Berries = (() => {
     for (let k = 0; k < n; k++) { let r = null; try { r = E.call('Game.useBuffBerry', key); } catch (__e) { __h('66-berries:tap', __e); } if (!r) break; used++; }
     try { E.call('Game.save'); } catch (__e) { __h('66-berries:tap-save', __e); } try { E.call('App.refresh'); } catch (__e) { __h('66-berries:tap-refresh', __e); }
     const now = tapInfo(key);
-    last = used ? `Used ${used} ${nice}${used === 1 ? '' : ' (x' + used + ')'}: ${now && now.same ? span(now.left) + ' left' : 'the game did not start it'}${i.other ? ` - it replaced the ${Casing.title(label(i.other.key))} that had ${span(i.other.left)} left` : ''} · ${now ? now.have : 0} in your bag`
+    last = used ? `Used ${used} ${used === 1 ? nice : nice.replace(/Berry$/, 'Berries')} · ${now && now.same ? span(now.left) + ' left' : 'the game did not start it'}${i.other ? ` · replaced ${Casing.title(label(i.other.key)).replace(/ Berry$/, '')} (${span(i.other.left)} lost)` : ''}`
       : `The game would not take the ${nice} - nothing was used`;
     Log.add(`your tap (Berries): ${last.charAt(0).toLowerCase() + last.slice(1)}`); out.clear();
     return last;
@@ -9504,7 +9504,7 @@ const Mirror = (() => {
     if (sw.owned) h += `<div class="ok">You have a shiny one.</div>`;
     else if (hunt) h += `<div class="ok">🎯 Already hunting: ${esc(Plan.label(hunt))}</div>`;
     else if (!sw.ways.length) h += `<div class="dim">No way for Mega to hunt this one yet: it isn't in the wild anywhere you can go, and you have no shiny from its family to breed.</div>`;
-    else sw.ways.forEach((w, i) => { h += `<div style="${i ? 'border-top:1px solid #ffffff12;margin-top:10px;padding-top:10px' : ''}"><div class="dim" style="font-weight:700">${sw.ways.length > 1 ? (i ? 'OR' : 'FASTEST') + ' · ' : ''}${w.hours ? `ABOUT ${hm(w.hours * 3.6e6).toUpperCase()}` : ''}</div><div>${esc(Casing.names(w.text))}</div>
+    else sw.ways.forEach((w, i) => { h += `<div style="${i ? 'border-top:1px solid #ffffff12;margin-top:10px;padding-top:10px' : ''}"><div class="dim" style="font-weight:700">${sw.ways.length > 1 ? (i ? 'OR' : 'FASTEST') + ' · ' : ''}${w.hours ? `ABOUT ${hm(w.hours * 3.6e6).toUpperCase()}${w.phase ? ` (${String(w.phase).toUpperCase()})` : ''}` : ''}</div><div>${esc(Casing.names(w.text))}</div>
       ${w.way === 'raid' ? `<button class="btn" data-act="m-shiny-add" data-id="${id}" data-way="${i}">Use the Shiny Raid</button>` : `<button class="btn${i ? '' : ' gold'}" data-act="m-shiny-add" data-id="${id}" data-way="${i}">✨ Hunt Shiny</button>`}</div>`; });
     if (!sw.owned && sw.ways.length && !hunt) h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Times are rough averages - shinies are luck. Non-shiny catches and hatches stay in your PC (Mega never releases).</div>`;
     return h + `</div>`;
@@ -11348,7 +11348,7 @@ const StopTimes = (() => {
     if (at !== cur.at) { if (at === cur.at + 1) add(kind(a.nodes[cur.at]), (now - cur.t) / 1000); cur.at = at; cur.t = now; }
   }
   setInterval(() => { try { if (Engine.ready()) watch(); } catch { /* the game is not up yet */ } }, 250);
-  const src = () => (['wild', 'trainer'].every(measured) ? `this Mac's stop times` : 'test-bench stop times until this Mac has timed 5 wild and 5 trainer stops');
+  const src = () => (['wild', 'trainer'].every(measured) ? `this Mac's stop times` : 'stop times measured so far');
   return { sec, measured, kind, add, lapId, src, get table() { return T; } };
 })();
 // 4.0.3: one rule for a live hunt and for the Pokédex estimate. L = the lap's stops ({ p: chance it shows the hunted
@@ -11461,7 +11461,7 @@ const LapModel = (() => {
     const cur = by[now] || Object.values(by)[0]; if (!cur) return null;
     const hm = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h * 10) / 10} h` : `${Math.round(h / 24)} days`);
     const nm0 = { morning: 'Morning', day: 'Day', night: 'Night' };
-    return { perH: cur.perH, share: cur.perH / Math.max(1, cur.wildH), berry: bk ? Casing.title(bk.replace(/-/g, ' ')).replace(/ Berry$/, '') : '',
+    return { perH: cur.perH, phase: by[now] ? nm0[now] : '', share: cur.perH / Math.max(1, cur.wildH), berry: bk ? Casing.title(bk.replace(/-/g, ' ')).replace(/ Berry$/, '') : '',
       text: (rate) => `${['morning', 'day', 'night'].filter((k) => by[k]).map((k) => `${nm0[k]} ${hm(1 / (by[k].perH * rate))}`).join(' · ')} · source: game · lap model` };
   }
   function shinyWays(id) {
@@ -11486,7 +11486,7 @@ const LapModel = (() => {
       // 4.0.3 (Jimmy 2026-12-19: "can we update the time it states in the Pokédex"): Mega's lap model with the smart restart
       // (LapModel), the game's encounter table per phase of the day, the stop times of this Mac - was 300 wild fights an hour
       const lm = wildLap(id, c);
-      if (lm) { out.push({ way: 'wild', ch: c.ch, now: c.now, share: lm.share, rate: r * 2, hours: 1 / (lm.perH * r * 2), text: `${Casing.names(c.name)}${c.now ? '' : ' (not now)'} · 1 in ${Math.round(1 / (r * 2))} with Starf${lm.berry ? ` + ${lm.berry}` : ''} Berr${lm.berry ? 'ies' : 'y'} · ${lm.text(r * 2)}` }); continue; }
+      if (lm) { out.push({ way: 'wild', ch: c.ch, now: c.now, phase: lm.phase, share: lm.share, rate: r * 2, hours: 1 / (lm.perH * r * 2), text: `${Casing.names(c.name)}${c.now ? '' : ' (not now)'} · 1 in ${Math.round(1 / (r * 2))} with Starf${lm.berry ? ` + ${lm.berry}` : ''} Berr${lm.berry ? 'ies' : 'y'} · ${lm.text(r * 2)}` }); continue; }
       const routes = (E.get('STORY')?.CHAPTERS?.[c.ch]?.steps || []).filter((x) => x.kind === 'route' && x.areas?.length).length || 1;
       const share = c.spots.reduce((t, x) => t + (x.on ? x.pct : 0), 0) / routes || c.best / routes;
       const hours = 1 / (WILD_PER_HOUR * share * r * 2); // with a Starf Berry
