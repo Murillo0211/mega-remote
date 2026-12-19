@@ -11599,11 +11599,14 @@ const LapModel = (() => {
     const id = StopTimes.lapId(a.nodes); if (m.restartLap === id) return false;
     const L = srLap(g, a, m), at = +a.node || 0, from = m.fought === at ? at + 1 : at;
     const d = lapRule(L, from, srRho(g, m)); if (!d.go) return false;
+    // 4.0.5 (Helper Reviewer, bench at 10 ms: 2 of 33 restarts cut into a fight that had just started): read the game's
+    // own state again right at the press - no fight on, still the same lap and stop
+    const fresh = E.get('Game.S')?.adv; if (!fresh || fresh.battle || fresh.nodes !== a.nodes || (+fresh.node || 0) !== at) return false;
     const scr = E.get('Screens')?.adventure; let ok = false;
     if (typeof scr?.restartChapter === 'function') { try { scr.restartChapter(+g.ch); ok = true; } catch (__e) { __h('wild:srrestart', __e); } }
     if (!ok) ok = !!GoalKit.rebuild(g.ch);
     if (!ok) return false;
-    m.restartLap = id; m.restarts++; m.skipped += L.slice(from).filter((x) => x.k === 'trainer' && x.name === (L[from] || {}).name).length;
+    m.restartLap = id; m.restarts++; if (L.slice(from).some((x) => x.k === 'trainer')) m.skipped = 1; if (at === 0) g.rerolls = (g.rerolls || 0) + 1;
     g.restarts = (g.restarts || 0) + 1; m.why = d.why;
     return true;
   }
@@ -11618,7 +11621,7 @@ const LapModel = (() => {
     const m = srMem.get(g.id); if (!m || !m.skipped) return '';
     let I = null; try { I = RaidGoal.info(); } catch { I = null; }
     const lv = I && !I.x.live ? (I.mem || []).filter((x) => x.kind === 'level') : [];
-    return lv.length ? ` · ⚠ restarts skip trainer fights (${m.skipped} so far, less XP) while ${lv.map((x) => x.name).join(', ')} still train for the ${name(I.x.boss)} raid (${RaidGoal.when(I.x.at)})` : '';
+    return lv.length ? ` · ⚠ restarts skip trainer fights (less XP) while ${lv.map((x) => x.name).join(', ')} still train for the ${name(I.x.boss)} raid (${RaidGoal.when(I.x.at)})` : '';
   }
   // hunt in the wild: like catching it (go there, loop, restart trick), with auto-catch on for shinies
   const shinyWild = {
@@ -11762,13 +11765,13 @@ const LapModel = (() => {
       const m = srTrack(g, a), L = srLap(g, a, m);
       const can = L.map((x, i) => (x.p > 0 ? i : -1)).filter((i) => i >= 0);
       const b = a.battle, vs = b && (b.enemies || []).some((e) => +e.id === +g.foe);
-      if (!vs && srMaybe(g, a, m)) { Plan.save(); return `restarted the chapter - a fresh lap is faster than the rest of this one (${g.restarts} restart${g.restarts === 1 ? '' : 's'})`; }
+      if (!vs && srMaybe(g, a, m)) { Plan.save(); return at === 0 ? 'lap began with a trainer - re-rolled it' : `restarted the chapter - a fresh lap is faster (${(+g.restarts || 0) - (+g.rerolls || 0)}×)`; }
       let dexHelps = true; try { dexHelps = !E.get('Game').caughtHere(+g.foe); } catch (__e) { __h('70-plan-05-wild-shiny:278', __e); } // Enigma: x3 only for Pokémon not caught in this region (the game's spawn weight)
       // 4.0.5: a plain catch keeps the slot berry of its own tier too (Nanab rare x2, Bluk uncommon x2, Cheri only commons)
       let tb = null; if (g.type === 'wild') { try { const t = E.get('Game').tierOf(+g.foe)?.key || null; tb = Berries.forTier(t); if (tb) tb = [tb, t]; } catch (__e) { __h('wild:tier', __e); } }
       const berry = (dexHelps ? Berries.keep('dex', `catching ${name(g.foe)}`) : '') + Berries.keep('capture', `catching ${name(g.foe)}`, { strongest: false }) + (tb ? Berries.keepKey(tb[0], `finding ${name(g.foe)} (${tb[1]}) more often`) : '');
       const pct = Math.max(0, ...wildSpots(g.foe, g.ch).filter((x) => x.on).map((x) => x.pct));
-      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${g.restarts ? ` · chapter restarted ${g.restarts} time${g.restarts === 1 ? '' : 's'} (each time a fresh lap was faster)` : ''}${berry}`;
+      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${(() => { const rr = +g.rerolls || 0, n = (+g.restarts || 0) - rr; return (n > 0 ? ` · restarted ${n}×` : '') + (rr ? ` · ${rr} laps re-rolled (began with a trainer)` : ''); })()}${berry}`;
     },
     finish(g) {
       const r = g.restore; if (!r) return;
