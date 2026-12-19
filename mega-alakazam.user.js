@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.2
+// @version      4.0.3
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.2';
+const VERSION = '4.0.3';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -11307,6 +11307,98 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   Object.assign(GoalTypes, { under, reserved, ugPreview });
 })();
 
+/* ---------------------------------------------------------------------------------------------
+ * StopTimes (4.0.3): how long each kind of chapter stop takes on this Mac, walk + fight, measured whenever Mega plays a
+ * chapter: wild, trainer, leader (gym / static / champion) and other (item, heal). localStorage mega-stop-times; past
+ * 200 of a kind the older measures count half. Until a kind has 5 measures, the test bench's numbers stand in (said so).
+ * ------------------------------------------------------------------------------------------- */
+const StopTimes = (() => {
+  const KEY = 'mega-stop-times', DEF = { wild: 12, trainer: 30.6, leader: 35, other: 2.6 }; // seconds a stop, walk + fight: test bench Dec 19, Victory Road with the smart restart (leader: a guess until measured)
+  let T = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } })();
+  let saveAt = 0; const save = () => { if (Date.now() - saveAt < 30_000) return; saveAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(T)); } catch (__e) { __h('stoptimes:save', __e); } };
+  const kind = (n) => { const t = n?.type || n?.kind || ''; return t === 'wild' ? 'wild' : t === 'trainer' ? 'trainer' : /gym|static|champion|leader|boss/.test(t) ? 'leader' : 'other'; };
+  function add(k, sec) { if (!(sec > 0.2 && sec < 180)) return; const x = T[k] || (T[k] = [0, 0]); x[0] += sec; x[1]++; if (x[1] >= 200) { x[0] /= 2; x[1] /= 2; } save(); }
+  const measured = (k) => !!(T[k] && T[k][1] >= 5);
+  const sec = (k) => (measured(k) ? T[k][0] / T[k][1] : DEF[k]);
+  const ids = new WeakMap(); let idN = 0, cur = null;
+  const lapId = (arr) => { if (!arr || typeof arr !== 'object') return 0; let v = ids.get(arr); if (!v) { v = ++idN; ids.set(arr, v); } return v; };
+  function watch() {
+    const a = Engine.get('Game.S')?.adv; if (!a || a.zone || a.event || a.league || a.tower || !Array.isArray(a.nodes)) { cur = null; return; }
+    const id = lapId(a.nodes), at = +a.node || 0, now = performance.now();
+    if (!cur || cur.ch !== a.chapter || cur.id !== id) { cur = { ch: a.chapter, id, at, t: now }; return; }
+    if (at !== cur.at) { if (at === cur.at + 1) add(kind(a.nodes[cur.at]), (now - cur.t) / 1000); cur.at = at; cur.t = now; }
+  }
+  setInterval(() => { try { if (Engine.ready()) watch(); } catch { /* the game is not up yet */ } }, 250);
+  const src = () => (['wild', 'trainer'].every(measured) ? `this Mac's stop times` : 'test-bench stop times until this Mac has timed 5 wild and 5 trainer stops');
+  return { sec, measured, kind, add, lapId, src, get table() { return T; } };
+})();
+// 4.0.3: one rule for a live hunt and for the Pokédex estimate. L = the lap's stops ({ p: chance it shows the hunted
+// Pokémon - wild stops only, k: kind, name: the part of the chapter, s: seconds }), from = the first stop not played yet,
+// rho = finds a second the hunt makes on average. Playing on pays while some stop ahead brings more than rho x the seconds
+// it takes to get there and fight it; otherwise a fresh lap is faster, so Mega restarts. Only within the last part of the
+// chapter that holds it: a restart rebuilds the parts in the same order, so an earlier part never comes sooner.
+function lapRule(L, from, rho) {
+  const ahead = []; for (let i = from; i < L.length; i++) if (L[i].p > 0) ahead.push(i);
+  if (!ahead.length) return { go: L.some((x) => x.p > 0), why: 'none' };
+  if (!(rho > 0)) return { go: false };
+  const part = L[ahead[0]].name;
+  if (ahead.some((i) => L[i].name !== part)) return { go: false };
+  for (let i = from; i < ahead[0]; i++) if (L[i].name !== part && L[i].k !== 'other') return { go: false };
+  let run = 0, best = -Infinity;
+  for (let i = from; i <= ahead[ahead.length - 1]; i++) { run += L[i].p - rho * L[i].s; if (L[i].p > 0 && run > best) best = run; }
+  return best > 0 ? { go: false } : { go: true, why: 'faster' };
+}
+// the share of one species among a stop's wild Pokémon in a phase of the day (morning / day / night): the game's own table
+// (Adventure.zonePool). A Pokémon of another phase comes with the share it would have then; its weight follows from that.
+// Weather Pokémon count as the weather at that stop is now.
+function phaseShare(stop, ch, id, phase) {
+  let raw = []; try { raw = Engine.get('Adventure').zonePool(stop, ch, true) || []; } catch { return 0; }
+  const W = Engine.get('WEATHER'), DT = Engine.get('DAYTIME'), WT = Engine.get('CONFIG.WEATHER.TYPES') || {}, PH = (DT?.PHASES || []).map((p) => p.key);
+  let wNow = null; try { wNow = W?.current?.({ ...stop, ch, type: 'wild' }) ?? null; } catch { wNow = null; }
+  const act = raw.filter((x) => x.w != null && !x.off && x.on !== false), T0 = act.reduce((t, x) => t + (+x.w || 0), 0) || 1;
+  let tot = 0, mine = 0;
+  for (const x of raw) {
+    if (x.off) continue;
+    const w = x.w != null ? +x.w : x.pct > 0 && x.pct < 1 ? (x.pct * T0) / (1 - x.pct) : 0; if (!(w > 0)) continue;
+    const ws = [].concat(x.when || []), tm = ws.filter((k) => PH.includes(k)), wx = ws.filter((k) => k in WT), other = ws.filter((k) => !PH.includes(k) && !(k in WT));
+    if (tm.length && !tm.includes(phase)) continue;
+    if (wx.length && !wx.includes(wNow)) continue;
+    if (other.length && x.on === false) continue;
+    tot += w; if (+x.id === +id) mine += w;
+  }
+  return tot ? mine / tot : 0;
+}
+// the lap model: a chapter's laps played with lapRule, each part's stops shuffled as the game builds them (its wild and
+// trainer counts), the stop times of StopTimes. Returns finds an hour, wild fights an hour and restarts an hour.
+const LapModel = (() => {
+  const memo = new Map();
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  function of(id, ch, phase) {
+    const key = `${id}|${ch}|${phase}|${['wild', 'trainer', 'leader', 'other'].map((k) => StopTimes.sec(k).toFixed(1)).join('/')}`;
+    const hit = memo.get(key); if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+    const steps = Engine.get('STORY')?.CHAPTERS?.[ch]?.steps || [], parts = [];
+    for (const st of steps) {
+      if (st.kind === 'route' && st.areas?.length) { const p = phaseShare(st, ch, id, phase); parts.push({ name: st.name, wild: +st.wild || 0, trainers: +st.trainers || 0, p }); }
+      else parts.push({ name: st.name, fixed: st.kind === 'gym' || st.kind === 'static' ? 'leader' : 'other' });
+    }
+    if (!parts.some((x) => x.p > 0 && x.wild > 0)) { memo.set(key, { at: Date.now(), v: null }); return null; }
+    const R = rng(ch * 7919 + id), RESTART = 1;
+    const lap = () => { const L = []; for (const x of parts) { if (x.fixed) { L.push({ p: 0, k: x.fixed, name: x.name, s: StopTimes.sec(x.fixed) }); continue; } const a = [...Array(x.wild).fill('wild'), ...Array(x.trainers).fill('trainer')]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } for (const k of a) L.push({ p: k === 'wild' ? x.p : 0, k, name: x.name, s: StopTimes.sec(k) }); } return L; };
+    let rho = 0, out = null;
+    for (let it = 0; it < 6; it++) {
+      let found = 0, secs = 0, wilds = 0, restarts = 0;
+      for (let n = 0; n < 400; n++) {
+        const L = lap(); let i = 0;
+        for (; i < L.length; i++) { const d = lapRule(L, i, rho); if (d.go) { restarts++; secs += RESTART; break; } secs += L[i].s; found += L[i].p; if (L[i].k === 'wild') wilds++; }
+      }
+      const next = found / secs; out = { perH: found / secs * 3600, wildH: wilds / secs * 3600, restartH: restarts / secs * 3600 };
+      if (Math.abs(next - rho) < rho * 0.01) break; rho = next;
+    }
+    memo.set(key, { at: Date.now(), v: out }); return out;
+  }
+  return { of };
+})();
+
 // goal module: shinyWays, shinyWild, shinyBreed, ownsShinyId, wild, wildChapters (takes shared helpers from GoalKit, registers itself in GoalTypes)
 (() => {
   const { E, S, name, sideHas, here, poolAt, RD, passTeam, setChapterTeam, capOf, awayNow } = GoalKit;
@@ -11340,6 +11432,16 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     return cur === +from ? steps : null;
   }
   const WILD_PER_HOUR = 300; // wild encounters an hour on a route at speed 4 (measured ~480 battles/h incl. trainers)
+  // 4.0.3: the lap model for one species in one chapter, by day and at night, and the line that says where it comes from
+  function wildLap(id, c) {
+    const PH = (E.get('DAYTIME')?.PHASES || []).map((p) => p.key), now = phaseNow(), by = {};
+    for (const ph of PH.length ? PH : ['day']) { const v = LapModel.of(+id, +c.ch, ph); if (v && v.perH > 0) by[ph] = v; }
+    const cur = by[now] || Object.values(by)[0]; if (!cur) return null;
+    const hm = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h * 10) / 10} h` : `${Math.round(h / 24)} days`);
+    const nm0 = { morning: 'Morning', day: 'Day', night: 'Night' };
+    return { perH: cur.perH, share: cur.perH / Math.max(1, cur.wildH),
+      text: (rate) => `${['morning', 'day', 'night'].filter((k) => by[k]).map((k) => `${nm0[k]} ${hm(1 / (by[k].perH * rate))}`).join(' · ')} · source: game's encounter table + Mega's lap model (smart restart, ${StopTimes.src()})` };
+  }
   function shinyWays(id) {
     id = +id;
     const Gm = E.get('Game'), out = [];
@@ -11359,6 +11461,10 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     // 2. the wild: where it's most common (share of all encounters in that chapter)
     let r = 1 / 1024; try { r = +Gm.shinyRate(id) || r; } catch (__e) { __h('70-plan-05-wild-shiny:51', __e); }
     for (const c of wildChapters(id).slice(0, 3)) {
+      // 4.0.3 (Jimmy 2026-12-19: "can we update the time it states in the Pokédex"): Mega's lap model with the smart restart
+      // (LapModel), the game's encounter table per phase of the day, the stop times of this Mac - was 300 wild fights an hour
+      const lm = wildLap(id, c);
+      if (lm) { out.push({ way: 'wild', ch: c.ch, now: c.now, share: lm.share, rate: r * 2, hours: 1 / (lm.perH * r * 2), text: `${Casing.names(c.name)}${c.now ? '' : ' (not now)'} · 1 in ${Math.round(1 / (r * 2))} with Starf Berry · ${lm.text(r * 2)}` }); continue; }
       const routes = (E.get('STORY')?.CHAPTERS?.[c.ch]?.steps || []).filter((x) => x.kind === 'route' && x.areas?.length).length || 1;
       const share = c.spots.reduce((t, x) => t + (x.on ? x.pct : 0), 0) / routes || c.best / routes;
       const hours = 1 / (WILD_PER_HOUR * share * r * 2); // with a Starf Berry
@@ -11370,10 +11476,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     if (!pres.length && fam.length && +fam[0] !== id) pres.push(+fam[0]);
     for (const pre of pres) {
       const steps = levelPath(pre, id), c = wildChapters(pre)[0]; if (!c) continue;
+      const lmp = (() => { try { return wildLap(pre, c); } catch { return null; } })();
       let rp = 1 / 1024; try { rp = +Gm.shinyRate(pre) || rp; } catch (__e) { __h('70-plan-05-wild-shiny:64', __e); }
       const routes = (E.get('STORY')?.CHAPTERS?.[c.ch]?.steps || []).filter((x) => x.kind === 'route' && x.areas?.length).length || 1;
       const share = c.spots.reduce((t, x) => t + (x.on ? x.pct : 0), 0) / routes || c.best / routes;
-      out.push({ way: 'wild', foe: pre, target: id, ch: c.ch, now: c.now, share, rate: rp * 2, steps, hours: 1 / (WILD_PER_HOUR * share * rp * 2) + (steps ? 2 : 0),
+      out.push({ way: 'wild', foe: pre, target: id, ch: c.ch, now: c.now, share, rate: rp * 2, steps, hours: (lmp ? 1 / (lmp.perH * rp * 2) : 1 / (WILD_PER_HOUR * share * rp * 2)) + (steps ? 2 : 0), lap: lmp ? lmp.text(rp * 2) : null,
         text: `hunt a shiny ${name(pre)} in ${Casing.names(c.name)} (about ${share >= 0.1 ? Math.round(share * 100) : (share * 100).toFixed(1)}% of encounters${c.now ? '' : ', not at this time / weather'}), then ${steps ? `Mega levels it to ${steps.map((x) => `${name(x.to)} (Lv ${x.level})`).join(', then ')}` : `evolve it into ${name(id)} yourself (it needs a stone or item)`}` });
     }
     // 3. the Shiny Raid: today's boss is always shiny
@@ -11440,6 +11547,59 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     if (cur.join() !== want.join()) { if (!setChapterTeam(want)) return ' · could not set the hunt team'; }
     return ` · ${name(E.read('Game.getMon', {}, ht.carry[0])?.id)}${ht.n > 1 ? ' + 1' : ''} leads, ${want.length - ht.n} leveling`;
   }
+  // ---- 4.0.3 smart restart (wild catches and shiny hunts): the hunt's own finds a second (rho), the lap as it is ----
+  const srMem = new Map();
+  const phaseNow = () => { try { return E.get('DAYTIME')?.phase?.()?.key || 'day'; } catch { return 'day'; } };
+  const srState = (g) => { let m = srMem.get(g.id); if (!m) { m = { lap: 0, fought: -1, fightKey: '', p: 0, s: 0, t: 0, restarts: 0, skipped: 0, L: null, Lkey: '', rho0: null, rho0Key: '' }; srMem.set(g.id, m); } return m; };
+  function srLap(g, a, m) {
+    const key = `${StopTimes.lapId(a.nodes)}|${phaseNow()}`; if (m.Lkey === key && m.L) return m.L;
+    m.L = (a.nodes || []).map((n) => { const k = StopTimes.kind(n); let p = 0; if (k === 'wild' && n.areas?.length) { const x = poolAt(n, g.ch).find((y) => y.id === +g.foe && y.on !== false); p = x ? +x.pct || 0 : 0; } return { p, k, name: n.name, s: StopTimes.sec(k) }; });
+    m.Lkey = key; return m.L;
+  }
+  function srTrack(g, a) {
+    const m = srState(g), now = Date.now(), id = StopTimes.lapId(a.nodes), at = +a.node || 0, b = a.battle, on = !!(b && !b.over && !b.done);
+    if (+a.chapter !== +g.ch || a.zone) { m.t = 0; return m; }
+    if (m.t) m.s += Math.min(5, (now - m.t) / 1000); m.t = now;
+    if (m.s > 1800) { m.s /= 2; m.p /= 2; }
+    if (id !== m.lap) { m.lap = id; m.fought = -1; m.fightKey = ''; }
+    if (on) { const k = `${id}:${at}`; if (k !== m.fightKey) { m.fightKey = k; m.p += (srLap(g, a, m)[at] || {}).p || 0; } m.fought = at; }
+    m.fighting = on; return m;
+  }
+  // the hunt's rate: what it measured, starting from the lap model's number for now (2 minutes' worth)
+  function srRho(g, m) {
+    const ph = phaseNow(); if (m.rho0Key !== ph) { m.rho0Key = ph; let v = null; try { v = LapModel.of(+g.foe, +g.ch, ph); } catch (__e) { __h('wild:lapmodel', __e); } m.rho0 = v ? v.perH / 3600 : 0; }
+    return (m.p + (m.rho0 || 0) * 120) / (m.s + 120);
+  }
+  // returns true when it restarted the chapter (never during a fight, never twice in the same lap)
+  function srMaybe(g, a, m) {
+    if (m.fighting || !Array.isArray(a.nodes) || !a.nodes.length || a.league || a.tower || a.zone || a.event) return false;
+    // never while a trade window is open or in Game Mode (Jimmy's rules)
+    if ([...document.querySelectorAll('.ot-pickdlg')].some((d) => d.offsetParent || d.getClientRects().length)) return false;
+    try { if (GameMode.on()) return false; } catch { /* not up yet */ }
+    const id = StopTimes.lapId(a.nodes); if (m.restartLap === id) return false;
+    const L = srLap(g, a, m), at = +a.node || 0, from = m.fought === at ? at + 1 : at;
+    const d = lapRule(L, from, srRho(g, m)); if (!d.go) return false;
+    const scr = E.get('Screens')?.adventure; let ok = false;
+    if (typeof scr?.restartChapter === 'function') { try { scr.restartChapter(+g.ch); ok = true; } catch (__e) { __h('wild:srrestart', __e); } }
+    if (!ok) ok = !!GoalKit.rebuild(g.ch);
+    if (!ok) return false;
+    m.restartLap = id; m.restarts++; m.skipped += L.slice(from).filter((x) => x.k === 'trainer' && x.name === (L[from] || {}).name).length;
+    g.restarts = (g.restarts || 0) + 1; m.why = d.why;
+    return true;
+  }
+  setInterval(() => { try {
+    if (!E.ready()) return; const now = Date.now();
+    const g = (Plan.goals || []).find((x) => (x.type === 'wild' || x.type === 'shinyWild') && !x.done && !x.paused && x.srLive && now - x.srLive < 8000); if (!g) return;
+    const a = S().adv || {}; if (+a.chapter !== +g.ch || a.zone || a.event || a.league) return;
+    const m = srTrack(g, a); srMaybe(g, a, m);
+  } catch (__e) { __h('wild:srwatch', __e); } }, 250);
+  // the hunt row: trainer fights skipped while a member of the raid plan still has levels to gain before the raid
+  function srXpNote(g) {
+    const m = srMem.get(g.id); if (!m || !m.skipped) return '';
+    let I = null; try { I = RaidGoal.info(); } catch { I = null; }
+    const lv = I && !I.x.live ? (I.mem || []).filter((x) => x.kind === 'level') : [];
+    return lv.length ? ` · ⚠ restarts skip trainer fights (${m.skipped} so far, less XP) while ${lv.map((x) => x.name).join(', ')} still train for the ${name(I.x.boss)} raid (${RaidGoal.when(I.x.at)})` : '';
+  }
   // hunt in the wild: like catching it (go there, loop, restart trick), with auto-catch on for shinies
   const shinyWild = {
     uses: 'screen',
@@ -11484,7 +11644,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       let rare = false; try { rare = E.get('Game').tierOf(+g.foe)?.key === 'rare'; } catch (__e) { __h('70-plan-05-wild-shiny:169', __e); }
       const berry = Berries.keep('shiny', `hunting a shiny ${name(g.foe)}`) + (rare ? Berries.keep('rare', `finding ${name(g.foe)} (rare) more often`) : '');
       const hrs = (Date.now() - g.t0) / 3.6e6, perH = hrs > 0.2 ? (bt - g.b0) / hrs : null;
-      return `${foes.length ? (foes.some((e) => e.shiny) ? `✨ SHINY ${name(foes.find((e) => e.shiny).id)} - catching!` : `${name(foes[0].id)} found - not shiny`) : line.replace(/^[^·]*· /, '')} · ${g.seen || 0} seen${g.seenTgt ? ` (${g.seenTgt} ${name(g.target)})` : ''} (1 in ${Math.round(1 / (g.rate || 1 / 512))} each)${perH ? ` · ${Math.round(perH)} fights/h` : ''}${ht}${berry}`;
+      return `${foes.length ? (foes.some((e) => e.shiny) ? `✨ SHINY ${name(foes.find((e) => e.shiny).id)} - catching!` : `${name(foes[0].id)} found - not shiny`) : line.replace(/^[^·]*· /, '')} · ${g.seen || 0} seen${g.seenTgt ? ` (${g.seenTgt} ${name(g.target)})` : ''} (1 in ${Math.round(1 / (g.rate || 1 / 512))} each)${perH ? ` · ${Math.round(perH)} fights/h` : ''}${ht}${berry}${srXpNote(g)}`;
     },
     finish(g) {
       const r = g.restore;
@@ -11570,30 +11730,20 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       if (+a.chapter !== +g.ch) { if (E.call('Adventure.setChapter', +g.ch) === false) return 'waiting: the game would not open that chapter'; return 'moving to the chapter…'; }
       if (!E.read('Adventure.isLooping', false, +g.ch)) { try { E.call('Adventure.toggleLoop', +g.ch); g.restore.loopAdded = +g.ch; Plan.save(); } catch (__e) { __h('70-plan-05-wild-shiny:256', __e); } }
       if (!g.parent) passTeam(g, g.ch); // a gym-plan catch keeps the gym team leveling instead
-      // restart trick: no stop ahead can hold the target -> back to stop 0
+      // 4.0.3 smart restart (Jimmy 2026-12-19: "if it just restarts the victory road chapter after the 1st encounter, it's
+      // faster?" ... "not all shiny hunts are at the beginning"): the game's own Restart (Screens.adventure.restartChapter,
+      // free) as soon as playing on is slower than a fresh lap (lapRule), only after a fight ends. Wild stops only: a
+      // trainer never brings a wild Pokémon. The 250 ms watcher above does the same between two of these steps.
       const nodes = a.nodes || [], at = +a.node || 0;
-      const can = nodes.map((n, i) => (n.areas?.length && poolAt(n, g.ch).some((x) => x.id === +g.foe && x.on !== false) ? i : -1)).filter((i) => i >= 0);
-      const lastStop = can.length ? Math.max(...can) : -1;
+      g.srLive = Date.now();
+      const m = srTrack(g, a), L = srLap(g, a, m);
+      const can = L.map((x, i) => (x.p > 0 ? i : -1)).filter((i) => i >= 0);
       const b = a.battle, vs = b && (b.enemies || []).some((e) => +e.id === +g.foe);
-      if (lastStop >= 0 && at > lastStop && !vs) {
-        // the game's own Restart button (Map: "Restart" on the chapter you're in) - Screens.adventure.restartChapter;
-        // going to the same chapter again just carries on, so Mega used to hop out and back (Jimmy, 2026-11-17)
-        const scr = E.get('Screens')?.adventure;
-        if (typeof scr?.restartChapter === 'function') { try { scr.restartChapter(+g.ch); } catch (__e) { __h('70-plan-05-wild-shiny:267', __e); } }
-        else {
-          const unlocked = +(a.unlocked ?? 0), other = +g.ch > 0 ? +g.ch - 1 : Math.min(unlocked, +g.ch + 1);
-          if (other === +g.ch || E.call('Adventure.setChapter', other) === false) return 'waiting: could not step out of the chapter to restart it';
-          E.call('Adventure.setChapter', +g.ch);
-        }
-        const back = +(S().adv?.node ?? -1);
-        g.restarts = (g.restarts || 0) + 1; Plan.save();
-        if (back !== 0) Log.add(`${wild.label(g)}: restart did not go back to stop 1 (now at stop ${back + 1})`);
-        return `restarted the chapter - no ${name(g.foe)} past stop ${lastStop + 1} (${g.restarts} restart${g.restarts === 1 ? '' : 's'})`;
-      }
+      if (!vs && srMaybe(g, a, m)) { Plan.save(); return `restarted the chapter - a fresh lap is faster than the rest of this one (${g.restarts} restart${g.restarts === 1 ? '' : 's'})`; }
       let dexHelps = true; try { dexHelps = !E.get('Game').caughtHere(+g.foe); } catch (__e) { __h('70-plan-05-wild-shiny:278', __e); } // Enigma: x3 only for Pokémon not caught in this region (the game's spawn weight)
       const berry = (dexHelps ? Berries.keep('dex', `catching ${name(g.foe)}`) : '') + Berries.keep('capture', `catching ${name(g.foe)}`, { strongest: false });
       const pct = Math.max(0, ...wildSpots(g.foe, g.ch).filter((x) => x.on).map((x) => x.pct));
-      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} stop${can.length === 1 ? '' : 's'} (${Math.round(pct * 1000) / 10}% each)${g.restarts ? ` · chapter restarted ${g.restarts} time${g.restarts === 1 ? '' : 's'}` : ''}${berry}`;
+      return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${g.restarts ? ` · chapter restarted ${g.restarts} time${g.restarts === 1 ? '' : 's'} (each time a fresh lap was faster)` : ''}${berry}`;
     },
     finish(g) {
       const r = g.restore; if (!r) return;
@@ -17498,7 +17648,7 @@ const RaidGoal = (() => {
   return { raid, plan, isPlan, hasPlan, stage, fit, todayLine, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
 })();
 
-window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AxMoves, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AxMoves, StopTimes, LapModel, lapRule, phaseShare, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
