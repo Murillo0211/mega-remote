@@ -3030,7 +3030,7 @@ const Icons = (() => {
   const keys = [...Object.keys(ICON), ...Object.keys(GLYPH), ...DROP].sort((a, b) => b.length - a.length);
   const RE = new RegExp(`(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\uFE0F?( ?)`, 'gu');
   // in text: icon <i>, symbol, or nothing; inside <option> (no tags allowed there): symbol or nothing
-  const one = (plain) => (m, k, sp) => ICON[k] ? (plain ? '' : `<i class="ic ic-${ICON[k]}"></i>${sp}`) : GLYPH[k] ? GLYPH[k] + sp : '';
+  const one = (plain) => (m, k, sp) => ICON[k] ? (plain ? (k === '✨' ? '✨' + sp : '') : `<i class="ic ic-${ICON[k]}"></i>${sp}`) : GLYPH[k] ? GLYPH[k] + sp : ''; // 4.0.13: a shiny keeps its ✨ in a dropdown
   function swap(html) {
     if (!html) return html;
     RE.lastIndex = 0;
@@ -4907,8 +4907,8 @@ function dexYours(id, esc) {
   const sh = all.filter((m) => m.shiny).length, by = new Map();
   for (const m of all) { const k = +m.id; if (!by.has(k)) by.set(k, { n: 0, s: 0 }); by.get(k).n++; if (m.shiny) by.get(k).s++; }
   let pick = L.find((m) => m.uid === DEX_PICK.get(R0)) || L[0];
-  const optTxt = (m) => `${nmOf(m)}${m.shiny ? ' · shiny' : ''} · ${+m.rank > 0 ? 'Rank ' + ROMAN[+m.rank] : 'unranked'} · Lv ${+m.level || 0}${pc.has(m.uid) ? '' : ' · away'}`; // a dropdown can't show the ✨ picture
-  let h = `<div class="card"><h3>Yours · ${all.length} cop${all.length === 1 ? 'y' : 'ies'} · ${sh} ✨</h3>`;
+  const optTxt = (m) => `${nmOf(m)}${m.shiny ? ' ✨' : ''} · ${+m.rank > 0 ? ROMAN[+m.rank] : 'unranked'} · Lv ${+m.level || 0}${pc.has(m.uid) ? '' : ' · away'}`; // 4.0.13: ✨ stays an emoji inside a dropdown (Icons.swap)
+  let h = `<div class="card"><h3>Yours · ${all.length} cop${all.length === 1 ? 'y' : 'ies'}${sh ? ` · ${sh} ✨` : ''}</h3>`;
   h += `<div style="font-size:var(--t-s)">${[...by].map(([k, c]) => `${esc(D[k]?.name || '#' + k)} ${c.n}${c.s ? ` (${c.s} ✨)` : ''}`).join(' · ')}</div>`;
   h += `<select class="sel" data-act="dex-copy" data-fam="${R0}" style="margin-top:6px">${L.map((m) => `<option value="${esc(m.uid)}" ${m === pick ? 'selected' : ''}>${esc(optTxt(m))}</option>`).join('')}</select>`;
   const m = pick, away = pc.has(m.uid) ? '' : awayTxt(m.uid), lv = +m.level || 0, rk = +m.rank || 0, nm0 = nmOf(m);
@@ -17431,7 +17431,7 @@ const ElitePrep = (() => {
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
           // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
-          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : gemMulti(pk.ro) ? `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Choose Gems'}</button>` : ''}</div>`;
+          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${ROMAN[pk.ro.next] || pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : gemMulti(pk.ro) ? `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Choose Gems'}</button>` : ''}</div>`;
           note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
