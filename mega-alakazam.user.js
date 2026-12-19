@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.4
+// @version      4.0.5
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.4';
+const VERSION = '4.0.5';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -5540,7 +5540,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'fold-card' || act === 'toggle' || act === 'bigger' || act === 'smaller' || act === 'tab') return 'ok'; // just the PC's own layout
     // spending gems needs the phone's own confirmation sheet (Kinesis sends gem.rank); never a pop-up on the PC
     // (fuse / buy / new offer can come with the phone's own confirm as data-sure; trades and hatching use the phone's own sheets)
-    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'egg-fill', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'berry-use', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure) || ((act === 'rm-on' || act === 'rm-relay') && !d.checked && !data.sure) || (act === 'tpin-clear' && !data.sure && (() => { try { return TraineePins.locks()[+data.i]; } catch { return false; } })())) return 'confirm on the phone'; // beta.121: switching Helper's own link off needs the phone's confirm too, so an old Helper page can't do it with one stray tap
+    if (act === 'gem-rank' || act === 'gem-open' || act === 'tr-open' || act === 'm-egg-hatch' || (['gem-fuse', 'gem-buy', 'gem-reroll', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'tp-apply', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(act) && !data.sure) || (act === 'dc-cycle' && d.checked && !data.sure) || ((act === 'rm-on' || act === 'rm-relay') && !d.checked && !data.sure) || (act === 'tpin-clear' && !data.sure && (() => { try { return TraineePins.locks()[+data.i]; } catch { return false; } })())) return 'confirm on the phone'; // beta.121: switching Helper's own link off needs the phone's confirm too, so an old Helper page can't do it with one stray tap
     if (/^ep-/.test(act || '')) return ElitePrep.act(data, true); // beta.104: Elite Prep (Add to Trade Wishes / Remove came with the phone's confirm)
     if (act === 'fights-reload' || (d.tab === 'fights' && /^f-?/.test(act || ''))) fightData = null;
     asPhone(() => { if (d.kind === 'change' && changeH) changeH({ target: t }); else if (d.kind === 'input' && inputH) inputH({ target: t }); else onClick({ target: { closest: () => t }, preventDefault() {}, stopPropagation() {} }); });
@@ -5841,12 +5841,10 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'tp-apply') { if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Set your Wishes?')) return; TradePlan.apply('your tap, Trades tab'); renderBody(true); return; }
     if (act === 'tp-auto') { TradePlan.setAuto(!!t.checked); Log.add(`Trades: keep Wishes in the queue ${t.checked ? 'on' : 'off'}`); renderBody(true); return; }
     if (act === 'berry-open') { prefs.berry = prefs.berry === t.dataset.k ? '' : t.dataset.k; Berries.clearLast(); savePrefs(); renderBody(true); return; }
-    if (act === 'berry-use') { // a berry is spent: his tap, and it asks first (the phone asks on its own sheet)
-      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Use this berry?')) return;
+    if (act === 'berry-use') { // 4.0.5 (Jimmy 2026-12-19: "spend all you want when you want"): berries need no confirm
       Berries.tapUse(t.dataset.k, +t.dataset.n || 1); renderBody(true); return;
     }
     if (act === 'egg-fill') {
-      if (!t.dataset.sure && !window.confirm(t.dataset.ask || 'Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full.')) return;
       t.disabled = true; t.textContent = 'Filling…';
       DayCare.fill().then((r) => { if (!r.ok) Log.add('Day Care: ' + r.why); renderBody(true); });
       return;
@@ -8952,7 +8950,21 @@ const Berries = (() => {
     Log.add(`your tap (Berries): ${last.charAt(0).toLowerCase() + last.slice(1)}`); out.clear();
     return last;
   }
-  return { keep, keepKey, active, list, setPref, pref, usable, tapInfo, tapUse, span, last: () => last, clearLast() { last = ''; }, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
+  // 4.0.4: Mega used keep('rare'), which took the first berry of the slot (Bluk, uncommon x2) for a rare target like Ditto
+  function forTier(tier, { stock = false } = {}) {
+    if (!tier) return null;
+    const hit = Object.entries(all()).find(([, v]) => v.family === 'rare' && (v.only ? v.only === tier : v.tier === tier && +v.mult > 1));
+    if (!hit) return null;
+    if (stock) { const have = +E.read('Game.itemCount', 0, hit[0]) || 0, p = pref(hit[0]); if (!(have > 0) || p.off || have <= p.keep) return null; }
+    return hit[0];
+  }
+  // the game's spawn weight factor of a slot berry for one Pokémon (the game: only -> 1 or 0, tier -> mult, else 1)
+  function weightOf(key, id) {
+    const v = key && all()[key]; if (!v) return 1;
+    let t = null; try { t = E.get('Game').tierOf(+id)?.key; } catch { t = null; }
+    return v.only ? (t === v.only ? 1 : 0) : t === v.tier ? +v.mult || 1 : 1;
+  }
+  return { keep, keepKey, forTier, weightOf, active, list, setPref, pref, usable, tapInfo, tapUse, span, last: () => last, clearLast() { last = ''; }, get on() { return on; }, set(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (__e) { __h('66-berries:61', __e); } } };
 })();
 
 /* ===================================================================================================
@@ -11355,7 +11367,7 @@ function lapRule(L, from, rho) {
 // the share of one species among a stop's wild Pokémon in a phase of the day (morning / day / night): the game's own table
 // (Adventure.zonePool). A Pokémon of another phase comes with the share it would have then; its weight follows from that.
 // Weather Pokémon count as the weather at that stop is now.
-function phaseShare(stop, ch, id, phase) {
+function phaseShare(stop, ch, id, phase, berry = null) {
   let raw = []; try { raw = Engine.get('Adventure').zonePool(stop, ch, true) || []; } catch { return 0; }
   const W = Engine.get('WEATHER'), DT = Engine.get('DAYTIME'), WT = Engine.get('CONFIG.WEATHER.TYPES') || {}, PH = (DT?.PHASES || []).map((p) => p.key);
   let wNow = null; try { wNow = W?.current?.({ ...stop, ch, type: 'wild' }) ?? null; } catch { wNow = null; }
@@ -11368,7 +11380,8 @@ function phaseShare(stop, ch, id, phase) {
     if (tm.length && !tm.includes(phase)) continue;
     if (wx.length && !wx.includes(wNow)) continue;
     if (other.length && x.on === false) continue;
-    tot += w; if (+x.id === +id) mine += w;
+    const bw = berry ? w * Berries.weightOf(berry, x.id) : w;
+    tot += bw; if (+x.id === +id) mine += bw;
   }
   return tot ? mine / tot : 0;
 }
@@ -11377,12 +11390,12 @@ function phaseShare(stop, ch, id, phase) {
 const LapModel = (() => {
   const memo = new Map();
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  function of(id, ch, phase) {
-    const key = `${id}|${ch}|${phase}|${['wild', 'trainer', 'leader', 'other'].map((k) => StopTimes.sec(k).toFixed(1)).join('/')}`;
+  function of(id, ch, phase, berry = null) {
+    const key = `${id}|${ch}|${phase}|${berry || ''}|${['wild', 'trainer', 'leader', 'other'].map((k) => StopTimes.sec(k).toFixed(1)).join('/')}`;
     const hit = memo.get(key); if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
     const steps = Engine.get('STORY')?.CHAPTERS?.[ch]?.steps || [], parts = [];
     for (const st of steps) {
-      if (st.kind === 'route' && st.areas?.length) { const p = phaseShare(st, ch, id, phase); parts.push({ name: st.name, wild: +st.wild || 0, trainers: +st.trainers || 0, p }); }
+      if (st.kind === 'route' && st.areas?.length) { const p = phaseShare(st, ch, id, phase, berry); parts.push({ name: st.name, wild: +st.wild || 0, trainers: +st.trainers || 0, p }); }
       else parts.push({ name: st.name, fixed: st.kind === 'gym' || st.kind === 'static' ? 'leader' : 'other' });
     }
     if (!parts.some((x) => x.p > 0 && x.wild > 0)) { memo.set(key, { at: Date.now(), v: null }); return null; }
@@ -11439,11 +11452,13 @@ const LapModel = (() => {
   // 4.0.3: the lap model for one species in one chapter, by day and at night, and the line that says where it comes from
   function wildLap(id, c) {
     const PH = (E.get('DAYTIME')?.PHASES || []).map((p) => p.key), now = phaseNow(), by = {};
-    for (const ph of PH.length ? PH : ['day']) { const v = LapModel.of(+id, +c.ch, ph); if (v && v.perH > 0) by[ph] = v; }
+    let tier = null; try { tier = E.get('Game').tierOf(+id)?.key; } catch { tier = null; }
+    const bk = Berries.on ? Berries.forTier(tier, { stock: true }) : null;
+    for (const ph of PH.length ? PH : ['day']) { const v = LapModel.of(+id, +c.ch, ph, bk); if (v && v.perH > 0) by[ph] = v; }
     const cur = by[now] || Object.values(by)[0]; if (!cur) return null;
     const hm = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h * 10) / 10} h` : `${Math.round(h / 24)} days`);
     const nm0 = { morning: 'Morning', day: 'Day', night: 'Night' };
-    return { perH: cur.perH, share: cur.perH / Math.max(1, cur.wildH),
+    return { perH: cur.perH, share: cur.perH / Math.max(1, cur.wildH), berry: bk ? Casing.title(bk.replace(/-/g, ' ')).replace(/ Berry$/, '') : '',
       text: (rate) => `${['morning', 'day', 'night'].filter((k) => by[k]).map((k) => `${nm0[k]} ${hm(1 / (by[k].perH * rate))}`).join(' · ')} · source: game's encounter table + Mega's lap model (smart restart, ${StopTimes.src()})` };
   }
   function shinyWays(id) {
@@ -11468,7 +11483,7 @@ const LapModel = (() => {
       // 4.0.3 (Jimmy 2026-12-19: "can we update the time it states in the Pokédex"): Mega's lap model with the smart restart
       // (LapModel), the game's encounter table per phase of the day, the stop times of this Mac - was 300 wild fights an hour
       const lm = wildLap(id, c);
-      if (lm) { out.push({ way: 'wild', ch: c.ch, now: c.now, share: lm.share, rate: r * 2, hours: 1 / (lm.perH * r * 2), text: `${Casing.names(c.name)}${c.now ? '' : ' (not now)'} · 1 in ${Math.round(1 / (r * 2))} with Starf Berry · ${lm.text(r * 2)}` }); continue; }
+      if (lm) { out.push({ way: 'wild', ch: c.ch, now: c.now, share: lm.share, rate: r * 2, hours: 1 / (lm.perH * r * 2), text: `${Casing.names(c.name)}${c.now ? '' : ' (not now)'} · 1 in ${Math.round(1 / (r * 2))} with Starf${lm.berry ? ` + ${lm.berry}` : ''} Berr${lm.berry ? 'ies' : 'y'} · ${lm.text(r * 2)}` }); continue; }
       const routes = (E.get('STORY')?.CHAPTERS?.[c.ch]?.steps || []).filter((x) => x.kind === 'route' && x.areas?.length).length || 1;
       const share = c.spots.reduce((t, x) => t + (x.on ? x.pct : 0), 0) / routes || c.best / routes;
       const hours = 1 / (WILD_PER_HOUR * share * r * 2); // with a Starf Berry
@@ -11556,8 +11571,9 @@ const LapModel = (() => {
   const phaseNow = () => { try { return E.get('DAYTIME')?.phase?.()?.key || 'day'; } catch { return 'day'; } };
   const srState = (g) => { let m = srMem.get(g.id); if (!m) { m = { lap: 0, fought: -1, fightKey: '', p: 0, s: 0, t: 0, restarts: 0, skipped: 0, L: null, Lkey: '', rho0: null, rho0Key: '' }; srMem.set(g.id, m); } return m; };
   function srLap(g, a, m) {
-    const key = `${StopTimes.lapId(a.nodes)}|${phaseNow()}`; if (m.Lkey === key && m.L) return m.L;
-    m.L = (a.nodes || []).map((n) => { const k = StopTimes.kind(n); let p = 0; if (k === 'wild' && n.areas?.length) { const x = poolAt(n, g.ch).find((y) => y.id === +g.foe && y.on !== false); p = x ? +x.pct || 0 : 0; } return { p, k, name: n.name, s: StopTimes.sec(k) }; });
+    let bk = null; try { const b = Berries.active('rare'); bk = b && b.left > 0 ? b.key : null; } catch { bk = null; }
+    const key = `${StopTimes.lapId(a.nodes)}|${phaseNow()}|${bk || ''}`; if (m.Lkey === key && m.L) return m.L;
+    m.L = (a.nodes || []).map((n) => { const k = StopTimes.kind(n); let p = 0; if (k === 'wild' && n.areas?.length) { const x = poolAt(n, g.ch).find((y) => y.id === +g.foe && y.on !== false); p = x ? (bk ? phaseShare(n, g.ch, g.foe, phaseNow(), bk) : +x.pct || 0) : 0; } return { p, k, name: n.name, s: StopTimes.sec(k) }; });
     m.Lkey = key; return m.L;
   }
   function srTrack(g, a) {
@@ -11644,9 +11660,12 @@ const LapModel = (() => {
       if (g.ht?.n) g.teamSet = g.ch; else if (g.htWas) g.teamSet = null;
       if (!!g.ht?.n !== !!g.htWas) { g.htWas = !!g.ht?.n; Plan.save(); }
       const line = await wild.step(g);
-      // Starf: shiny x2. Nanab: rare-rarity Pokémon appear x2 as often (the game's spawn weight), so a rare target is met twice as often
-      let rare = false; try { rare = E.get('Game').tierOf(+g.foe)?.key === 'rare'; } catch (__e) { __h('70-plan-05-wild-shiny:169', __e); }
-      const berry = Berries.keep('shiny', `hunting a shiny ${name(g.foe)}`) + (rare ? Berries.keep('rare', `finding ${name(g.foe)} (rare) more often`) : '');
+      // Starf: shiny x2. The slot berry of the target's own tier (the game's table): Nanab = rare x2, Bluk = uncommon x2,
+      // Cheri = only common ones. 4.0.4 (Jimmy: "Why does it keep using bluk berry for ditto shiny hunt?"): it used to take
+      // the slot's first berry (Bluk) for a rare target, which made Ditto rarer and pushed out a running Nanab.
+      let tier = null; try { tier = E.get('Game').tierOf(+g.foe)?.key || null; } catch (__e) { __h('70-plan-05-wild-shiny:169', __e); }
+      const tb = Berries.forTier(tier);
+      const berry = Berries.keep('shiny', `hunting a shiny ${name(g.foe)}`) + (tb ? Berries.keepKey(tb, `finding ${name(g.foe)} (${tier}) more often`) : '');
       const hrs = (Date.now() - g.t0) / 3.6e6, perH = hrs > 0.2 ? (bt - g.b0) / hrs : null;
       return `${foes.length ? (foes.some((e) => e.shiny) ? `✨ SHINY ${name(foes.find((e) => e.shiny).id)} - catching!` : `${name(foes[0].id)} found - not shiny`) : line.replace(/^[^·]*· /, '')} · ${g.seen || 0} seen${g.seenTgt ? ` (${g.seenTgt} ${name(g.target)})` : ''} (1 in ${Math.round(1 / (g.rate || 1 / 512))} each)${perH ? ` · ${Math.round(perH)} fights/h` : ''}${ht}${berry}${srXpNote(g)}`;
     },
@@ -11745,7 +11764,9 @@ const LapModel = (() => {
       const b = a.battle, vs = b && (b.enemies || []).some((e) => +e.id === +g.foe);
       if (!vs && srMaybe(g, a, m)) { Plan.save(); return `restarted the chapter - a fresh lap is faster than the rest of this one (${g.restarts} restart${g.restarts === 1 ? '' : 's'})`; }
       let dexHelps = true; try { dexHelps = !E.get('Game').caughtHere(+g.foe); } catch (__e) { __h('70-plan-05-wild-shiny:278', __e); } // Enigma: x3 only for Pokémon not caught in this region (the game's spawn weight)
-      const berry = (dexHelps ? Berries.keep('dex', `catching ${name(g.foe)}`) : '') + Berries.keep('capture', `catching ${name(g.foe)}`, { strongest: false });
+      // 4.0.5: a plain catch keeps the slot berry of its own tier too (Nanab rare x2, Bluk uncommon x2, Cheri only commons)
+      let tb = null; if (g.type === 'wild') { try { const t = E.get('Game').tierOf(+g.foe)?.key || null; tb = Berries.forTier(t); if (tb) tb = [tb, t]; } catch (__e) { __h('wild:tier', __e); } }
+      const berry = (dexHelps ? Berries.keep('dex', `catching ${name(g.foe)}`) : '') + Berries.keep('capture', `catching ${name(g.foe)}`, { strongest: false }) + (tb ? Berries.keepKey(tb[0], `finding ${name(g.foe)} (${tb[1]}) more often`) : '');
       const pct = Math.max(0, ...wildSpots(g.foe, g.ch).filter((x) => x.on).map((x) => x.pct));
       return `${vs ? `${name(g.foe)} found - catching!` : `Stop ${at + 1} of ${nodes.length}`} · shows up at ${can.length} wild stop${can.length === 1 ? '' : 's'} of this lap (${Math.round(pct * 1000) / 10}% each)${g.restarts ? ` · chapter restarted ${g.restarts} time${g.restarts === 1 ? '' : 's'} (each time a fresh lap was faster)` : ''}${berry}`;
     },
