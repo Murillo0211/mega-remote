@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.5
+// @version      4.0.6
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.5';
+const VERSION = '4.0.6';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -2792,6 +2792,9 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 // a Pokémon's shiny mark and rank badge, the same everywhere (2.20.17, Jimmy 2026-11-27 - as on the Axsiom card)
 const MT = (m) => (m?.shiny ? ' ✨' : '') + RK(m?.rank);
 const RK = (n) => (+n > 0 ? ` <span class="rkn" title="Rank ${+n}">${ROMAN[+n] || +n}</span>` : ''); // beta.120: a real space before the rank ("Dialga V", not "DialgaV")
+// 4.0.6 (Jimmy 2026-12-19: ranks "Roman, like the now card"): the badge alone, and a pass over text that is already escaped
+const RK1 = (n) => (+n > 0 ? RK(n).trimStart() : 'unranked');
+const RKT = (h) => String(h ?? '').replace(/\bRank (V|IV|III|II|I|[0-5])\b(?: of (?:5|V))?/g, (_, r) => RK1(/^\d$/.test(r) ? +r : ROMAN.indexOf(r)));
 const Views = (() => {
   const row = (k, v, cls = '') => `<div class="row"><span class="k">${k}</span><span class="v ${cls}">${v}</span></div>`;
 
@@ -4273,7 +4276,7 @@ Views.planAdd = (w, ui, esc) => {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In Your Queue' : 'Add to Queue'}</button>
     ${(() => { try { const pk = Plan.goals.find((g) => g.type === 'raid' && !g.done)?.pick; if (!pk || !pk.helpers) return ''; const D = Engine.get('Game.DEX') || {}, nm0 = (id) => Casing.names(D[id]?.name || '#' + id), ROM = ['0', '1', '2', '3', '4', '5'];
       return `<div style="margin-top:8px;font-size:var(--t-s)"><b>Today's pick</b> <span class="dim">(${pk.engine ? "game's engine" : "Mega's model"}: ${Math.round((pk.ko || 0) * 100)}% of tries end in a KO)</span>: ${esc(pk.mine.map((u) => nm0(Engine.read('Game.getMon', {}, u)?.id)).join(' & '))}</div>`
-        + pk.helpers.map((x) => `<div style="font-size:var(--t-s)">Helper: <b>${esc(x.name)}</b> ${x.friend ? `<span class="ok">friend${x.today ? ' · fought today\'s boss' : ''}</span>` : '<span class="dim">game trainer</span>'} · ${esc(x.mons.map((m) => `${nm0(m[0])}${m[3] ? ' ✨' : ''} Lv ${m[1]}${m[2] ? ` Rank ${ROM[m[2]]}` : ''}`).join(', '))}</div>`).join('')
+        + pk.helpers.map((x) => `<div style="font-size:var(--t-s)">Helper: <b>${esc(x.name)}</b> ${x.friend ? `<span class="ok">friend${x.today ? ' · fought today\'s boss' : ''}</span>` : '<span class="dim">game trainer</span>'} · ${RKT(esc(x.mons.map((m) => `${nm0(m[0])}${m[3] ? ' ✨' : ''}${m[2] ? ` Rank ${m[2]}` : ''} Lv ${m[1]}`).join(', ')))}</div>`).join('')
         + (pk.offered ? `<div class="dim" style="font-size:var(--t-xs)">Looked at ${pk.offered.friends} friend${pk.offered.friends === 1 ? '' : 's'}${pk.offered.today ? ` (${pk.offered.today} fought today's boss)` : ''} and ${pk.offered.trainers} game trainer${pk.offered.trainers === 1 ? '' : 's'}. Re-pick Team on the Queue row picks again.</div>` : ''); } catch (__e) { __h('raid:pickline', __e); return ''; } })()}
     <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the 2 helpers whose Pokémon do best (your friends and the game's trainers, as the game's helper window lists them; a friend brings the 2 it last used on a Shiny Raid), starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
   } else if (ui.addType === 'mdrop') {
@@ -4479,7 +4482,7 @@ var SMR_SCORE = { 'Bronzong': 100, 'Gardevoir': 100, 'Rotom (Frost Form)': 100, 
   'Dialga': 100, 'Lugia': 100, 'Hoopa Unbound': 100, 'Giratina': 98, 'Yveltal': 97, 'Zekrom': 86, 'Ho-Oh': 83, 'Black Kyurem': 80, 'Arceus (Ice)': 76, 'Arceus (Steel)': 74, 'Kyogre': 73,
   'Genesect': 67, 'Jirachi': 61, 'Celebi': 57, 'Hoopa': 52, 'Diancie': 51, 'Virizion': 51, 'Rayquaza': 50, 'Victini': 50, 'Regice': 48 };
 var SMR_SHOWN = { 'Rotom (Frost Form)': 'Frost Rotom', 'Darmanitan (Zen Mode)': 'Zen Darmanitan', 'Mega Abomasnow': 'M-Abomasnow', 'Mega Kangaskhan': 'M-Kangaskhan', 'Mega Charizard X': 'M-Charizard X', 'Mega Charizard Y': 'M-Charizard Y' };
-const smrWhere = (n, t, names, g) => { const i = names.indexOf(n), sc = SMR_SCORE[n]; return `${g}: tier ${t}${sc != null ? ` · score ${sc}` : ''} · ${i + 1}${['st', 'nd', 'rd'][i] || 'th'} of ${names.length} in the ${t} row${SMR_SHOWN[n] ? ` (on the sheet as "${SMR_SHOWN[n]}")` : ''}`; };
+const smrWhere = (n, t, names, g) => { const i = names.indexOf(n), sc = SMR_SCORE[n]; return `${g} · tier ${t}${sc != null ? ` · score ${sc}` : ''}`; };
 const TierList = (() => {
   const RAID = [
     ['Kyogre raid team', ['Zekrom', 'Roserade', 'Exeggutor', 'Abomasnow', 'Meganium', 'Venusaur']],
@@ -7050,7 +7053,7 @@ const GemFocus = (() => {
       const row = (r) => {
         const st = r.rank >= r.max ? '<span class="ok">rank 5 ✓</span>' : r.why ? `<span class="dim">${esc(r.why)}</span>` : RS.get(r.m.uid) === 'share' ? '<span class="dim">gems go to a pick above first</span>' : `<span class="ok">✓ ready for rank ${r.next}</span>`;
         const rs = RS.get(r.m.uid), go = rs === 'ready', gems = rs === 'gems' || rs === 'share';
-        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">Ready</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? 'rank ' + c.rank + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
+        return `<div class="${go ? 'gemrow go' : gems ? 'gemrow gems' : ''}" style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(r.m.id, 36)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)}${go ? ' <span class="pill rdy">Ready</span>' : gems ? ' <span class="pill gms">GEMS ✓</span>' : ''} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}${r.copies > 1 ? ` <select class="sel" data-act="gem-pin" data-name="${esc(r.name)}" style="width:auto;display:inline-block;padding:1px 4px;font-size:var(--t-s);margin-left:4px">${F.copiesOf(r.name).map((c) => `<option value="${c.uid}" ${c.uid === r.m.uid ? 'selected' : ''}>${c.shiny ? '✨ ' : ''}${c.rank ? ROMAN[c.rank] + ' · ' : ''}Lv ${c.level}</option>`).join('')}</select>` : ''}<div class="dim" style="font-size:var(--t-s)">${esc(r.tag)}</div><div style="font-size:var(--t-s)">${r.keys.map((x) => `${esc(x.label)} ${x.have}`).join(' · ')} · ${st}</div></div>${act(r)}</div>${F.openPick === r.m.uid ? pickChoices(r) : ''}`;
       };
       // the next gems worth spending: the first picks (list order) that can rank up right now
       const gap = W.filter((r) => r.rank === 0 && r.m.level >= 100 && (r.leg ? r.list === 'S' : r.pts >= 70));
@@ -7099,7 +7102,7 @@ function tlRankPanel(m, rk, esc) {
   { const aw = awayTxt(m.uid); if (aw) return box(`<span class="warn">${esc(aw)}</span> <span class="dim">· the game ranks up only Pokémon in your PC</span>`); }
   if (!ro || ro.why) return box(`<span class="warn">${esc(ro?.why || "the game won't say what it needs")}</span>`);
   const nm = `${D[m.id]?.name || ''}${m.shiny ? ' ✨' : ''}`;
-  let h = `<div>${esc(nm)} · Rank ${ROMAN[+m.rank || 0] || 0} → ${ROMAN[ro.next]}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} (it goes back to Lv 5)</div>`;
+  let h = `<div>${esc(nm)} ${RK1(+m.rank || 0)} → ${RK1(ro.next)}: <b>${ro.need}</b> gem${ro.need === 1 ? '' : 's'} · back to Lv 5</div>`;
   const kinds = ro.kinds || [];
   const whole = kinds.filter((k) => k.have >= ro.need);
   if (whole.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${whole.map((k) => `<button class="btn sm gold" data-act="gem-rank" data-name="${esc(D[m.id]?.name || '')}" data-uid="${esc(m.uid)}" data-split="${esc(k.key)}=${ro.need}" data-rank="${+m.rank || 0}" data-id="${m.id}" data-need="${ro.need}" data-lv="${+m.level || 0}" data-txt="${esc(gemsTxt(ro.need, k.key))}" style="width:auto;margin:0">${ro.need} ${esc(GemFocus.label(k.key))}${+ro.need === 1 ? '' : 's'} <span class="dim">(have ${k.have})</span></button>`).join('')}</div>`;
@@ -7244,7 +7247,7 @@ function eliteSheetsCard(esc) {
   const best = (L) => L.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0] || null;
   const copies = (id) => { const k = sp0(id); return mons.filter((m) => sp0(m.id) === k); };
   const mine = (id, shinyNeeded) => { const L = copies(id); return (shinyNeeded ? best(L.filter((m) => m.shiny)) : null) || best(L); };
-  const rk = (m) => `Rank ${ROM[+m.rank || 0]}`;
+  const rk = (m) => RK1(+m.rank || 0);
   const badge = (id, shinyNeeded) => {
     const L = copies(id); if (!L.length) return '<span class="dim">○ not owned</span>';
     const bs = best(L.filter((m) => m.shiny)), ba = best(L);
@@ -7252,10 +7255,10 @@ function eliteSheetsCard(esc) {
     if (shinyNeeded) {
       if (!bs) return `<span class="warn">◐ yours: ${rk(ba)} (not shiny) · no shiny yet</span>`;
       const r = +bs.rank || 0;
-      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: Rank V ✨</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
+      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours ✨ ${RK1(5)}</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
     }
     const r = +ba.rank || 0;
-    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: Rank V${ba.shiny ? ' ✨' : ''}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
+    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours${ba.shiny ? ' ✨' : ''} ${RK1(5)}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
   };
   const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
   // 4.0.0-beta.82 (Jimmy: "allow me to tap the pokemon on the list and allow to rank it from there or adjust the taste"):
@@ -7270,9 +7273,9 @@ function eliteSheetsCard(esc) {
     if (!m) return `<div class="dim" style="font-size:var(--t-s);padding:6px 0 2px 44px">You don't have one yet${D[id]?.legendary || D[id]?.mythical ? '' : ' - the Trades tab can tell you how to ask for it'}.</div>`;
     const r = +m.rank || 0, nmm = `${nm(m.id)}${m.shiny ? ' ✨' : ''}`;
     const others = copies(id).filter((x) => x !== m).sort((a, b) => ((+b.rank || 0) - (+a.rank || 0))).slice(0, 2);
-    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div>Working on: <b>${esc(nmm)}</b> · Rank ${ROM[r]} · Lv ${m.level}${shinyNeeded && m.shiny ? ' <span class="dim">(the shiny one - the sheet uses shinies)</span>' : ''}</div>${others.length ? `<div class="dim">Your other${others.length > 1 ? 's' : ''}: ${others.map((x) => `${esc(nm(x.id))}${x.shiny ? ' ✨' : ''} ${rk(x)}`).join(', ')}</div>` : ''}`;
+    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div>Working on: <b>${esc(nmm)}</b> ${RK1(r)} · Lv ${m.level}${shinyNeeded && m.shiny ? ' <span class="dim">(the shiny one - the sheet uses shinies)</span>' : ''}</div>${others.length ? `<div class="dim">Your other${others.length > 1 ? 's' : ''}: ${others.map((x) => `${esc(nm(x.id))}${x.shiny ? ' ✨' : ''} ${rk(x)}`).join(', ')}</div>` : ''}`;
     // rank up
-    if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ Rank V - nothing to rank</div>`;
+    if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ ${RK1(5)} · done</div>`;
     else {
       h += tlRankPanel(m, 'es|' + m.uid, esc); // beta.88: the same gem picker as everywhere (whole-type buttons, or +/- per gem type)
     }
@@ -7692,7 +7695,7 @@ function dcShinyRows() {
 }
 function dcShinyHtml(esc, E, D, C, rows, need, none, done) {
   const fam = {}; for (const r of rows) (fam[r.egg] ||= []).push(D[r.base].name);
-  const rk = (m) => `Rank ${+m.rank || 0} Lv ${m.level}`;
+  const rk = (m) => `${RK1(+m.rank || 0)} Lv ${m.level}`;
   // what you own of the family: shinies first (each with its rank and level), then the regular ones by species
   const ownTxt = (r) => {
     const pl = new Map(); for (const m of r.own || []) if (!m.shiny) pl.set(+m.id, (pl.get(+m.id) || 0) + 1);
@@ -8057,7 +8060,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
         if (last && Date.now() - last.at < 180_000) h += `<div class="${last.ok ? 'ok' : 'warn'}" style="font-weight:700;margin-bottom:6px">${last.ok ? 'Done: ' + esc(last.line) : 'Not fed: ' + esc(last.why)} <span class="dim" style="font-weight:400">(${new Date(last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})</span></div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
         h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">What to feed each Pokémon from your bag: Exp. Candies up to the switch level, then Rare Candies.</div>`;
-        if (P.sw && P.sw.some((l) => l != null)) h += `<div style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px"><b>Switch to Rare Candies at:</b> ${[1, 2, 3, 4, 5].filter((rk) => P.sw[rk] != null).map((rk) => `Rank ${rk} Lv ${P.sw[rk]}`).join(' · ')}${P.sw[0] != null ? ` · unranked Lv ${P.sw[0]}` : ''} <span class="dim">(game's XP per level)</span></div>`;
+        if (P.sw && P.sw.some((l) => l != null)) h += `<div style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px"><b>Switch to Rare Candies at:</b> ${[1, 2, 3, 4, 5].filter((rk) => P.sw[rk] != null).map((rk) => `${RK1(rk)} Lv ${P.sw[rk]}`).join(' · ')}${P.sw[0] != null ? ` · unranked Lv ${P.sw[0]}` : ''} <span class="dim">(game's XP per level)</span></div>`;
         if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.${P.rare > 0 && P.skip.length ? ` Keep your ${P.rare} Rare Cand${P.rare === 1 ? 'y' : 'ies'} for later: none of them is on a level worth ${RARE_MIN_BIG} Big Candies or more yet.` : ''}` : 'All your ranked Pokémon are at their level cap.'}</div>`;
         for (const r of P.rows) {
           const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
@@ -8278,7 +8281,7 @@ var MegaStones;
       const gl = goals();
       if (gl.length) {
         h += `<div style="margin-top:6px;font-weight:700">Guaranteed - your progress</div>`;
-        for (const x of gl) h += `<div style="font-size:var(--t-s)">${esc(x.t)}</div>`;
+        for (const x of gl) h += `<div style="font-size:var(--t-s)">${RKT(esc(x.t))}</div>`;
         if (leagueDone) {
           const btn = (id, txt) => `<button class="btn sm gold" data-act="mstone-board" data-id="${id}" data-ask="${esc(`Board a ${nm(id)} at the Day Care? If it's full, the game swaps out a Pokémon.`)}" style="width:auto;margin:4px 6px 0 0">${txt}</button>`;
           const pen = (G().S.pension?.mons || []).map((x) => +x.mon?.id);
@@ -13285,7 +13288,7 @@ const TraineePins = (() => {
   const front = (list) => { const a = active(); return [...a, ...list.filter((u) => !a.includes(u))]; };
   // choices (beta.101, Jimmy: "i want to start typing lu and have it start showing me lucario"): every Pokémon of yours under
   // its cap - ranked, favourite and shiny ones first if the list has to be cut - plus whatever a slot holds now
-  const label = (m) => `${nm(m)}${m.shiny ? ' (shiny)' : ''} · Rank ${m.rank || 0} · Lv ${m.level}`;
+  const label = (m) => `${nm(m)}${m.shiny ? ' ✨' : ''}${+m.rank ? ' ' + ROMAN[+m.rank] : ''} · Lv ${m.level}`;
   function choices(max = 400) {
     const cur = new Set(slots().filter(Boolean));
     const L = (E.read('Game.allMons', []) || []).filter((m) => cur.has(m.uid) || m.level < cap(m))
@@ -17267,7 +17270,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = you have it (shiny where the sheet says so), Rank 5, Lv 100, taste set.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = owned (✨ if listed) · ${RK1(5)} · Lv 100 · taste set</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
@@ -17283,7 +17286,7 @@ const ElitePrep = (() => {
       const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {};
       h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))} · ${ready} of ${r.length} Ready</h3>
         <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>${(() => { try { const rx = RaidGoal.raid(); if (!rx || +rx.boss !== +b.boss) return ''; const pl = RaidGoal.plan(rx); return pl && pl.b.team === b.team ? `<div class="ok" style="font-size:var(--t-s);margin-bottom:4px">Your raid plan · ${rx.live ? 'the raid is open now' : 'the raid opens ' + esc(RaidGoal.when(rx.at))} · Now and Sim › Legendary Mega Raid show this team</div>` : pl ? `<div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Backup · your raid plan is ${esc(pl.name)} (the first team you built for this raid)</div>` : ''; } catch (__e) { __h('eprep:raidplan', __e); return ''; } })()}
-        <div style="font-size:var(--t-s)">Fully built (all six at Rank 5 · Lv 100): ${st[5] == null && st[6] == null ? `not played in the game's engine yet <span class="dim">· tap Check His Teams on its sheet</span>` : `${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span>`}</div>${(() => { try { return RaidGoal.todayLine(b, esc); } catch (__e) { __h('eprep:today', __e); return ''; } })()}`;
+        <div style="font-size:var(--t-s)">Fully built (all six ${RK1(5)} · Lv 100): ${st[5] == null && st[6] == null ? `not played in the game's engine yet <span class="dim">· tap Check His Teams on its sheet</span>` : `${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span>`}</div>${(() => { try { return RaidGoal.todayLine(b, esc); } catch (__e) { __h('eprep:today', __e); return ''; } })()}`;
       const t = res[key];
       if (t) {
         const got = STG.filter(([w]) => t.by?.[w] != null);
@@ -17297,8 +17300,8 @@ const ElitePrep = (() => {
       for (let i = 0; i < r.length; i++) {
         const y = r[i], rk = `${key}:${i}`, isOpen = !!open[rk], m = y.m;
         const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `Shiny ${z.S?.boss || ''} · ${sheetTeamName(z.S, z.b.team)}`);
-        const checks = !m ? (y.plain ? `Have: not shiny yet (yours: Rank ${+y.plain.rank || 0} · Lv ${y.plain.level})` : 'Have: no')
-          : `Have ✓ · Rank ${y.rank} of 5 · Lv ${y.lv} of ${y.cap} · Taste ${y.taste.closed ? '(not open yet)' : y.taste.ok ? '✓' : '–'}`;
+        const checks = !m ? (y.plain ? `Have: not shiny yet (yours: ${RK1(+y.plain.rank || 0)} · Lv ${y.plain.level})` : 'Have: no')
+          : `Have ✓ · ${RK1(y.rank)} · Lv ${y.lv}/${y.cap} · Taste ${y.taste.closed ? '(not open yet)' : y.taste.ok ? '✓' : '–'}`;
         let btn = '', note = '';
         if (y.step === 'get') {
           if (y.legend) note = `<span class="dim">Can't come from a trade · catch it with Tasks › Catch a Legendary${y.shinyNeeded ? ' (its shiny stage)' : ''}</span>`;
@@ -17626,11 +17629,11 @@ const RaidGoal = (() => {
   function oddsLine(I, esc) {
     if (!I.p) return '';
     if (!I.O) return `<span class="dim">${I.busy ? `Playing your plan now: ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : 'Not played in the game\'s engine yet, so no odds.'}</span>`;
-    const O = I.O, lv = O.team.filter((t) => t[1] < 100 || t[2] < 5).map((t) => `${nm(t[0])} Lv ${t[1]} Rank ${ROM[t[2]]}`);
+    const O = I.O, lv = O.team.filter((t) => t[1] < 100 || t[2] < 5).map((t) => `${nm(t[0])} Rank ${t[2]} Lv ${t[1]}`);
     const sat = [...(O.missing || []), ...(O.mega2 || [])], six = I.p.of;
     const head = sat.length || O.plain?.length ? `<div class="warn">${sat.length ? `Played with ${O.team.length} of the ${six}: without ${[(O.missing || []).length ? `${O.missing.map((i) => esc(nm(i))).join(', ')} (not yours yet)` : '', (O.mega2 || []).length ? `${O.mega2.map((i) => esc(nm(i))).join(', ')} (yours holds a Mega Stone; a team takes one Mega)` : ''].filter(Boolean).join(' and ')}` : ''}${sat.length && O.plain?.length ? ' · ' : ''}${O.plain?.length ? `${O.plain.map((i) => esc(nm(i))).join(', ')} played as your plain copy (not shiny yet)` : ''}.</div>` : '';
     return `${head}${I.st.todo.filter((s) => O.by[s]).map((s) => `${NAME[s]} <b>${pc(O.by[s].w)}</b>`).join(' · ')}${I.busy ? ` <span class="dim">· playing ${NAME[I.prog?.s] || ''} now…</span>` : ''}
-      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, up to ${O.n} fights a tier, good to about ±${margin(O, I.st.todo)} points · played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}${lv.length ? ` with ${esc(lv.join(', '))}` : ' with all at Rank 5 · Lv 100'}${AxMoves.txt(O.ax) ? ` · ${esc(AxMoves.txt(O.ax))}` : ''}.</div>${(() => { try { const now = AxMoves.played(AxMoves.state(sheets()[I.p.b.boss], I.p.b.team, I.p.rows, new Set(fit(I.p.rows).use))); return O.ax && now && now.sig !== O.ax.sig && !I.busy ? '<div class="warn" style="font-size:var(--t-xs)">The team or its moves changed since this play. Mega replays it within 30 minutes, or tap Play My Plan Again.</div>' : ''; } catch (__e) { __h('raidgoal:axnow', __e); return ''; } })()}`;
+      <div class="dim" style="font-size:var(--t-xs)">Win chance of one fight · game's engine, up to ${O.n} fights a tier, good to about ±${margin(O, I.st.todo)} points · played ${esc(new Date(O.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}${lv.length ? ` with ${RKT(esc(lv.join(', ')))}` : ` with all at ${RK1(5)} · Lv 100`}${AxMoves.txt(O.ax) ? ` · ${esc(AxMoves.txt(O.ax))}` : ''}.</div>${(() => { try { const now = AxMoves.played(AxMoves.state(sheets()[I.p.b.boss], I.p.b.team, I.p.rows, new Set(fit(I.p.rows).use))); return O.ax && now && now.sig !== O.ax.sig && !I.busy ? '<div class="warn" style="font-size:var(--t-xs)">The team or its moves changed since this play. Mega replays it within 30 minutes, or tap Play My Plan Again.</div>' : ''; } catch (__e) { __h('raidgoal:axnow', __e); return ''; } })()}`;
   }
   function card(esc) {
     const I = info(); if (!I) return '';
@@ -17645,7 +17648,7 @@ const RaidGoal = (() => {
       let eta = '';
       if (m.kind === 'level' && m.xp != null) eta = m.hrs == null ? ' <span class="dim">· no time yet: your leveling task has not been measured</span>'
         : ` · about ${hrsTxt(m.hrs)} of training <span class="dim">(at ${xpTxt(I.R.perH)} XP an hour for one trainee, measured on your leveling task)</span>${x.live ? '' : m.fits ? ' · <span class="ok">fits</span>' : ' · <span class="warn">does not fit by training alone</span>'}`;
-      h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(m.name)}</b> · ${esc(m.text)}${eta}</div>`;
+      h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(m.name)}</b> · ${RKT(esc(m.text))}${eta}</div>`;
     }
     if (!x.live) {
       const miss = I.mem.filter((m) => m.block), late = I.mem.filter((m) => m.kind === 'level' && m.fits === false), unk = I.mem.filter((m) => m.kind === 'level' && m.fits == null);
@@ -17671,7 +17674,7 @@ const RaidGoal = (() => {
     }
     if (I.err && !I.busy) h += `<div class="note warn" style="margin-top:6px">${esc(I.err)}</div>`;
     h += `<button class="btn${I.busy ? '' : ' gold'}" style="margin-top:8px" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>
-      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Ready = you have it (shiny where the plan says so), Rank 5, Lv 100, taste set. ${how}Play My Plan is a simulation in the sealed copy on the Mac, a few minutes: ${RUNS} fights a tier, and ${MORE} more unless every fight ended the same. Nothing is sent, spent or changed, and Mega replays it once a day and after the team's moves change. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div></details>`;
+      <details style="margin:6px 0 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Ready = owned (✨ if listed) · ${RK1(5)} · Lv 100 · taste set. ${how}Play My Plan is a simulation in the sealed copy on the Mac, a few minutes: ${RUNS} fights a tier, and ${MORE} more unless every fight ended the same. Nothing is sent, spent or changed, and Mega replays it once a day and after the team's moves change. The same plan shows in Elite Prep, on its Elite Team Sheet and in Sim › Legendary Mega Raid.</div></details>`;
     return h + '</div>';
   }
   function todayLine(b, esc) {
