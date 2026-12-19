@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797660226">
+<meta name="kbuild" content="1797700000">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -475,7 +475,7 @@ async function onPart(text) {
     try {
       const s = await open(p.join(''));
       if (s.k === 'tick') { mergeTick(s); return; }
-      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`); p.cb?.(res, s.re?.[id]?.data); } return; }
+      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^error:?\s*/, '')}`); p.cb?.(res, s.re?.[id]?.data); } return; }
       if (!snap || s.at >= snap.at) { const live = snap?.live; snap = s; if (live && Date.now() - live.at < 15000) snap.live = live; /* keep the battle: full updates do not carry it */ store.set('mr-snap', s); onSnap(); }
     } catch {}
   }
@@ -513,7 +513,7 @@ function onSnap() {
   for (const [id, res] of snap.acks || []) {
     const p = pending.get(id); if (!p) continue;
     pending.delete(id);
-    if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${res}`);
+    if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^error:?\s*/, '')}`);
     p.cb?.(res, snap.re?.[id]?.data);
   }
   // replies that arrive later (a sim finishing)
