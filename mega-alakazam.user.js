@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.11
+// @version      4.0.12
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.11';
+const VERSION = '4.0.12';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3067,6 +3067,7 @@ const Casing = (() => {
       if (/\d/.test(w) || /[A-Z].*[A-Z]/.test(w) || /^[A-Z]/.test(w) && w.length > 1 && w !== w[0] + w.slice(1).toLowerCase()) return w; // KO, Lv, Ch51, XP…
       if (/^(h|min|s|ms|d)$/.test(w) && /\d\s*$/.test(all.slice(0, off))) return w; // beta.97: units after a number stay lowercase (2 h 5 min)
       if (/^[A-Z]$/.test(w)) return w; // a capital letter on its own is meant ("Tier A"); the article is written lowercase
+      if (w === 'unranked') return w; // 4.0.12 (UI Reviewer): "Mega Evolve Blastoise unranked Lv 100", like the rank badge it stands for
       if (!start && SMALL.has(w.toLowerCase())) return w.toLowerCase();
       return w[0].toUpperCase() + w.slice(1);
     });
@@ -3888,7 +3889,7 @@ Views.tplan = (w, esc) => {
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
   const acc = (t) => (P.acceptDay ? +P.acceptDay[t] || 0 : perDay * (+P.accept?.[t] || 0)), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
-  const accRow = (n, t) => (P.newRule && t != null && !P.canGive?.[t] ? `you can accept none yet: hold a shiny of this tier to trade` : `you can accept ${n >= 1 ? `about ${Math.round(n * 10) / 10} a day` : `about 1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days`} (the game's offer odds)`); // beta.130, 4.0.11
+  const accRow = (n, t) => (P.newRule && t != null && !P.canGive?.[t] ? `no accepts yet: hold a shiny of this tier (game)` : n >= 1 ? `about ${Math.round(n * 10) / 10} accepts per Wish a day (game)` : `1 accept per Wish every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days (game)`); // beta.130, 4.0.11, 4.0.12 shorter
   const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   // 4.0.11: the market mood (game v0.6.281 WorldTrade.moodLevel / mood / speed), now and the next Busy and Rush hours
@@ -3898,7 +3899,7 @@ Views.tplan = (w, esc) => {
   const mktRows = MK ? `<div class="row"><span class="k">Market</span><span class="v"><b>${mkName(MK.now)}</b> until ${hhmm(MK.now.at + 36e5)}</span></div>
     <div class="row"><span class="k">Next Busy</span><span class="v">${MK.now.lv >= 2 ? 'now' : MK.next ? `${hhmm(MK.next.at)} · ${mkName(MK.next)}` : 'none in 24 h'}</span></div>
     <div class="row"><span class="k">Next Rush</span><span class="v">${MK.now.lv >= 3 ? 'now' : MK.rush ? hhmm(MK.rush.at) : 'none in 24 h'}</span></div>
-    <div class="dim" style="font-size:var(--t-s)">Post your shiny offers in Busy or Rush: they're accepted ×2 or ×3 as often and come back sooner (the game's market mood).</div>` : '';
+    <div class="dim" style="font-size:var(--t-s)">Post offers in Busy or Rush: ×2–×3 accepts (game)</div>` : '';
   let h = `<div class="card"><h3>Shiny Trades Today</h3>
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
     <div class="row"><span class="k">Your Wishes</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>${mktRows}
@@ -3925,7 +3926,7 @@ Views.tplan = (w, esc) => {
     ${shown.map((day, d) => !day ? `<div class="bslot" style="margin-top:10px">${dayName(d)} · all used</div>` : `<div class="bslot" style="margin-top:10px">${dayName(d)}</div><div style="font-size:var(--t-s);margin-top:2px">${day.filter((x) => x.asks.length).map((x) => `<div><span class="dim">${T[x.t]}:</span> ${x.asks.map((a) => `<b>${esc(a.name)}</b>${a.wants.some((n) => nn2(n) !== nn2(a.name)) ? ` <span class="dim">(${esc(a.wants.filter((n) => nn2(n) !== nn2(a.name))[0])})</span>` : ''}`).join(', ')}</div>`).join('')}</div>`).join('')}
     ${more.length ? `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Then ${more.length} more day${more.length === 1 ? '' : 's'}, mostly the rare tier (1 a day).</div>` : ''}</div>`;
   h += `<div class="card"><h3>Missing Shinies a Trade Can Give</h3><div class="dim" style="font-size:var(--t-s)">From every tier list Mega holds, best first. You have a shiny of ${P.have} of the ${P.total} families on them. Your shinies count wherever they are, an egg the game has already marked shiny included.</div>`;
-  for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing</div><div class="dim" style="font-size:var(--t-xs)">The game lets you take ${P.caps[t]} a day in this tier, so ${days} day${days === 1 ? '' : 's'} at the very best. For each Wish ${accRow(acc(t), t)}.</div>${L.map(row).join('')}`; }
+  for (const t of [2, 1, 0]) { const L = P.by[t]; if (!L.length) continue; const days = Math.ceil(L.length / Math.max(1, P.caps[t])); h += `<div class="bslot" style="margin-top:10px">${T[t]} · ${L.length} missing</div><div class="dim" style="font-size:var(--t-xs)">${P.caps[t]} a day · ${days} day${days === 1 ? '' : 's'} best case · ${accRow(acc(t), t)}</div>${L.map(row).join('')}`; }
   h += `</div>`;
   if (P.no.length) {
     const forms = P.no.filter((x) => x.formOnly), legs = P.no.filter((x) => !x.formOnly);
@@ -4586,7 +4587,7 @@ const TierList = (() => {
     for (const r of L.LEG || []) entries.push([r[0], `Legendary tier list · tier ${r[1]}`]);
     for (const r of L.NON || []) entries.push([r[0], `Rare & Uncommon tier list · ${r[1]}`]);
     for (const [label, ns] of RAID) ns.forEach((n) => entries.push([n, `Shiny ${label.replace(/ raid team$/, '')} raid team`]));
-    for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8' : i < ns.length - 8 ? 'No legendaries' : 'Best Mega'}`]));
+    for (const [th, ns] of Object.entries(L.UG || {})) ns.forEach((n, i) => entries.push([n, `Underground ${TH[th] || th}: ${i < 8 ? 'Best 8' : i < ns.length - 8 ? 'No legendaries' : 'Best Megas'}`]));
     const isMegaName = (n) => /^(Mega|Primal)\s/i.test(n);
     const self = new Map();
     for (const [n, lab] of entries) { if (isMegaName(n) || !famNames.has(nn(n))) continue; if (!self.has(n)) self.set(n, []); if (!self.get(n).includes(lab)) self.get(n).push(lab); }
@@ -4811,7 +4812,7 @@ const DexView = (() => {
       <img src="${Engine.sprite(id)}" width="96" height="96" style="image-rendering:pixelated;background:var(--well);border-radius:14px;flex:none">
       <div style="flex:1"><div style="font-size:20px;font-weight:800">${esc(h.name)}</div>
       <div class="dim">#${D[id]?.num ?? id} · ${h.types.map(esc).join(' / ')}${h.legendary ? ' · legendary' : h.mythical ? ' · mythical' : ''}</div>
-      <div style="margin-top:4px">${stateTxt}${h.owned ? ` · you own ${h.owned}` : ''}</div>${!h.registered && DexInfo.availableNow(id) ? `<div class="ok" style="margin-top:4px">● ${esc(DexInfo.availableNow(id))}</div>` : ''}</div></div></div>`;
+      <div style="margin-top:4px">${stateTxt}${h.owned ? ` · you own ${h.owned}` : ''}</div>${!h.registered && DexInfo.availableNow(id) ? `<div class="ok" style="margin-top:4px">● ${esc(DexInfo.availableNow(id))}</div>` : ''}</div></div></div><!--dex-yours-->`;
 
     // the plan's way in
     const inPlan = Plan.goals.find((g) => !g.done && ((['legend', 'wild', 'special', 'breed'].includes(g.type) && g.foe === +id) || (g.type === 'level' && g.forDex === +id) || (g.type === 'loot' && g.item === 'egg:' + id)));
@@ -4890,7 +4891,43 @@ const DexView = (() => {
   }
   return { render, clear: () => { cache.at = 0; } };
 })();
-Views.dexDetail = (id, esc) => DexView.render(+id, esc);
+// 4.0.12 (Jimmy, Dec 19: "in the Pokédex, when I search a pokemon and click on it. I can candy it up (always same logic)
+// and/or rank it from that screen (same logic about choosing gems)"): a Yours card under the header with each copy of this
+// Pokémon: Candy Up = the Candy Up plan (Exp. Candies biggest first to the rank's switch level, then Rare Candies, never past
+// Lv 100), Rank Up = the default gems + Choose Gems when more than one kind applies. Each is your tap + a confirm (Mac or
+// phone), the same buttons as the Rank Up tab. Built fresh on every draw (the page itself is cached 20 s).
+var DEX_PICK = new Map(); // family root -> the copy picked in the Pokédex Yours dropdown
+function dexYours(id, esc) {
+  const D = Engine.get('Game.DEX') || {}, root = (x) => { try { return TradePlan.root(+x); } catch { return +x; } }, R0 = root(id);
+  // Jimmy (Dec 19): every copy of it AND its family (Magikarp, Gyarados, Mega Gyarados), shiny and not, with level and rank
+  const all = everyMon().filter((m) => root(m.id) === R0);
+  if (!all.length) return '';
+  const pc = new Set((Engine.get('Game.S')?.mons || []).map((m) => m.uid)), nmOf = (m) => D[m.id]?.name || '#' + m.id;
+  const L = all.slice().sort((a, b) => ((+a.id === +id) ? 0 : 1) - ((+b.id === +id) ? 0 : 1) || (!!b.shiny - !!a.shiny) || ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)));
+  const sh = all.filter((m) => m.shiny).length, by = new Map();
+  for (const m of all) { const k = +m.id; if (!by.has(k)) by.set(k, { n: 0, s: 0 }); by.get(k).n++; if (m.shiny) by.get(k).s++; }
+  let pick = L.find((m) => m.uid === DEX_PICK.get(R0)) || L[0];
+  const optTxt = (m) => `${nmOf(m)}${m.shiny ? ' · shiny' : ''} · ${+m.rank > 0 ? 'Rank ' + ROMAN[+m.rank] : 'unranked'} · Lv ${+m.level || 0}${pc.has(m.uid) ? '' : ' · away'}`; // a dropdown can't show the ✨ picture
+  let h = `<div class="card"><h3>Yours · ${all.length} cop${all.length === 1 ? 'y' : 'ies'} · ${sh} ✨</h3>`;
+  h += `<div style="font-size:var(--t-s)">${[...by].map(([k, c]) => `${esc(D[k]?.name || '#' + k)} ${c.n}${c.s ? ` (${c.s} ✨)` : ''}`).join(' · ')}</div>`;
+  h += `<select class="sel" data-act="dex-copy" data-fam="${R0}" style="margin-top:6px">${L.map((m) => `<option value="${esc(m.uid)}" ${m === pick ? 'selected' : ''}>${esc(optTxt(m))}</option>`).join('')}</select>`;
+  const m = pick, away = pc.has(m.uid) ? '' : awayTxt(m.uid), lv = +m.level || 0, rk = +m.rank || 0, nm0 = nmOf(m);
+  h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><img src="${Engine.sprite(m.id)}" width="40" height="40" style="image-rendering:pixelated;flex:none"><div style="flex:1;min-width:0"><b>${esc(nm0)}</b>${m.shiny ? ' ✨' : ''}${rk > 0 ? RK(rk) : ' <span class="dim">unranked</span>'} <span class="dim">· Lv ${lv}</span></div></div>`;
+  if (away) return h + `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(away)}</div></div>`;
+  // Candy Up: the same plan as the Rank Up tab's Candy Up card
+  if (lv < 100) { let cu = null; try { cu = CandyUp.one(m.uid); } catch { cu = null; }
+    h += cu && cu.give ? `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><div style="flex:1;font-size:var(--t-s)"><b>Candy Up</b> · Lv ${lv} → ${cu.to}<div class="dim">${esc(cu.give)}</div></div><button class="btn sm gold" data-act="candy-feed" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-name="${esc(nm0)}" data-ask="${esc(`Feed ${nm0} ${cu.give}? Lv ${lv} to ${cu.to}. This uses the candies now.`)}" style="width:auto;margin:0;flex:none">Feed</button></div>`
+      : `<div class="dim" style="font-size:var(--t-s);margin-top:8px"><b>Candy Up</b> · ${esc(cu?.keepTxt || 'no candies fit')}</div>`; }
+  // Rank Up: the cheapest gems, Choose Gems when more than one kind applies
+  if (rk < 5) { const RD = rankDefault(m), ro = RD.ro, k = 'dx|' + m.uid;
+    if (ro && !ro.why && RD.split) h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><div style="flex:1;font-size:var(--t-s)"><b>Rank Up</b> · ${RK1(rk)} → ${RK1(ro.next)}<div class="dim">${esc(RD.txt)}</div></div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none"><button class="btn sm gold" data-act="gem-rank" data-name="${esc(nm0)}" data-uid="${esc(m.uid)}" data-split="${esc(RD.spStr)}" data-txt="${esc(RD.txt)}" data-rank="${rk}" data-id="${m.id}" data-need="${ro.need}" data-lv="${lv}" data-ask="${esc(`Rank up ${nm0} (Lv ${lv}) to Rank ${ROMAN[ro.next] || ro.next} with ${RD.txt}? It goes back to Lv 5.`)}" style="width:auto;margin:0">Rank Up</button>${gemMulti(ro) ? `<button class="btn sm" data-act="tl-open" data-k="${esc(k)}" style="width:auto;margin:0">${TL_OPEN === k ? 'Close' : 'Choose Gems'}</button>` : ''}</div></div>`;
+    else if (ro && !ro.why) h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px"><b>Rank Up</b> · ${ro.have ?? 0} of ${ro.need} gems</div>`;
+    else if (ro?.why) h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px"><b>Rank Up</b> · ${esc(ro.why)}</div>`;
+    if (TL_OPEN === k) h += tlRankPanel(m, k, esc); }
+  else h += `<div class="ok" style="font-size:var(--t-s);margin-top:8px">✓ ${RK1(5)} · done</div>`;
+  return h + `</div>`;
+}
+Views.dexDetail = (id, esc) => { const page = DexView.render(+id, esc); let y = ''; try { y = dexYours(+id, esc); } catch (e) { y = `<div class="card"><h3>Yours</h3><div class="dim">Couldn't read your copies: ${esc(String(e?.message || e))}</div></div>`; } return page.replace('<!--dex-yours-->', y); };
 
 // the job for one Pokémon: the way picked on its page (0 = best)
 function addDexJob(id, way = 0) {
@@ -5629,6 +5666,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       if (e.target.matches('select[data-act="add-type"]')) { planUi.addType = e.target.value || 'legend'; renderBody(true); return; }
       if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
+      if (e.target.matches('select[data-act="dex-copy"]')) { DEX_PICK.set(+e.target.dataset.fam, e.target.value); TL_OPEN = ''; renderBody(true); return; } // 4.0.12
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
       if (e.target.matches('select[data-act="tl-copy"]')) { TL_COPY.set(e.target.dataset.k, e.target.value); TL_SPLIT.delete(e.target.dataset.k); renderBody(true); return; }
       if (e.target.matches('select[data-act="es-pick"]')) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', e.target.value); } catch (__e) { __h('60-ui:es', __e); } renderBody(true); return; }
@@ -7040,7 +7078,7 @@ const GemFocus = (() => {
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in Hand'}</h3>`;
         h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
-          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return (Engine.get('Underground').rankOf(r.m)?.kinds || []).length > 1; } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
+          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return gemMulti(Engine.get('Underground').rankOf(r.m)); } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose Gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
           const by = new Map(); for (const r of wait) { const k = /level 100/i.test(r.why) ? 'Lv 100' : /underground/i.test(r.why) ? 'it to come back from the Underground' : r.why; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -7124,6 +7162,19 @@ function awayTxt(uid) {
     if (has(Engine.read('Game.underMons', []))) return 'Away in the Underground';
     return 'Away in a trade · back when the trade ends';
   } catch { return ''; }
+}
+// 4.0.12 (Jimmy, Dec 19: "missing the part that I can also pick the gems (if multiple apply)"): every Rank Up offers
+// Choose Gems when two or more gem kinds you hold could pay for it; the default stays the same as everywhere (the first gem
+// kind that covers it alone, else the game's own mix, Underground.rankSplit).
+// the cheapest gem kind that pays for it alone: the game's gem price (Underground.gemPrice), then the one you have most of
+function cheapKind(ro) { const pr = (k) => { try { const v = +Engine.get('Underground').gemPrice(k); return v > 0 ? v : Infinity; } catch { return Infinity; } }; return (ro?.kinds || []).filter((x) => +x.have >= ro.need).sort((a, b) => pr(a.key) - pr(b.key) || +b.have - +a.have)[0] || null; }
+function gemMulti(ro) { const k = (ro?.kinds || []).filter((x) => +x.have > 0); return !!ro && !ro.why && k.length > 1 && k.reduce((a, x) => a + +x.have, 0) >= ro.need; }
+function rankDefault(m) {
+  const U = Engine.get('Underground'); let ro = null; try { ro = U.rankOf(m); } catch { ro = null; }
+  if (!ro || ro.why) return { ro, split: null };
+  const k = cheapKind(ro); let split = k ? { [k.key]: ro.need } : null;
+  if (!split) { let d = null; try { d = U.rankSplit(m); } catch { d = null; } if (d && Object.values(d).reduce((a, n) => a + +n, 0) === ro.need) split = d; }
+  return { ro, split, spStr: split ? Object.entries(split).map(([g, n]) => `${g}=${n}`).join(',') : '', txt: split ? Object.entries(split).map(([g, n]) => gemsTxt(n, g)).join(' + ') : '' };
 }
 function tlRankPanel(m, rk, esc) {
   const U = Engine.get('Underground'), D = Engine.get('Game.DEX') || {}; let ro = null; try { ro = U.rankOf(m); } catch { ro = null; }
@@ -17125,7 +17176,7 @@ const ElitePrep = (() => {
   // Rank Up with one gem kind that covers it all (the game's own rank-up; it goes back to Lv 5). sig = "rank|split".
   function rankPick(m) {
     const ro = safe(() => E.get('Underground').rankOf(m), null); if (!ro || ro.why) return null;
-    const k = (ro.kinds || []).find((x) => x.have >= ro.need); if (!k) return { ro, k: null };
+    const k = cheapKind(ro); if (!k) return { ro, k: null }; // 4.0.12: the cheapest kind (was the first one)
     const tc = (t) => String(t).replace(/\b\w/g, (c) => c.toUpperCase()), type = tc(String(k.key).split(':')[0]), full = tc(safe(() => GemFocus.label(k.key), k.key)).replace(/s$/, '');
     // button: "5 Dragon Gems"; confirm: with the tier ("5 Uncommon Dragon Gems")
     return { ro, k, split: `${k.key}=${ro.need}`, txt: `${ro.need} ${type} Gem${ro.need === 1 ? '' : 's'}`, full: `${ro.need} ${full}${ro.need === 1 ? '' : 's'}` };
@@ -17355,7 +17406,7 @@ const ElitePrep = (() => {
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
           // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
-          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Other Gems'}</button>`}</div>`;
+          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : gemMulti(pk.ro) ? `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Choose Gems'}</button>` : ''}</div>`;
           note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
         } else if (y.step === 'rank') {
           const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
