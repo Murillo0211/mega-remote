@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.2
+// @version      4.0.3
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.2';
+const VERSION = '4.0.3';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4271,7 +4271,11 @@ Views.planAdd = (w, ui, esc) => {
     <div class="note dim">You have ₽${have.toLocaleString()}. Farms the chapter that pays the most with the Pokémon that clear it fastest, keeps a Lansat Berry going, shows ₽ per hour, and puts your team and chapter back when it reaches the target.</div></div>`;
   } else if (ui.addType === 'raid') {
     h += `<button class="btn" data-act="plan-add-raid" ${Plan.hasType('raid') ? 'disabled' : ''}>${Plan.hasType('raid') ? 'In Your Queue' : 'Add to Queue'}</button>
-    <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the ally trainers whose Pokémon do best, starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
+    ${(() => { try { const pk = Plan.goals.find((g) => g.type === 'raid' && !g.done)?.pick; if (!pk || !pk.helpers) return ''; const D = Engine.get('Game.DEX') || {}, nm0 = (id) => Casing.names(D[id]?.name || '#' + id), ROM = ['0', '1', '2', '3', '4', '5'];
+      return `<div style="margin-top:8px;font-size:var(--t-s)"><b>Today's pick</b> <span class="dim">(${pk.engine ? "game's engine" : "Mega's model"}: ${Math.round((pk.ko || 0) * 100)}% of tries end in a KO)</span>: ${esc(pk.mine.map((u) => nm0(Engine.read('Game.getMon', {}, u)?.id)).join(' & '))}</div>`
+        + pk.helpers.map((x) => `<div style="font-size:var(--t-s)">Helper: <b>${esc(x.name)}</b> ${x.friend ? `<span class="ok">friend${x.today ? ' · fought today\'s boss' : ''}</span>` : '<span class="dim">game trainer</span>'} · ${esc(x.mons.map((m) => `${nm0(m[0])}${m[3] ? ' ✨' : ''} Lv ${m[1]}${m[2] ? ` Rank ${ROM[m[2]]}` : ''}`).join(', '))}</div>`).join('')
+        + (pk.offered ? `<div class="dim" style="font-size:var(--t-xs)">Looked at ${pk.offered.friends} friend${pk.offered.friends === 1 ? '' : 's'}${pk.offered.today ? ` (${pk.offered.today} fought today's boss)` : ''} and ${pk.offered.trainers} game trainer${pk.offered.trainers === 1 ? '' : 's'}. Re-pick Team on the Queue row picks again.</div>` : ''); } catch (__e) { __h('raid:pickline', __e); return ''; } })()}
+    <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the 2 helpers whose Pokémon do best (your friends and the game's trainers, as the game's helper window lists them; a friend brings the 2 it last used on a Shiny Raid), starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
   } else if (ui.addType === 'mdrop') {
     // 4.0.0-beta.6 (Jimmy: "show me if I have the Normal version, shiny version or both"): each stone says which copies
     // you have; and once the task is in your queue the checkmarks edit it (they were locked before)
@@ -12186,7 +12190,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
   // route Pokémon - meaningless against a boss with ~30,000 HP):
   //  1. every Pokémon you have (Lv 90+, best copy of each species, not in the Underground or busy
   //     elsewhere) next to your strongest one, with two default allies
-  //  2. every pair among the top 10   3. every pair of today's ally trainers with the best pair
+  //  2. every pair among the top 10   3. the helpers: 4.0.3 (Jimmy 2026-12-19: "it's best to go with my friend list team,
+  //     since i have 30 friends") - your accepted friends AND today's game trainers, as the game's own helper window lists
+  //     them (Raids.offers: friends first, those who fought today's boss on top). A friend brings the 2 it last used on a
+  //     Shiny Raid, at its real level, shiny and rank (game trainers: Lv 97-100, Rank 1-3, never shiny). Each helper plays
+  //     next to your pair, the best 8 play in every pair, and the game's engine decides among the best sets.
   // opts.fete (2.20.0): the Trainer Count Event's raid in `reg` - same fight as a Shiny Raid, its own team key
   async function raidPick(reg, boss, C, opts = {}) {
     // nothing else runs during a raid (it takes the screen), so only the Underground keeps a Pokémon out
@@ -12199,10 +12207,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     const seen = new Set(), cands = [];
     for (const m of pool.sort((a, b) => b.level - a.level || (b.rank || 0) - (a.rank || 0))) { const k = Sim.species(m); if (seen.has(k)) continue; seen.add(k); cands.push(m); }
     const mult = +C.BOT_STATS || 0.9;
-    const bots = (() => { try { return r.bots(reg) || []; } catch { return []; } })().filter((b) => (b.mons || []).length);
-    const botMons = (b, i) => (b.mons || []).map((x, k) => ({ ...x, uid: `sim-${i}-${k}`, bot: true, statMult: x.statMult ?? mult }));
+    const bots = (() => { try { return (typeof r.offers === 'function' ? r.offers(reg) : r.bots(reg)) || []; } catch { try { return r.bots(reg) || []; } catch { return []; } } })().filter((b) => (b.mons || []).length);
+    const botMons = (b, i) => (b.mons || []).map((x, k) => ({ ...x, uid: `sim-${i}-${k}`, bot: true, statMult: x.statMult ?? (b.friend ? 1 : mult) })); // a friend's Pokémon fight at full strength (the game gives them no stat cut)
     const allyN = +C.ALLIES || 2;
-    const byPower = bots.map((b, i) => ({ b, i, v: (b.mons || []).reduce((t, x) => t + bst(x.id), 0) })).sort((a, b) => b.v - a.v);
+    const byPower = bots.map((b, i) => ({ b, i, v: (b.mons || []).reduce((t, x) => t + bst(x.id) * Math.min(100, +x.level || 100) / 100, 0) })).sort((a, b) => b.v - a.v);
+    let ranked = null; // the helper sets, best first by Mega's model (the engine plays the top ones)
     let allies = byPower.slice(0, allyN), allyTeam = allies.flatMap((x) => botMons(x.b, x.i));
     let tested = 0;
     if (cands.length < 2) return { mine: cands.map((m) => m.uid), allies: allies.map((x) => x.b.key), allyNames: allies.map((x) => x.b.name), ko: 0, tested };
@@ -12218,12 +12227,19 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     let best = pairs[0];
     // 3. the ally trainers for that pair
     if (bots.length > allyN) {
-      const combos = [];
-      const pick = (start, acc) => { if (acc.length === allyN) { combos.push(acc); return; } for (let i = start; i < byPower.length; i++) pick(i + 1, [...acc, byPower[i]]); };
+      // 4.0.3: up to 36 helpers (30 friends + 6 trainers) is 630 pairs - each helper first plays alone next to your pair
+      // (with the strongest other helper), then the best 8 play every pair (28). A friend who fought today's boss wins a near-tie.
+      const one = [];
+      for (const x of byPower) { const rest = byPower.filter((y) => y !== x).slice(0, allyN - 1); const e = ev([...best.p, ...botMons(x.b, x.i), ...rest.flatMap((y) => botMons(y.b, y.i))], 200); tested++; one.push({ x, sc: +e.score || e.ko, today: x.b.today ? 1 : 0 }); await yieldNow(); }
+      const order = (a, b) => (Math.abs(b.sc - a.sc) > 0.005 ? b.sc - a.sc : b.today - a.today); // score = KOs, damage, then speed (Sim.evaluate); within half a point, a friend who fought today's boss goes first
+      one.sort(order);
+      const short = one.slice(0, 8).map((o) => o.x), combos = [];
+      const pick = (start, acc) => { if (acc.length === allyN) { combos.push(acc); return; } for (let i = start; i < short.length; i++) pick(i + 1, [...acc, short[i]]); };
       pick(0, []);
-      let bestA = { set: allies, ko: -1 };
-      for (const set of combos.slice(0, 40)) { const e = ev([...best.p, ...set.flatMap((x) => botMons(x.b, x.i))], 400); tested++; if (e.ko > bestA.ko || (e.ko === bestA.ko && e.dealt > (bestA.dealt || 0))) bestA = { set, ko: e.ko, dealt: e.dealt }; await yieldNow(); }
-      allies = bestA.set; allyTeam = allies.flatMap((x) => botMons(x.b, x.i));
+      const rs = [];
+      for (const set of combos.slice(0, 40)) { const e = ev([...best.p, ...set.flatMap((x) => botMons(x.b, x.i))], 400); tested++; rs.push({ set, sc: +e.score || e.ko, today: set.filter((x) => x.b.today).length }); await yieldNow(); }
+      rs.sort(order); ranked = rs.map((x) => x.set);
+      allies = ranked[0] || allies; allyTeam = allies.flatMap((x) => botMons(x.b, x.i));
       // the top few pairs again with those allies (a different pair can fit them better)
       let again = null;
       for (const pr of pairs.slice(0, 4)) { const e = ev([...pr.p, ...allyTeam], 400); tested++; if (!again || e.ko > again.ko) again = { p: pr.p, ...e }; await yieldNow(); }
@@ -12236,7 +12252,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       const live = !!opts.fete || (() => { try { return r.drawn() === reg; } catch { return false; } })() || (S().adv?.event?.raid && S().adv.event.reg === reg);
       if (live && typeof GameSim !== 'undefined') {
         const allySets = [allies];
-        if (bots.length > allyN) { const combos = []; const pick = (start, acc) => { if (acc.length === allyN) { combos.push(acc); return; } for (let i = start; i < byPower.length; i++) pick(i + 1, [...acc, byPower[i]]); }; pick(0, []); for (const c of combos.sort((a, b) => b.reduce((t, x) => t + x.v, 0) - a.reduce((t, x) => t + x.v, 0)).slice(0, 4)) if (!allySets.some((s) => s.map((x) => x.b.key).join() === c.map((x) => x.b.key).join())) allySets.push(c); }
+        if (ranked) for (const c of ranked.slice(0, 4)) if (!allySets.some((s) => s.map((x) => x.b.key).join() === c.map((x) => x.b.key).join())) allySets.push(c); // 4.0.3: the model's best helper sets (friends or trainers)
         const finalists = [best.p, ...pairs.slice(0, 6).map((x) => x.p)].filter((p, i, a) => a.findIndex((q) => q.map((m) => m.uid).join() === p.map((m) => m.uid).join()) === i).slice(0, 6);
         let top = null;
         for (const p of finalists) for (const set of allySets.slice(0, 3)) {
@@ -12249,7 +12265,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         }
       }
     } catch (e) { try { Log.add(`Shiny Raid sim in the game's engine failed (${e?.message || e}) - using Mega's own model`); } catch (__e) { __h('70-plan-13-raid:89', __e); } }
-    return { mine: best.p.map((m) => m.uid), allies: allies.map((x) => x.b.key), allyNames: allies.map((x) => x.b.name), ko: best.ko, tested, engine };
+    return { mine: best.p.map((m) => m.uid), allies: allies.map((x) => x.b.key), allyNames: allies.map((x) => (x.b.friend ? `${x.b.name} (friend)` : x.b.name)), ko: best.ko, tested, engine,
+      offered: { friends: bots.filter((b) => b.friend).length, today: bots.filter((b) => b.friend && b.today).length, trainers: bots.filter((b) => !b.friend).length },
+      helpers: allies.map((x) => ({ name: x.b.name, friend: !!x.b.friend, today: !!x.b.today, mons: (x.b.mons || []).map((m) => [+m.id, +m.level || 0, +m.rank || 0, m.shiny ? 1 : 0]) })) };
   }
   async function raidRepick(by = 'from the phone') {
     const r = RD(), C = E.get('CONFIG')?.RAID || {}, a = S().adv || {};
@@ -12343,7 +12361,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
         let homePick = null;
         { const w = await GoalKit.gate(g, 'Shiny Raid', async () => { const p = await raidPick(reg, boss, C); if (!GoalKit.allOn()) homePick = p; return { v: p.ko, uids: p.mine, text: `${Math.round(p.ko * 100)}% KOs` }; }, (h, f) => h.v >= f.v - 0.10); if (w) return w; }
         g.pick = homePick || await raidPick(reg, boss, C); g.pick.day = day; g.pick.reg = reg; Plan.save();
-        Log.add(`Shiny Raid: simulated ${g.pick.tested} teams vs ${name(boss)} - best: ${g.pick.mine.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' & ')} + ${g.pick.allyNames.join(' & ')} (${Math.round(g.pick.ko * 100)}% KOs ${g.pick.engine ? "in the game's own engine" : 'in the simulator'})`);
+        Log.add(`Shiny Raid: simulated ${g.pick.tested} teams vs ${name(boss)} - best: ${g.pick.mine.map((u) => name(E.read('Game.getMon', {}, u)?.id)).join(' & ')} + ${g.pick.allyNames.join(' & ')} (${Math.round(g.pick.ko * 100)}% KOs ${g.pick.engine ? "in the game's own engine" : 'in the simulator'})${g.pick.offered ? ` · helpers looked at: ${g.pick.offered.friends} friends${g.pick.offered.today ? ` (${g.pick.offered.today} fought today's boss)` : ''} and ${g.pick.offered.trainers} game trainers` : ''}`);
       }
       const mine = g.pick.mine.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
       const s0 = S(); s0.eventTeams = s0.eventTeams || {}; s0.eventTeams[r.teamKey(reg)] = mine.map((m) => m.uid);
@@ -13394,7 +13412,7 @@ const Plan = (() => {
         if (r && typeof r.ko === 'number') { win = r.engine ? r.ko : null; const same = (r.uids || []).join() === zt.join(); how = `tier ${tier} · ${r.engine ? "the game's engine" : "not played in the game's engine yet (no prediction)"}, simulated ${DexInfo.clock(+r.at || Date.now())}${same ? '' : ' (for a slightly different team)'}`; }
         else if (tier) how = `tier ${tier} · not simulated yet - Mega simulates it before the first fight`;
       }
-      else if (g.type === 'raid' && g.pick) { uids = g.pick.mine || uids; win = g.pick.ko ?? null; how = "the game's engine, with the ally trainers"; }
+      else if (g.type === 'raid' && g.pick) { uids = g.pick.mine || uids; win = g.pick.ko ?? null; how = "the game's engine, with its 2 helpers"; }
       else if (g.type === 'story') { const P = (() => { try { return GymPlan.get(+S0.adv?.chapter); } catch { return null; } })(), en = P ? (g.planWin != null ? P.plan?.engine : P.now?.engine) : false; win = en ? (g.planWin ?? g.nowWin ?? null) : null; how = en ? "the game's engine, Pokémon Center to the leader" : "not played in the game's engine yet (no prediction)"; } // beta.96: engine numbers only // (3.0 beta: it said "the game's win estimate", but GymPlan is Mega's model)
       else if (g.type === 'special' && g.boss) { win = g.boss.eng ? g.boss.win : null; how = g.boss.eng ? `the game's engine, Pokémon Center to the encounter (${g.boss.n} runs)` : `no prediction · ${g.boss.engWhy || "not played in the game's engine yet"}`; }
       else if (g.type === 'wboss') { const st = (() => { try { return E.get('WorldBoss').state() || {}; } catch { return {}; } })(); if (st.phase === 'capture') { const z = GoalKit.wbZone(); if (z) zoneInfo(z.id); } else how = "the game's pick - the most damage possible (damage grows with total power)"; }
@@ -16869,10 +16887,10 @@ const ElitePrep = (() => {
     const rowsH = A.mons.map((o) => `<div style="margin-top:2px"><b>${esc(nm(o.id))}</b>${!o.have ? ' <span class="dim">(not yours yet)</span>' : o.away ? ' <span class="dim">(away now: Underground or Day Care)</span>' : ''}: ${o.moves.map((mv) => `${esc(mv.name)}${mv.st === 'wait' ? '' : ` <span class="${mv.st === 'off' ? 'ok' : mv.st === 'on' ? 'warn' : 'dim'}">(${mv.st === 'later' ? `learns it at Lv ${mv.lv}` : W[mv.st]})</span>`}`).join(', ')}</div>`).join('');
     const tm = mvMsg[key], d = `data-boss="${esc(b.boss)}" data-team="${esc(b.team)}"`;
     return `<div class="bslot" style="margin-top:10px">Moves</div><div style="font-size:var(--t-s);margin-top:2px">${head}</div>
-      <details style="margin:4px 0 0"><summary class="dim" style="font-size:var(--t-s)">Which Moves · ${esc(S.boss)} ${esc(sheetTeamName(S, b.team))}</summary><div style="font-size:var(--t-s);line-height:1.5">${rowsH}</div></details>
+      <details style="margin:4px 0 0"><summary class="dim" style="font-size:var(--t-s)">Which Moves · ${esc(S.boss)} ${esc(sheetTeamName(S, b.team))}</summary><div style="font-size:var(--t-s);line-height:1.5">${rowsH}</div><div class="dim" style="font-size:var(--t-xs);margin-top:4px">The game's own move switch, the same as tapping a move on the Pokémon's card. Free, and it counts right away. Not during an Elite League fight or while a trade window is open.</div></details>
       ${tm && Date.now() - tm.at < 120_000 ? `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:4px;font-size:var(--t-s)">${esc(tm.m)}</div>` : ''}
       ${A.on || A.undo ? `<div class="btns" style="margin-top:6px">${A.on ? `<button class="btn gold" data-act="ep-moves" data-off="1" ${d} data-say="Switch off Axsiom's moves">Switch Off Axsiom's Moves (${A.on})</button>` : ''}${A.undo ? `<button class="btn" data-act="ep-moves" data-off="0" ${d} data-say="Give back Axsiom's moves">Give Back Axsiom's Moves (${A.undo})</button>` : ''}</div>` : ''}
-      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">The game's own move switch, the same as tapping a move on the Pokémon's card. Free. It counts right away and in every fight, farming too: these Pokémon fight with fewer moves until you tap Give Back Axsiom's Moves. Not during an Elite League fight or while a trade window is open.</div>`;
+      <div class="dim" style="font-size:var(--t-xs);margin-top:2px">These Pokémon fight with fewer moves in every fight, farming too, until you tap Give Back Axsiom's Moves.</div>`;
   }
   function movesTap(d) {
     const b = list.find((x) => String(x.boss) === String(d.boss) && x.team === d.team); if (!b) return 'error: that team is not in Elite Prep any more';
@@ -17075,7 +17093,7 @@ const ElitePrep = (() => {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
     const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
     const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = you have it (shiny where the sheet says so), Rank V, Lv 100, taste set.</div></div>`;
+    let h = `<div class="card"><h3>Elite Prep</h3><div class="dim" style="font-size:var(--t-s)">Elite teams you're building and each Pokémon's next step. Rank Up, Candy Up and Set Taste ask first.</div><div class="dim" style="font-size:var(--t-s);margin-top:2px">Ready = you have it (shiny where the sheet says so), Rank 5, Lv 100, taste set.</div></div>`;
     if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
