@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.6
+// @version      4.0.7
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.6';
+const VERSION = '4.0.7';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -7926,7 +7926,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
       h += `<div style="font-size:var(--t-s);overflow-wrap:anywhere">${(s.team || []).map((u) => nm(u, s)).join(', ')}</div>`;
       h += `<div style="margin-top:3px">${done ? '' : `Floor <b>${p?.floor ?? '?'}</b> now · `}reaches floor <b>${reach ?? '?'}</b>${p?.ko ? ' <span class="warn">· team knocked out</span>' : ''}</div>`;
       if (!done) h += bar((now - s.start) / Math.max(1, s.end - s.start));
-      h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Reaches floor: the game's result, worked out when it sent them${estOk ? ` · Mega's pick expected about floor ${est.floors}${est.low != null && est.low !== est.floors ? ` (${est.low} on a bad run)` : ''}` : ''}</div>`;
+      h += `<div class="dim" style="font-size:var(--t-s);margin-top:3px">Reaches floor: the game's result, set when sent${estOk ? ` · Mega expected ${est.floors} · 1 in 4 runs end under ${est.low ?? est.floors}${est.p05 != null ? ` · 1 in 20 under ${est.p05}` : ''}` : ''}</div>`;
       h += `</div>`;
     }
     return h + `</div>`;
@@ -11062,7 +11062,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
     if (runs < 4) return { deep: avg(deeps), cleared: avg(cls), value: value / runs, med: avg(deeps), runs };
     const cMed = q(cls, 0.5), cW = q(cls, WORST_Q);
-    return { deep: q(deeps, BAD_Q), cleared: q(cls, BAD_Q), value: value / runs, med: q(deeps, 0.5), w10: q(deeps, WORST_Q), runs, risky: cMed > 0 && cW < 0.75 * cMed };
+    return { deep: q(deeps, BAD_Q), cleared: q(cls, BAD_Q), value: value / runs, med: q(deeps, 0.5), w10: q(deeps, WORST_Q), p05: q(deeps, 0.05), runs, risky: cMed > 0 && cW < 0.75 * cMed };
   }
   // what the goal is after: the deepest floor (raises your record, which opens higher start floors and better loot
   // bands) or the most loot this run
@@ -11199,7 +11199,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     const w = (r) => r.w10 ?? r.low ?? r.floors, pushers = aim === 'deep' ? tried.filter((r) => w(r) > rec) : [];
     let win = pushers.length ? pushers.sort((a, b) => w(b) - w(a) || byLoot(a, b))[0] : tried.slice().sort(byLoot)[0];
     win = { ...win, why: pushers.length ? `passes your record (floor ${rec}) even on its worst 1 in 10` : `most Shards a run of the ${tried.length} start floor${tried.length === 1 ? '' : 's'} tested (about ${Math.round(win.value).toLocaleString()})` };
-    if (win) { ugStatus = 'playing the chosen team 100 more times…'; const th = U().theme(bay), tm = win.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean); if (tm.length === win.uids.length) { const d = await depth(tm, th, win.from, CONFIRM_RUNS); win.floors = Math.round(d.med); win.low = Math.round(d.deep); win.cleared = Math.round(d.cleared); win.value = Math.round(d.value); win.risky = !!d.risky; win.w10 = d.w10 != null ? Math.round(d.w10) : null; win.runs = d.runs; } }
+    if (win) { ugStatus = 'playing the chosen team 100 more times…'; const th = U().theme(bay), tm = win.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean); if (tm.length === win.uids.length) { const d = await depth(tm, th, win.from, CONFIRM_RUNS); win.floors = Math.round(d.med); win.low = Math.round(d.deep); win.cleared = Math.round(d.cleared); win.value = Math.round(d.value); win.risky = !!d.risky; win.w10 = d.w10 != null ? Math.round(d.w10) : null; win.p05 = d.p05 != null ? Math.round(d.p05) : null; win.runs = d.runs; } }
     return win;
   }
 
@@ -11234,8 +11234,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:185', __e); }
           Log.add(`Underground bay ${(sl.bay || 0) + 1}: back from floor ${top ?? '?'} (${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')})${lootRec ? ' · ' + UgLoot.line(lootRec) : ''}`);
           if (lootRec) { UgLoot.add(lootRec); Log.add('Underground loot so far: ' + UgLoot.summary()); }
-          // beta.96: far below the engine's bad run (more than 10% under it) is a prediction miss to investigate
-          try { const pb = g.bays?.[sl.bay]; if (pb && top != null && pb.low != null && (pb.uids || []).join() === (sl.team || []).join() && top < 0.9 * pb.low) Misses.flag({ kind: 'floor', task: 'Underground', type: 'under', pred: `floor ${pb.floors} (bad run ${pb.low}) from floor ${pb.from}, ${pb.runs || 12} engine runs`, got: `floor ${top}`, team: sl.team.map((x) => { const m = E.read('Game.getMon', null, x); return m ? `${name(m.id)} Lv ${m.level}` : x; }), theme: pb.theme, bay: (sl.bay || 0) + 1 }); } catch (__e) { __h('70-plan-04-underground:miss', __e); }
+          // beta.96: far below the engine's bad run is a prediction miss to investigate. 4.0.7: under its worst 1 in 20 runs
+          try { const pb = g.bays?.[sl.bay]; if (pb && top != null && pb.low != null && (pb.uids || []).join() === (sl.team || []).join() && top < (pb.p05 != null ? pb.p05 : 0.9 * pb.low)) Misses.flag({ kind: 'floor', task: 'Underground', type: 'under', pred: `floor ${pb.floors} (1 in 4 lower: ${pb.low}${pb.p05 != null ? ` · 1 in 20 lower: ${pb.p05}` : ''}) from floor ${pb.from}, ${pb.runs || 12} engine runs`, got: `floor ${top}`, team: sl.team.map((x) => { const m = E.read('Game.getMon', null, x); return m ? `${name(m.id)} Lv ${m.level}` : x; }), theme: pb.theme, bay: (sl.bay || 0) + 1 }); } catch (__e) { __h('70-plan-04-underground:miss', __e); }
           Notify.send('daily', `Underground: back from floor ${top ?? '?'}`, `Bay ${(sl.bay || 0) + 1} · ${sl.team.map((x) => name(E.read('Game.getMon', {}, x)?.id)).join(', ')} · ${+u.left() || 0} runs left today`);
         }
       }
@@ -11271,8 +11271,9 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
               Log.add(`Underground: your booked team (${bk.label}) was still busy 3 h into the day - bay ${bay + 1} gets a normal pick`); saveBook(null);
             } else {
               const th = u.theme(bay), team = bk.uids.map((x) => E.read('Game.getMon', null, x));
-              const d = await depth(team, th, 1, 6);
-              pl = { sig, uids: bk.uids.slice(), guide: 0, floors: Math.round(d.med ?? d.deep), low: Math.round(d.deep), cleared: Math.round(d.cleared), value: Math.round(d.value), from: 1, theme: th ? themeName(th) : bk.theme, booked: 1 };
+              ugStatus = `playing your booked team (${bk.label}) ${CONFIRM_RUNS} times…`;
+              const d = await depth(team, th, 1, CONFIRM_RUNS);
+              pl = { sig, uids: bk.uids.slice(), guide: 0, floors: Math.round(d.med ?? d.deep), low: Math.round(d.deep), cleared: Math.round(d.cleared), value: Math.round(d.value), w10: d.w10 != null ? Math.round(d.w10) : null, p05: d.p05 != null ? Math.round(d.p05) : null, runs: d.runs, from: 1, theme: th ? themeName(th) : bk.theme, booked: 1 };
               ugPlans[bay] = pl;
             }
           }
@@ -11294,7 +11295,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:242', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:243', __e); }
           Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (1 in 4 does worse; ${pl.cleared}+ floors cleared, about ${(+pl.value || 0).toLocaleString()} Shards' worth of loot)${pl.risky ? ` · Risky · worst 1 in 10: floor ${pl.w10} vs expected ${pl.floors}` : ''}${pl.why ? ` · Starts at floor ${pl.from} · ${pl.why}` : ''} · game engine, ${pl.runs || 20} runs`);
-          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, value: pl.value, risky: !!pl.risky, w10: pl.w10 ?? null, why: pl.why || null, theme: pl.theme, runs: pl.runs || null };
+          g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, value: pl.value, risky: !!pl.risky, w10: pl.w10 ?? null, p05: pl.p05 ?? null, why: pl.why || null, theme: pl.theme, runs: pl.runs || null };
           (g.bays ||= {})[bay] = { ...g.lastSend, uids: pl.uids.slice() }; Plan.save(); // the Underground card on Now shows it per bay
           if (pl.booked) { saveBook(null); Log.add('Underground: your booked team is on its way'); }
           delete ugPlans[bay];
