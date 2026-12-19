@@ -14927,7 +14927,7 @@ var Priorities;
     });
     return out.sort((a, b) => a.w - b.w).slice(0, 7);
   }
-  const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => `<div style="margin:3px 0"><b>${i + 1}.</b> ${esc(x.t)}</div>`).join('')}</div>` : ''; };
+  const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => `<div style="margin:3px 0"><b>${i + 1}.</b> ${RKT(esc(x.t))}</div>`).join('')}</div>` : ''; };
   Priorities = { rows, card };
 
   // ---- 3) Legendary Mega Raid task
