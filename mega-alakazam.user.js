@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.15
+// @version      4.0.16
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.15';
+const VERSION = '4.0.16';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3067,6 +3067,7 @@ const Casing = (() => {
       if (/\d/.test(w) || /[A-Z].*[A-Z]/.test(w) || /^[A-Z]/.test(w) && w.length > 1 && w !== w[0] + w.slice(1).toLowerCase()) return w; // KO, Lv, Ch51, XP…
       if (/^(h|min|s|ms|d)$/.test(w) && /\d\s*$/.test(all.slice(0, off))) return w; // beta.97: units after a number stay lowercase (2 h 5 min)
       if (/^[A-Z]$/.test(w)) return w; // a capital letter on its own is meant ("Tier A"); the article is written lowercase
+      if (/^destryyy/.test(w)) return w; // 4.0.16: the guide author's handle stays as he writes it ("destryyy's plan")
       if (w === 'unranked') return w; // 4.0.12 (UI Reviewer): "Mega Evolve Blastoise unranked Lv 100", like the rank badge it stands for
       if (!start && SMALL.has(w.toLowerCase())) return w.toLowerCase();
       return w[0].toUpperCase() + w.slice(1);
@@ -4266,7 +4267,7 @@ const NeedCard = (() => {
 // Underground settings: where a run starts and what it's after (used on the add form and on the goal itself)
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
-  return `<select class="sel" data-act="${actFrom}"${d}><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
+  return `<select class="sel" data-act="${actFrom}"${d}><option value="plan" ${from === 'plan' ? 'selected' : ''}>Start floor: destryyy's plan</option><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' && from !== 'plan' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
     + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
@@ -4308,7 +4309,7 @@ Views.planAdd = (w, ui, esc) => {
       return `<div style="margin-top:8px;font-size:var(--t-s)"><b>Today's pick</b> <span class="dim">(${pk.engine ? "game's engine" : "Mega's model"}: ${Math.round((pk.ko || 0) * 100)}% of tries end in a KO)</span>: ${esc(pk.mine.map((u) => nm0(Engine.read('Game.getMon', {}, u)?.id)).join(' & '))}</div>`
         + pk.helpers.map((x) => `<div style="font-size:var(--t-s)">Helper: <b>${esc(x.name)}</b> ${x.friend ? `<span class="ok">friend${x.today ? ' · fought today\'s boss' : ''}</span>` : '<span class="dim">game trainer</span>'} · ${RKT(esc(x.mons.map((m) => `${nm0(m[0])}${m[3] ? ' ✨' : ''}${m[2] ? ` Rank ${m[2]}` : ''} Lv ${m[1]}`).join(', ')))}</div>`).join('')
         + (pk.offered ? `<div class="dim" style="font-size:var(--t-xs)">Looked at ${pk.offered.friends} friend${pk.offered.friends === 1 ? '' : 's'}${pk.offered.today ? ` (${pk.offered.today} fought today's boss)` : ''} and ${pk.offered.trainers} game trainer${pk.offered.trainers === 1 ? '' : 's'}. Re-pick Team on the Queue row picks again.</div>` : ''); } catch (__e) { __h('raid:pickline', __e); return ''; } })()}
-    <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the 2 helpers whose Pokémon do best (your friends and the game's trainers, as the game's helper window lists them; a friend brings the 2 it last used on a Shiny Raid), starts it, and lets the game retry until you win. Uses the daily reroll when today's boss isn't on a tier list (or is a shiny you own) and another region's boss is on one.</div></div>`;
+    <div class="note dim">Picks your best 2 + the best 2 helpers (friends or the game's trainers) and retries until it wins. Rerolls once a day if the boss is off the tier lists or a shiny you own, and another region's boss is on a list.</div></div>`;
   } else if (ui.addType === 'mdrop') {
     // 4.0.0-beta.6 (Jimmy: "show me if I have the Normal version, shiny version or both"): each stone says which copies
     // you have; and once the task is in your queue the checkmarks edit it (they were locked before)
@@ -4389,7 +4390,7 @@ Views.planAdd = (w, ui, esc) => {
   } else
   if (ui.addType === 'under') {
     const starts = (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })();
-    h += ugSelects(ui.addFrom ?? 'auto', ui.addAim || 'deep', starts, 'add-from', 'add-aim') + `
+    h += ugSelects(ui.addFrom ?? 'plan', ui.addAim || 'deep', starts, 'add-from', 'add-aim') + `
     <button class="btn" data-act="plan-add-ug" ${Plan.hasType('under') ? 'disabled' : ''}>${Plan.hasType('under') ? 'In Your Queue' : 'Add to Queue'}</button>
     <div class="note dim">Runs next to your other tasks: brings finished expeditions home (never early), sends new ones while you have runs left today, and picks each team with the game's own expedition simulation from Pokémon your other tasks and chapter team aren't using.</div></div>`;
   } else {
@@ -5617,7 +5618,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     return 'ok';
   }
   const dexUi = { dexOpen: null };
-  const planUi = { addMoney: null, addFoe: null, addType: 'legend', addFrom: 'auto', addAim: 'deep', addReg: null, showLog: false };
+  const planUi = { addMoney: null, addFoe: null, addType: 'legend', addFrom: 'plan', addAim: 'deep', addReg: null, showLog: false };
   const legUi = { pick: null, simRun: null, real: null, asMax: false, mode: 'legendary', hideLocked: false, hideCaught: false };
   async function loadReal(id) {
     const roam = !!Legends.get(id)?.roam;
@@ -5664,7 +5665,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
         return;
       } if (e.target.matches('input[data-act="berry-on"], input[data-act="berry-keep"]')) { const k = e.target.dataset.k; if (e.target.dataset.act === 'berry-on') Berries.setPref(k, { off: !e.target.checked }); else Berries.setPref(k, { keep: +e.target.value || 0 }); Log.add(`berries: ${k.replace(/-/g, ' ')} ${Berries.pref(k).off ? 'off' : 'on'}, keep ${Berries.pref(k).keep}`); renderBody(true); return; } if (e.target.dataset.msel) { Mirror.ui.box[e.target.dataset.msel] = e.target.value; renderBody(true); return; } if (e.target.matches('select[data-act="add-foe"]')) { planUi.addFoe = +e.target.value || null; renderBody(true); return; }
       if (e.target.matches('select[data-act="add-type"]')) { planUi.addType = e.target.value || 'legend'; renderBody(true); return; }
-      if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; return; }
+      if (e.target.matches('select[data-act="add-from"]')) { planUi.addFrom = ['auto', 'plan'].includes(e.target.value) ? e.target.value : +e.target.value || 1; return; }
       if (e.target.matches('select[data-act="add-aim"]')) { planUi.addAim = e.target.value === 'loot' ? 'loot' : 'deep'; return; }
       if (e.target.matches('select[data-act="dex-copy"]')) { DEX_PICK.set(+e.target.dataset.fam, e.target.value); TL_OPEN = ''; renderBody(true); return; } // 4.0.12
       if (e.target.matches('select[data-act="gem-pin"]')) { GemFocus.pinCopy(e.target.dataset.name, e.target.value); Log.add(`Rank Up: ${e.target.dataset.name} - the listed copy changed (your pick)`); renderBody(true); return; }
@@ -5682,7 +5683,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
       }
       if (e.target.matches('select[data-act="ug-from"], select[data-act="ug-aim"]')) {
         const g = Plan.goals.find((x) => x.id === e.target.dataset.id);
-        if (g) { if (e.target.dataset.act === 'ug-from') g.from = e.target.value === 'auto' ? 'auto' : +e.target.value || 1; else g.aim = e.target.value === 'loot' ? 'loot' : 'deep'; Plan.save(); Log.add(`Underground: ${Plan.label(g)}`); }
+        if (g) { if (e.target.dataset.act === 'ug-from') g.from = ['auto', 'plan'].includes(e.target.value) ? e.target.value : +e.target.value || 1; else g.aim = e.target.value === 'loot' ? 'loot' : 'deep'; Plan.save(); Log.add(`Underground: ${Plan.label(g)}`); }
         renderBody(true); return;
       }
       if (e.target.matches('select[data-act="add-money"]')) { planUi.addMoney = +e.target.value; return; }
@@ -5796,7 +5797,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     if (act === 'plan-run') { Plan.setRunning(!Plan.running); renderBody(true); }
     if (act === 'plan-add' && planUi.addFoe) { Plan.add('legend', { foe: planUi.addFoe }); planUi.addFoe = null; renderBody(true); }
     if (act === 'ug-preview') { const g = Plan.goals.find((x) => x.id === t.dataset.id); if (g) { const p = GoalTypes.ugPreview(g); if (p && !p.then && p.error) g.preview = p; renderBody(true); Promise.resolve(p).finally(() => renderBody(true)); } return; }
-    if (act === 'plan-add-ug') { Plan.add('under', { from: planUi.addFrom || 'auto', aim: planUi.addAim || 'deep' }); planUi.addType = 'legend'; renderBody(true); }
+    if (act === 'plan-add-ug') { Plan.add('under', { from: planUi.addFrom || 'plan', aim: planUi.addAim || 'deep' }); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'plan-add-story' && planUi.addStory) { const NM = { unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea' }; Plan.add('story', { region: planUi.addStory, regionName: NM[planUi.addStory] || planUi.addStory }); planUi.addStory = null; planUi.addType = 'legend'; try { GoalTypes.storyPlace?.(); } catch (__e) { __h('60-ui:318', __e); } renderBody(true); return; }
     if (act === 'plan-add-league' && planUi.addLeague) { if (!Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === planUi.addLeague)) Plan.add('league', { reg: planUi.addLeague, upTo: 5 }); planUi.addLeague = null; planUi.addType = 'legend'; renderBody(true); return; }
     if (act === 'plan-add-reg' && planUi.addReg) { Plan.add('region', { reg: planUi.addReg }); planUi.addReg = null; planUi.addType = 'legend'; renderBody(true); }
@@ -11328,12 +11329,32 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     return win;
   }
 
+  // 4.0.16 (Jimmy Dec 19 6:21 PM PT: "go based off destryyy's starting floor plan"): destryyy's "12/16 Underground Starting
+  // Floor FAQ" - see where the team falls when it starts at floor 1, then start it at: falls ~200 -> 50, ~250 -> 100,
+  // ~300 -> 100, ~350 -> 150, ~400 -> 150 (his numbers: 1,720 / 2,710 / 3,820 / 4,930 / 6,220 Shards a run). Between his
+  // rows the nearer row counts (under 225 -> 50, under 325 -> 100, else 150); below ~175 the FAQ has no row, so floor 1.
+  // Only starts the game offers (U().starts()); the same team, played from that start in the game's own expedition sim.
+  const PLAN_ROWS = [[175, 1], [225, 50], [325, 100], [Infinity, 150]];
+  const planStart = (fall) => { const want = PLAN_ROWS.find(([lim]) => fall < lim)[1]; const st = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })(); return Math.max(...st.filter((f) => f <= want), Math.min(...st)); };
+  async function ugPickPlan(bay, taken, aim) {
+    ugStatus = 'destryyy\'s plan: playing the team from floor 1…';
+    const r1 = await ugPick(bay, 1, taken, aim, true); if (!r1 || r1.error) return r1;
+    const fall = r1.floors, start = planStart(fall), why = `destryyy's plan: falls about floor ${fall} from floor 1, so start ${start}`;
+    if (start === 1) return { ...r1, why };
+    const th = U().theme(bay), tm = r1.uids.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
+    if (tm.length !== r1.uids.length) return { ...r1, why };
+    ugStatus = `destryyy's plan: playing the team from floor ${start} ${CONFIRM_RUNS} times…`;
+    const d = await depth(tm, th, start, CONFIRM_RUNS);
+    return { ...r1, from: start, fall, floors: Math.round(d.med ?? d.deep), low: Math.round(d.deep), cleared: Math.round(d.cleared), value: Math.round(d.value), runs: d.runs, risky: !!d.risky, w10: d.w10 != null ? Math.round(d.w10) : null, p05: d.p05 != null ? Math.round(d.p05) : null, why };
+  }
+  // 4.0.16: Jimmy asked for destryyy's plan as the start floor from now on - his Underground task switches to it once
+  setTimeout(() => { try { if (localStorage.getItem('mega-ug-plan416') === '1') return; localStorage.setItem('mega-ug-plan416', '1'); const gs = Plan.goals.filter((g) => !g.done && g.type === 'under' && g.from !== 'plan'); if (!gs.length) return; gs.forEach((g) => { g.from = 'plan'; }); Plan.save(); Log.add("Underground: start floor is now destryyy's plan (you asked, Dec 19)"); } catch (__e) { __h('ug-plan416', __e); } }, 30_000);
   // beta.95: Jimmy's choice on the publish card - switch his Underground task to Deepest Floor once (UG_DEEP_ONCE)
   const UG_DEEP_ONCE = true; // Jimmy tapped "Publish and use Deepest" (Dec 17, 3:52 PM)
   setTimeout(() => { try { if (!UG_DEEP_ONCE || localStorage.getItem('mega-ug-deep95') === '1') return; localStorage.setItem('mega-ug-deep95', '1'); const gs = Plan.goals.filter((g) => !g.done && g.type === 'under' && g.aim === 'loot'); if (!gs.length) return; for (const g of gs) g.aim = 'deep'; Plan.save(); Log.add('Underground: aim switched to Deepest Floor (Jimmy\'s tap on the beta.95 card)'); } catch (__e) { __h('70-plan-under:deep95', __e); } }, 20_000);
   const under = {
     uses: 'background',
-    label: (g) => `Underground · ${g.from === 'auto' ? 'best start floor' : 'start up to floor ' + (g.from || 1)} · ${g.aim === 'loot' ? 'most loot' : 'deepest floor'}`,
+    label: (g) => `Underground · ${g.from === 'plan' ? "destryyy's start floor" : g.from === 'auto' ? 'best start floor' : 'start up to floor ' + (g.from || 1)} · ${g.aim === 'loot' ? 'most loot' : 'deepest floor'}`,
     sprite: () => null,
     check(g) {
       if (!E.read('Underground.unlocked', false)) return { state: 'wait', why: 'the Underground is not open yet' };
@@ -11375,7 +11396,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
       g.lastTry = Date.now();
       // let a catch goal finish picking its team first, so the Underground doesn't take its Pokémon
       if (Plan.goals.some((x) => !x.done && x.type === 'legend' && pending.has(x.foe))) return 'letting a catch goal pick its team first';
-      const auto = g.from === 'auto', from = auto ? 0 : (u.starts() || [1]).includes(+g.from || 1) ? (+g.from || 1) : 1, aim = g.aim === 'loot' ? 'loot' : 'deep';
+      const auto = g.from === 'auto', plan = g.from === 'plan', from = auto || plan ? 0 : (u.starts() || [1]).includes(+g.from || 1) ? (+g.from || 1) : 1, aim = g.aim === 'loot' ? 'loot' : 'deep';
       ugBusy = true;
       ugStatus = 'picking a team with the game\'s own expedition simulation…';
       (async () => { try {
@@ -11403,7 +11424,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
             }
           }
           if (!pl || pl.sig !== sig || pl.uids.some((x) => taken.has(x))) {
-            const r = (auto ? await ugPickAuto(bay, taken, aim) : await ugPickAuto(bay, taken, aim, from)) || { error: 'no team found' }; // beta.114: a picked floor is the highest start
+            const r = (plan ? await ugPickPlan(bay, taken, aim) : auto ? await ugPickAuto(bay, taken, aim) : await ugPickAuto(bay, taken, aim, from)) || { error: 'no team found' }; // beta.114: a picked floor is the highest start
             if (r.error) { ugStatus = r.error; return; }
             pl = ugPlans[bay] = { sig, ...r };
           }
@@ -11443,8 +11464,8 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
     try {
       const aim = g.aim === 'loot' ? 'loot' : 'deep';
       const st = (() => { try { const s = U().starts(); return s?.length ? s : [1]; } catch { return [1]; } })();
-      const from = g.from === 'auto' ? null : st.includes(+g.from || 1) ? +g.from || 1 : 1; // the same fallback the real send uses
-      const r = await ugPickAuto(0, new Set(), aim, from || Infinity); // beta.114: same choice as the real send
+      const from = g.from === 'auto' || g.from === 'plan' ? null : st.includes(+g.from || 1) ? +g.from || 1 : 1; // the same fallback the real send uses
+      const r = g.from === 'plan' ? await ugPickPlan(0, new Set(), aim) : await ugPickAuto(0, new Set(), aim, from || Infinity); // beta.114: same choice as the real send
       g.preview = !r || r.error ? { error: r?.error || 'no team found', at: Date.now() } : { at: Date.now(), guide: r.guide || 0, from: r.from, floors: r.floors, low: r.low, cleared: r.cleared, value: r.value, risky: !!r.risky, w10: r.w10 ?? null, why: r.why || null, runs: r.runs || null, theme: r.theme, team: r.uids.map((u) => name(E.read('Game.getMon', {}, u)?.id)) };
     } catch (e) { g.preview = { error: e?.message || String(e), at: Date.now() }; } finally { pvBusy = false; ugBusy = false; ugStatus = keepStatus; Plan.save(); }
     return g.preview;
@@ -16303,7 +16324,7 @@ const Remote = (() => {
     },
     'goal.ug': (a) => {
       const g = Plan.goals.find((x) => x.id === a.id && x.type === 'under'); if (!g) throw new Error('no Underground task');
-      if (a.from != null) g.from = a.from === 'auto' ? 'auto' : Math.max(1, +a.from || 1);
+      if (a.from != null) g.from = ['auto', 'plan'].includes(a.from) ? a.from : Math.max(1, +a.from || 1);
       if (a.aim != null) g.aim = a.aim === 'loot' ? 'loot' : 'deep';
       Plan.save(); Log.add(`Underground (phone): ${Plan.label(g)}`); return 'saved';
     },
