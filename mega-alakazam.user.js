@@ -4321,7 +4321,7 @@ const NeedCard = (() => {
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
   return `<select class="sel" data-act="${actFrom}"${d}><option value="plan" ${from === 'plan' ? 'selected' : ''}>Start floor: destryyy's plan</option><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start Floor: Best (Mega Tries Each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' && from !== 'plan' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
-    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
+    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: Deepest Floor</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
  * The options for one kind of goal (what used to sit under "Add a goal" on the Plan tab); the Tasks
