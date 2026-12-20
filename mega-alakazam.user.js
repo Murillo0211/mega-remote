@@ -3889,8 +3889,8 @@ Views.tplan = (w, esc) => {
   const perDay = Math.round((+C.WISH_RATE || 0.032) * (+C.BOARD_SHINY || 0.2) * 1440);
   const S = E.get('Game.S') || {}, wishes = Array.isArray(S.tradeWish) ? S.tradeWish : [];
   const left = [0, 1, 2].map((t) => Math.max(0, (+P.caps[t] || 0) - (+P.used[t] || 0)));
-  const acc = (t) => (P.acceptDay ? +P.acceptDay[t] || 0 : perDay * (+P.accept?.[t] || 0)), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : `about ${Math.round(n * 100) / 100} (1 every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days)`); // beta.93
-  const accRow = (n, t) => (P.newRule && t != null && !P.canGive?.[t] ? `no accepts yet: hold a shiny of this tier (game)` : n >= 1 ? `about ${Math.round(n * 10) / 10} accepts per Wish a day (game)` : `1 accept per Wish every ${Math.max(1, Math.round(1 / Math.max(n, 1e-6)))} days (game)`); // beta.130, 4.0.11, 4.0.12 shorter
+  const acc = (t) => (P.acceptDay ? +P.acceptDay[t] || 0 : perDay * (+P.accept?.[t] || 0)), accTxt = (n) => (n >= 1 ? `about ${Math.round(n * 10) / 10}` : (() => { const k = Math.max(1, Math.round(1 / Math.max(n, 1e-6))); return `about ${Math.round(n * 100) / 100} (1 every ${k === 1 ? 'day' : k + ' days'})`; })()); // beta.93
+  const accRow = (n, t) => (P.newRule && t != null && !P.canGive?.[t] ? `no accepts yet: hold a shiny of this tier (game)` : n >= 1 ? `about ${Math.round(n * 10) / 10} accepts per Wish a day (game)` : (() => { const k = Math.max(1, Math.round(1 / Math.max(n, 1e-6))); return k === 1 ? '1 accept per Wish every day (game)' : `1 accept per Wish every ${k} days (game)`; })()); // beta.130, 4.0.11, 4.0.12 shorter
   const row = (x, i) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(x.ask ?? x.root)}<div style="flex:1;min-width:0"><b>${esc(x.name)} ✨</b> <span class="dim">· ${T[x.tier] || '?'}${x.form ? ' · form' : ''}${x.wants.some((n) => nn2(n) !== nn2(x.name)) ? ` · for ${esc(x.wants.filter((n) => nn2(n) !== nn2(x.name)).slice(0, 3).join(', '))}` : ''}</span><div class="dim" style="font-size:var(--t-s)">${esc(x.why.slice(0, 3).join(' · '))}</div></div></div>`;
   const nn2 = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   // 4.0.11: the market mood (game v0.6.281 WorldTrade.moodLevel / mood / speed), now and the next Busy and Rush hours
@@ -11418,8 +11418,11 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
             } else {
               const th = u.theme(bay), team = bk.uids.map((x) => E.read('Game.getMon', null, x));
               ugStatus = `playing your booked team (${bk.label}) ${CONFIRM_RUNS} times…`;
-              const d = await depth(team, th, 1, CONFIRM_RUNS);
-              pl = { sig, uids: bk.uids.slice(), guide: 0, floors: Math.round(d.med ?? d.deep), low: Math.round(d.deep), cleared: Math.round(d.cleared), value: Math.round(d.value), w10: d.w10 != null ? Math.round(d.w10) : null, p05: d.p05 != null ? Math.round(d.p05) : null, runs: d.runs, from: 1, theme: th ? themeName(th) : bk.theme, booked: 1 };
+              let d = await depth(team, th, 1, CONFIRM_RUNS), st = 1, why;
+              // 4.0.16 (UI Reviewer): destryyy's plan counts for a booked team too - fall from floor 1, then its start floor
+              if (plan) { const fall = Math.round(d.med ?? d.deep); st = planStart(fall); why = `destryyy's plan: falls about floor ${fall} from floor 1, so start ${st}`;
+                if (st !== 1) { ugStatus = `destryyy's plan: playing your booked team (${bk.label}) from floor ${st} ${CONFIRM_RUNS} times…`; d = await depth(team, th, st, CONFIRM_RUNS); } }
+              pl = { sig, uids: bk.uids.slice(), guide: 0, floors: Math.round(d.med ?? d.deep), low: Math.round(d.deep), cleared: Math.round(d.cleared), value: Math.round(d.value), w10: d.w10 != null ? Math.round(d.w10) : null, p05: d.p05 != null ? Math.round(d.p05) : null, runs: d.runs, from: st, theme: th ? themeName(th) : bk.theme, booked: 1, ...(why ? { why } : {}) };
               ugPlans[bay] = pl;
             }
           }
