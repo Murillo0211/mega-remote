@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.17
+// @version      4.0.18
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.17';
+const VERSION = '4.0.18';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -3883,6 +3883,52 @@ const TradePlan = (() => {
   return { build, apply, auto, setAuto, TIER, root, reset() { cache = null; } };
 })();
 
+// 4.0.18 (Jimmy Dec 19 10:45 PM PT, game v0.6.29): when each offer you posted will be taken. The game rolls a shiny
+// offer on a fixed walk (its Qe): first wait t0, then a tick every tx minutes, each tick divided by WorldTrade.speed at
+// that moment (fixed per hour); tick k is taken when ie(id:k) < max(tp, tf x tr^k), x ta after the target time tt; a
+// "sure" offer is taken at the target; past expires - 5 min it comes back. Everything is stored on the offer when it is
+// posted, so Mega walks a copy ahead with the game's own speed(): exact unless the game's CONFIG changes. Normal offers
+// carry their ready time from the post; offers from before v0.6.29 keep the old rule (roll < min(0.95, ask x mood)).
+// A shiny taken on the trade day it was posted still needs room in that tier's daily limit (the game's shinyLeft), or
+// it comes back.
+const OfferRoll = (() => {
+  const ie = (str) => { let n = 2166136261; for (const ch of String(str)) n = Math.imul(n ^ ch.charCodeAt(0), 16777619); n ^= n >>> 15; n = Math.imul(n, 2246822507); n ^= n >>> 13; return (n >>> 0) / 4294967296; };
+  function walk(t, WT) {
+    const g = t.expires - 5 * 6e4; let A = t.at;
+    for (let k = 0; k < 1000; k++) {
+      A += ((k === 0 && t.t0) || t.tx) * 6e4 / (WT.speed(A) || 1);
+      const tt = t.tt ? t.at + t.tt * 6e4 : Infinity;
+      if (t.sure && A > Math.min(tt, g)) return { at: Math.round(Math.min(tt, g)), taken: true };
+      if (A > g) return { taken: false };
+      if (ie(`${t.id}:${k}`) < Math.max(t.tp, (t.tf ?? t.tp) * (t.tr ?? 0) ** k) * (A > tt ? t.ta ?? 1 : 1)) return { at: Math.round(A), taken: true };
+    }
+    return { taken: false };
+  }
+  function one(t, WT) {
+    if (t.no === true) return { taken: false };
+    if (t.ready) return { at: t.ready, taken: t.no == null && t.ask != null ? t.roll < Math.min(0.95, t.ask * WT.mood(t.ready)) : true };
+    if (t.tx && t.at) return walk(t, WT);
+    return { taken: false };
+  }
+  function list() {
+    const E = Engine, S = E.get('Game.S') || {}, WT = E.get('WorldTrade');
+    if (!WT || typeof WT.speed !== 'function') return null;
+    const offers = [S.tradeOut?.world ? S.tradeOut : null, ...(Array.isArray(S.worldOuts) ? S.worldOuts : [])].filter((t) => t && t.mon);
+    const reset = +(() => { try { return E.call('Raids.nextDay'); } catch { return 0; } })() || Infinity;
+    const today = (() => { try { return WT.day()?.d; } catch { return null; } })();
+    const rows = offers.map((t) => ({ t, ...one(t, WT) }));
+    const left = {};
+    for (const r of rows.filter((x) => x.taken && x.t.mon.shiny).sort((a, b) => a.at - b.at)) {
+      if (!(r.t.day && r.t.day === today && r.at < reset)) continue;
+      let tier = 0; try { tier = WT.tier(r.t.mon.id); } catch (__e) { __h('offerroll:tier', __e); }
+      if (left[tier] == null) { try { left[tier] = +WT.shinyLeft(r.t.mon.id) || 0; } catch { left[tier] = 1; } }
+      if (left[tier] <= 0) { r.capped = true; r.tier = tier; } else left[tier]--;
+    }
+    return rows;
+  }
+  return { list, ie, one };
+})();
+
 Views.tplan = (w, esc) => {
   if (!w.ok) return '<div class="note">Waiting for the game engine.</div>';
   const E = Engine, P = TradePlan.build(), C = E.get('CONFIG')?.WORLD_TRADE || {}, D = E.get('Game.DEX') || {};
@@ -3906,6 +3952,12 @@ Views.tplan = (w, esc) => {
     <div class="row"><span class="k">Left today</span><span class="v">Common ${left[0]} of ${P.caps[0]} · Uncommon ${left[1]} of ${P.caps[1]} · Rare ${left[2]} of ${P.caps[2]}</span></div>
     <div class="row"><span class="k">Your Wishes</span><span class="v">${wishes.length ? wishes.map((x) => `${esc(D[x.id]?.name || '#' + x.id)}${x.shiny ? ' ✨' : ''}`).join(', ') : 'none'}</span></div>${mktRows}
     <details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">How the game does it: the daily limit counts the shinies you receive, by the tier of the species you get, and every stage has its own tier - so each family is asked for at its cheapest stage (Inkay is uncommon, Malamar rare). A shiny Wish comes up as a shiny offer about ${perDay} times a day, and ${accTxt(Math.max(acc(0), acc(1), acc(2)))} of them you can accept today (common ${Math.round(acc(0) * 100) / 100}, uncommon ${Math.round(acc(1) * 100) / 100}, rare ${Math.round(acc(2) * 100) / 100} a day): a shiny offer asks for one of your shinies back, and ${P.newRule ? `it asks for one you hold ${Math.round((P.accept[0] || 0) * 1000) / 10}% / ${Math.round((P.accept[1] || 0) * 1000) / 10}% / ${Math.round((P.accept[2] || 0) * 1000) / 10}% of the time (common / uncommon / rare) in a Steady hour, ×0.3 Quiet, ×2 Busy, ×3 Rush (the game's SHINY_ACCEPT 10% × your share of that tier caught shiny, at least 15%)` : `only 1% to 3% of them ask for one you hold (the game's SHINY_ACCEPT: 3% while you have none of that tier, sliding to 1% as you collect it)`}. Since game v0.6.26 a Wish can be a form (Frost Rotom, Zen Mode Darmanitan). Legendaries, mythicals and Megas never come from trades. Accepting stays your tap in the game's Trades screen, because it gives a Pokémon away.</div></details></div>`;
+  // 4.0.18: Your Offers - when each posted offer is taken (game v0.6.29's offer roll, walked ahead)
+  { const R = OfferRoll.list(), DEM = ['No Demand', 'Low Demand', 'In Demand', 'High Demand'], TN = ['Common', 'Uncommon', 'Rare'];
+    const want = (t) => { const id = t.want === 0 ? t.anyId : t.want; return id ? esc(D[id]?.name || '#' + id) : 'Anything'; };
+    if (R) h += `<div class="card"><h3>Your Offers</h3>${R.length ? R.map((r) => { const t = r.t, now = Date.now();
+      const when = r.capped ? `Comes back ${hhmm(r.at)} · ${TN[r.tier] || ''} limit used today` : r.taken ? (r.at <= now ? `Taken ${hhmm(r.at)}` : `<b>Taken around ${hhmm(r.at)}</b>`) : `Won't be taken · back ${hhmm(t.expires)}`;
+      return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">${sp(t.mon.id)}<div style="flex:1;min-width:0"><b>${esc(D[t.mon.id]?.name || '#' + t.mon.id)}${t.mon.shiny ? ' ✨' : ''}</b> <span class="dim">· for ${want(t)}${t.dem != null ? ' · ' + DEM[t.dem] : ''}</span><div style="font-size:var(--t-s)">${when}</div></div></div>`; }).join('') + `<div class="dim" style="font-size:var(--t-xs);margin-top:6px">game's offer roll · exact</div>` : '<div class="note">No offers posted.</div>'}</div>`; }
   const applied = JSON.stringify(wishes.map((x) => +x.id + (x.shiny ? 's' : ''))) === JSON.stringify(P.wishes.map((x) => x.ask + 's'));
   h += `<div class="card"><h3>Best Wishes Right Now</h3>
     <div class="dim" style="font-size:var(--t-s)">One Wish per shiny you can take a day: 1 rare, 2 uncommon, 2 common. The rest of the common limit is for random shiny offers.</div>
@@ -4269,7 +4321,7 @@ const NeedCard = (() => {
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
   return `<select class="sel" data-act="${actFrom}"${d}><option value="plan" ${from === 'plan' ? 'selected' : ''}>Start floor: destryyy's plan</option><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start Floor: Best (Mega Tries Each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' && from !== 'plan' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
-    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
+    + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: Deepest Floor</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
  * The options for one kind of goal (what used to sit under "Add a goal" on the Plan tab); the Tasks
@@ -17905,7 +17957,7 @@ const RaidGoal = (() => {
   return { raid, plan, isPlan, hasPlan, stage, fit, todayLine, test, odds, pace, chance, info, card, planBlock, xpLeft, rate, when: whenTxt };
 })();
 
-window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AxMoves, StopTimes, LapModel, lapRule, phaseShare, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
+window.__MEGA = { VERSION, NoGame, Journey, Stuck, RaidGoal, EliteBoard, AxMoves, StopTimes, LapModel, lapRule, phaseShare, AX_GUIDES, Geodes, awayTxt, Sub, ElitePrep, DcCycle, DayCare, CarryEng, TraineePins, AxsiomRule, Predict, MegaRaidHunt: () => MegaRaidHunt, Misses, LmrNext, Updater, UgLoot, TradePlan, OfferRoll, SheetMaker, CandyUp, GameMode, Engine, GameSim, Lab, TierList, EliteSim, EliteInfo, GemFocus, MoveTune, TopBar, Berries, EggPredict, Risk, LeagueInfo, XpChap, TradePick, Blackbox, World, Views, Recorder, Analyse, Sim, Legends, Plan, GoalTypes, Log, Health, Notify, Casing, UI, Decisions, GameGuard, GymPlan, Buddy, BossLog,
   // proves the whole path: a silent catch, rewritten by the build, reaching Health
   healthProbe: () => { try { throw new Error('health probe'); } catch (__e) { __h('90-main:17', __e); } return Object.keys(Health.sites).some((k) => k.startsWith('90-main:')); } };
 // self-update: tell the copy that loaded us that we came up; after a healthy minute, clear the try count
