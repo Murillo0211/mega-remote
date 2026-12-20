@@ -13616,7 +13616,7 @@ const Plan = (() => {
     if (t === 'wboss' && st.goals.some((g) => g.type === 'wboss' && !g.done)) return false;
     if (t === 'story' && st.goals.some((g) => g.type === 'story' && g.region === data.region && !g.done)) return false;
     if (t === 'level' && data.forDex && st.goals.some((g) => g.type === 'level' && g.forDex === +data.forDex && !g.done)) return false;
-    const g = newGoal(t, t === 'legend' ? { foe: +data.foe } : t === 'under' ? { from: +data.from || 1 } : t === 'region' ? { reg: data.reg } : t === 'money' ? { target: Math.max(1, Math.round(+data.target || 0)) } : data);
+    const g = newGoal(t, t === 'legend' ? { foe: +data.foe } : t === 'under' ? { from: data.from === 'plan' || data.from === 'auto' ? data.from : +data.from || 1, ...(data.aim ? { aim: data.aim === 'loot' ? 'loot' : 'deep' } : {}) } : t === 'region' ? { reg: data.reg } : t === 'money' ? { target: Math.max(1, Math.round(+data.target || 0)) } : data);
     st.goals.push(g); save(); Log.add(`added to the plan: ${name(g)}`); return true;
   }
   function insertBefore(id, t, data) {
