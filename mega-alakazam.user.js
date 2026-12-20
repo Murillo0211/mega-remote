@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.16
+// @version      4.0.17
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.16';
+const VERSION = '4.0.17';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -380,7 +380,8 @@ const Engine = (() => {
     const missing = REQUIRED.filter((p) => get(p) === undefined);
     return { ready: ready(), missing, hook: window.__MEGA_HOOK || null };
   }
-  const sprite = (id) => (window.CDN || 'https://pokecatch-online.pages.dev/') + 'assets/pokemon/' + id + '.png';
+  const iconRev = () => { try { const r = get('ICON_REV'); return typeof r === 'string' ? r : ''; } catch { return ''; } }; // game v0.6.29: the game adds ICON_REV ("?i=1912") to its sprite URLs
+  const sprite = (id) => (window.CDN || 'https://pokecatch-online.pages.dev/') + 'assets/pokemon/' + id + '.png' + iconRev();
   // The wild Pokémon one route stop can spawn, the way the game builds it: zonePool(stop, chapter, true)
   // (passing only the areas array returns the whole chapter's table, which is wrong per stop).
   // Normalised to {id, pct (share among the active ones; for an inactive one, its share once active), on (active right now), when, min, max}.
@@ -3067,7 +3068,7 @@ const Casing = (() => {
       if (/\d/.test(w) || /[A-Z].*[A-Z]/.test(w) || /^[A-Z]/.test(w) && w.length > 1 && w !== w[0] + w.slice(1).toLowerCase()) return w; // KO, Lv, Ch51, XP…
       if (/^(h|min|s|ms|d)$/.test(w) && /\d\s*$/.test(all.slice(0, off))) return w; // beta.97: units after a number stay lowercase (2 h 5 min)
       if (/^[A-Z]$/.test(w)) return w; // a capital letter on its own is meant ("Tier A"); the article is written lowercase
-      if (/^destryyy/.test(w)) return w; // 4.0.16: the guide author's handle stays as he writes it ("destryyy's plan")
+      if (/^destryyy/.test(w)) return w; // 4.0.16: the guide author's handle stays as written ("destryyy's plan")
       if (w === 'unranked') return w; // 4.0.12 (UI Reviewer): "Mega Evolve Blastoise unranked Lv 100", like the rank badge it stands for
       if (!start && SMALL.has(w.toLowerCase())) return w.toLowerCase();
       return w[0].toUpperCase() + w.slice(1);
@@ -4267,7 +4268,7 @@ const NeedCard = (() => {
 // Underground settings: where a run starts and what it's after (used on the add form and on the goal itself)
 function ugSelects(from, aim, starts, actFrom, actAim, id = '') {
   const d = id ? ` data-id="${id}"` : '';
-  return `<select class="sel" data-act="${actFrom}"${d}><option value="plan" ${from === 'plan' ? 'selected' : ''}>Start floor: destryyy's plan</option><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start floor: best (Mega tries each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' && from !== 'plan' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
+  return `<select class="sel" data-act="${actFrom}"${d}><option value="plan" ${from === 'plan' ? 'selected' : ''}>Start floor: destryyy's plan</option><option value="auto" ${from === 'auto' ? 'selected' : ''}>Start Floor: Best (Mega Tries Each)</option>${starts.map((f) => `<option value="${f}" ${+from === f && from !== 'auto' && from !== 'plan' ? 'selected' : ''}>Start floor: up to ${f}</option>`).join('')}</select>`
     + `<select class="sel" data-act="${actAim}"${d}><option value="deep" ${aim !== 'loot' ? 'selected' : ''}>Aim: deepest floor (highest floor reached)</option><option value="loot" ${aim === 'loot' ? 'selected' : ''}>Aim: most loot this run</option></select>`;
 }
 /* ---------------------------------------------------------------------------------------------
@@ -11443,7 +11444,7 @@ Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, set
           if (res?.error) { Log.add(`Underground bay ${bay + 1}: the game said "${res.error}"`); delete ugPlans[bay]; ugStatus = 'could not send: ' + res.error; return; }
           try { E.call('Game.save'); } catch (__e) { __h('70-plan-04-underground:242', __e); }
           try { E.call('App.refresh'); } catch (__e) { __h('70-plan-04-underground:243', __e); }
-          Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (1 in 4 does worse; ${pl.cleared}+ floors cleared, about ${(+pl.value || 0).toLocaleString()} Shards' worth of loot)${pl.risky ? ` · Risky · worst 1 in 10: floor ${pl.w10} vs expected ${pl.floors}` : ''}${pl.why ? ` · Starts at floor ${pl.from} · ${pl.why}` : ''} · game engine, ${pl.runs || 20} runs`);
+          Log.add(`Underground bay ${bay + 1} (${pl.theme}): sent ${who}${pl.guide ? ` (${pl.guide} of them from the Discord guide's picks)` : ''} from floor ${pl.from} - about floor ${pl.floors}, floor ${pl.low ?? pl.floors} on a bad run (1 in 4 does worse; ${pl.cleared}+ floors cleared, about ${(+pl.value || 0).toLocaleString()} Shards' worth of loot)${pl.risky ? ` · Risky · worst 1 in 10: floor ${pl.w10} vs expected ${pl.floors}` : ''}${pl.why ? (/^destryyy/.test(pl.why) ? ` · ${pl.why}` : ` · Starts at floor ${pl.from} · ${pl.why}`) : ''} · game engine, ${pl.runs || 20} runs`);
           g.lastSend = { at: Date.now(), from: pl.from, floors: pl.floors, low: pl.low, cleared: pl.cleared, value: pl.value, risky: !!pl.risky, w10: pl.w10 ?? null, p05: pl.p05 ?? null, why: pl.why || null, theme: pl.theme, runs: pl.runs || null };
           (g.bays ||= {})[bay] = { ...g.lastSend, uids: pl.uids.slice() }; Plan.save(); // the Underground card on Now shows it per bay
           if (pl.booked) { saveBook(null); Log.add('Underground: your booked team is on its way'); }
@@ -16293,7 +16294,7 @@ const Remote = (() => {
     const ids = new Set([...(trades?.t || []).flatMap((x) => [x[0], x[5]]), ...(idle?.u || []).map((x) => x[0]), ...goals.map((g) => g.sp)].filter(Boolean));
     const nm = Object.fromEntries([...ids].map((id) => [id, D[id]?.name || '#' + id]));
     return {
-      v: 1, at: Date.now(), ver: VERSION, stat: UI.statusFor(), run: Plan.running, top: Casing.names(Plan.top || ''),
+      v: 1, at: Date.now(), ver: VERSION, ir: (() => { try { const r = E.get('ICON_REV'); return typeof r === 'string' ? r : ''; } catch { return ''; } })(), stat: UI.statusFor(), run: Plan.running, top: Casing.names(Plan.top || ''),
       nm, goals, idle, lmrNext: (() => { try { return LmrNext.state(); } catch { return null; } })(), gemReady: (() => { try { return GemFocus.readyCount(); } catch { return 0; } })(), money: History.homeMoney(), trades,
       set: { berries: Berries.on, idle: Plan.idleOn, alerts: !!Notify.cfg.on },
       myTrade: (() => { try { return Trades.myOffer(); } catch { return null; } })(),
