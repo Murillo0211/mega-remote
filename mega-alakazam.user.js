@@ -3919,7 +3919,7 @@ const OfferRoll = (() => {
     const rows = offers.map((t) => ({ t, ...one(t, WT) }));
     const left = {};
     for (const r of rows.filter((x) => x.taken && x.t.mon.shiny).sort((a, b) => a.at - b.at)) {
-      if (!(r.t.day && r.t.day === today && r.at < reset)) continue;
+      if (!((r.t.day || today) === today && r.at < reset)) continue; // the game: an offer with no day counts as today's
       let tier = 0; try { tier = WT.tier(r.t.mon.id); } catch (__e) { __h('offerroll:tier', __e); }
       if (left[tier] == null) { try { left[tier] = +WT.shinyLeft(r.t.mon.id) || 0; } catch { left[tier] = 1; } }
       if (left[tier] <= 0) { r.capped = true; r.tier = tier; } else left[tier]--;
