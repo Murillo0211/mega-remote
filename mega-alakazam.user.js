@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Alakazam
 // @namespace    jimmy.pokecatch.mega
-// @version      4.0.14
+// @version      4.0.15
 // @description  The Poke'Catch helper, rebuilt on the game's own engine. Every number comes from the game itself.
 // @match        https://pokecatch-online.app/*
 // @match        https://www.pokecatch-online.app/*
@@ -20,7 +20,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '4.0.14';
+const VERSION = '4.0.15';
 // every "catch (__e) { __h('00-header:24', __e); }" in Mega is built into a call to this (build.mjs): see Health in 01-health.js
 function __h(site, e) { try { Health.record(site, e); } catch (x) { /* Health not up yet */ } }
 // ---- self-update: a newer Mega that Mega downloaded from GitHub (Updater) runs instead of this copy ----
@@ -4308,7 +4308,7 @@ Views.planAdd = (w, ui, esc) => {
       return `<div style="margin-top:8px;font-size:var(--t-s)"><b>Today's pick</b> <span class="dim">(${pk.engine ? "game's engine" : "Mega's model"}: ${Math.round((pk.ko || 0) * 100)}% of tries end in a KO)</span>: ${esc(pk.mine.map((u) => nm0(Engine.read('Game.getMon', {}, u)?.id)).join(' & '))}</div>`
         + pk.helpers.map((x) => `<div style="font-size:var(--t-s)">Helper: <b>${esc(x.name)}</b> ${x.friend ? `<span class="ok">friend${x.today ? ' · fought today\'s boss' : ''}</span>` : '<span class="dim">game trainer</span>'} · ${RKT(esc(x.mons.map((m) => `${nm0(m[0])}${m[3] ? ' ✨' : ''}${m[2] ? ` Rank ${m[2]}` : ''} Lv ${m[1]}`).join(', ')))}</div>`).join('')
         + (pk.offered ? `<div class="dim" style="font-size:var(--t-xs)">Looked at ${pk.offered.friends} friend${pk.offered.friends === 1 ? '' : 's'}${pk.offered.today ? ` (${pk.offered.today} fought today's boss)` : ''} and ${pk.offered.trainers} game trainer${pk.offered.trainers === 1 ? '' : 's'}. Re-pick Team on the Queue row picks again.</div>` : ''); } catch (__e) { __h('raid:pickline', __e); return ''; } })()}
-    <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the 2 helpers whose Pokémon do best (your friends and the game's trainers, as the game's helper window lists them; a friend brings the 2 it last used on a Shiny Raid), starts it, and lets the game retry until you win. Uses the daily reroll only when today's boss is a shiny you already own (or clearly weak) and another region's boss would be better.</div></div>`;
+    <div class="note dim">Plays today's Shiny Raid once it's drawn: picks your 2 best against the boss and the 2 helpers whose Pokémon do best (your friends and the game's trainers, as the game's helper window lists them; a friend brings the 2 it last used on a Shiny Raid), starts it, and lets the game retry until you win. Uses the daily reroll when today's boss isn't on a tier list (or is a shiny you own) and another region's boss is on one.</div></div>`;
   } else if (ui.addType === 'mdrop') {
     // 4.0.0-beta.6 (Jimmy: "show me if I have the Normal version, shiny version or both"): each stone says which copies
     // you have; and once the task is in your queue the checkmarks edit it (they were locked before)
@@ -6006,15 +6006,25 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-s)} td,th{padding:4p
     const cur = act.find((g) => GoalTypes[g.type]?.uses === 'screen' && Plan.live(g.id)?.state === 'running') || act.find((g) => GoalTypes[g.type]?.uses === 'screen') || act[0] || null, L = cur ? Plan.live(cur.id) : null;
     const ng = NoGame.on(); // beta.124: nothing to run, count or alert about until a game exists
     const word = !w.ok ? 'WAITING · game engine' : ng ? 'NO GAME YET' : Plan.running ? 'RUNNING · Mega is working' : 'PAUSED · Mega is stopped';
-    const net = Number.isFinite(money) && session.money != null ? money - session.money : null;
+    // 4.0.15: money earned on this task (the game's income counters stats.earned + stats.moneyIn), not the balance since
+    // Mega started - spending (gems, shop) no longer shows as a loss here
+    const inc = (() => { const st0 = S?.stats || {}; const v = (+st0.earned || 0) + (+st0.moneyIn || 0); return Number.isFinite(v) ? v : null; })();
     let dex = '—'; try { const d = S?.dex || {}, all = Object.keys(Engine.get('Game.DEX') || {}).filter((k) => +k > 0 && +k < 10000).length; const c = Object.entries(d).filter(([k, x]) => +k > 0 && +k < 10000 && x?.caught).length; if (all) dex = `${c} of ${all}`; } catch (__e) { __h('60-ui:483', __e); }
     // how long the task on the screen has been running (2.13.10 - kept across reloads; starts over when the task changes)
-    let since = null;
+    let since = null, curInc0 = null;
     if (cur && Plan.running) {
       let r = null; try { r = JSON.parse(localStorage.getItem('mega-cur-task') || 'null'); } catch (__e) { __h('60-ui:487', __e); }
-      if (!r || r.id !== cur.id) { r = { id: cur.id, at: Date.now() }; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:488', __e); } }
-      since = r.at;
+      const seq = Plan.fightSeq;
+      if (!r || r.id !== cur.id) {
+        // 4.0.15: back to the task it was on, and nothing fought in between (a parked task took the screen for a tick): keep its time
+        if (r?.prev && r.prev.id === cur.id && r.prev.seq === seq) r = { id: cur.id, at: r.prev.at, inc0: r.prev.inc0 };
+        else r = { id: cur.id, at: Date.now(), inc0: inc, prev: r ? { id: r.id, at: r.at, inc0: r.inc0, seq } : null };
+        try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:488', __e); }
+      }
+      if (r.inc0 == null && inc != null || (inc != null && inc < r.inc0)) { r.inc0 = inc; try { localStorage.setItem('mega-cur-task', JSON.stringify(r)); } catch (__e) { __h('60-ui:488b', __e); } }
+      since = r.at; curInc0 = r.inc0;
     }
+    const net = inc != null && curInc0 != null ? inc - curInc0 : null;
     const t = since ? Math.floor((Date.now() - since) / 60000) : null, tm = t == null ? '—' : t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ''}`;
     return `<div class="stat"><div class="live"><i class="sdot ${!w.ok ? 'err' : Plan.running ? '' : 'off'}"></i>${word}</div>
       <b>${esc(ng ? 'No game yet' : cur ? Plan.label(cur) : Plan.running ? (Plan.top || 'Nothing to do - leveling while idle') : 'Ready - press Start')}</b>
@@ -6607,7 +6617,9 @@ Views.blocs = (esc) => {
     const weekend = [0, 6].includes(new Date().getDay());
     h += `<div class="card"><h3>Pokéblock Boss</h3>
       <div class="row"><span class="k">Today</span><span class="v">${day ? `${nm(day.boss)} · ${day.taste === 'all' || (BB.isMulti && BB.isMulti(day.taste)) ? 'every colour (weekend)' : `${chip(day.taste)}${COLOUR[day.taste] || day.taste} day`}` : '<span class="dim">not loaded yet</span>'}</span></div>
-      <div class="row"><span class="k">Status</span><span class="v">${why === 'played' ? '<span class="ok">✔ done today</span>' : why === 'locked' ? 'locked (beat the Unova League)' : Plan.hasType('bloc') ? 'Mega attacks it after the daily reset' : 'not in your queue'}</span></div>
+      <div class="row"><span class="k">Status</span><span class="v">${(() => { let run = 0, per = 1; try { run = +BB.runsToday() || 0; per = +BB.perDay() || 1; } catch (__e) { __h('63-blocview:runs', __e); } const rt = per > 1 ? ` (${Math.min(run, per)} of ${per} runs)` : '';
+        return why === 'played' ? `<span class="ok">✔ done today${rt}</span>` : why === 'locked' ? 'locked (beat the Unova League)' : Plan.hasType('bloc') ? (run ? `${run} of ${per} runs done` : 'Mega attacks it after the daily reset') : 'not in your queue'; })()}</span></div>
+      ${(() => { if (why === 'played' || why === 'locked' || !day) return ''; let f = null; try { f = GoalTypes.bloc.fcText(GoalTypes.bloc.forecast()); } catch (__e) { __h('63-blocview:fc', __e); } return f ? `<div class="row"><span class="k">Next run</span><span class="v ${f.ok ? 'ok' : 'warn'}">${esc(f.line)}</span></div>` : ''; })()}
       ${last ? `<div class="row"><span class="k">Last attack</span><span class="v">reached ${(() => { try { return esc(BB.stepName(last.step, last.taste)); } catch { return 'step ' + last.step; } })()} · ${last.got} Pokéblocks${last.rb ? ` + ${last.rb} Rainbow` : ''}</span></div>` : ''}
       <div class="row"><span class="k">Your record</span><span class="v">${(() => { try { const b = BB.best(); return b >= 0 ? esc(BB.stepName(b)) : '—'; } catch { return '—'; } })()}</span></div>
       ${weekend ? '' : '<div class="dim" style="font-size:var(--t-s);margin-top:4px">Saturday and Sunday: Pokéblocks of every colour and 5 Rainbows.</div>'}</div>`;
@@ -10410,6 +10422,7 @@ const GoalKit = (() => {
   const owned = () => { const c = careSet(); return (E.read('Game.ownedMons', []) || []).filter((m) => m && !c.has(m.uid)); };
   const here = () => { if (ALL) { const u = E.read('Game.underMons', []) || [], o = owned(), seen = new Set(o.map((m) => m.uid)); return [...o, ...u.filter((m) => !seen.has(m.uid))]; } const a = awayNow(); return owned().filter((m) => !a.has(m.uid)); };
   async function withAll(fn) { ALL = true; try { return await fn(); } finally { ALL = false; } }
+  function withAllSync(fn) { ALL = true; try { return fn(); } finally { ALL = false; } }
   const allOn = () => ALL;
 
   // ---- the dailies' gate (2.18.0, Jimmy 2026-11-25) ------------------------------------------------------
@@ -10418,27 +10431,33 @@ const GoalKit = (() => {
   // it waits for the ones it wants to come back - never later than SAFE before the next reset.
   const SAFE = 3 * 3600_000;
   // score(): { v (higher = better), uids (the team), text } · close(home, full): good enough to go now
-  async function gate(g, key, score, close) {
+  // opts (4.0.15, Pokéblock Boss): tag = a key per run of the day; critical(home, full) = waiting is worth it right up
+  // to critSafe before the reset (an instant daily, e.g. Rank V and its Rainbow Pokéblocks only with the Underground teams)
+  async function gate(g, key, score, close, opts = {}) {
     const R = E.get('Raids'); let day = null, reset = 0; try { day = R.dateKey(); reset = +R.nextDay(); } catch (__e) { __h('70-plan-00-core:194', __e); }
     if (key === 'tower') { try { day = 'w' + E.get('Tower').weekKey(); reset = +E.get('Tower').weekEnds(); } catch (__e) { __h('70-plan-00-core:195', __e); } }
+    if (opts.tag) day = `${day}${opts.tag}`;
     const G = (g.gate && g.gate.day === day) ? g.gate : null;
     if (G?.go) return null;
-    const late = reset && Date.now() > reset - SAFE;
+    const lateBy = (ms) => !!reset && Date.now() > reset - ms, hardSafe = opts.critSafe || SAFE;
+    const late = lateBy(G?.critical ? hardSafe : SAFE);
     if (G && !late) {
       const away = awayNow(), want = (G.want || []).filter((u) => away.has(u));
       if (want.length) { lastAway = { away: awayInfo(want), alt: { kind: 'gate', key, home: G.home || null, full: G.full || null } }; }
       if (want.length) return `⏳ waiting for ${want.map((u) => name(E.read('Game.getMon', null, u)?.id ?? (E.read('Game.underMons', []) || []).find((m) => m.uid === u)?.id)).join(', ')} to come back from the Underground${G.back ? ` (${DexInfo.clock(G.back)})` : ''} - ${G.why}`;
       g.gate = { ...G, go: true }; Plan.save(); Log.add(`${key}: the Pokémon it waited for are back - starting`); return null;
     }
-    if (late || !awayNow().size) { g.gate = { day, go: true, why: late ? 'close to the reset' : 'nobody away' }; Plan.save(); if (late && G) Log.add(`${key}: starting with who's home - less than ${SAFE / 3600_000} h to the reset`); return null; }
+    if (lateBy(hardSafe) || !awayNow().size) { g.gate = { day, go: true, why: awayNow().size ? 'close to the reset' : 'nobody away' }; Plan.save(); if (late && G) Log.add(`${key}: starting with who's home - less than ${SAFE / 3600_000} h to the reset`); return null; }
     let home = null, full = null;
     try { home = await score(); full = await withAll(score); } catch (e) { Log.add(`${key}: gate check failed (${e?.message || e}) - starting`); }
+    const critical = !!(home && full && opts.critical && opts.critical(home, full));
+    if (!critical && late && !G) { g.gate = { day, go: true, why: 'close to the reset' }; Plan.save(); return null; }
     if (!home || !full || close(home, full)) { g.gate = { day, go: true, why: home && full ? `home ${home.text} vs ${full.text} with everyone` : '' }; Plan.save(); if (home && full) Log.add(`${key}: going now - ${home.text} with who's home vs ${full.text} with the Underground teams back`); return null; }
     const away = awayNow(), wantU = (full.uids || []).filter((u) => away.has(u));
     const slots = (() => { try { return U().slots() || []; } catch { return []; } })();
     const back = Math.max(0, ...slots.filter((b) => b && (b.team || []).some((u) => wantU.includes(u))).map((b) => +b.end || 0));
-    if (!wantU.length || (reset && back && back > reset - SAFE)) { g.gate = { day, go: true, why: 'they would be back too late' }; Plan.save(); Log.add(`${key}: going now with who's home (${home.text}) - the ones it wants are back too late`); return null; }
-    g.gate = { day, go: false, want: wantU, back, home: home.text, full: full.text, why: `${home.text} with who's home vs ${full.text} with them` }; Plan.save();
+    if (!wantU.length || (reset && back && back > reset - (critical ? hardSafe : SAFE))) { g.gate = { day, go: true, why: 'they would be back too late' }; Plan.save(); Log.add(`${key}: going now with who's home (${home.text}) - the ones it wants are back too late`); return null; }
+    g.gate = { day, go: false, critical, want: wantU, back, home: home.text, full: full.text, why: `${home.text} with who's home vs ${full.text} with them` }; Plan.save();
     lastAway = { away: awayInfo(wantU), alt: { kind: 'gate', key, home: home.text, full: full.text } };
     Log.add(`${key}: waiting for ${wantU.length} Pokémon from the Underground (${home.text} now vs ${full.text} with them)`);
     return `⏳ waiting for the Underground teams - ${g.gate.why}`;
@@ -10532,7 +10551,7 @@ const GoalKit = (() => {
   const putBack = (g) => GoalTypes.wild.finish(g);
 
 
-  return { wbZone, E, S, name, pending, holder, setTeam, simStale, resimIfStale, awayInfo, takeAway, owned, careSet, withAll, allOn, gate, fullTeam, dexHold, LEVEL_WORTH, autoTeam, levelFirst, safe, sideHas, sideOf, lvl, capOf, setChapterTeam, U, awayNow, here, power, poolAt, RD, bst, ownsShiny, want, hatchMissing, LZ, passTeam, bossBusy, bossTeam, goChapter, rebuild, putBack };
+  return { wbZone, E, S, name, pending, holder, setTeam, simStale, resimIfStale, awayInfo, takeAway, owned, careSet, withAll, withAllSync, allOn, gate, fullTeam, dexHold, LEVEL_WORTH, autoTeam, levelFirst, safe, sideHas, sideOf, lvl, capOf, setChapterTeam, U, awayNow, here, power, poolAt, RD, bst, ownsShiny, want, hatchMissing, LZ, passTeam, bossBusy, bossTeam, goChapter, rebuild, putBack };
 })();
 Object.assign(GoalTypes, { dexHold: GoalKit.dexHold, holder: GoalKit.holder, setTeam: GoalKit.setTeam, setChapterTeam: GoalKit.setChapterTeam, here: GoalKit.here, hatchMissing: GoalKit.hatchMissing });
 
@@ -12622,19 +12641,23 @@ const LapModel = (() => {
       let reg = r.drawn(); try { r.reveal(); } catch (__e) { __h('70-plan-13-raid:158', __e); }
       const day = r.dateKey(), lane = (() => { try { return r.lane() || []; } catch { return []; } })();
       const bossOf = (k) => lane.find((x) => x.key === k)?.boss;
-      // the reroll: once a day, only when today's boss is a shiny you own or clearly weak, and
-      // another region's boss would be better
+      // the reroll (4.0.15, Jimmy Dec 19 4:27 PM PT: "If the pokemon it draws isn't on the tier list, then redraw"):
+      // once a day, when today's boss is on none of the tier lists Mega carries (TierList.of: the boss or its family)
+      // or is a shiny you already own, and another region's boss today is on a list and not a shiny you own.
+      // The game's reroll is final and lands on a random other region.
       if (g.rerollDay !== day) {
         g.rerollDay = day; Plan.save();
+        const tl = (id) => { try { return TierList.of(+id); } catch { return null; } };
         const cur = bossOf(reg), others = lane.filter((x) => x.key !== reg && !x.won && x.boss);
-        const better = others.filter((x) => want(x.boss) > want(cur));
-        const weak = cur && others.length && bst(cur) < 0.85 * (others.reduce((t, x) => t + bst(x.boss), 0) / others.length);
+        const targets = others.filter((x) => tl(x.boss) && !ownsShiny(x.boss));
+        const off = cur && !tl(cur), owned = cur && ownsShiny(cur);
         const canR = (() => { try { return r.canReroll(); } catch { return false; } })();
-        if (cur && canR && better.length && (ownsShiny(cur) || weak)) {
+        const tag = (id) => { const t = tl(id); return t ? t.short : 'not on a tier list'; };
+        if (cur && canR && (off || owned) && targets.length) {
           const res = await r.reroll().catch((e) => ({ error: e?.message || e }));
           if (res?.error) Log.add(`Shiny Raid: reroll refused (${res.error})`);
-          else { const was = reg; reg = r.drawn(); Log.add(`Shiny Raid: rerolled ${name(cur)} (${was}${ownsShiny(cur) ? ', shiny already owned' : ', weak base stats'}) - now ${name(bossOf(reg))} (${reg})`); }
-        } else if (cur) Log.add(`Shiny Raid: today is ${name(cur)} (${reg})${ownsShiny(cur) ? ' - shiny already owned' : ''}${canR && (ownsShiny(cur) || weak) && !better.length ? ' - no better region to reroll into' : ''}${!canR ? '' : better.length ? '' : ' - keeping it'}`);
+          else { const was = reg; reg = r.drawn(); const nb = bossOf(reg); Log.add(`Shiny Raid: rerolled ${name(cur)} (${was} · ${off ? 'not on a tier list' : 'shiny owned'}) → ${name(nb)} (${reg} · ${nb ? tag(nb) : '?'}${nb && ownsShiny(nb) ? ' · shiny owned' : ''})`); }
+        } else if (cur) Log.add(`Shiny Raid: today is ${name(cur)} (${reg} · ${tag(cur)}${owned ? ' · shiny owned' : ''})${(off || owned) ? (!canR ? ' · reroll used' : ' · no tier-list boss in another region - keeping it') : ''}`);
       }
       const boss = bossOf(reg); if (!boss) return 'reading today\'s boss…';
       // the team: simulate real raid fights against today's boss (your best 2 + the best ally trainers)
@@ -13655,7 +13678,10 @@ const Plan = (() => {
       // a training task that takes the screen back from another task starts its "This run" tally over (3.0 beta, Jimmy
       // 2026-11-30: it didn't reset when the Axsiom Plan resumed after Battle XP)
       { const scr = runs.find((g) => type(g).uses === 'screen');
-        if (scr && lastScreen && scr.id !== lastScreen && scr.type === 'discord' && scr.run) { scr.run = null; save(); Log.add(`${name(scr)}: back on the screen - "This run" starts over`); }
+        // 4.0.15 (Game Reader, Dec 19): a parked Candy Factory took the screen for one tick on each retry and reset the tally
+        // every ~11 min - now it starts over only when the other task fought while it held the screen
+        if (scr && lastScreen && scr.id !== lastScreen) lostSeq.set(lastScreen, fightSeq);
+        if (scr && lastScreen && scr.id !== lastScreen && scr.type === 'discord' && scr.run && fightSeq > (lostSeq.get(scr.id) ?? -1)) { scr.run = null; save(); Log.add(`${name(scr)}: back on the screen - "This run" starts over`); }
         if (scr) lastScreen = scr.id; }
       const screenRuns = runs.some((g) => type(g).uses === 'screen');
       // a real goal wants the screen: end the idle job first (team, buddy, loop and chapter go back)
@@ -13715,6 +13741,7 @@ const Plan = (() => {
   const waitSince = new Map(); // goal id -> when it started waiting and why (for the "Started" alert)
   let lastScreen = null; // the goal that had the screen last tick
   const parked = new Map(); // goal id -> { until, why }: waiting for its Pokémon to come back, the next task runs meanwhile
+  let fightSeq = 0; const lostSeq = new Map(); // 4.0.15: fights seen so far; goal id -> fightSeq when it lost the screen
   // the card's numbers move (floor reached, who's back): re-read them from the game each time it's shown
   const refreshNeed = (n) => { if (!n?.away) return n; try { const left = n.away.filter((x) => (E.read('Game.underMons', []) || []).some((m) => m.uid === x.uid) || x.gone); return { ...n, away: GoalKit.awayInfo(left.map((x) => x.uid)) }; } catch { return n; } };
   const unpark = (id) => { parked.delete(id); };
@@ -13791,6 +13818,7 @@ const Plan = (() => {
     setTimeout(formGoals, 20_000); setInterval(storyGoal, 60_000); setTimeout(storyGoal, 25_000);
     if (timer) return;
     timer = setInterval(tick, 3000); setTimeout(tick, 1500);
+    Recorder.onFight(() => { fightSeq++; });
     Recorder.onFight((f) => { if (st.goals.some((g) => g.type === 'legend' && g.foe === f.foeId && !g.done)) Log.add(`${E.get('Game.DEX')?.[f.foeId]?.name} fight: ${f.outcome === 'ko' ? 'KO' : f.outcome}`); });
   }
   return {
@@ -13801,7 +13829,7 @@ const Plan = (() => {
     get idleOn() { return idleOn(); }, setIdle(v) { st.idleLevel = !!v; save(); if (!v && st.idle) idleStop('switched off'); },
     has: (foe) => st.goals.find((g) => g.type === 'legend' && g.foe === +foe && !g.done) || null,
     hasType: (t) => st.goals.find((g) => g.type === t && !g.done) || null,
-    unpark, goal: (id) => st.goals.find((g) => g.id === id) || null,
+    unpark, goal: (id) => st.goals.find((g) => g.id === id) || null, get fightSeq() { return fightSeq; },
   };
 })();
 
@@ -13818,7 +13846,11 @@ const Plan = (() => {
   // the daily reset is the Shiny Raid's (3 PM Pacific - midnight in France)
   const nextReset = () => { try { return DexInfo.clock(+E.get('Raids').nextDay()); } catch { return 'at the daily reset'; } };
   const val = (p) => (p ? p.step + (p.pct || 0) : -1);
-  function search(day) {
+  // 4.0.15 (Jimmy Dec 19 4:51 PM PT: "To make sure we always hit rank v at least. Since right now I'm bottlenecked with
+  // rainbow blocks"): Rank V is the step with the Rainbow Pokéblocks (3 on a one-colour day, the last of 5 on a weekend)
+  const rankV = (taste) => { try { const i = B().stepsOf(taste).findIndex((x) => x.r === 5); return i >= 0 ? i : 8; } catch { return 8; } };
+  const stepName = (st, taste) => { try { return B().stepName(st, taste); } catch { return 'step ' + st; } };
+  function search(day, opts = {}) {
     const BB = B(), away = GoalKit.awayNow();
     const size = +(E.get('CONFIG')?.BLOC_BOSS?.TEAM) || 10;
     const pool = GoalKit.here().filter((m) => m && !m.egg && !away.has(m.uid) && (() => { try { return BB.allowed(m); } catch { return false; } })());
@@ -13827,21 +13859,64 @@ const Plan = (() => {
     // each one alone: how much it does to today's boss
     const solo = pool.map((m) => ({ m, d: plan([m])?.dmg || 0 })).sort((a, b) => b.d - a.d);
     const cands = solo.slice(0, 40).map((x) => x.m);
-    let team = cands.slice(0, size), best = plan(team), tried = 1 + pool.length;
-    for (let pass = 0; pass < 3; pass++) {
-      let better = false;
-      for (let slot = 0; slot < team.length; slot++) {
-        for (const c of cands) {
-          if (team.includes(c)) continue;
-          const trial = team.slice(); trial[slot] = c;
-          const p = plan(trial); tried++;
-          if (val(p) > val(best) + 1e-6 || (val(p) === val(best) && (p?.dmg || 0) > (best?.dmg || 0))) { best = p; team = trial; better = true; }
+    let tried = 1 + pool.length;
+    const climb = (team0, passes) => {
+      let team = team0, best = plan(team); tried++;
+      for (let pass = 0; pass < passes; pass++) {
+        let better = false;
+        for (let slot = 0; slot < team.length; slot++) {
+          for (const c of cands) {
+            if (team.includes(c)) continue;
+            const trial = team.slice(); trial[slot] = c;
+            const p = plan(trial); tried++;
+            if (val(p) > val(best) + 1e-6 || (val(p) === val(best) && (p?.dmg || 0) > (best?.dmg || 0))) { best = p; team = trial; better = true; }
+          }
         }
+        if (!better) break;
       }
-      if (!better) break;
+      return { team, plan: best };
+    };
+    let r = climb(cands.slice(0, size), 3);
+    // short of Rank V: the fight is seeded by the team, so other teams of the same strength land differently -
+    // keep trying fresh starts from the strongest 25 (up to ~6,000 more plans, a few seconds) until one reaches it
+    const V = rankV(day.taste), top = cands.slice(0, 25);
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let k = 0; (r.plan?.step ?? -1) < V && k < 14 && top.length > size; k++) {
+      const start = top.slice().sort(() => rnd() - 0.5).slice(0, size);
+      const x = climb(start, 1);
+      if (val(x.plan) > val(r.plan)) r = x;
     }
-    return { team, plan: best, tried };
+    return { team: r.team, plan: r.plan, tried, V };
   }
+  // the next run's forecast for the Pokéblocks card and the Queue row, from the game's own fight plan; worked out again
+  // when the day, the run or who's away changes (or after 20 min)
+  let fc = null;
+  function forecast(force = false) {
+    const BB = B(); if (!BB) return null; if (force) fc = null;
+    let day = null, run = 0, per = 1; try { day = BB.today(); run = +BB.runsToday() || 0; per = +BB.perDay() || 1; } catch { return null; }
+    if (!day || run >= per) return null;
+    const key = `${day.day}|${day.boss}|${day.taste}|${run}|${[...GoalKit.awayNow()].sort().join()}`;
+    if (fc && fc.key === key && Date.now() - fc.at < 20 * 60_000) return fc;
+    const home = search(day); if (!home?.plan) return null;
+    let full = null; if (home.plan.step < home.V && GoalKit.awayNow().size) full = GoalKit.withAllSync ? GoalKit.withAllSync(() => search(day)) : null;
+    fc = { key, at: Date.now(), day, run, per, V: home.V, step: home.plan.step, rb: home.plan.rb || 0, got: home.plan.got || 0, tried: home.tried, full: full?.plan ? { step: full.plan.step, rb: full.plan.rb || 0 } : null };
+    return fc;
+  }
+  // which attack types hit today's boss hardest (the game's type chart): what helps when Rank V is out of reach
+  function needTypes(boss) {
+    try { const D = E.get('Game.DEX') || {}, TC = E.get('TYPE_CHART') || {}, bt = D[boss]?.types || [];
+      return Object.keys(TC).map((a) => [a, bt.reduce((x, d) => x * (TC[a]?.[d] ?? 1), 1)]).filter(([, x]) => x >= 2).sort((a, b) => b[1] - a[1]).map(([a]) => a[0].toUpperCase() + a.slice(1)).slice(0, 3);
+    } catch { return []; }
+  }
+  function fcText(f) {
+    if (!f) return null;
+    const ok = f.step >= f.V, runTxt = f.per > 1 ? `Run ${f.run + 1} of ${f.per}` : 'Today', all = (() => { try { return +B().rbMax(f.day) || 0; } catch { return 0; } })();
+    if (ok) return { ok, line: `${runTxt}: ${stepName(f.step, f.day.taste)} ✔ ${f.rb} Rainbow (game's fight plan)` };
+    const rbTxt = f.rb ? `${f.rb} of ${all} Rainbow` : 'no Rainbow', nt = needTypes(f.day.boss), viaUg = f.full && f.full.step >= f.V;
+    return { ok, line: `${runTxt}: ${stepName(f.step, f.day.taste)} ✗ ${rbTxt} · ${viaUg ? `waits for Underground teams: ${stepName(f.full.step, f.day.taste)} with them` : `needs stronger ${nt.length ? nt.join(' or ') : 'Rank V'} attackers vs ${name(f.day.boss)}`} (game's fight plan)` };
+  }
+
   const stepText = (p, day) => { try { return `${B().stepName(p.step, day.taste)} (${Math.round((p.pct || 0) * 100)}% of the next bar)`; } catch { return `step ${p.step}`; } };
   const bloc = {
     uses: 'background', daily: true,
@@ -13851,7 +13926,7 @@ const Plan = (() => {
       const BB = B(); if (!BB) return { state: 'wait', why: 'not in this game version' };
       let why = null; try { why = BB.why(); } catch { why = 'locked'; }
       if (why === 'locked') return { state: 'wait', why: 'opens after you beat the Unova League' };
-      if (why === 'played') { const l = (() => { try { return BB.last(); } catch { return null; } })(); return { state: 'wait', why: `done today${l ? ` · ${l.got} Pokéblocks${l.rb ? ` + ${l.rb} Rainbow` : ''}` : ''} · next ${nextReset()}` }; }
+      if (why === 'played') { const l = (() => { try { return BB.last(); } catch { return null; } })(), per = (() => { try { return +BB.perDay() || 1; } catch { return 1; } })(); return { state: 'wait', why: `done today${per > 1 ? ` (${per} of ${per} runs)` : ''}${l ? ` · last run ${l.got} Pokéblocks${l.rb ? ` + ${l.rb} Rainbow` : ''}` : ''} · next ${nextReset()}` }; }
       if (why === 'day' && Date.now() - dayAskAt > 5 * 60_000) { dayAskAt = Date.now(); try { BB.loadDay(); } catch (__e) { __h('70-plan-21-bloc:48', __e); } }
       if (why === 'day') return { state: 'wait', why: 'checking today\'s boss…' };
       return { state: 'ready', why: null };
@@ -13861,7 +13936,9 @@ const Plan = (() => {
       let day = null; try { day = BB.today() || await BB.loadDay(); } catch (__e) { __h('70-plan-21-bloc:54', __e); }
       if (!day) return 'waiting for today\'s boss';
       // the dailies' gate: the same step as with the Underground teams home, or wait for them (max 3 h before the reset)
-      { const w = await GoalKit.gate(g, 'Pokéblock Boss', async () => { const x = search(day); return x ? { v: val(x.plan), uids: x.team.map((m) => m.uid), text: `step ${Math.floor(val(x.plan))}` } : null; }, (h, f) => Math.floor(h.v) >= Math.floor(f.v)); if (w) return w; }
+      // 4.0.15: one gate per run of the day; when only the Underground teams reach Rank V, wait for them until 20 min before the reset
+      const run = (() => { try { return +BB.runsToday() || 0; } catch { return 0; } })(), V = rankV(day.taste);
+      { const w = await GoalKit.gate(g, 'Pokéblock Boss', async () => { const x = search(day); return x ? { v: val(x.plan), uids: x.team.map((m) => m.uid), text: stepName(x.plan.step, day.taste) } : null; }, (h, f) => Math.floor(h.v) >= Math.floor(f.v), { tag: run ? '#' + run : '', critical: (h, f) => Math.floor(h.v) < V && Math.floor(f.v) >= V, critSafe: 20 * 60_000 }); if (w) return w; }
       const r = search(day);
       if (!r || !r.team.length) return 'no Pokémon free to send';
       const uids = r.team.map((m) => m.uid);
@@ -13874,10 +13951,13 @@ const Plan = (() => {
       try { E.call('Game.save'); } catch (__e) { __h('70-plan-21-bloc:67', __e); } try { E.call('App.refresh'); } catch (__e) { __h('70-plan-21-bloc:67', __e); }
       const items = Object.entries(res.items || {}).map(([k, n]) => `${n} ${DexInfo.itemName(k)}`).join(', ');
       g.lastRun = { day: day.day, step: res.step, pct: res.pct, got: res.got, rb: res.rb, tried: r.tried }; Plan.save();
-      Log.add(`Pokéblock Boss (${name(day.boss)}, ${day.taste} day): ${r.tried} teams tried - reached ${stepText(res, day)}${res.record ? ' - new record!' : ''}: ${items || 'nothing'} · team ${r.team.map((m) => name(m.id)).join(', ')}`);
+      const vTxt = res.step >= V ? ' ✔ Rank V' : ` · short of Rank V${(() => { const nt = needTypes(day.boss); return nt.length ? ` (needs stronger ${nt.join(' or ')} attackers)` : ''; })()}`;
+      Log.add(`Pokéblock Boss (${name(day.boss)}, ${day.taste} day${run ? `, run ${run + 1}` : ''}): ${r.tried} teams tried - reached ${stepText(res, day)}${vTxt}${res.record ? ' - new record!' : ''}: ${items || 'nothing'} · team ${r.team.map((m) => name(m.id)).join(', ')}`);
+      fc = null;
       Notify.send('daily', `Pokéblock Boss: ${stepText(res, day)}`, items || 'no Pokéblocks');
-      return `attacked: ${stepText(res, day)} · ${items || 'nothing'}`;
+      return `attacked: ${stepText(res, day)}${vTxt} · ${items || 'nothing'}`;
     },
+    forecast, fcText,
   };
   Object.assign(GoalTypes, { bloc });
 })();
