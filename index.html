@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797740000">
+<meta name="kbuild" content="1797750000">
 <meta name="theme-color" content="#120f24">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -360,7 +360,7 @@ const Icons = (() => {
 
 'use strict';
 // ---- pairing (the link from Mega's "Send Setup Link to My Phone" alert) ----
-const SPRITE = (id) => `https://pokecatch-online.pages.dev/assets/pokemon/${id}.png`;
+const SPRITE = (id) => `https://pokecatch-online.pages.dev/assets/pokemon/${id}.png${typeof snap?.ir === 'string' ? snap.ir : ''}`; // game v0.6.29: ICON_REV from Mega, 1:1 with the game
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
