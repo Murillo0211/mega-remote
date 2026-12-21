@@ -72,3 +72,6 @@ details.how5{margin:6px 0 8px} details.how5 > summary{cursor:pointer;list-style:
 details.how5 > summary::before{content:'';display:inline-block;width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;margin:0 7px 1px 1px}
 details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :not(summary){margin-top:6px}
 .qhead h2{display:none!important}
+.dcr5{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;font-size:13px} .dcr5:first-of-type{border-top:0}
+R.th-b .btn.gold[disabled],R.th-b .btn.gold:disabled{background:var(--well);border-color:var(--line-2);color:var(--mute);opacity:1}
+.pri5{padding:6px 0;border-top:1px solid #222836;font-size:13px} details.pri5 > summary{cursor:pointer;list-style:none} details.pri5 > summary::-webkit-details-marker{display:none} details.pri5 > div{margin-top:4px;font-size:12px}

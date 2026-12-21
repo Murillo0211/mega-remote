@@ -62,7 +62,7 @@ fn = r'''  // 5.0 (look B): the Now tiles. Words only, no sentences; numbers fro
   const dur5 = (ms) => { const m0 = Math.max(0, Math.round(ms / 60000)); return m0 >= 2880 ? `${Math.floor(m0 / 1440)} days ${Math.floor((m0 % 1440) / 60)} h` : m0 >= 60 ? `${Math.floor(m0 / 60)} h${m0 % 60 ? ` ${m0 % 60} min` : ''}` : `${m0} min`; };
   function needs5(w) {
     const out = [];
-    try { const n = GemFocus.readyCount(); if (n) out.push(['Rank Up', n, 'rank']); } catch (__e) { __h('60-ui:n5a', __e); }
+    // Rank Up ready is not a Needs You item (it keeps its green count on the Rank Up tab; recommended on the batch 1 card)
     try { const n = (DayCare.info().eggs || []).filter((e) => e.ready).length; if (n) out.push(['Eggs', n, 'care']); } catch (__e) { __h('60-ui:n5b', __e); }
     try { const n = w.dailies?.underground?.finished || 0; if (n) out.push(['Underground', n, 'now']); } catch (__e) { __h('60-ui:n5c', __e); }
     try { const n = (Engine.get('LegendZones')?.leaguePending?.() || []).length; if (n) out.push(['League Gem', n, 'now']); } catch (__e) { __h('60-ui:n5d', __e); }
@@ -114,7 +114,7 @@ open(mega_out, 'w').write(m)
 m = open(mega_out).read()
 how = r'''  // 5.0 (Jimmy, Dec 20: "labels only, no explainer paragraphs"): a long plain paragraph (no buttons, not an alert) goes into a
   // closed How It Works fold. Runs on the Mac panel and on the copy sent to Helper, so both read the same.
-  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 150 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
+  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
 '''
 m = m.replace("  function statusHtml(w) {", how + "  function statusHtml(w) {", 1)
 m = rep(m, "Sub.apply(vt, html, prefs, esc)); } finally { swapping = false; } body.dataset.html = key;", "Sub.apply(vt, html, prefs, esc)); How5(body); } finally { swapping = false; } body.dataset.html = key;")
@@ -127,3 +127,50 @@ open(mega_out, 'w').write(m)
 h = open(hel_out).read()
 h = rep(h, '<header><img class="logo" src="icon-192.png" alt="" style="padding:0;object-fit:cover">', '<header><img class="logo" src="icon-192.png?v=5" alt="" style="padding:0;object-fit:cover">')
 open(hel_out, 'w').write(h)
+# 10. Day Care > Shiny Breeding Priorities: each family on 2 lines, each Pokémon once (Jimmy's 5.0 rule)
+m = open(mega_out).read()
+a = m.index("  const line = (r, i) => `<div style=\"display:flex;gap:8px;align-items:flex-start;margin-top:8px\">${sp(r.base)}")
+b = m.index("  let h = `<div class=\"card\"><h3>Shiny Breeding Priorities</h3>", a)
+newline = r'''  const line = (r, i) => { const shy = r.sh.map((m) => `${esc(D[m.id]?.name || '')} ✨ ${rk(m)}`), rest = (r.own || []).filter((m) => !m.shiny).length;
+    return `<div class="dcr5">${sp(r.base)}<div style="flex:1;min-width:0"><div><b>${i != null ? (i + 1) + '. ' : ''}${esc(D[r.base].name)}</b>${r.inCare ? ' <span class="ok">· In Day Care</span>' : ''}${r.eggs ? ` <span class="ok">· ${r.eggs} Shiny Egg${r.eggs > 1 ? 's' : ''}</span>` : ''}<span class="dim"> · ${shy.length ? 'You: ' + shy.join(', ') : 'No Shiny'}${rest ? ` · +${rest} Normal` : ''}</span></div>
+    <div class="dim" style="font-size:var(--t-xs)">${esc(r.megasOn[0].name)}: ${esc(r.megasOn[0].labels[0] || '')} · ${esc(D[r.base].name)}: ${esc(r.self.labels[0] || '')} · Eggs: ${esc(D[r.egg]?.name || '')}${fam[r.egg].length > 1 ? ` (shared with ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))})` : ''}</div></div></div>`; };
+'''
+m = m[:a] + newline + m[b:]
+m = rep(m, "  let h = `<div class=\"card\"><h3>Shiny Breeding Priorities</h3>\n    <div class=\"dim\" style=\"font-size:var(--t-s)\">Families whose Mega and regular form are both on a Discord tier list: a second shiny lets you Mega one and keep one normal.</div>`;",
+        "  let h = `<div class=\"card\"><h3>Shiny Breeding Priorities</h3>`;")
+open(mega_out, 'w').write(m)
+# 11. Queue rows (Jimmy, Dec 20 11:02 PM: "all this verbiage" + "if there is no prediction, get rid of it"):
+# one short status line (the place or the reason it waits); berries, trainee lists and carrier notes stay on Now.
+# The Prediction line shows only when there is a real prediction.
+m = open(mega_out).read()
+m = rep(m, "      ${detail ? `<p class=\"qd\">${esc(detail)}</p>` : ''}\n      <p class=\"qd\"><b>Prediction:</b> ${esc((() => { try { return Predict.line(g); } catch { return 'No prediction'; } })())}</p>",
+        "      ${(() => { const s5 = detail.split(' · ').filter((x) => x && !/\\bBerry\\b|\\bLv \\d+ of 100\\b|\\bcarrier\\b|^\\+\\d+ more|runs alongside/i.test(x)).slice(0, 2).join(' · '); return s5 ? `<p class=\"qd\">${esc(s5.length > 90 ? s5.slice(0, 89) + '…' : s5)}</p>` : ''; })()}\n"
+        "      ${(() => { let p5 = ''; try { p5 = Predict.line(g) || ''; } catch { p5 = ''; } return p5 && !/^No prediction/i.test(p5) ? `<p class=\"qd\"><b>Prediction</b> ${esc(p5)}</p>` : ''; })()}")
+open(mega_out, 'w').write(m)
+# 12. Now: raid plan rows = one line per Pokémon (name ✨ rank level, then what's left), Priorities fold their detail,
+# Best Next Rewards list one row per Pokémon / gem
+m = open(mega_out).read()
+m = rep(m, "      return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv}",
+        "      return { name, kind: 'level', xp, hrs, fits, lv: r.lv, rank: r.rank, canRank, ups, away: r.away, text: `Lv ${r.lv}")
+old = m[m.index("    for (const m of I.mem) {\n      let eta = '';"):m.index("      h += `<div style=\"font-size:var(--t-s);margin-top:4px\"><b>${esc(m.name)}</b> · ${RKT(esc(m.text))}${eta}</div>`;\n    }") + len("      h += `<div style=\"font-size:var(--t-s);margin-top:4px\"><b>${esc(m.name)}</b> · ${RKT(esc(m.text))}${eta}</div>`;\n    }")]
+new = r'''    for (const m of I.mem) {
+      // 5.0: one line per Pokémon - name ✨ rank level, then what is left (Jimmy: labels only, each Pokémon once)
+      let who = `<b>${esc(m.name)}</b>`, what = '';
+      if (m.kind === 'level') { who += ` ${RK1(m.rank)} Lv ${m.lv}`; what = [m.canRank ? '<span class="ok">Rank Up Ready</span>' : '', m.xp != null ? `${xpTxt(m.xp)} XP` : '', m.ups > 0 ? `${m.ups} Rank Up${m.ups === 1 ? '' : 's'}` : '', m.hrs != null ? `~${hrsTxt(m.hrs)}` : 'Not Measured', m.away ? 'Away' : '', x.live || m.fits == null ? '' : m.fits ? '<span class="ok">Fits</span>' : '<span class="warn">Too Slow</span>'].filter(Boolean).join(' · '); }
+      else if (m.kind === 'taste') { who += ` ${RK1(5)} Lv 100`; what = '<span class="warn">Taste Not Set</span>'; }
+      else what = `<span class="warn">${/not shiny/.test(m.text) ? 'Not Shiny Yet' : 'Not Owned'}</span>`;
+      h += `<div class="row"><span class="k">${who}</span><span class="v">${what}</span></div>`;
+    }'''
+m = m.replace(old, new, 1)
+# the Ready-by line: labels only
+m = rep(m, ": miss.length ? `<span class=\"warn\">Not yet</span> · missing: ${miss.map((m) => esc(m.name)).join(', ')}${late.length ? ` · too slow by training alone: ${late.map((m) => esc(m.name)).join(', ')} (Exp. Candies: Elite Prep › Candy Up)` : ''}`",
+        ": miss.length ? `<span class=\"warn\">Not Yet</span> · Missing: ${miss.map((m) => esc(m.name)).join(', ')}${late.length ? ` · Too Slow: ${late.map((m) => esc(m.name)).join(', ')}` : ''}`")
+# Priorities: the first words show, the detail folds
+m = rep(m, "<h3>Priorities</h3>${r.map((x, i) => `<div style=\"margin:3px 0\"><b>${i + 1}.</b> ${RKT(esc(x.t))}</div>`).join('')}</div>",
+        "<h3>Priorities</h3>${r.map((x, i) => { const t = String(x.t || ''), cut = t.search(/: | - | \\(/), head = cut > 0 && t.length > 70 ? t.slice(0, cut) : t, rest = head === t ? '' : t.slice(cut).replace(/^(: | - )/, ''); return rest ? `<details class=\"pri5\"><summary><b>${i + 1}.</b> ${RKT(esc(head))}</summary><div class=\"dim\">${RKT(esc(rest))}</div></details>` : `<div class=\"pri5\"><b>${i + 1}.</b> ${RKT(esc(t))}</div>`; }).join('')}</div>")
+m = rep(m, "    if (R.ready.length) r += `<div class=\"lbl\" style=\"margin-top:8px\">Ready to rank up</div><div>${R.ready.slice(0, 4).map((c) => `<b>${esc(c.name)}</b>${MT(c.m)} <span class=\"dim\">→ ${RK(c.next)} (${esc(c.label)})</span>`).join(' · ')}${R.ready.length > 4 ? ` <span class=\"dim\">+ ${R.ready.length - 4} more in Rank Up</span>` : ''}</div>`;",
+        "    if (R.ready.length) r += `<div class=\"lbl\" style=\"margin-top:8px\">Ready to Rank Up · ${R.ready.length}</div>${R.ready.slice(0, 4).map((c) => `<div class=\"row\"><span class=\"k\"><b>${esc(c.name)}</b>${MT(c.m)}</span><span class=\"v\">→ ${RK(c.next)} <span class=\"dim\">${esc(c.label)}</span></span></div>`).join('')}${R.ready.length > 4 ? `<div class=\"dim\" data-act=\"tab\" data-tab=\"rank\" style=\"cursor:pointer;font-size:var(--t-s)\">+ ${R.ready.length - 4} More in Rank Up</div>` : ''}`;")
+m = rep(m, "    if (R.shop.length) r += `<div class=\"lbl\" style=\"margin-top:8px\">Gem shop today</div><div>${R.shop.map((x) => `${esc(x.label)} <span class=\"${x.ok ? 'ok' : 'dim'}\">${x.price ? x.price.toLocaleString() + ' shards' : ''}</span> <span class=\"dim\">for ${esc(x.mons.slice(0, 2).join(', '))}</span>`).join(' · ')}</div>`;",
+        "    if (R.shop.length) r += `<div class=\"lbl\" style=\"margin-top:8px\">Gem Shop Today</div>${R.shop.map((x) => `<div class=\"row\"><span class=\"k\">${esc(x.label)} <span class=\"dim\">${esc(x.mons.slice(0, 2).join(', '))}</span></span><span class=\"v ${x.ok ? 'ok' : 'dim'}\">${x.price ? x.price.toLocaleString() + ' Shards' : ''}</span></div>`).join('')}`;")
+open(mega_out, 'w').write(m)
+print('now ok')

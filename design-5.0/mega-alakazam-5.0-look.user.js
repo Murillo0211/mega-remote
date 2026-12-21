@@ -4495,8 +4495,8 @@ Views.queue = (w, ui, esc) => {
     const bg = GoalTypes[g.type]?.uses === 'background';
     const detail = [bg ? 'runs alongside' : '', L.why, L.state === 'running' ? L.line : ''].filter(Boolean).join(' · ');
     h += `<li class="qjob${cc === 'run' ? ' on' : ''}"><div class="qjh"><span class="qpos">${i + 1}</span><strong>${esc(Plan.label(g))}</strong><span class="qst ${cc}">${word}</span></div>
-      ${detail ? `<p class="qd">${esc(detail)}</p>` : ''}
-      <p class="qd"><b>Prediction:</b> ${esc((() => { try { return Predict.line(g); } catch { return 'No prediction'; } })())}</p>
+      ${(() => { const s5 = detail.split(' · ').filter((x) => x && !/\bBerry\b|\bLv \d+ of 100\b|\bcarrier\b|^\+\d+ more|runs alongside/i.test(x)).slice(0, 2).join(' · '); return s5 ? `<p class="qd">${esc(s5.length > 90 ? s5.slice(0, 89) + '…' : s5)}</p>` : ''; })()}
+      ${(() => { let p5 = ''; try { p5 = Predict.line(g) || ''; } catch { p5 = ''; } return p5 && !/^No prediction/i.test(p5) ? `<p class="qd"><b>Prediction</b> ${esc(p5)}</p>` : ''; })()}
       ${NeedCard.render(g, L, esc)}
       ${g.type === 'region' && g.rows?.length ? `<details class="qd" ${ui.openRows?.[g.id] ? 'open' : ''}><summary data-act="rows" data-id="${g.id}" style="cursor:pointer;color:var(--acc)">Show the ${g.rows.length} missing</summary>${g.rows.map((r) => `<div class="row" style="justify-content:flex-start;align-items:center;gap:8px"><img src="${Engine.sprite(r.id)}" width="32" height="32" style="image-rendering:pixelated;flex:none"><span style="flex:1"><b>${esc(World.dex.name(r.id))}</b><br><span class="${r.job ? 'ok' : 'dim'}">${esc(r.text)}</span></span></div>`).join('')}</details>` : ''}
       ${g.type === 'under' ? `<div class="qx">${ugSelects(g.from ?? 1, g.aim || 'deep', (() => { try { return Engine.get('Underground').starts() || [1]; } catch { return [1]; } })(), 'ug-from', 'ug-aim', g.id)}</div>` : ''}
@@ -5650,6 +5650,9 @@ details.how5{margin:6px 0 8px} details.how5 > summary{cursor:pointer;list-style:
 details.how5 > summary::before{content:'';display:inline-block;width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;margin:0 7px 1px 1px}
 details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :not(summary){margin-top:6px}
 .qhead h2{display:none!important}
+.dcr5{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;font-size:13px} .dcr5:first-of-type{border-top:0}
+.wrap.th-b .btn.gold[disabled],.wrap.th-b .btn.gold:disabled{background:var(--well);border-color:var(--line-2);color:var(--mute);opacity:1}
+.pri5{padding:6px 0;border-top:1px solid #222836;font-size:13px} details.pri5 > summary{cursor:pointer;list-style:none} details.pri5 > summary::-webkit-details-marker{display:none} details.pri5 > div{margin-top:4px;font-size:12px}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -6173,7 +6176,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
   const dur5 = (ms) => { const m0 = Math.max(0, Math.round(ms / 60000)); return m0 >= 2880 ? `${Math.floor(m0 / 1440)} days ${Math.floor((m0 % 1440) / 60)} h` : m0 >= 60 ? `${Math.floor(m0 / 60)} h${m0 % 60 ? ` ${m0 % 60} min` : ''}` : `${m0} min`; };
   function needs5(w) {
     const out = [];
-    try { const n = GemFocus.readyCount(); if (n) out.push(['Rank Up', n, 'rank']); } catch (__e) { __h('60-ui:n5a', __e); }
+    // Rank Up ready is not a Needs You item (it keeps its green count on the Rank Up tab; recommended on the batch 1 card)
     try { const n = (DayCare.info().eggs || []).filter((e) => e.ready).length; if (n) out.push(['Eggs', n, 'care']); } catch (__e) { __h('60-ui:n5b', __e); }
     try { const n = w.dailies?.underground?.finished || 0; if (n) out.push(['Underground', n, 'now']); } catch (__e) { __h('60-ui:n5c', __e); }
     try { const n = (Engine.get('LegendZones')?.leaguePending?.() || []).length; if (n) out.push(['League Gem', n, 'now']); } catch (__e) { __h('60-ui:n5d', __e); }
@@ -6197,7 +6200,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
   }
   // 5.0 (Jimmy, Dec 20: "labels only, no explainer paragraphs"): a long plain paragraph (no buttons, not an alert) goes into a
   // closed How It Works fold. Runs on the Mac panel and on the copy sent to Helper, so both read the same.
-  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 150 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
+  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
   function statusHtml(w) {
     const S = Engine.get('Game.S'), money = +(S?.money ?? NaN);
     if (session.money == null && Number.isFinite(money)) session.money = money;
@@ -6657,8 +6660,8 @@ Views.now = (w, esc, fmtIn) => {
     };
     if (R.tiers.length) r += `<div class="lbl" style="margin-top:2px">Easiest tiers</div>` + R.tiers.slice(0, 3).map(tierRow).join('');
     else r += `<div class="dim">No tiers rated yet - open Sim › Elite or Sim › Story Gyms & League and Mega rates them.</div>`;
-    if (R.ready.length) r += `<div class="lbl" style="margin-top:8px">Ready to rank up</div><div>${R.ready.slice(0, 4).map((c) => `<b>${esc(c.name)}</b>${MT(c.m)} <span class="dim">→ ${RK(c.next)} (${esc(c.label)})</span>`).join(' · ')}${R.ready.length > 4 ? ` <span class="dim">+ ${R.ready.length - 4} more in Rank Up</span>` : ''}</div>`;
-    if (R.shop.length) r += `<div class="lbl" style="margin-top:8px">Gem shop today</div><div>${R.shop.map((x) => `${esc(x.label)} <span class="${x.ok ? 'ok' : 'dim'}">${x.price ? x.price.toLocaleString() + ' shards' : ''}</span> <span class="dim">for ${esc(x.mons.slice(0, 2).join(', '))}</span>`).join(' · ')}</div>`;
+    if (R.ready.length) r += `<div class="lbl" style="margin-top:8px">Ready to Rank Up · ${R.ready.length}</div>${R.ready.slice(0, 4).map((c) => `<div class="row"><span class="k"><b>${esc(c.name)}</b>${MT(c.m)}</span><span class="v">→ ${RK(c.next)} <span class="dim">${esc(c.label)}</span></span></div>`).join('')}${R.ready.length > 4 ? `<div class="dim" data-act="tab" data-tab="rank" style="cursor:pointer;font-size:var(--t-s)">+ ${R.ready.length - 4} More in Rank Up</div>` : ''}`;
+    if (R.shop.length) r += `<div class="lbl" style="margin-top:8px">Gem Shop Today</div>${R.shop.map((x) => `<div class="row"><span class="k">${esc(x.label)} <span class="dim">${esc(x.mons.slice(0, 2).join(', '))}</span></span><span class="v ${x.ok ? 'ok' : 'dim'}">${x.price ? x.price.toLocaleString() + ' Shards' : ''}</span></div>`).join('')}`;
     h += `<div class="card wrapk"><h3>Best Next Rewards</h3>${r}</div>`;
   }
   // ---- ready for candy (the Battle XP goal's rule: past ~5.5 M XP per level, Exp. Candies beat battling) ----
@@ -8000,13 +8003,10 @@ function dcShinyHtml(esc, E, D, C, rows, need, none, done) {
   const short = (L) => L.slice(0, 2).join('; ');
   const sp = (id) => `<img src="${E.sprite(id)}" width="34" height="34" style="image-rendering:pixelated;flex:none">`;
   const p = Math.round(1 / (+C.SHINY_PARENT_RATE || 0.0625)), hrs = Math.round((+C.EGG_MIN || 240) / 60);
-  const line = (r, i) => `<div style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">${sp(r.base)}<div style="flex:1;min-width:0"><b>${i != null ? (i + 1) + '. ' : ''}${esc(D[r.base].name)}</b>${r.inCare ? ' <span class="ok">· in the Day Care now</span>' : ''}
-    <div style="font-size:var(--t-xs)">${esc(r.megasOn.map((x) => x.name).join(' / '))}: ${esc(short(r.megasOn[0].labels))}</div>
-    <div style="font-size:var(--t-xs)">${esc(D[r.base].name)}: ${esc(short(r.self.labels))}</div>
-    <div style="font-size:var(--t-xs)">${ownTxt(r)}</div>
-    <div class="dim" style="font-size:var(--t-xs)">${r.sh.length || r.eggs ? '' : 'No shiny yet · '}${r.eggs ? `${r.eggs === 1 ? 'a shiny egg' : r.eggs + ' shiny eggs'} in the incubator${r.sh.length ? '' : ' (hatch it, then board it)'} · ` : ''}eggs hatch as ${esc(D[r.egg]?.name || '')}${fam[r.egg].length > 1 ? ` (same family as ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))} - one Day Care spot for both)` : ''}</div></div></div>`;
-  let h = `<div class="card"><h3>Shiny Breeding Priorities</h3>
-    <div class="dim" style="font-size:var(--t-s)">Families whose Mega and regular form are both on a Discord tier list: a second shiny lets you Mega one and keep one normal.</div>`;
+  const line = (r, i) => { const shy = r.sh.map((m) => `${esc(D[m.id]?.name || '')} ✨ ${rk(m)}`), rest = (r.own || []).filter((m) => !m.shiny).length;
+    return `<div class="dcr5">${sp(r.base)}<div style="flex:1;min-width:0"><div><b>${i != null ? (i + 1) + '. ' : ''}${esc(D[r.base].name)}</b>${r.inCare ? ' <span class="ok">· In Day Care</span>' : ''}${r.eggs ? ` <span class="ok">· ${r.eggs} Shiny Egg${r.eggs > 1 ? 's' : ''}</span>` : ''}<span class="dim"> · ${shy.length ? 'You: ' + shy.join(', ') : 'No Shiny'}${rest ? ` · +${rest} Normal` : ''}</span></div>
+    <div class="dim" style="font-size:var(--t-xs)">${esc(r.megasOn[0].name)}: ${esc(r.megasOn[0].labels[0] || '')} · ${esc(D[r.base].name)}: ${esc(r.self.labels[0] || '')} · Eggs: ${esc(D[r.egg]?.name || '')}${fam[r.egg].length > 1 ? ` (shared with ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))})` : ''}</div></div></div>`; };
+  let h = `<div class="card"><h3>Shiny Breeding Priorities</h3>`;
   const how = `<details style="margin-top:10px"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">The game's rule: an egg from a shiny parent is shiny 1 in ${p} (1 in ${Math.round(1 / (+C.SHINY_RATE || 0.00195))} otherwise), and a Belue Berry doubles that. Each parent lays an egg about every ${hrs} h, so a shiny takes about ${p * hrs} h per parent on average, or about ${p * hrs / 2} h with Belue. A boarded Pokémon can't fight while it's there, so board a copy your teams can spare. A shiny earlier stage counts for its family (a shiny Snover for Abomasnow), and so does an egg the game has already marked shiny.</div></details>`;
   h += need.length ? `<div class="bslot" style="margin-top:10px">Board these · you have one shiny</div>${need.map(line).join('')}` : '<div class="ok" style="margin-top:8px">Every listed family where you have a shiny already has two.</div>';
   if (none.length) h += `<details style="margin-top:12px"><summary class="bslot" style="cursor:pointer">No shiny yet · ${none.length} · get one first (Trades tab), then breed</summary>${none.map((r) => line(r)).join('')}</details>`;
@@ -15339,7 +15339,7 @@ var Priorities;
     });
     return out.sort((a, b) => a.w - b.w).slice(0, 7);
   }
-  const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => `<div style="margin:3px 0"><b>${i + 1}.</b> ${RKT(esc(x.t))}</div>`).join('')}</div>` : ''; };
+  const card = (esc) => { const r = safe(rows, []); return r.length ? `<div class="card wrapk"><h3>Priorities</h3>${r.map((x, i) => { const t = String(x.t || ''), cut = t.search(/: | - | \(/), head = cut > 0 && t.length > 70 ? t.slice(0, cut) : t, rest = head === t ? '' : t.slice(cut).replace(/^(: | - )/, ''); return rest ? `<details class="pri5"><summary><b>${i + 1}.</b> ${RKT(esc(head))}</summary><div class="dim">${RKT(esc(rest))}</div></details>` : `<div class="pri5"><b>${i + 1}.</b> ${RKT(esc(t))}</div>`; }).join('')}</div>` : ''; };
   Priorities = { rows, card };
 
   // ---- 3) Legendary Mega Raid task
@@ -18028,7 +18028,7 @@ const RaidGoal = (() => {
       if (r.step === 'taste') return { name, kind: 'taste', text: 'Rank 5 · Lv 100 · Taste: not set' };
       const xp = safe(() => xpLeft(r.m), null), hrs = xp != null && R ? xp / R.perH : null, fits = hrs == null ? null : x.live ? false : now + hrs * 3.6e6 <= x.at;
       const ups = 5 - r.rank, canRank = r.step === 'rank' && r.lv >= 100;
-      return { name, kind: 'level', xp, hrs, fits, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank 5 · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
+      return { name, kind: 'level', xp, hrs, fits, lv: r.lv, rank: r.rank, canRank, ups, away: r.away, text: `Lv ${r.lv} · Rank ${ROM[r.rank]} → Rank 5 · Lv 100${canRank ? ' · Rank Up is ready: your tap in Elite Prep' : ''}${xp != null ? ` · ${xpTxt(xp)} XP to go${ups > 0 ? ` and ${ups} Rank Up${ups === 1 ? '' : 's'}` : ''}` : ''}${r.away ? ' · away now (Underground or Day Care)' : ''}` };
     });
     const O = odds(x, p), P = pace(), M = P ? Math.floor((x.live ? left : 86_400_000) / P.ms) : 0;
     return { x, p, st, left, mem, R, O, P, C: O ? chance(O.by, st, M) : null, ball: ballP(), busy, prog, err };
@@ -18057,15 +18057,17 @@ const RaidGoal = (() => {
     if (!p) return h + `<div class="note" style="margin-top:6px">No plan yet. Open Sim › Elite › Elite Team Sheets, pick a ${esc(boss)} team and tap Build This Team: that team becomes your plan here, in Elite Prep and in Sim › Legendary Mega Raid.</div><button class="btn" data-act="tab" data-tab="legends" style="margin-top:6px">Open Elite Team Sheets</button></div>`;
     h += `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="flex:1;min-width:0"><b>Your plan: ${esc(p.name)}</b> · ${p.ready} of ${p.of} Ready</span><button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">Elite Prep</button></div>`;
     for (const m of I.mem) {
-      let eta = '';
-      if (m.kind === 'level' && m.xp != null) eta = m.hrs == null ? ' <span class="dim">· no time yet: your leveling task has not been measured</span>'
-        : ` · about ${hrsTxt(m.hrs)} of training <span class="dim">(at ${xpTxt(I.R.perH)} XP an hour for one trainee, measured on your leveling task)</span>${x.live ? '' : m.fits ? ' · <span class="ok">fits</span>' : ' · <span class="warn">does not fit by training alone</span>'}`;
-      h += `<div style="font-size:var(--t-s);margin-top:4px"><b>${esc(m.name)}</b> · ${RKT(esc(m.text))}${eta}</div>`;
+      // 5.0: one line per Pokémon - name ✨ rank level, then what is left (Jimmy: labels only, each Pokémon once)
+      let who = `<b>${esc(m.name)}</b>`, what = '';
+      if (m.kind === 'level') { who += ` ${RK1(m.rank)} Lv ${m.lv}`; what = [m.canRank ? '<span class="ok">Rank Up Ready</span>' : '', m.xp != null ? `${xpTxt(m.xp)} XP` : '', m.ups > 0 ? `${m.ups} Rank Up${m.ups === 1 ? '' : 's'}` : '', m.hrs != null ? `~${hrsTxt(m.hrs)}` : 'Not Measured', m.away ? 'Away' : '', x.live || m.fits == null ? '' : m.fits ? '<span class="ok">Fits</span>' : '<span class="warn">Too Slow</span>'].filter(Boolean).join(' · '); }
+      else if (m.kind === 'taste') { who += ` ${RK1(5)} Lv 100`; what = '<span class="warn">Taste Not Set</span>'; }
+      else what = `<span class="warn">${/not shiny/.test(m.text) ? 'Not Shiny Yet' : 'Not Owned'}</span>`;
+      h += `<div class="row"><span class="k">${who}</span><span class="v">${what}</span></div>`;
     }
     if (!x.live) {
       const miss = I.mem.filter((m) => m.block), late = I.mem.filter((m) => m.kind === 'level' && m.fits === false), unk = I.mem.filter((m) => m.kind === 'level' && m.fits == null);
       const v = !I.mem.length ? '<span class="ok">Ready: all 6 are built</span>'
-        : miss.length ? `<span class="warn">Not yet</span> · missing: ${miss.map((m) => esc(m.name)).join(', ')}${late.length ? ` · too slow by training alone: ${late.map((m) => esc(m.name)).join(', ')} (Exp. Candies: Elite Prep › Candy Up)` : ''}`
+        : miss.length ? `<span class="warn">Not Yet</span> · Missing: ${miss.map((m) => esc(m.name)).join(', ')}${late.length ? ` · Too Slow: ${late.map((m) => esc(m.name)).join(', ')}` : ''}`
         : late.length ? `<span class="warn">Not by training alone</span> · ${late.map((m) => esc(m.name)).join(', ')} need${late.length === 1 ? 's' : ''} Exp. Candies (Elite Prep › Candy Up)`
         : unk.length ? '<span class="dim">Can\'t tell yet · the leveling task needs 2 minutes of training to be measured</span>'
         : `<span class="ok">On track</span> · if leveling keeps running and you tap each Rank Up and taste`;
