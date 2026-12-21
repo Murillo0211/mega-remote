@@ -88,6 +88,7 @@
     for (const cd of [...t.content.querySelectorAll('.card')].filter((c) => !c.parentElement?.closest?.('.card'))) { try { card(cd); } catch (e) { __h('rank5:card', e); } }
     return t.innerHTML;
   }
+  Views.__lay5 = lay;
   const gems4 = Views.gems, blocs4 = Views.blocs;
   Views.gems = (esc) => { const h = gems4(esc); try { return lay(h); } catch (e) { __h('rank5', e); return h; } };
   Views.blocs = (esc) => { const h = blocs4(esc); try { return lay(h); } catch (e) { __h('blocs5', e); return h; } };

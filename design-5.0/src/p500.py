@@ -315,5 +315,5 @@ m = open(mega_out).read()
 anchor = "{ const gv = Views.gems; Views.gems = (esc) => { let g = ''; try { g = Geodes.card(esc); }"
 i = m.index(anchor); assert m.count(anchor) == 1
 j = m.index("\n", i) + 1
-m = m[:j] + open(D + 'rank5.js').read() + "\n" + m[j:]
+m = m[:j] + open(D + 'rank5.js').read() + "\n" + open(D + 'settings5.js').read() + "\n" + m[j:]
 open(mega_out, 'w').write(m)

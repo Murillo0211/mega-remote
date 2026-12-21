@@ -6220,6 +6220,16 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .r5card .n5c{display:inline-block;white-space:normal;line-height:15px;max-width:100%}
 .r5card .n5c span[style*="inline-block"]{margin-right:4px}
 .r5grid.one .r5m{flex-wrap:wrap} .r5grid.one .r5b{flex:1 1 260px} .r5grid.one .r5a{margin-left:auto}
+/* ---- 5.0 Settings ---- */
+.card > h3 .s5sum{float:right;margin:-3px 26px 0 0;text-transform:none;letter-spacing:0}
+.r5card > label.chk{display:flex;align-items:center;gap:10px;padding:8px 0;margin:0;border-top:1px solid #222836;font-size:13px}
+.r5card > h3 + label.chk{border-top:0}
+.r5card > label.chk input{appearance:none;-webkit-appearance:none;flex:none;width:34px;height:20px;border-radius:99px;background:#2a3142;position:relative;margin:0;cursor:pointer;transition:background .15s}
+.r5card > label.chk input::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#98a2b3;transition:left .15s}
+.r5card > label.chk input:checked{background:#1f5470} .r5card > label.chk input:checked::after{left:17px;background:#58c4f0}
+.r5card > label.chk input:disabled{opacity:.4}
+.r5card > .btn,.r5card > button.btn{display:inline-block;width:auto!important;margin:8px 8px 0 0!important}
+.r5card > .btns{display:flex;flex-wrap:wrap;gap:8px} .r5card > .btns .btn{width:auto!important;margin:8px 0 0!important}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -9827,9 +9837,36 @@ const Geodes = (() => {
     for (const cd of [...t.content.querySelectorAll('.card')].filter((c) => !c.parentElement?.closest?.('.card'))) { try { card(cd); } catch (e) { __h('rank5:card', e); } }
     return t.innerHTML;
   }
+  Views.__lay5 = lay;
   const gems4 = Views.gems, blocs4 = Views.blocs;
   Views.gems = (esc) => { const h = gems4(esc); try { return lay(h); } catch (e) { __h('rank5', e); return h; } };
   Views.blocs = (esc) => { const h = blocs4(esc); try { return lay(h); } catch (e) { __h('blocs5', e); return h; } };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * 5.0 Settings: every card folded by default (as before), and its folded header now says where it stands
+ * (On / Off, "3 of 5 On", or its first value). Inside, the same 5.0 layout as Rank Up: rows, chips, switches.
+ * Same switches and buttons (data-act, data-ask) as 4.0.19.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const engine4 = Views.engine;
+  function sum(cd) {
+    const boxes = [...cd.querySelectorAll('input[type="checkbox"]')];
+    if (boxes.length === 1) return boxes[0].checked ? ['On', 'live'] : ['Off', 'mute'];
+    if (boxes.length > 1) { const n = boxes.filter((b) => b.checked).length; return [`On · ${n} of ${boxes.length}`, n ? 'acc' : 'mute']; }
+    const v = cd.querySelector('.row .v'); const t = v ? v.textContent.replace(/\s+/g, ' ').trim() : '';
+    return t && t.length <= 30 ? [t, /fail|not |could not|off/i.test(t) ? 'warn' : 'mute'] : null;
+  }
+  function lay(h) {
+    const t = document.createElement('template'); t.innerHTML = h;
+    for (const cd of [...t.content.querySelectorAll('.card')].filter((c) => !c.parentElement?.closest?.('.card'))) {
+      const h3 = cd.querySelector(':scope > h3'); const s = h3 && sum(cd);
+      if (s) h3.insertAdjacentHTML('beforeend', ` <span class="n5c ${s[1]} s5sum">${s[0].replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`);
+    }
+    const html = t.innerHTML;
+    return Views.__lay5 ? Views.__lay5(html) : html;
+  }
+  Views.engine = (w, esc) => { const h = engine4(w, esc); try { return lay(h); } catch (e) { __h('settings5', e); return h; } };
 }
 
 
