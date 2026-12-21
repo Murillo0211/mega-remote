@@ -1,0 +1,11 @@
+const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = `[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean).find((r) => r.querySelector('.body'))`;
+(async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: '/home/claude/bench/game-0627' }); await sleep(9000);
+  await B.mac.setViewportSize({ width: 1440, height: 900 }); await sleep(1500);
+  await B.mac.evaluate(`(() => { const r = ${R}; const b = document.createElement('span'); b.dataset.act = 'tab'; b.dataset.tab = 'plan'; r.querySelector('.body').appendChild(b); b.click(); b.remove(); })()`); await sleep(2500);
+  await B.mac.evaluate(`(() => { const r = ${R}; const m = r.querySelectorAll('.q5m'); m[m.length - 1].click(); })()`); await sleep(2500);
+  await B.mac.screenshot({ path: process.env.OUT + '/mac-plan-more.png' });
+  await B.phone.setViewportSize({ width: 390, height: 844 }); await B.phoneGo('plan'); await sleep(3000);
+  await B.phone.evaluate(() => { const m = document.querySelectorAll('#main .q5m'); m[m.length - 1].click(); }); await sleep(5000);
+  await B.phone.screenshot({ path: process.env.OUT + '/ph-plan-more.png' });
+  console.log('errors', JSON.stringify(B.errors)); await B.stop(); })().catch((e) => { console.error(e); process.exit(1); });

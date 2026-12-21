@@ -254,3 +254,9 @@ open(mega_out, 'w').write(m)
 m = open(mega_out).read()
 m = rep(m, "    now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],\n", "")
 open(mega_out, 'w').write(m)
+# 21. Queue, redrawn from the concept (src/queue5.js)
+m = open(mega_out).read()
+anchor = "/* ---------------------------------------------------------------------------------------------\n * TierList (4.0.0-beta.58"
+assert m.count(anchor) == 1
+m = m.replace(anchor, open(D + 'queue5.js').read() + "\n" + anchor, 1)
+open(mega_out, 'w').write(m)
