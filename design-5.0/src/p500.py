@@ -260,3 +260,26 @@ anchor = "/* -------------------------------------------------------------------
 assert m.count(anchor) == 1
 m = m.replace(anchor, open(D + 'queue5.js').read() + "\n" + anchor, 1)
 open(mega_out, 'w').write(m)
+# 22. Sim (Jimmy approved Queue, Dec 21 12:00 AM PT; Sim next): the 4 sections become header chips on the Mac, and each
+# section gets the Command Center layout (src/sim5.js, src/elite5.js, src/sheets5.py, src/lmr5.py)
+sys.path.insert(0, D)
+from sheets5 import sheets5
+from lmr5 import lmr5
+m = open(mega_out).read()
+m = rep(m, "<div class=\"subs\">${subs5.map(([k, l]) => `<button class=\"${view() === k ? 'on' : ''}\" data-act=\"grp\" data-k=\"${k}\">${l}</button>`).join('')}</div>",
+        "<div class=\"subs\">${subs5.map(([k, l]) => `<button class=\"${view() === k ? 'on' : ''}\" data-act=\"grp\" data-k=\"${k}\">${l}</button>`).join('')}${prefs.tab === 'legends' ? [['legendary', 'Legendary'], ['elite', 'Elite'], ['lmraid', 'Legendary Mega Raid'], ['league', 'Story Gyms & League']].map(([k, l]) => `<button class=\"${(legUi.mode || 'legendary') === k ? 'on' : ''}\" data-act=\"sim-mode\" data-mode=\"${k}\">${l}</button>`).join('') : ''}</div>")
+m = rep(m, "if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true);",
+        "if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); render();")
+anchor = "/* ---------------------------------------------------------------------------------------------\n * Need card (3.0 alpha"
+m = rep(m, anchor, open(D + 'sim5.js').read() + "\n" + anchor)
+m = rep(m, "\nViews.gems = (esc) => {", "\n" + open(D + 'elite5.js').read() + "\nViews.gems = (esc) => {")
+m = sheets5(m, rep)
+m = lmr5(m)
+open(mega_out, 'w').write(m)
+# a tab's own lead (the Sim section bar) above its sub-tab chips, on the Mac and the phone
+m = open(mega_out).read()
+m = rep(m, "    return (opt.pick ? '' : bar) + box.innerHTML + sec.innerHTML;", "    return box.innerHTML + (opt.pick ? '' : bar) + sec.innerHTML;")
+open(mega_out, 'w').write(m)
+m = open(mega_out).read()
+m = rep(m, "/* ---------------------------------------------------------------------------------------------\n * EliteSim: teams for the elite fights.", open(D + 'league5.js').read() + "\n/* ---------------------------------------------------------------------------------------------\n * EliteSim: teams for the elite fights.")
+open(mega_out, 'w').write(m)

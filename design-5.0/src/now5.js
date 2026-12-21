@@ -216,5 +216,6 @@
     return tile(`${boss} Raid`, b, { right: '<button class="btn sm" data-act="ep-show">Elite Prep</button>' });
   }
 
+  Views.__raidTile = raidTile;
   Views.now = (w, esc, fmtIn) => { try { return view(w, esc, fmtIn); } catch (e) { __h('now5', e); return now4(w, esc, fmtIn); } };
 }

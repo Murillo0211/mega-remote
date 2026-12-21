@@ -491,6 +491,34 @@ html.th-b .q5row .sel,html.th-b .q5row select{flex:1;min-width:0;width:auto;marg
 .q5low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:4px}
 .q5low.w{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);align-items:start}
 @media (max-width:560px){.q5low.w{grid-template-columns:repeat(2,minmax(0,1fr))}.q5low.w > .n5t{grid-column:1 / -1}.q5t{grid-template-columns:minmax(0,1fr)}.q5c{grid-column:1;grid-row:auto;margin:8px 0 0 30px}}
+/* ---- 5.0 Sim ---- */
+html.th-b .card.elite-leg,html.th-b .card.elite-lg,html.th-b .card.es5{background:none;border:0;padding:0;margin:0}
+html.th-b .card.elite-leg > h3,html.th-b .card.elite-lg > h3{display:none}
+.s5pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px} html.th-b .s5pick .sel{flex:1 1 260px;margin:0;width:auto}
+.s5tog{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#c3cad6;padding:5px 10px;border:1px solid #2a3142;border-radius:99px;cursor:pointer}
+.s5tog input{margin:0;accent-color:#58c4f0} .s5full{margin-top:10px}
+html.th-b .btn.s5go{display:block;width:100%;margin:0 0 12px;min-height:38px}
+.s5q{margin-bottom:12px}
+.s5el{margin:0 0 12px} html.th-b .s5el .sel,html.th-b .es5t .sel{width:100%;margin:2px 0 8px}
+.s5mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:4px 0 6px}
+.s5mets > div{background:#1d2230;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.s5mets .lbl{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#98a2b3}
+.s5mets b{font:700 16px 'Space Grotesk',Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .s5mets b .mute{font:500 12px Inter,sans-serif}
+.s5mets .s{font-size:11px;color:#98a2b3} .s5mets .n5bar{margin-top:4px}
+.s5head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 4px}
+.s5pips{display:flex;gap:4px} .s5pips i{font-style:normal;font:600 11px 'Jersey 15',Inter,sans-serif;min-width:24px;height:20px;padding:0 4px;border-radius:5px;background:#262c3a;color:#98a2b3;display:inline-flex;align-items:center;justify-content:center}
+.s5pips i.done{background:#2f7a4e;color:#eef1f6} .s5pips i.next{background:#3a2f0e;color:#f6c744;box-shadow:inset 0 0 0 1px #8a6d1c}
+.s5names{font-size:12px;padding:2px 0 4px;line-height:1.5}
+.es5t{margin:0 0 12px} .es5boss{margin:4px 0 2px}
+.es5st{margin:2px 0 4px} .n5c.cap{border-color:#8a6d1c}
+.es5m .k,.es5r .k{white-space:nowrap} .es5car{font-size:11px;margin-left:2px}
+.es5m.on,.es5r.on{background:#1d2230}
+.es5r .v .btn{width:auto!important;margin:0!important;min-height:24px!important;padding:2px 8px!important;font-size:11.5px!important}
+.es5panel{margin:2px 0 6px;padding:8px 10px;border-left:2px solid #58c4f0;background:#1d2230;border-radius:0 8px 8px 0;font-size:12.5px}
+html.th-b .es5panel .btn{width:auto;margin:6px 6px 0 0}
+@media (max-width:560px){.es5r{flex-wrap:wrap}.es5r .v{flex-wrap:wrap;justify-content:flex-end;width:100%}.es5m .k{white-space:normal}}
+.n5g > :only-child{grid-column:1 / -1}
+html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
   /* ==== 5.0 Helper frame: group name on top, the group's tabs as chips, bottom bar Play / Collect / Pokémon / Setup ==== */
   html.th-b body{background:#0f1218;font-family:var(--font);padding:calc(env(safe-area-inset-top) + 4px) 14px calc(env(safe-area-inset-bottom) + 84px)}
   html.th-b header,html.th-b body.corner header{background:transparent;border:0;border-radius:0;padding:12px 2px 10px;flex-wrap:nowrap}

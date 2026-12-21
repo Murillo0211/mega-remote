@@ -4230,6 +4230,72 @@ Views.legends = (w, ui, esc) => {
 };
 
 /* ---------------------------------------------------------------------------------------------
+ * 5.0 Sim › Legendary (Command Center): picker + filters, then the legendary's tile, the best team (big KO number,
+ * one line per Pokémon), the zone team now, and one gold button. No explainer text.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const sf = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+  const row = (k, v, x = '') => `<div class="n5r"${x}><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const tile = (h3, body, right = '', cls = '') => `<section class="n5t${cls ? ' ' + cls : ''}"><div class="n5h"><h3>${h3}</h3>${right}</div>${body}</section>`;
+  const leg4 = Views.legends;
+  Views.legends = (w, ui, esc) => {
+    if (!w.ok) return leg4(w, ui, esc);
+    const all = Legends.list().filter((z) => +z.id === +ui.pick || !((ui.hideLocked && (z.state === 'locked' || z.state === 'sealed')) || (ui.hideCaught && z.state === 'done')));
+    const order = { open: 0, closed: 1, locked: 2, done: 3 };
+    const ST = { open: chip('Open', 'ok'), closed: chip('Closed Now', 'warn'), locked: chip('Locked', 'mute'), sealed: chip('Locked', 'mute'), done: chip('Caught', 'acc') };
+    const name = (id) => esc(World.dex.name(id));
+    const mon = (u) => Engine.read('Game.getMon', null, u);
+    const pct = (x) => (x == null ? '?' : Math.round(x * 100) + '%');
+    const mrow = (u) => { const m = typeof u === 'object' ? u : mon(u); return m ? row(`<b>${name(m.id)}</b>${MT(m)} <span class="lv">Lv ${m.level}</span>`, '') : row('<span class="mute">Away</span>', ''); };
+    let h = `<div class="s5pick"><select class="sel" data-act="pick"><option value="">Choose a Legendary…</option>${[...all].sort((a, b) => order[a.state] - order[b.state] || a.id - b.id).map((z) =>
+      `<option value="${z.id}" ${+ui.pick === z.id ? 'selected' : ''}>${esc(z.name)}${z.roam ? ' (Roaming)' : ''} · ${esc(z.region)} · ${z.state === 'done' ? 'Caught' : z.roam && z.state === 'open' ? 'Out Now' : z.state[0].toUpperCase() + z.state.slice(1)}</option>`).join('')}</select>
+      <label class="s5tog"><input type="checkbox" data-act="leg-hide-locked" ${ui.hideLocked ? 'checked' : ''}> Hide Locked</label><label class="s5tog"><input type="checkbox" data-act="leg-hide-caught" ${ui.hideCaught ? 'checked' : ''}> Hide Caught</label></div>`;
+    const sel = ui.pick ? Legends.get(ui.pick) : null;
+    if (!sel) return h + `<section class="n5t"><div class="n5big">Pick a Legendary</div><div class="n5chips">${chip(`${all.filter((z) => z.state === 'open').length} Open`, 'ok')}${chip(`${all.filter((z) => z.state === 'done').length} Caught`, 'acc')}${chip(`${all.filter((z) => z.state === 'locked' || z.state === 'sealed').length} Locked`, 'mute')}</div></section>`;
+    // the legendary
+    let info = `<div class="n5big">${esc(sel.name)} <span class="mute">· Lv ${sel.level}</span></div><div class="n5chips">${sel.roam ? (sel.state === 'open' ? chip('Out Now', 'ok') : sel.state === 'closed' ? chip('Between Spots', 'warn') : ST[sel.state] || '') : ST[sel.state] || chip(esc(sel.state))}${sel.roam ? chip('Roaming', 'mute') : ''}</div>`;
+    if (sel.roam) info += row('Fight', `Lv ${sel.level} · HP ×${sel.hp} · Power ×${sel.power}${sel.weather ? ' · ' + esc(sel.weather) : ''}`);
+    info += row('When', esc(sel.when || '?'));
+    if (sel.forms) {
+      info += row('This Week', sel.allForms ? chip('Every Form Caught', 'ok') : sel.form ? `${esc(sel.formName || name(sel.form))}${Engine.read('Game.owns', false, sel.form) ? ' ' + chip('Caught', 'ok') : ''}` : '?');
+      info += `<div class="n5chips">${sel.forms.map((f) => chip(`${esc(f.name.replace(/^.*\(|\)$/g, '') || f.name)}${f.owned ? ' ✓' : sel.form === f.id ? ' · This Week' : ''}`, f.owned ? 'ok' : sel.form === f.id ? 'acc' : 'mute')).join('')}</div>`;
+    }
+    if (sel.progress) {
+      info += row('Unlock', sel.progress.have >= sel.progress.need ? chip('Done', 'ok') : `${sel.progress.have} of ${sel.progress.need}`);
+      for (const l of sel.progress.lines) info += row(esc(l.text || ''), `<span class="${l.have >= l.need ? 'ok' : 'warn'}">${l.have} of ${l.need}</span>`);
+    }
+    // the best team
+    const cur = sel.roam ? (Engine.get('Game.S')?.team || []).slice(0, 6) : Engine.read('Game.zoneTeam', [], sel.id) || [];
+    const saved = Legends.sims()[sel.id], run = ui.simRun && ui.simRun.id === sel.id ? ui.simRun : null;
+    let best = '';
+    if (run && run.pct != null && !run.result && !run.error) best += `<div class="n5prog"><b>${run.pct}%</b> <span class="mute">Simulating</span><span class="n5bar"><i style="width:${run.pct}%"></i></span></div>`;
+    else if (run && run.error) best += `<div class="bad">${esc(run.error)}</div>`;
+    if (saved) {
+      const stillLow = (saved.toLevel || []).filter((x) => (mon(x.uid)?.level ?? 100) < x.to);
+      const mets = stillLow.length ? [[pct(saved.ko), 'Once Leveled'], [pct(saved.today), 'Today']] : [[pct(saved.ko), 'KO']];
+      if (saved.current != null) mets.push([pct(saved.current), sel.roam ? 'Team Now' : 'Zone Team Now']);
+      best += `<div class="n5mets">${mets.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
+      best += saved.uids.map(mrow).join('');
+      if (stillLow.length) best += `<div class="n5l">Level First</div>` + stillLow.map((x) => row(`<b>${name(x.id)}</b>`, `Lv ${mon(x.uid)?.level ?? x.from} → ${x.to}`)).join('');
+      if (ui.real && ui.real.id === sel.id && ui.real.sim) best += row('Real Record', ui.real.sim.fights ? `${ui.real.sim.ko} KO · ${ui.real.sim.lost} Lost` : chip('Not Fought Yet', 'mute'));
+    } else if (!run) best += `<div class="mute n5sub">Not Searched Yet</div>`;
+    best += `<label class="s5tog s5full"><input type="checkbox" data-act="asmax" ${ui.asMax ? 'checked' : ''}> As If All Were Lv 100</label>`;
+    best += `<div class="q5acts" style="margin-top:8px"><button class="btn sm" data-act="sim" ${run && !run.result && !run.error ? 'disabled' : ''}>${saved ? 'Search Again' : 'Find Best Team'}</button>${saved ? '<button class="btn sm" data-act="use">Use This Team</button>' : ''}</div>`;
+    let zone = cur.length ? cur.map(mrow).join('') : `<div class="mute n5sub">No Team Set</div>`;
+    if (ui.real && ui.real.id === sel.id && ui.real.cur) zone += row('Real Record', ui.real.cur.fights ? `${ui.real.cur.ko} KO · ${ui.real.cur.lost} Lost (${pct(ui.real.cur.rate)})` : chip('No Fights Yet', 'mute'));
+    // the queue
+    let q = '';
+    if (sel.state !== 'done') {
+      const g = Plan.has(sel.id);
+      q = g ? `<div class="n5need s5q"><span class="lbl">In Queue · #${Plan.goals.filter((x) => !x.done).indexOf(g) + 1}</span><span class="s">${esc(String((Plan.live(g.id)?.why || Plan.live(g.id)?.line || '')).slice(0, 70))}</span><button class="btn sm" data-act="tab" data-tab="plan">Open Queue</button></div>`
+        : `<button class="btn gold s5go" data-act="leg-add">Add Catch ${esc(sel.name)} to Queue</button>`;
+    }
+    return h + q + `<div class="n5g">${tile(esc(sel.roam ? 'Roaming' : 'Zone'), info)}${tile('Best Team · Simulator', best)}</div><div class="n5g">${tile(sel.roam ? 'Your Team Now' : 'Zone Team Now', zone)}</div>`;
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------
  * Need card (3.0 alpha, Jimmy 2026-11-28): a task that waits for Pokémon says exactly who, where
  * and until when - and what Jimmy can do about it:
  *   · Wait          - nothing to do, the next task runs meanwhile and this one takes over when they're back
@@ -5129,7 +5195,7 @@ const Sub = (() => {
     const bar = `<div class="chips subtabs" style="position:sticky;top:-12px;z-index:3;background:var(--bg);margin:-4px -2px 8px;padding:6px 2px">${shown.map(([k, l]) => `<button class="chip${k === pick ? ' on' : ''}" data-act="subtab" data-tab="${tab}" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
     const sec = document.createElement('div');
     for (const n of groups[pick]) sec.appendChild(n);
-    return (opt.pick ? '' : bar) + box.innerHTML + sec.innerHTML;
+    return box.innerHTML + (opt.pick ? '' : bar) + sec.innerHTML;
   }
   // 4.0.0-beta.4 (Jimmy: "easier to understand what's happening but not so much wording"): on every tab, an explanation
   // longer than ~200 characters shows its first line only; tap it to read the rest (it stays open until tapped again).
@@ -5828,6 +5894,34 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .q5low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:4px}
 .q5low.w{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);align-items:start}
 @media (max-width:560px){.q5low.w{grid-template-columns:repeat(2,minmax(0,1fr))}.q5low.w > .n5t{grid-column:1 / -1}.q5t{grid-template-columns:minmax(0,1fr)}.q5c{grid-column:1;grid-row:auto;margin:8px 0 0 30px}}
+/* ---- 5.0 Sim ---- */
+.wrap.th-b .card.elite-leg,.wrap.th-b .card.elite-lg,.wrap.th-b .card.es5{background:none;border:0;padding:0;margin:0}
+.wrap.th-b .card.elite-leg > h3,.wrap.th-b .card.elite-lg > h3{display:none}
+.s5pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px} .wrap.th-b .s5pick .sel{flex:1 1 260px;margin:0;width:auto}
+.s5tog{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#c3cad6;padding:5px 10px;border:1px solid #2a3142;border-radius:99px;cursor:pointer}
+.s5tog input{margin:0;accent-color:#58c4f0} .s5full{margin-top:10px}
+.wrap.th-b .btn.s5go{display:block;width:100%;margin:0 0 12px;min-height:38px}
+.s5q{margin-bottom:12px}
+.s5el{margin:0 0 12px} .wrap.th-b .s5el .sel,.wrap.th-b .es5t .sel{width:100%;margin:2px 0 8px}
+.s5mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:4px 0 6px}
+.s5mets > div{background:#1d2230;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.s5mets .lbl{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#98a2b3}
+.s5mets b{font:700 16px 'Space Grotesk',Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .s5mets b .mute{font:500 12px Inter,sans-serif}
+.s5mets .s{font-size:11px;color:#98a2b3} .s5mets .n5bar{margin-top:4px}
+.s5head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 4px}
+.s5pips{display:flex;gap:4px} .s5pips i{font-style:normal;font:600 11px 'Jersey 15',Inter,sans-serif;min-width:24px;height:20px;padding:0 4px;border-radius:5px;background:#262c3a;color:#98a2b3;display:inline-flex;align-items:center;justify-content:center}
+.s5pips i.done{background:#2f7a4e;color:#eef1f6} .s5pips i.next{background:#3a2f0e;color:#f6c744;box-shadow:inset 0 0 0 1px #8a6d1c}
+.s5names{font-size:12px;padding:2px 0 4px;line-height:1.5}
+.es5t{margin:0 0 12px} .es5boss{margin:4px 0 2px}
+.es5st{margin:2px 0 4px} .n5c.cap{border-color:#8a6d1c}
+.es5m .k,.es5r .k{white-space:nowrap} .es5car{font-size:11px;margin-left:2px}
+.es5m.on,.es5r.on{background:#1d2230}
+.es5r .v .btn{width:auto!important;margin:0!important;min-height:24px!important;padding:2px 8px!important;font-size:11.5px!important}
+.es5panel{margin:2px 0 6px;padding:8px 10px;border-left:2px solid #58c4f0;background:#1d2230;border-radius:0 8px 8px 0;font-size:12.5px}
+.wrap.th-b .es5panel .btn{width:auto;margin:6px 6px 0 0}
+@media (max-width:560px){.es5r{flex-wrap:wrap}.es5r .v{flex-wrap:wrap;justify-content:flex-end;width:100%}.es5m .k{white-space:normal}}
+.n5g > :only-child{grid-column:1 / -1}
+.wrap.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -6127,7 +6221,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
     if (act === 'plan-add-bloc') { Plan.add('bloc', {}); planUi.addType = 'legend'; renderBody(true); }
     if (act === 'rg-test') { Promise.resolve(RaidGoal.test(true)).finally(() => renderBody(true)); setTimeout(() => renderBody(true), 300); return; } // beta.125: Play My Plan Now (a simulation only)
     if (act === 'lmr-find') { Promise.resolve(LmrNext.tick(true)).finally(() => renderBody(true)); setTimeout(() => renderBody(true), 300); return; } // beta.94: Sim > Legendary Mega Raid's Find Team Now (a simulation only)
-    if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); renderBody(true); root?.querySelector('.body')?.scrollTo?.(0, 0); }
+    if (act === 'sim-mode') { legUi.mode = t.dataset.mode || 'legendary'; prefs.simMode = legUi.mode; savePrefs(); render(); root?.querySelector('.body')?.scrollTo?.(0, 0); }
     const id = legUi.pick;
     if (act === 'asmax') { legUi.asMax = !!t.checked; prefs.asMax = legUi.asMax; savePrefs(); }
     if (act === 'sim' && id) runSim(id);
@@ -6330,7 +6424,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
         <button class="ep" data-act="ep-show" title="The Elite teams you're building">Elite Prep</button>
         ${Updater.available ? `<button class="upd" data-act="update">Update ${esc(Updater.available)}</button>` : ''}
         <div class="sfoot">${esc(VERSION)}<br><button data-act="toggle" title="Fold to a thin rail">Fold</button></div></nav>
-      <div class="main"><div class="mhd"><h1>${esc(TN[prefs.tab] || '')}</h1><div class="subs">${subs5.map(([k, l]) => `<button class="${view() === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}</div></div>
+      <div class="main"><div class="mhd"><h1>${esc(TN[prefs.tab] || '')}</h1><div class="subs">${subs5.map(([k, l]) => `<button class="${view() === k ? 'on' : ''}" data-act="grp" data-k="${k}">${l}</button>`).join('')}${prefs.tab === 'legends' ? [['legendary', 'Legendary'], ['elite', 'Elite'], ['lmraid', 'Legendary Mega Raid'], ['league', 'Story Gyms & League']].map(([k, l]) => `<button class="${(legUi.mode || 'legendary') === k ? 'on' : ''}" data-act="sim-mode" data-mode="${k}">${l}</button>`).join('') : ''}</div></div>
       <div class="body"></div><div class="foot"></div></div></div>`;
     const grip = root?.querySelector('.grip'), panel = root?.querySelector('.panel');
     grip.onpointerdown = (e) => {
@@ -7237,6 +7331,63 @@ Views.elite = (esc, ui = {}) => {
   return h;
 };
 
+/* ---------------------------------------------------------------------------------------------
+ * 5.0 Sim › Elite › Elite Legendaries (Command Center): progress tiles, Easiest Next Tier as rows with odds chips,
+ * the picked legendary as a tile (tier pips, next tier's numbers as chips, best team, two buttons). No explainer text.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const el4 = Views.elite;
+  const sf = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+  const row = (k, v, x = '') => `<div class="n5r"${x}><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const ROM = ['', 'I', 'II', 'III', 'IV', 'V'];
+  Views.elite = (esc, ui = {}) => {
+    const d = EliteInfo.elite(), nm = (id) => esc(Engine.get('Game.DEX')?.[id]?.name || '#' + id);
+    if (!d.on || !d.rows.length) return el4(esc, ui);
+    const pctS = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
+    const col = (x) => (x >= 0.6 ? 'ok' : x >= 0.25 ? 'gold' : 'warn');
+    const B = sf(() => EliteBoard.sum(), null);
+    const beaten = d.rows.reduce((t, r) => t + r.best, 0), total = d.rows.length * d.tiers.length;
+    const allQ = Plan.hasType('eliteall');
+    let h = `<section class="n5t s5el"><div class="n5h"><h3>Elite Legendaries · ${d.rows.length}</h3><button class="btn sm${allQ ? '' : ' gold'}" data-act="eliteall-quick" ${allQ ? 'disabled' : ''}>${allQ ? 'All Elites Queued' : 'Add All Elites at 10%+'}</button></div>`;
+    const bb = B?.best;
+    h += `<div class="s5mets"><div><span class="lbl">Tiers Beaten</span><b>${beaten} <span class="mute">of ${total}</span></b><span class="n5bar"><i style="width:${(beaten / Math.max(1, total) * 100).toFixed(1)}%"></i></span></div>`
+      + (B?.chroma ? `<div><span class="lbl">Shinies Caught</span><b>${B.caught} <span class="mute">of ${B.zones}</span></b><span class="n5bar"><i style="width:${(B.caught / Math.max(1, B.zones) * 100).toFixed(1)}%"></i></span></div>` : '')
+      + `<div><span class="lbl">Next Best</span><b>${bb ? `${nm(bb.r.foe)} ${ROM[bb.r.next] || bb.r.next}` : '—'}</b><span class="s">${bb ? `${pctS(bb.ko)} · Game's Engine` : 'No Prediction Yet'}</span></div></div>`;
+    if (B?.openS?.length) h += row('Shiny Open Now', esc(B.openS.slice(0, 6).join(', ') + (B.openS.length > 6 ? ` +${B.openS.length - 6}` : '')));
+    // Easiest Next Tier
+    const runs = EliteSim.leagueRunning, nx = d.rows.filter((r) => r.next);
+    const rer = () => { const n = Date.now(); if (n - (Views.__elRer || 0) < 2500 && runs.size) return; Views.__elRer = n; setTimeout(() => { try { UI.refresh(); } catch (__e) { __h('elite5:rer', __e); } }, 0); };
+    for (const r of nx) if (!EliteSim.legendFresh(r.id, r.next)) EliteSim.legendQueue(r.id, r.next, rer);
+    if (nx.length) {
+      const rows = nx.map((r) => ({ r, s: EliteSim.legendFresh(r.id, r.next) })).sort((a, b) => (b.s ? b.s.ko : -1) - (a.s ? a.s.ko : -1));
+      const done = rows.filter((x) => x.s).length, shown = ui.eliteAll ? rows : rows.slice(0, 8);
+      h += `<div class="n5l">Easiest Next Tier${done < rows.length ? ` · Simulating ${done} of ${rows.length}` : ''}</div>`;
+      h += shown.map(({ r, s }) => { const k = `L${r.id}:${r.next}`, rw = r.reward === 'gem' ? `${esc(EliteInfo.gemLabel(r.gem).replace(/ · Legendary$/, ''))} Gem` : 'Frame';
+        return row(`<b>${nm(r.foe)}</b> <span class="mute">Tier ${ROM[r.next] || r.next} → ${rw}</span>${!r.open ? ' ' + chip('Closed', 'mute') : !r.can ? ' ' + chip('Locked', 'mute') : ''}`, s ? chip(pctS(s.ko), col(s.ko)) : runs.has(k) ? `<span class="mute">${runs.get(k)}%…</span>` : chip('Waiting', 'mute'), ` data-act="elite-jump" data-id="${r.id}"`); }).join('');
+      if (rows.length > 8) h += `<div class="mute n5more" data-act="elite-all">${ui.eliteAll ? 'Show Top 8' : `Show All ${rows.length}`}</div>`;
+    }
+    h += `</section>`;
+    // the picked legendary
+    const label = (r) => `${nm(r.foe)} · ${r.best} of ${d.tiers.length}${!r.next ? ' · Done' : !(r.open && r.can) ? (r.open ? ' · Locked' : ' · Closed') : Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id) ? ' · Queued' : ''}`;
+    const pick = d.rows.find((r) => r.id === +ui.elitePick) || d.rows.find((r) => r.next && r.open && r.can) || d.rows.find((r) => r.next) || d.rows[0];
+    const r = pick;
+    let t = `<section class="n5t s5el"><select class="sel" data-act="elite-pick">${d.rows.map((x) => `<option value="${x.id}" ${x === pick ? 'selected' : ''}>${label(x)}</option>`).join('')}</select>`;
+    t += `<div class="s5head"><div class="n5big">${nm(r.foe)}${r.foe !== r.id ? ' <span class="mute">· This Week\'s Form</span>' : ''}</div><div class="s5pips">${d.tiers.map((x) => `<i class="${x <= r.best ? 'done' : x === r.next ? 'next' : ''}">${ROM[x] || x}</i>`).join('')}</div></div>`;
+    if (r.next) {
+      t += row('Next', `Tier ${ROM[r.next] || r.next} → ${r.reward === 'gem' ? chip(`${esc(EliteInfo.gemLabel(r.gem))} Gem`, 'ok') : chip('Frame')}${r.open && r.can ? '' : ' ' + chip(r.open ? 'Locked for Now' : 'Zone Closed', 'warn')}`);
+      t += `<div class="n5chips">${chip(`Status Moves −${Math.round((1 - (r.resist ?? 1)) * 100)}%`)}${chip(`Poison / Burn 1/${r.hurt ?? '?'}`)}${r.hpX ? chip(`HP ×${r.hpX.toFixed(1)}`) + chip(`Power ×${r.powX.toFixed(1)}`) : ''}</div>`;
+      const k = `L${r.id}:${r.next}`, sim = EliteSim.get(k), run = Views.__eliteRun?.[k], inPlan = Plan.goals.some((g) => !g.done && g.type === 'elite' && g.foe === r.id);
+      if (run != null) t += `<div class="n5prog"><b>${run}%</b> <span class="mute">Simulating Tier ${ROM[r.next]}</span><span class="n5bar"><i style="width:${run}%"></i></span></div>`;
+      else if (sim) t += `<div class="n5l">Best Team · <b class="${sim.ko >= 0.6 ? 'ok' : 'warn'}">${Math.round(sim.ko * 100)}% KO</b></div>` + sim.uids.map((u) => { const m = Engine.read('Game.getMon', null, u); return m ? row(`<b>${nm(m.id)}</b>${MT(m)} <span class="lv">Lv ${m.level}</span>`, '') : ''; }).join('');
+      else if (EliteSim.whyNo[k]) t += row('Simulation', `<span class="mute">${esc(String(EliteSim.whyNo[k]).slice(0, 60))}</span>`);
+      t += `<div class="q5acts" style="margin-top:10px"><button class="btn sm" data-act="elite-sim" data-id="${r.id}" data-tier="${r.next}" ${run != null ? 'disabled' : ''}>${sim ? 'Simulate Again' : `Simulate Tier ${ROM[r.next]}`}</button><button class="btn sm${sim && sim.ko >= 0.3 && !inPlan ? ' gold' : ''}" data-act="elite-add" data-id="${r.id}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Queue' : 'Add: Beat Its Tiers'}</button></div>`;
+    } else t += row('Tiers', chip('All Beaten ✓', 'ok'));
+    if (r.gem) t += row(`Its Gem Ranks Up · ${r.users.length}`, `<span class="mute">You Hold</span> <b>${r.gemHave}</b>`) + (r.users.length ? `<div class="mute s5names">${r.users.map(nm).join(', ')}</div>` : '');
+    return h + t + `</section>`;
+  };
+}
+
 Views.gems = (esc) => {
   const g = EliteInfo.gems(), nm = (id) => esc(Engine.get('Game.DEX')?.[id]?.name || '#' + id);
   let h = `<div class="card"><h3>Gems</h3>
@@ -7702,7 +7853,7 @@ function eliteSheetsCard(esc) {
   // beta.120: is Check His Teams playing this very sheet right now?
   const playing = (() => { try { const X = SheetMaker.gx; return !!(X.on && X.cur && X.cur === S.boss); } catch { return false; } })();
   let saidVs = false; // the "(+4)" note, once per sheet
-  const vsNote = () => { if (saidVs) return ''; saidVs = true; return '<div class="dim" style="font-size:var(--t-xs);margin-top:4px">(+4) or (−4) = points vs the team without the swap.</div>'; };
+  const vsNote = () => '';
   const ST = [[1, 'I'], [2, 'II'], [3, 'III'], [4, 'IV'], [5, 'V'], [6, 'Capture']];
   const tag = (m) => m.normalLegend ? '<span class="warn">Normal legendary</span>' : 'Shiny';
   // 4.0.0-beta.77 (Jimmy: "make it easy to see if any of my pokemon and their rank are on that list. Like check mark or
@@ -7721,18 +7872,18 @@ function eliteSheetsCard(esc) {
   const best = (L) => L.slice().sort((a, b) => ((+b.rank || 0) - (+a.rank || 0)) || ((+b.level || 0) - (+a.level || 0)))[0] || null;
   const copies = (id) => { const k = sp0(id); return mons.filter((m) => sp0(m.id) === k); };
   const mine = (id, shinyNeeded) => { const L = copies(id); return (shinyNeeded ? best(L.filter((m) => m.shiny)) : null) || best(L); };
-  const rk = (m) => RK1(+m.rank || 0);
+  const rk = (m) => RK1(+m.rank || 0).replace('unranked', 'Unranked');
   const badge = (id, shinyNeeded) => {
-    const L = copies(id); if (!L.length) return '<span class="dim">○ not owned</span>';
+    const L = copies(id); if (!L.length) return '<span class="n5c mute">Not Owned</span>';
     const bs = best(L.filter((m) => m.shiny)), ba = best(L);
     const other = (m) => m && m !== ba && (+ba.rank || 0) > (+m.rank || 0) ? ` · also ${rk(ba)}${ba.shiny ? ' ✨' : ' (not shiny)'}` : '';
     if (shinyNeeded) {
-      if (!bs) return `<span class="warn">◐ yours: ${rk(ba)} (not shiny) · no shiny yet</span>`;
+      if (!bs) return `<span class="n5c warn">No Shiny · Yours ${rk(ba)}</span>`;
       const r = +bs.rank || 0;
-      return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: ${RK1(5)} ✨</span>${other(bs) ? `<span class="dim">${other(bs)}</span>` : ''}` : `<span class="warn">◐ shiny: ${rk(bs)} ✨ · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go${other(bs)}</span>`;
+      return r >= 5 ? `<span class="n5c ok">${RK1(5)} ✨ ✓</span>` : `<span class="n5c warn">✨ ${rk(bs)} · ${5 - r} to Go</span>`;
     }
     const r = +ba.rank || 0;
-    return r >= 5 ? `<span class="ok" style="font-weight:800">✓ yours: ${RK1(5)}${ba.shiny ? ' ✨' : ''}</span>` : `<span class="warn">◐ yours: ${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} rank${5 - r === 1 ? '' : 's'} to go</span>`;
+    return r >= 5 ? `<span class="n5c ok">${RK1(5)}${ba.shiny ? ' ✨' : ''} ✓</span>` : `<span class="n5c warn">${rk(ba)}${ba.shiny ? ' ✨' : ''} · ${5 - r} to Go</span>`;
   };
   const doneN = (T) => T.team.filter((m) => { const x = mine(m.id, !m.normalLegend); return x && (+x.rank || 0) >= 5 && (x.shiny || m.normalLegend); }).length;
   // 4.0.0-beta.82 (Jimmy: "allow me to tap the pokemon on the list and allow to rank it from there or adjust the taste"):
@@ -7744,12 +7895,12 @@ function eliteSheetsCard(esc) {
   const openKey = (typeof ES_OPEN === 'string') ? ES_OPEN : '';
   const panel = (id, shinyNeeded) => {
     const m = mine(id, shinyNeeded);
-    if (!m) return `<div class="dim" style="font-size:var(--t-s);padding:6px 0 2px 44px">You don't have one yet${D[id]?.legendary || D[id]?.mythical ? '' : ' - the Trades tab can tell you how to ask for it'}.</div>`;
+    if (!m) return `<div class="es5panel mute">Not Owned${D[id]?.legendary || D[id]?.mythical ? '' : ' · Trades Tab'}</div>`;
     const r = +m.rank || 0, nmm = `${nm(m.id)}${m.shiny ? ' ✨' : ''}`;
     const others = copies(id).filter((x) => x !== m).sort((a, b) => ((+b.rank || 0) - (+a.rank || 0))).slice(0, 2);
-    let h = `<div style="font-size:var(--t-s);padding:6px 0 4px 44px;border-left:2px solid var(--gold);margin:4px 0 4px 18px"><div>Working on: <b>${esc(nmm)}</b> ${RK1(r)} · Lv ${m.level}${shinyNeeded && m.shiny ? ' <span class="dim">(the shiny one - the sheet uses shinies)</span>' : ''}</div>${others.length ? `<div class="dim">Your other${others.length > 1 ? 's' : ''}: ${others.map((x) => `${esc(nm(x.id))}${x.shiny ? ' ✨' : ''} ${rk(x)}`).join(', ')}</div>` : ''}`;
+    let h = `<div class="es5panel"><div><b>${esc(nmm)}</b> ${RK1(r)} <span class="lv">Lv ${m.level}</span></div>${others.length ? `<div class="mute">Also: ${others.map((x) => `${esc(nm(x.id))}${x.shiny ? ' ✨' : ''} ${rk(x)}`).join(', ')}</div>` : ''}`;
     // rank up
-    if (r >= 5) h += `<div class="ok" style="margin-top:4px">✓ ${RK1(5)} · done</div>`;
+    if (r >= 5) h += `<div style="margin-top:4px"><span class="n5c ok">${RK1(5)} ✓</span></div>`;
     else {
       h += tlRankPanel(m, 'es|' + m.uid, esc); // beta.88: the same gem picker as everywhere (whole-type buttons, or +/- per gem type)
     }
@@ -7758,40 +7909,41 @@ function eliteSheetsCard(esc) {
     return h + `</div>`;
   };
   const row = (key, id, shinyNeeded, inner) => `<div data-act="es-open" data-k="${esc(key)}" style="cursor:pointer">${inner}</div>${openKey === key ? panel(id, shinyNeeded) : ''}`;
-  const team = (T) => `<div style="font-size:var(--t-xs);margin-top:2px" class="${doneN(T) === T.team.length ? 'ok' : 'dim'}">You have ${doneN(T)} of ${T.team.length} at the sheet's rank</div>${T.team.map((m, i) => row(`${T.key}:t${i}`, m.id, !m.normalLegend, `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${sp(m.id, 36)}<div style="flex:1"><b>${esc(nm(m.id))}</b><div class="dim" style="font-size:var(--t-xs)">${tag(m)} · ${esc(m.taste)}</div><div style="font-size:var(--t-xs)">${badge(m.id, !m.normalLegend)}</div></div><span class="dim">${openKey === `${T.key}:t${i}` ? '▴' : '▾'}</span></div>`)).join('')}
-    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${ST.map(([w, l]) => `<span class="chip" style="font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line-2);border-radius:6px${w === 6 ? ';border-color:var(--gold)' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(T.st[w])}</b></span>`).join('')}</div>`;
-  const repl = (L, base, legShiny, tk) => L.length ? (L.some((r) => r.st && r.st[6] != null) ? vsNote() : '') + L.map((r, i) => row(`${tk}:r${i}`, r.to, legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">${sp(r.from, 28)}<span class="dim">→</span>${sp(r.to, 28)}<div style="flex:1 1 170px;min-width:0"><b>${esc(nm(r.from))} → ${esc(nm(r.to))}</b>${r.own ? ` <span class="dim" style="font-size:var(--t-xs)">· from your box${r.m?.shiny ? '' : ', not shiny'}</span>` : ''}<div style="font-size:var(--t-xs)">${esc(nm(r.to))}: ${badge(r.to, r.own ? !!r.m?.shiny : legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical))}</div><div style="font-size:var(--t-xs)">${r.st[6] == null && r.ax != null ? `Axsiom's sim: Capture ${Math.round(r.ax)}% · ${playing ? (SheetMaker.gx.row === `${tk}:${r.from}>${r.to}` ? '<b>Playing now…</b>' : 'waits its turn in this check') : 'not played in the game engine yet'}` : `Elite IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · Elite V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])} <span class="dim">· game engine, 200 fights${r.ax != null ? ` · Axsiom's sim ${Math.round(r.ax)}%` : ''}</span>`}</div></div>${tk && sheetTeam(S, `${tk}+r${i}`) ? buildBtn(`${tk}+r${i}`).replace('margin:0;flex:none', 'margin:0 0 0 auto;flex:none') : ''}</div>`)).join('') : '<div class="dim" style="font-size:var(--t-s)">No replacement came within reach in the screening.</div>';
-  const megas = (L, base, tk) => L.map((r, i) => row(`${tk}:m${i}`, r.id, true, `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">${sp(r.id, 30)}<div style="flex:1"><b>${esc(nm(r.id))}</b> <span class="dim" style="font-size:var(--t-xs)">${esc(r.note)}</span><div style="font-size:var(--t-xs)">${badge(r.id, true)}</div><div style="font-size:var(--t-xs)">Elite IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · Elite V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])}${dpp(r.st[6], base[6])} <span class="dim">· game engine, 200 fights</span></div></div></div>`)).join('');
+  const tasteOf = (m) => { const p = String(m.taste || '').split(' · '); return { t: p[0] === 'neutral' ? 'Neutral' : p[0].replace(/\+20% /, '+').replace(/ \/ −20% /, ' −'), off: p.slice(1).join(' · ').replace(/ turned off$/, '') }; };
+  const stages = (st) => `<div class="n5chips es5st">${ST.map(([w, l]) => `<span class="n5c${st[w] == null ? ' mute' : st[w] >= 0.6 ? ' ok' : st[w] >= 0.25 ? ' gold' : ' warn'}${w === 6 ? ' cap' : ''}">${w === 6 ? l : 'Elite ' + l} <b>${pc(st[w])}</b></span>`).join('')}</div>`;
+  const team = (T) => stages(T.st) + `<div class="n5l">${doneN(T)} of ${T.team.length} Built</div>` + T.team.map((m, i) => { const k = `${T.key}:t${i}`, x = tasteOf(m), nOff = x.off ? x.off.split(', ').length : 0;
+    return row(k, m.id, !m.normalLegend, `<div class="n5r es5m${openKey === k ? ' on' : ''}"><span class="k"><b>${esc(nm(m.id))}</b>${m.normalLegend ? ' <span class="n5c mute">Normal</span>' : ' ✨'} <span class="mute">${esc(x.t)}</span>${nOff ? ` <span class="n5c mute" title="${esc(x.off)}">${nOff} Move${nOff === 1 ? '' : 's'} Off</span>` : ''}</span><span class="v">${badge(m.id, !m.normalLegend)}<span class="mute es5car">${openKey === k ? '▴' : '▾'}</span></span></div>`) + (openKey === k && x.off ? `<div class="es5panel mute">Moves Off: ${esc(x.off)}</div>` : ''); }).join('');
+  const repl = (L, base, legShiny, tk) => L.length ? L.map((r, i) => { const shinyNeeded = r.own ? !!r.m?.shiny : legShiny || !(D[r.to]?.legendary || D[r.to]?.mythical), k = `${tk}:r${i}`;
+    const odds = r.st[6] == null && r.ax != null ? `<span class="n5c mute">Axsiom ${Math.round(r.ax)}%</span>${playing && SheetMaker.gx.row === `${tk}:${r.from}>${r.to}` ? ' <span class="n5c live">Playing</span>' : ''}` : `<span class="n5c${r.st[6] >= 0.6 ? ' ok' : r.st[6] >= 0.25 ? ' gold' : ' warn'}">Capture <b>${pc(r.st[6])}</b>${dpp(r.st[6], base[6])}</span>`;
+    return row(k, r.to, shinyNeeded, `<div class="n5r es5r"><span class="k"><span class="mute">${esc(nm(r.from))} →</span> <b>${esc(nm(r.to))}</b>${r.own ? ` <span class="n5c mute">Your Box${r.m?.shiny ? '' : ' · Not Shiny'}</span>` : ''}</span><span class="v">${badge(r.to, shinyNeeded)}${odds}${tk && sheetTeam(S, `${tk}+r${i}`) ? buildBtn(`${tk}+r${i}`).replace(' gold', '').replace('margin:0;flex:none', 'margin:0;flex:none') : ''}</span></div>`)
+      + (openKey === k && r.st[6] != null ? `<div class="es5panel mute">Elite IV ${pc(r.st[4])}${dpp(r.st[4], base[4])} · Elite V ${pc(r.st[5])}${dpp(r.st[5], base[5])} · Capture ${pc(r.st[6])} · Game's Engine, 200 Fights${r.ax != null ? ` · Axsiom ${Math.round(r.ax)}%` : ''}</div>` : ''); }).join('') : '<div class="n5r"><span class="k mute">None in Reach</span></div>';
+  const megas = (L, base, tk) => L.map((r, i) => row(`${tk}:m${i}`, r.id, true, `<div class="n5r es5r"><span class="k"><b>${esc(nm(r.id))}</b> <span class="mute">${esc(r.note)}</span></span><span class="v">${badge(r.id, true)}<span class="n5c${r.st[6] >= 0.6 ? ' ok' : r.st[6] >= 0.25 ? ' gold' : ' warn'}">Capture <b>${pc(r.st[6])}</b>${dpp(r.st[6], base[6])}</span></span></div>`)).join('');
   // beta.120: a normal line under the short heading (before: five lines of capitals inside the heading)
-  const axTag = (T) => T?.unchecked ? `<div class="warn" style="font-size:var(--t-xs);margin-top:2px">Team from Axsiom's guide · Axsiom's sim: Capture ${Math.round(T.ax ?? 0)}% · ${playing ? '<b>Playing now…</b>' : 'not played in the game engine yet · tap Check His Teams'}</div>` : T?.src === 'axsiom' ? `<div class="ok" style="font-size:var(--t-xs);margin-top:2px">Team from Axsiom's guide · Capture: game engine ${Math.round((T.st?.[6] || 0) * 100)}%${T.ax != null ? ` · Axsiom's sim ${Math.round(T.ax)}%` : ''}${T.was != null ? ` · Mega's team ${Math.round(T.was * 100)}%` : ''}</div>` : '';
+  const axTag = (T) => T?.unchecked ? `<div class="n5chips"><span class="n5c">Axsiom's Guide</span><span class="n5c mute">His Sim ${Math.round(T.ax ?? 0)}%</span>${playing ? '<span class="n5c live">Playing Now</span>' : '<span class="n5c warn">Not Played Yet</span>'}</div>` : T?.src === 'axsiom' ? `<div class="n5chips"><span class="n5c">Axsiom's Guide</span><span class="n5c ok">Engine ${Math.round((T.st?.[6] || 0) * 100)}%</span>${T.ax != null ? `<span class="n5c mute">His Sim ${Math.round(T.ax)}%</span>` : ''}${T.was != null ? `<span class="n5c mute">Mega's Team ${Math.round(T.was * 100)}%</span>` : ''}</div>` : '';
   // beta.117: Build This Team on a replacement row builds that team with the swap in (Elite Prep keeps it as its own team)
   const buildBtn = (key) => { const inP = (() => { try { return ElitePrep.has(S.id, key); } catch { return false; } })(); return inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">${(() => { try { return RaidGoal.isPlan(S.id, key); } catch { return false; } })() ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${esc(key)}" style="width:auto;margin:0;flex:none">Build This Team</button>`; };
   const rgHas = (() => { try { return RaidGoal.hasPlan(S.id); } catch { return false; } })(), rgIs = (k) => { try { return RaidGoal.isPlan(S.id, k); } catch { return false; } };
   const sec = (t, tk, sub = '') => {
-    if (!tk) return `<div class="bslot" style="margin-top:12px">${t}</div>${sub}`;
-    if (rgHas) t += rgIs(tk) ? ' · <span class="ok">your raid plan</span>' : ' · <span class="dim">backup</span>';
-    // beta.104 (Jimmy: "have a button next to each team option, that builds a task to prioritize that"): Build This Team
-    // puts the team in Elite Prep, which tracks each member's next step (trade wish, rank up, leveling, taste)
+    if (!tk) return `</section><section class="n5t es5t"><div class="n5h"><h3>${t}</h3></div>${sub}`;
+    const tag = rgHas ? (rgIs(tk) ? ' <span class="n5c ok">Raid Plan</span>' : ' <span class="n5c mute">Backup</span>') : '';
     const inP = (() => { try { return ElitePrep.has(S.id, tk); } catch { return false; } })();
-    return `<div class="bslot" style="margin-top:12px;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0">${t}</span>${inP ? `<button class="btn sm" data-act="ep-show" style="width:auto;margin:0;flex:none">${rgIs(tk) ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}" style="width:auto;margin:0;flex:none">Build This Team</button>`}</div>${sub}`;
+    return `</section><section class="n5t es5t"><div class="n5h"><h3>${t}${tag}</h3>${inP ? `<button class="btn sm" data-act="ep-show">${rgIs(tk) ? 'Your Raid Plan ✓' : 'In Elite Prep ✓'}</button>` : `<button class="btn sm gold" data-act="ep-add" data-boss="${esc(String(S.id))}" data-team="${tk}">Build This Team</button>`}</div>${sub}`;
   };
-  return `<div class="card" data-sec="el"><h3>Elite Team Sheets</h3>
-    <div class="dim" style="font-size:var(--t-s)">Built = ${RK1(5)} · Lv 100 · shiny · taste set · 200 fights a stage, game engine · Capture = the shiny stage</div>
-    <details style="margin:4px 0"><summary class="dim" style="font-size:var(--t-s)">How It Works</summary><div class="dim" style="font-size:var(--t-s);line-height:1.5">Tap a Pokémon to rank it up or set its taste from here. Like the Discord's raid sheets: hypothetical teams, one legendary and one Mega per team (the game's rule), played in the game's own engine on a copy of your save (nothing is written to your save). Capture is winning the shiny stage, not the 1% catch.${Object.keys(S.bonuses || {}).length ? ` Shiny bonuses are yours (${Object.entries(S.bonuses).map(([r, v]) => `${r} +${v}%`).join(', ')}).` : ''}${S.at ? ` Made ${esc(S.at)}${S.game ? ` on game v${esc(S.game)}` : ''}.` : ''} Check His Teams: Mega plays every team from Axsiom's guides (his numbers come from his own sim) 200 fights per stage in the game's engine on the Mac, with your shiny bonuses, his tastes and his turned-off moves, and keeps whichever team wins Capture more. Where you have no Pokémon for a slot of his team, the check also tries Pokémon from your box in that slot ("from your box": the 10 best fits get 60 fights each, the best 3 get 200 per stage; never a second Mega or another legendary; played fully built, shiny only if yours is). A Legendary Mega Raid boss only starts on its raid day, so the sealed copy plays it with its own clock set to the raid's opening${(() => { try { return LmrNext.next() ? ` (${esc(LmrNext.when(LmrNext.opensAt()))})` : ''; } catch { return ''; } })()}. Your real game, save and clock are never touched. It works from the phone too and spends nothing.</div></details>
-    <select class="sel" data-act="es-pick" style="margin-top:8px">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
-    ${(() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `now ${esc(D[M.st.boss]?.name || '')} (${esc(M.st.phase)})` : M.on() ? 'starting' : q.length ? 'paused' : 'all done';
-      return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">${keys.length} sheet${keys.length === 1 ? '' : 's'} made · ${q.length} to go${sk ? ` · ${sk} skipped` : ''}${wt.length ? ` · waiting for their zone to open: ${wt.map((x) => `${esc(D[x]?.name || '#' + x)} (${esc(M.opensAt(x))})`).join(', ')}` : ''} · ${cur}. About 10 minutes each; new ones join this list.</div>${q.length ? `<button class="btn sm${M.on() ? '' : ' gold'}" data-act="es-run" style="width:auto;margin:0">${M.on() ? 'Pause' : 'Make the rest'}</button>` : ''}</div>`; } catch { return ''; } })()}
-    ${(() => { try { const X = SheetMaker.gx, n = Object.keys(AX_GUIDES).length; return `<div class="row" style="align-items:center;gap:8px;margin-top:6px"><div class="dim" style="flex:1;font-size:var(--t-xs)">Axsiom's guides (${n} legends): ${X.on ? `playing ${esc(X.cur || '…')} (${X.done + 1} of ${X.total}) · ${esc(X.phase)}` : `Mega plays his teams in the game's engine on the Mac`}.</div><button class="btn sm${X.on ? '' : ' gold'}" data-act="es-guide" style="width:auto;margin:0">${X.on ? 'Stop' : 'Check His Teams'}</button></div>`; } catch { return ''; } })()}
-    <div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(S.id, 48)}<b style="font-size:var(--t-l)">Shiny ${esc(S.boss)}</b></div>
-    ${S.guide ? `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Checked against Axsiom's guide (${esc(S.guide.status === 'DRAFT' ? 'his draft' : 'posted ' + (() => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(S.guide.posted || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString([], { month: 'short', day: 'numeric' }) : String(S.guide.posted || ''); })())}) on ${esc(new Date(S.guide.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${S.guide.res.map((r) => `${esc(r.name)}: ${r.miss ? `Mega can't find ${esc(r.miss.join(', '))}` : r.fail ? 'the game wouldn\'t start it' : `${r.ax != null ? `his sim ${Math.round(r.ax)}%, ` : ''}game engine ${Math.round((r.eng || 0) * 100)}%`}`).join(' · ')}</div>` : ''}
-    ${sec('Main team · all shiny', S.teams.main.team.length ? 'main' : '', axTag(S.teams.main))}${team({ ...S.teams.main, key: 'main' })}
-    ${sec('Main team · four replacements')}${repl(S.repl.main, S.teams.main.st, true, 'main')}
-    ${sec('Team A · no shiny legendary (Mega allowed)', S.teams.A.team.length ? 'A' : '', axTag(S.teams.A))}${team({ ...S.teams.A, key: 'A' })}
-    ${sec('Team A · four replacements')}${repl(S.repl.A, S.teams.A.st, false, 'A')}
-    ${sec('Team B · no shiny legendary or Mega', S.teams.B.team.length ? 'B' : '', axTag(S.teams.B))}${team({ ...S.teams.B, key: 'B' })}
-    ${sec('Team B · four replacements')}${repl(S.repl.B, S.teams.B.st, false, 'B')}
-    ${S.megas.main.length ? sec('Mega alternatives · main team') + megas(S.megas.main, S.teams.main.st, 'mm') : ''}
-    ${S.megas.A.length ? sec('Mega alternatives · Team A') + megas(S.megas.A, S.teams.A.st, 'ma') : ''}</div>`;
+  const maker = (() => { try { const M = SheetMaker, q = M.queue(), sk = Object.keys(M.skipped()).length, wt = M.waiting(), cur = M.st.boss ? `${esc(D[M.st.boss]?.name || '')} · ${esc(M.st.phase)}` : M.on() ? 'Starting' : q.length ? 'Paused' : 'All Done';
+      return `<div class="n5r"><span class="k"><b>Sheets</b> <span class="mute">${keys.length} Made · ${q.length} to Go${sk ? ` · ${sk} Skipped` : ''}${wt.length ? ` · ${wt.length} Wait for Zone` : ''} · ${cur}</span></span><span class="v">${q.length ? `<button class="btn sm" data-act="es-run">${M.on() ? 'Pause' : 'Make the Rest'}</button>` : ''}</span></div>`; } catch { return ''; } })();
+  const guide = (() => { try { const X = SheetMaker.gx, n = Object.keys(AX_GUIDES).length; return `<div class="n5r"><span class="k"><b>Axsiom's Guides</b> <span class="mute">${n} Legends${X.on ? ` · Playing ${esc(X.cur || '…')} (${X.done + 1} of ${X.total})` : ''}</span></span><span class="v"><button class="btn sm" data-act="es-guide">${X.on ? 'Stop' : 'Check His Teams'}</button></span></div>`; } catch { return ''; } })();
+  const checked = S.guide ? `<div class="n5r"><span class="k"><b>Checked</b> <span class="mute">${esc(new Date(S.guide.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${S.guide.res.map((r) => `${esc(r.name)} ${r.miss ? 'Missing' : r.fail ? 'Not Started' : `${Math.round((r.eng || 0) * 100)}%`}`).join(' · ')}</span></span><span class="v"></span></div>` : '';
+  return `<div class="card es5" data-sec="el"><section class="n5t es5t"><div class="n5h"><h3>Elite Team Sheets</h3></div>
+    <select class="sel" data-act="es-pick">${keys.map((x) => `<option value="${x}" ${ALL[x] === S ? 'selected' : ''}>Shiny ${esc(ALL[x].boss)}</option>`).join('')}</select>
+    <div class="n5big es5boss">Shiny ${esc(S.boss)}</div>${checked}${maker}${guide}
+    ${sec('Main Team · All Shiny', S.teams.main.team.length ? 'main' : '', axTag(S.teams.main))}${team({ ...S.teams.main, key: 'main' })}
+    ${sec('Main Team · Replacements')}${repl(S.repl.main, S.teams.main.st, true, 'main')}
+    ${sec('Team A · No Shiny Legendary', S.teams.A.team.length ? 'A' : '', axTag(S.teams.A))}${team({ ...S.teams.A, key: 'A' })}
+    ${sec('Team A · Replacements')}${repl(S.repl.A, S.teams.A.st, false, 'A')}
+    ${sec('Team B · No Shiny Legendary or Mega', S.teams.B.team.length ? 'B' : '', axTag(S.teams.B))}${team({ ...S.teams.B, key: 'B' })}
+    ${sec('Team B · Replacements')}${repl(S.repl.B, S.teams.B.st, false, 'B')}
+    ${S.megas.main.length ? sec('Mega Options · Main Team') + megas(S.megas.main, S.teams.main.st, 'mm') : ''}
+    ${S.megas.A.length ? sec('Mega Options · Team A') + megas(S.megas.A, S.teams.A.st, 'ma') : ''}</section></div>`;
 }
 // beta.78: in Sim > Elite, right under the mode bar, tagged for the Elite Legendaries sub-tab (cards there need data-sec="el")
 { const base = Views.legends; Views.legends = (w, ui, esc) => {
@@ -8624,6 +8776,7 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
     return tile(`${boss} Raid`, b, { right: '<button class="btn sm" data-act="ep-show">Elite Prep</button>' });
   }
 
+  Views.__raidTile = raidTile;
   Views.now = (w, esc, fmtIn) => { try { return view(w, esc, fmtIn); } catch (e) { __h('now5', e); return now4(w, esc, fmtIn); } };
 }
 
@@ -9364,6 +9517,97 @@ Views.eliteLeague = (esc) => {
   }
   return h;
 };
+
+/* ---------------------------------------------------------------------------------------------
+ * 5.0 Sim › Elite › Elite League and Sim › Story Gyms & League (Command Center): tiles, chips and rows, no
+ * explainer text. Same data and buttons as 4.0.19.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const sf = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+  const row = (k, v, x = '') => `<div class="n5r"${x}><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const ROM = ['', 'I', 'II', 'III', 'IV', 'V'];
+  const pctS = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
+  const col = (x) => (x >= 0.6 ? 'ok' : x >= 0.25 ? 'gold' : 'warn');
+  const pips = (tiers, best, next) => `<div class="s5pips">${tiers.map((t) => `<i class="${t <= best ? 'done' : t === next ? 'next' : ''}">${ROM[t] || t}</i>`).join('')}</div>`;
+
+  const lg4 = Views.eliteLeague;
+  Views.eliteLeague = (esc) => {
+    const L = LeagueInfo.league(); if (!L.length) return lg4(esc);
+    const won = L.reduce((t, r) => t + r.best, 0), runs = EliteSim.leagueRunning;
+    const rer = () => { const n = Date.now(); if (n - (Views.__lgRer || 0) < 2000 && EliteSim.leagueRunning.size) return; Views.__lgRer = n; setTimeout(() => { try { UI.refresh(); } catch (__e) { __h('league5:rer', __e); } }, 0); };
+    const open = L.filter((r) => r.next);
+    for (const r of open) if (!EliteSim.leagueFresh(r.key, r.next)) EliteSim.leagueQueue(r.key, r.next, rer);
+    let h = `<section class="n5t s5el"><div class="n5h"><h3>Elite League · ${L.length}</h3></div><div class="s5mets"><div><span class="lbl">Tiers Won</span><b>${won} <span class="mute">of ${L.length * 5}</span></b><span class="n5bar"><i style="width:${(won / Math.max(1, L.length * 5) * 100).toFixed(1)}%"></i></span></div><div><span class="lbl">Each Tier Pays</span><b>Legendary Gem</b><span class="s">Tiers III + V: Frame</span></div></div>`;
+    if (open.length) {
+      const rows = open.map((r) => ({ r, s: EliteSim.leagueFresh(r.key, r.next) })).sort((a, b) => (b.s ? b.s.ko : -1) - (a.s ? a.s.ko : -1));
+      h += `<div class="n5l">Easiest Next Tier</div>` + rows.map(({ r, s }) => row(`<b>${esc(r.name)}</b> <span class="mute">Tier ${ROM[r.next]}</span>`, s ? chip(pctS(s.ko), col(s.ko)) : runs.has(`${r.key}:${r.next}`) ? `<span class="mute">${runs.get(`${r.key}:${r.next}`)}%…</span>` : chip('Waiting', 'mute'))).join('');
+    }
+    h += `</section><div class="n5g">`;
+    for (const r of L) {
+      let t = `<section class="n5t"><div class="n5h"><h3>${esc(r.name)} League</h3>${pips(r.tiers, r.best, r.next)}</div>`;
+      if (r.pending.length) t += `<div class="n5need" style="margin:0 0 6px"><span class="lbl">Pick Gem</span><span class="s">Tier ${r.pending.map((x) => ROM[x] || x).join(', ')} Won · In the Game</span></div>`;
+      if (r.next) {
+        t += row('Next', `Tier ${ROM[r.next]} → Legendary Gem${r.frame ? ' + Frame' : ''}`);
+        t += `<div class="n5chips">${r.types.map((x) => chip(esc(LeagueInfo.cap(x)))).join('')}</div>`;
+        const s = EliteSim.leagueFresh(r.key, r.next), k = `${r.key}:${r.next}`, nm = (u) => sf(() => Casing.names(Engine.get('Game.DEX')[Engine.read('Game.getMon', {}, u).id].name), '?');
+        if (s) t += row(`Tier ${ROM[r.next]} Sim`, chip(`${pctS(s.ko)} Win All 5`, col(s.ko))) + `<div class="n5chips">${s.per.map((p) => chip(`${esc(p.leader)} <b>${pctS(p.win)}</b>`, col(p.win))).join('')}</div><div class="mute s5names">${s.uids.map((u) => esc(nm(u))).join(', ')}</div>`;
+        else t += row(`Tier ${ROM[r.next]} Sim`, runs.has(k) ? `<span class="mute">${runs.get(k)}%…</span>` : chip('Waiting', 'mute'));
+      } else t += row('Tiers', chip('All Won ✓', 'ok'));
+      if (!r.next || !EliteSim.leagueFresh(r.key, r.next)) t += `<div class="n5chips">${r.members.map((m) => chip(`${esc(m.leader)}${m.champion ? ' ★' : ''} · ${esc(LeagueInfo.cap(m.type || ''))}`, 'mute')).join('')}</div>`;
+      t += (sf(() => LeagueInfo.nightNote(r.key, esc), '') || '').replace(/\s*The version is set[^<]*\./, '');
+      if (r.next) { const inPlan = Plan.goals.some((g) => !g.done && g.type === 'league' && g.reg === r.key), k2 = `G${r.key}:${r.next}`, run2 = Views.__eliteRun?.[k2], busy = run2 != null || runs.has(`${r.key}:${r.next}`);
+        t += `<div class="q5acts" style="margin-top:10px"><button class="btn sm${inPlan ? '' : ' gold'}" data-act="league-add" data-reg="${r.key}" ${inPlan ? 'disabled' : ''}>${inPlan ? 'In Your Queue' : 'Add: Win Its Tiers'}</button><button class="btn sm" data-act="league-sim" data-reg="${r.key}" data-tier="${r.next}" ${busy ? 'disabled' : ''}>${busy ? `Simulating${run2 != null ? ` ${run2}%` : ''}…` : `Simulate Tier ${ROM[r.next]}`}</button></div>`; }
+      h += t + `</section>`;
+    }
+    return h + `</div>`;
+  };
+
+  const st4 = Views.league;
+  Views.league = (esc) => {
+    const s = LeagueInfo.story(); if (!s) return st4(esc);
+    const nm = (id) => esc(Engine.get('Game.DEX')?.[id]?.name || '#' + id);
+    const sg = sf(() => (Plan.goals || []).find((g) => !g.done && g.type === 'story'), null), sl = sg ? sf(() => Plan.live(sg.id), null) : null;
+    let h = `<section class="n5t s5el"><div class="n5h"><h3>Story · Next ${s.gym ? 'Gym' : 'Chapter'}</h3>${s.cap ? chip(`Level Cap ${s.cap}`) : ''}</div>`;
+    if (s.travel) h += `<div class="n5big">${esc(s.reg?.name || '?')} <span class="mute">· ${esc(s.chapter)}</span></div>${row('You Are In', esc(s.cur?.name || '?'))}${row('Travel', chip('From the Game Map', 'warn'))}`;
+    else if (s.gym) h += `<div class="n5big">${esc(s.gym.leader || 'Gym Leader')} <span class="mute">· ${esc(s.chapter)}</span></div>`;
+    else h += `<div class="n5big">${esc(s.chapter)} <span class="mute">· No Gym</span></div>`;
+    if (s.gym) {
+      h += `<div class="n5chips">${chip(`${esc(Casing.title(s.gym.type || ''))} Type`)}${chip(`Power ×${(+s.gym.power || 1).toFixed(2)}`)}${s.gym.byStarter ? chip('Depends on Starter', 'mute') : ''}</div>`;
+      h += `<div class="n5l">Leader's Team</div>` + s.foes.map((f) => row(`<b>${nm(f.id)}</b> <span class="lv">Lv ${f.level}</span>`, '')).join('');
+      if (s.win != null) h += row('Your Team Now', chip(`${Math.round(s.win * 100)}%`, col(s.win)));
+    }
+    if (sl && (sl.line || sl.why)) h += row('Mega', `<span class="mute">${esc(String(sl.line || sl.why).slice(0, 70))}</span>`);
+    h += `</section>`;
+    if (s.gym && !s.travel && s.foes.length) {
+      const P = sf(() => GymPlan.get(s.ch), null), B = sf(() => GymPlan.busy, null);
+      let canTrain = false, p = `<section class="n5t s5el"><div class="n5h"><h3>Gym Plan · At Lv ${s.cap || 100}</h3><button class="btn sm" data-act="gymplan-run" data-ch="${s.ch}" ${B ? 'disabled' : ''}>${B ? 'Simulating…' : 'Simulate the Fight'}</button></div>`;
+      if (!P) p += row('Plan', B ? `<span class="mute">Thinking · ${B.done} So Far</span>` : chip('Starting', 'mute'));
+      else {
+        const curSet = new Set(Engine.get('Game.S')?.team || []), same = P.plan.team.every((t) => t.kind === 'own' && curSet.has(t.uid));
+        const keep = same || P.plan.ready && P.plan.team.every((t) => curSet.has(t.uid)) || (s.win != null && P.plan.win <= s.win + 0.03);
+        p += row('Suggestion', keep ? chip('Keep Your Team', 'ok') : chip('A Better Team', 'acc'));
+        const mets = [];
+        if (s.win != null) mets.push([`${Math.round(s.win * 100)}%`, 'Team Now']);
+        if (!keep) { mets.push([`${Math.round((P.plan.ready ? P.plan.win : (P.today ?? 0)) * 100)}%`, 'Suggested Now']); mets.push([`${Math.round(P.plan.win * 100)}%`, `At Lv ${P.cap || s.cap}`]); }
+        if (P.plan.run && P.plan.run.survive != null) mets.push([`${Math.round(P.plan.run.survive * 100)}%`, `Reach Leader · ${Math.round(P.plan.run.arrive * 100)}% HP`]);
+        p += `<div class="n5mets">${mets.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
+        const capM = (m) => sf(() => +Engine.read('Game.capFor', 0, m) || P.cap || s.cap || 100, P.cap || s.cap || 100);
+        const planMons = P.plan.team.map((t) => (t.kind === 'own' ? Engine.read('Game.getMon', null, t.uid) : null)).filter(Boolean), atCap = planMons.filter((m) => m.level >= capM(m)).length;
+        canTrain = atCap < planMons.length;
+        if (planMons.length && canTrain && (sg?.levelFirst || !keep)) p += row(`Training to Lv ${P.cap || s.cap}`, `${atCap} of ${planMons.length}`) + planMons.filter((m) => m.level < capM(m)).map((m) => row(`<b>${nm(m.id)}</b>`, `Lv ${m.level} of ${capM(m)}`)).join('');
+        if (!keep) p += `<div class="n5l">Suggested Team</div>` + P.plan.team.map((t) => { const own = t.kind === 'own' ? Engine.read('Game.getMon', null, t.uid) : null;
+          return row(`<b>${nm(t.id)}</b>${own ? ` <span class="lv">Lv ${own.level}</span>` : ''}`, t.kind === 'catch' ? chip(`Catch · ${esc(t.where || '')}`, 'acc') : own && own.id !== t.id ? chip('Evolve', 'acc') : own && s.cap && own.level < s.cap && !P.plan.ready ? chip(`Level to ${s.cap}`, 'warn') : chip('Ready', 'ok')); }).join('');
+        const nx = sf(() => GymPlan.nextGym(s.ch), null), NP = nx != null ? sf(() => GymPlan.saved[nx], null) : null;
+        if (NP) { const c = NP.plan.team.filter((t) => t.kind === 'catch'); p += row(`Next · ${esc(NP.gym)}`, `${chip(`Best ${Math.round(NP.plan.win * 100)}%`, col(NP.plan.win))}${c.length ? ' ' + chip(`Catch ${c.map((t) => nm(t.base)).join(', ')}`, 'acc') : ''}`); }
+        p += `<div class="mute n5sub">Planned ${new Date(P.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · Gym Simulator, 300 Fights</div>`;
+      }
+      if (sg) p += `<div class="q5acts" style="margin-top:10px"><button class="btn sm${sg.goFight ? '' : ' gold'}" data-act="gym-go" ${sg.goFight ? 'disabled' : ''}>${sg.goFight ? 'Fighting…' : 'Go Fight'}</button>${canTrain ? `<button class="btn sm" data-act="gym-train">${sg.levelFirst ? 'Training These' : 'Train These'}</button>` : ''}<button class="btn sm${sg.trainNewest ? ' on5' : ''}" data-act="gym-newest">Train in Newest Chapter: ${sg.trainNewest ? 'On' : 'Off'}</button></div>`;
+      h += p + `</section>`;
+    } else if (!s.gym && sg) h += `<section class="n5t s5el"><div class="q5acts"><button class="btn sm" data-act="gym-newest">Train in Newest Chapter: ${sg.trainNewest ? 'On' : 'Off'}</button></div></section>`;
+    return h;
+  };
+}
 
 /* ---------------------------------------------------------------------------------------------
  * EliteSim: teams for the elite fights.
@@ -17561,36 +17805,28 @@ const LmrNext = (() => {
   }
   // Sim > Legendary Mega Raid (beta.94)
   function card(esc) {
-    const r = R(), Dx = D(), x = info(), now = safe(() => r.boss(), null), sp = (id, z = 28) => (id ? `<img src="${safe(() => E.sprite(id), '')}" width="${z}" height="${z}" style="image-rendering:pixelated;flex:none">` : '');
-    const kv = (k, v) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
-    if (!r || !safe(() => r.unlocked(), false)) return `<div class="card"><h3>Legendary Mega Raid</h3><div class="note">Opens once the Kalos League is beaten.</div></div>`;
-    const mine = E.read('Game.allMons', []) || [];
-    const ownsSp = (id) => mine.some((m) => baseOf(m.id) === baseOf(id));
-    let h = `<div class="card"><h3>Legendary Mega Raid</h3>`;
-    if (now) { const st = +safe(() => r.nextStep(now), 0) || 0; h += kv('This week', `${esc(nameOf(now))} · ${st === 7 ? 'not caught yet' : st === 0 ? 'all done' : `${NAME[st]} next`} · open until ${esc(hr(opensAt() - 6 * 86_400_000))}`) + `<div class="dim" style="font-size:var(--t-s)">This week's raid is fought by its Elite task, which finds its own team in the game's engine.</div>`; }
-    if (!x) { h += now ? kv('Next raid', 'announced Wednesday') : `<div class="note">Next raid: not announced yet (the game announces it Wednesday).</div>`; return h + '</div>'; }
-    h += `<div class="row" style="gap:8px;align-items:center;margin-top:6px">${sp(x.boss, 32)}<div style="flex:1"><b>Next week: ${esc(x.name)}</b> <span class="dim">(${esc(x.types)})</span><div class="dim" style="font-size:var(--t-s)">opens ${esc(when(x.at))} → ${esc(hr(x.at + 86_400_000))} (the game's raid day, Tuesday in Paris)</div></div></div>`;
-    h += kv('Entry', x.owned ? `you own ${esc(x.baseName)}` : `you need ${esc(x.baseName)} (the game's rule)`);
-    const rgPlan = (() => { try { return RaidGoal.raid()?.boss === x.boss ? RaidGoal.planBlock(esc) : ''; } catch (__e) { __h('lmrnext:plan', __e); return ''; } })();
-    h += rgPlan + `<div class="bslot" style="margin-top:10px">${rgPlan ? 'Backup · the engine\'s own pick for every stage' : 'Every stage · suggested team'}</div>`;
+    const r = R(), Dx = D(), x = info(), now = safe(() => r.boss(), null);
+    const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`, row = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    if (!r || !safe(() => r.unlocked(), false)) return `<section class="n5t"><div class="n5h"><h3>Legendary Mega Raid</h3></div>${row('Opens', 'After the Kalos League')}</section>`;
+    const mine = E.read('Game.allMons', []) || [], ownsSp = (id) => mine.some((m) => baseOf(m.id) === baseOf(id));
+    let h = '';
+    if (now) { const st = +safe(() => r.nextStep(now), 0) || 0; h += `<section class="n5t"><div class="n5h"><h3>This Week</h3>${chip('Open', 'live')}</div><div class="n5big">${esc(nameOf(now))}</div>${row('Next', st === 7 ? 'Capture' : st === 0 ? chip('All Done', 'ok') : NAME[st])}${row('Open Until', esc(hr(opensAt() - 6 * 86_400_000)))}</section>`; }
+    if (!x) return h + `<section class="n5t"><div class="n5h"><h3>Next Raid</h3></div>${row('Announced', 'Wednesday')}</section>`;
+    h += `<section class="n5t"><div class="n5h"><h3>Next Week</h3>${x.owned ? chip('Entry ✓', 'ok') : chip(`Needs ${esc(x.baseName)}`, 'warn')}</div><div class="n5big">${esc(x.name)} <span class="mute">· ${esc(x.types)}</span></div>${row('Opens', esc(when(x.at)))}${row('Closes', esc(hr(x.at + 86_400_000)))}</section>`;
+    const plan = (() => { try { return RaidGoal.raid()?.boss === x.boss && Views.__raidTile ? Views.__raidTile(esc) : ''; } catch (__e) { __h('lmrnext:plan', __e); return ''; } })();
+    let bk = '';
     for (const s of ORDER) {
       const v = x.res?.st?.[s], isDone = x.done.has(s), live = x.busy && x.prog?.stage === s;
-      let body;
-      if (isDone) body = `<span class="ok">done ✓</span>${v ? ` <span class="dim">· last search ${Math.round(v.w * 100)}%</span>` : ''}`;
-      else if (v) body = `<b>${Math.round(v.w * 100)}% win</b> <span class="dim">· ${v.n} fights</span><div style="display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;margin-top:2px">${v.nm.map((n, k) => `<span style="display:inline-flex;gap:3px;align-items:center">${sp(v.id?.[k])}${esc(n)}</span>`).join('')}</div>`;
-      else body = `<span class="dim">${live ? 'searching now…' : !x.owned ? `waits until you own ${esc(x.baseName)}` : x.busy ? 'in the queue' : 'not searched yet'}</span>`;
-      h += `<div style="margin-top:6px"><b>${NAME[s]}</b>${s === 7 ? ' <span class="dim">(each win throws one Ball, 1% each)</span>' : s === 6 ? ' <span class="dim">(its shiny, after Elite V)</span>' : ''} · ${body}</div>`;
+      const right = isDone ? chip('Done ✓', 'ok') : v ? chip(`${Math.round(v.w * 100)}%`, v.w >= 0.6 ? 'ok' : v.w >= 0.25 ? 'gold' : 'warn') : chip(live ? 'Searching' : !x.owned ? 'Waits for Entry' : x.busy ? 'In Line' : 'Not Searched', live ? 'live' : 'mute');
+      bk += row(`<b>${NAME[s]}</b>${v && !isDone ? ` <span class="mute">${v.nm.map(esc).join(', ')}</span>` : ''}`, right);
     }
-    const todo = ORDER.filter((s) => !x.done.has(s));
-    if (x.res) h += `<div class="dim" style="font-size:var(--t-s);margin-top:6px">Searched ${esc(new Date(x.res.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} in the game's engine (sealed copy).</div>`;
-    if (x.err && !x.busy) h += `<div class="note warn" style="margin-top:6px">${esc(x.err)}</div>`;
-    const can = x.owned && todo.length && !x.busy;
-    h += `<button class="btn" style="margin-top:8px" data-act="lmr-find" ${can ? '' : 'disabled'}>${x.busy ? `Searching ${x.prog ? `${NAME[x.prog.stage]} (${x.prog.i} of ${x.prog.of})` : ''}…` : x.res ? 'Search Again Now' : 'Find Teams Now'}</button>`;
-    if (todo.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">A few minutes a stage (${todo.length} to do), in the background on the Mac.</div>`;
+    const todo = ORDER.filter((s) => !x.done.has(s)), can = x.owned && todo.length && !x.busy;
+    if (x.err && !x.busy) bk += `<div class="n5r"><span class="k warn">${esc(x.err)}</span></div>`;
+    const btn = `<button class="btn sm" data-act="lmr-find" ${can ? '' : 'disabled'}>${x.busy ? `Searching${x.prog ? ` ${NAME[x.prog.stage]} (${x.prog.i} of ${x.prog.of})` : ''}…` : x.res ? 'Search Again' : 'Find Teams Now'}</button>`;
+    const bTile = `<section class="n5t"><div class="n5h"><h3>${plan ? 'Backup · Engine Pick per Stage' : 'Every Stage'}</h3>${btn}</div>${bk}${x.res ? `<div class="mute n5sub">Searched ${esc(new Date(x.res.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} · Game's Engine</div>` : ''}</section>`;
     const tips = (safe(() => r.tips(x.boss), []) || []).map(Number).filter((id) => Dx[id]);
-    if (tips.length) { const have = tips.filter(ownsSp); h += `<div class="bslot" style="margin-top:10px">The game's ${tips.length} suggested Pokémon · you have ${have.length}</div><div style="font-size:var(--t-s);margin-top:2px">${tips.map((id) => ownsSp(id) ? `<b>${esc(nameOf(id))}</b>` : `<span class="dim">${esc(nameOf(id))}</span>`).join(', ')}</div>`; }
-    h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">A Legendary Mega Raid boss only starts on its raid day, so the sealed copy plays each stage on a copy of your save with its own clock set to the raid's opening (${esc(when(x.at))}); for a later stage the copy is set as if the earlier ones were beaten. Your real game, save and clock are never touched. It's a preview: nothing is sent, spent or changed, and Mega's tasks don't use it. Once the raid opens, its Elite task finds its own team in the game's engine.</div>`;
-    return h + '</div>';
+    const tTile = tips.length ? `<section class="n5t"><div class="n5h"><h3>Game's Suggestions · You Have ${tips.filter(ownsSp).length} of ${tips.length}</h3></div><div class="n5chips">${tips.map((id) => chip(esc(nameOf(id)) + (ownsSp(id) ? ' ✓' : ''), ownsSp(id) ? 'ok' : 'mute')).join('')}</div></section>` : '';
+    return `<div class="n5g">${h}</div><div class="n5g">${plan || ''}${bTile}</div>${tTile}`;
   }
   // for the phone
   const state = () => { const x = info(); return x ? { boss: x.boss, name: x.name, week: x.week, owned: x.owned, stage: x.stage, at: x.at, stages: ORDER.map((s) => ({ s, done: x.done.has(s), win: x.res?.st?.[s]?.w ?? null, team: x.res?.st?.[s]?.nm || null })) } : null; };
