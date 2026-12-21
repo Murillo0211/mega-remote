@@ -35,12 +35,14 @@ const Trade5 = (() => {
   }
   let cache = null;
   function board() {
-    const now = Date.now(); if (cache && now - cache.at < 5_000) return cache; // short: the game fills older minutes of the board in idle time
+    const now = Date.now(); if (cache && now - cache.at < (cache.full ? 15_000 : 4_000)) return cache; // short at first: the game fills older minutes of the board in idle time
     const g = G(), w = W(); if (!g || !w) return { at: now, list: [], mine: [] };
     const regs = [...new Set((E.get('STORY')?.REGIONS || []).filter((t) => t.open && t.dex).map((t) => sf(() => g.regionOfDex(t.dex[0]))).filter(Boolean))];
     const mine = tradeable(), taken = new Set((S().worldTaken || []).map((x) => x.id));
     const list = sf(() => w.board({ regs, view: 'all', ok: okSpecies, mine: [...new Set(mine.map((m) => m.id))], mineShiny: [...new Set(mine.filter((m) => m.shiny).map((m) => m.id))], wish: S().tradeWish || [] }), []) || [];
+    const prevN = cache?.list?.length || 0;
     cache = { at: now, list: list.filter((o) => o?.world && !taken.has(o.id) && Date.parse(o.expires_at) > now), mine };
+    cache.full = prevN > 0 && Math.abs(cache.list.length - prevN) < prevN * 0.1;
     return cache;
   }
   const owned = (id, shiny) => (S().mons || []).filter((m) => +m.id === +id && !!m.shiny === !!shiny);
@@ -48,22 +50,32 @@ const Trade5 = (() => {
   const caught = (id) => !!(S().dex?.[id]?.caught || S().dex?.[id]?.n || owned(id, false).length);
   const fee = (m) => Math.round((+sf(() => G().tradeFee(m), 0) || 0) / 2);
   const wallet = (m) => +sf(() => G().walletMoney(G().groupOf(m.reg)), S().money) || 0;
-  // one offer, read for Jimmy: what you get, what you give (your copies, spares first), the fee, the tags
-  function read(o, mine) {
-    const team = new Set(S().team || []), got = o.give_id, sh = !!o.give_shiny, t = tierOf(got);
-    const pay = (o.want_id ? mine.filter((m) => +m.id === +o.want_id && !!m.shiny === sh) : mine.filter((m) => m.shiny && sh && tierOf(m.id) === t && !(o.have || []).includes(+m.id)))
-      .map((m) => ({ m, last: owned(m.id, m.shiny).length <= 1, team: team.has(m.uid) }))
+  // one offer, read for Jimmy: what you get, what you give (your copies, spares first), the fee, the tags.
+  // Everything per-Pokémon is worked out once per board read (ctx), so ~4,000 offers read in a few ms.
+  function ctx() {
+    if (cache.ctx) return cache.ctx;
+    const cnt = new Map(), byKey = new Map(), team = new Set(S().team || []), tier = new Map(), sg = new Map();
+    for (const m of S().mons || []) { const k = m.id + (m.shiny ? 's' : ''); cnt.set(k, (cnt.get(k) || 0) + 1); }
+    for (const m of cache.mine) { const k = m.id + (m.shiny ? 's' : ''); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(m); }
+    const T = (id) => { if (!tier.has(id)) tier.set(id, tierOf(id)); return tier.get(id); };
+    const shinyOf = (id) => { if (!sg.has(id)) sg.set(id, shinyGot(id)); return sg.get(id); };
+    return (cache.ctx = { cnt, byKey, team, T, shinyOf, left: left(), shinies: cache.mine.filter((m) => m.shiny) });
+  }
+  function read(o) {
+    const c = ctx(), got = o.give_id, sh = !!o.give_shiny, t = c.T(got);
+    const cands = o.want_id ? c.byKey.get(o.want_id + (sh ? 's' : '')) || [] : sh ? c.shinies.filter((m) => c.T(m.id) === t && !(o.have || []).includes(+m.id)) : [];
+    const pay = cands.map((m) => ({ m, last: (c.cnt.get(m.id + (m.shiny ? 's' : '')) || 0) <= 1, team: c.team.has(m.uid) }))
       .sort((a, b) => a.last - b.last || a.team - b.team || a.m.level - b.m.level);
-    const use = pay[0] || null, missing = sh ? !shinyGot(got) : !caught(got), tl = sf(() => TierList.of(+got), null);
-    const fits = !sh || left()[t] > 0, f = use ? fee(use.m) : 0, can = !!use && !use.last && !use.team && wallet(use.m) >= f;
+    const use = pay[0] || null, missing = sh ? !c.shinyOf(got) : !caught(got), tl = sf(() => TierList.of(+got), null);
+    const fits = !sh || c.left[t] > 0, f = use ? fee(use.m) : 0, can = !!use && !use.last && !use.team && wallet(use.m) >= f;
     const score = (missing ? 100 : 0) + (missing && tl ? 50 : 0) + (sh ? 20 : 0) + (can ? 30 : 0) - (use?.last ? 60 : 0) - (fits ? 0 : 80);
     return { o, got, sh, t, pay, use, missing, tl, fits, fee: f, can, score, ends: Date.parse(o.expires_at) };
   }
   function offers() {
-    const B = board(); let L = B.list.map((o) => read(o, B.mine));
+    const B = board(); if (!B.reads) B.reads = B.list.map((o) => read(o)); let L = B.reads.slice();
     const F = ui.f;
     if (F.missing) L = L.filter((x) => x.missing);
-    if (F.hide) L = L.filter((x) => !(x.sh ? shinyGot(x.got) : caught(x.got)));
+    if (F.hide) L = L.filter((x) => !(x.sh ? ctx().shinyOf(x.got) : caught(x.got)));
     if (F.tier) L = L.filter((x) => x.tl);
     if (F.shiny) L = L.filter((x) => x.sh);
     if (F.fits) L = L.filter((x) => x.fits);
@@ -120,6 +132,10 @@ const Trade5 = (() => {
   const words = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   // what to ask for: missing shinies on a list first (the Trades plan), then missing Pokédex entries, then the rest
   function createWants() {
+    const mk = (ui.sh ? 's' : 'n') + '|' + ui.q; if (cache?.wants?.k === mk) return cache.wants.v;
+    const v = createWants0(); if (cache) cache.wants = { k: mk, v }; return v;
+  }
+  function createWants0() {
     const sh = !!ui.sh, out = [], seen = new Set(), add = (id, tag) => { id = +id; if (!id || seen.has(id) || !okSpecies(id) || tierOf(id) > 2) return; seen.add(id); out.push({ id, tag }); };
     if (sh) { const P = sf(() => TradePlan.build(), null); for (const t of [2, 1, 0]) for (const x of P?.by?.[t] || []) add(x.ask ?? x.root, 'Missing'); }
     const ids = Object.keys(D()).map(Number).filter((id) => id < 1e4);
