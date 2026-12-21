@@ -228,3 +228,22 @@ R.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .c5w{width:auto}
 .c5cyc .n5h .c5chips{flex-wrap:nowrap}
 @media (max-width:560px){.c5pri .n5h{flex-wrap:wrap;gap:6px}.c5pri .n5h .c5chips{width:100%;justify-content:flex-start}}
+/* ---- 5.0 Berries ---- */
+.b5top{margin:0 0 12px} .b5m{margin-top:0} .b5topr{display:flex;justify-content:flex-start;margin-top:10px}
+.b5row{display:flex;align-items:center;gap:6px;width:100%;padding:7px 0;margin:0;border:0;border-top:1px solid #222836;background:none;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0}
+.n5h + .b5row{border-top:0}
+.b5row b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.b5row .b5q{margin-left:auto;font:600 12.5px 'Space Grotesk',Inter,sans-serif;color:#c3cad6;white-space:nowrap}
+.b5row .b5ar{color:#58c4f0;width:10px;text-align:center}
+.b5row.flat{cursor:default}
+.b5row.open{border-bottom:0}
+.b5open{margin:0 0 6px;padding:4px 10px 8px;border-radius:10px;background:#141925;border:1px solid #222836}
+.b5open .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;text-align:right;min-width:0}
+.b5src{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end} .b5src .n5c{white-space:normal}
+.b5in{margin:6px 0}
+.b5own{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.b5keep{display:flex;align-items:center;gap:6px;font-size:12px;color:#98a2b3;margin-left:auto}
+.b5keep input{width:64px;margin:0}
+.b5on{border-color:#1f5470}
+.b5wide{grid-column:1 / -1} .b5wide .b5open .c5btns .btn{flex:1}
+.b5grid{grid-auto-flow:row dense}

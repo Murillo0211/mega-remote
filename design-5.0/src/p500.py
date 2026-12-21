@@ -290,3 +290,8 @@ m = cycle5(m)
 anchor = "{ const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = DcCycle.card(esc); } catch (__e) { __h('dc:cycle', __e); } return h + c; }; }\n"
 m = rep(m, anchor, anchor + open(D + 'care5.js').read() + "\n")
 open(mega_out, 'w').write(m)
+# 24. Berries (Jimmy approved Day Care, Dec 21 12:39 AM PT; Berries next): src/berries5.js
+m = open(mega_out).read()
+anchor = "\nViews.daycare = (w, esc) => {\n  if (!w.ok) return `<div class=\"note\">Waiting for the game engine.</div>`;"
+m = rep(m, anchor, "\n" + open(D + 'berries5.js').read() + anchor)
+open(mega_out, 'w').write(m)
