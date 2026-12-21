@@ -300,3 +300,13 @@ m = open(mega_out).read()
 anchor = "\nViews.berries = (w, esc, prefs) => {\n"
 m = rep(m, anchor, "\n" + open(D + 'trades5.js').read() + anchor)
 open(mega_out, 'w').write(m)
+# 26. Pokédex + PC (Jimmy approved Trades, Dec 21 1:09 AM PT; Pokédex next): src/mirror5.py, src/dex5.js
+from mirror5 import mirror5, mirror5b
+m = open(mega_out).read()
+m = mirror5(m, rep)
+m = mirror5b(m, rep)
+from mirror5 import mirror5c
+m = mirror5c(m, rep)
+anchor = "{ const base = Views.dexDetail; Views.dexDetail = (id, esc) => { const h = base(id, esc), card = Mirror.shinyCard(id, esc), i = h.indexOf('<div class=\"card\"', h.indexOf('<div class=\"card\"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card; }; }\n"
+m = rep(m, anchor, anchor + open(D + 'dex5.js').read() + "\n")
+open(mega_out, 'w').write(m)

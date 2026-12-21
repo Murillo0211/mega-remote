@@ -2807,11 +2807,11 @@ const Views = (() => {
       const now = reg ? null : DexInfo.availableNow(id);
       return `<div class="mon ${now ? 'now' : d.legendary || d.mythical ? 'leg' : ''} ${reg ? '' : st ? 'seen' : 'unk'}" data-act="dexinfo" data-id="${id}" style="cursor:pointer" title="${esc(now ? 'Can be caught right now: ' + now : 'Tap for how to get it')}"><img src="${Engine.sprite(id)}" loading="lazy">${esc(d.name || '#' + id)}${extra}</div>`; };
     const q = (prefs.q || '').trim().toLowerCase();
-    let h = `<input class="q" data-act="dex-q" list="dex-list" autocomplete="off" placeholder="Search a Pokémon - tap one to see how to get it" value="${esc(prefs.q || '')}"><datalist id="dex-list">${[...new Set(Object.values(D).map((p) => p.name).filter(Boolean))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
+    let h = `<input class="q" data-act="dex-q" list="dex-list" autocomplete="off" placeholder="Search a Pokémon" value="${esc(prefs.q || '')}"><datalist id="dex-list">${[...new Set(Object.values(D).map((p) => p.name).filter(Boolean))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
     if (q) {
       const hits = Object.values(D).filter((p) => (p.name || '').toLowerCase().includes(q)).slice(0, 24);
       if (!hits.length) h += `<div class="note">No Pokémon called "${esc(prefs.q)}".</div>`;
-      else h += `<div class="grid">${hits.map((p) => tile(p.id, World.dex.registered(p.id) ? '<br><span class="ok">✓</span>' : '<br><span class="dim">missing</span>')).join('')}</div>`;
+      else h += `<section class="n5t"><div class="n5h"><h3>Search · ${esc(prefs.q)}</h3><span class="n5c mute">${hits.length} Found</span></div><div class="d5grid">${hits.map((p) => { const r = World.dex.registered(p.id), now = r ? null : DexInfo.availableNow(p.id); return `<div class="d5c${r ? '' : ' un'}" data-act="dexinfo" data-id="${p.id}"><img src="${Engine.sprite(p.id)}" loading="lazy"><b>${esc(p.name || '#' + p.id)}</b>${r ? '<span class="n5c ok">✓</span>' : now ? '<span class="n5c live">Catch Now</span>' : '<span class="n5c mute">Missing</span>'}</div>`; }).join('')}</div></section>`;
       return h;
     }
     h += Mirror.dexGrid(w, esc);
@@ -2823,8 +2823,6 @@ const Views = (() => {
       else h += `<div class="ok" style="margin-top:6px">Complete.</div>`;
       h += `</div>`;
     }
-    h += `<div class="note"><span class="ok">Green frame</span> = can be caught right now (wild under the current time and weather, a special encounter whose conditions are met, or an open legendary zone).</div>`;
-    h += `<div class="note dim">Counts are the game's: a region's species, any form of one counting for it. Forms (Arceus plates, Vivillon patterns, Megas…) are listed as extras under Missing Forms. The game's two special Pikachu with no way to catch them (Pika'Squette with its cap, Pikachu Illustrator) are left out. Tap any Pokémon to see where it lives, what it needs and when it can appear.</div>`;
     return h;
   }
 
@@ -5171,12 +5169,9 @@ const DexView = (() => {
     const h = DexInfo.howTo(id), D = Engine.get('Game.DEX') || {};
     const nm = (x) => esc(D[x]?.name || '#' + x);
     const stateTxt = h.registered ? '<span class="ok">registered</span>' : `<span class="bad">not registered</span>${h.state && h.state !== 'unknown' ? ` <span class="dim">(${esc(h.state)})</span>` : ''}`;
-    let o = `<button class="btn sm" data-act="dexback" style="margin:0 0 10px">‹ Back to the Pokédex</button>`;
-    o += `<div class="card"><div style="display:flex;gap:14px;align-items:center">
-      <img src="${Engine.sprite(id)}" width="96" height="96" style="image-rendering:pixelated;background:var(--well);border-radius:14px;flex:none">
-      <div style="flex:1"><div style="font-size:20px;font-weight:800">${esc(h.name)}</div>
-      <div class="dim">#${D[id]?.num ?? id} · ${h.types.map(esc).join(' / ')}${h.legendary ? ' · legendary' : h.mythical ? ' · mythical' : ''}</div>
-      <div style="margin-top:4px">${stateTxt}${h.owned ? ` · you own ${h.owned}` : ''}</div>${!h.registered && DexInfo.availableNow(id) ? `<div class="ok" style="margin-top:4px">● ${esc(DexInfo.availableNow(id))}</div>` : ''}</div></div></div><!--dex-yours-->`;
+    let o = `<button class="btn sm d5back" data-act="dexback">‹ Pokédex</button>`;
+    o += `<section class="n5t d5hero"><img src="${Engine.sprite(id)}" width="88" height="88"><div class="d5hb"><div class="d5hn"><b>${esc(h.name)}</b><span class="lv">#${D[id]?.num ?? id}</span></div>
+      <div class="d5hc">${h.types.map((t) => `<span class="n5c acc">${esc(String(t).replace(/^\w/, (c) => c.toUpperCase()))}</span>`).join('')}${h.legendary ? '<span class="n5c gold">Legendary</span>' : h.mythical ? '<span class="n5c gold">Mythical</span>' : ''}${h.registered ? '<span class="n5c ok">Registered</span>' : `<span class="n5c warn">Not Registered${h.state && h.state !== 'unknown' ? ' · ' + esc(h.state) : ''}</span>`}${h.owned ? `<span class="n5c">You Own ${h.owned}</span>` : ''}${!h.registered && DexInfo.availableNow(id) ? `<span class="n5c live">${esc(DexInfo.availableNow(id))}</span>` : ''}</div></div></section><!--dex-yours-->`;
 
     // the plan's way in
     const inPlan = Plan.goals.find((g) => !g.done && ((['legend', 'wild', 'special', 'breed'].includes(g.type) && g.foe === +id) || (g.type === 'level' && g.forDex === +id) || (g.type === 'loot' && g.item === 'egg:' + id)));
@@ -5272,7 +5267,7 @@ function dexYours(id, esc) {
   for (const m of all) { const k = +m.id; if (!by.has(k)) by.set(k, { n: 0, s: 0 }); by.get(k).n++; if (m.shiny) by.get(k).s++; }
   let pick = L.find((m) => m.uid === DEX_PICK.get(R0)) || L[0];
   const optTxt = (m) => `${nmOf(m)}${m.shiny ? ' ✨' : ''} · ${+m.rank > 0 ? ROMAN[+m.rank] : 'unranked'} · Lv ${+m.level || 0}${pc.has(m.uid) ? '' : ' · away'}`; // 4.0.13: ✨ stays an emoji inside a dropdown (Icons.swap)
-  let h = `<div class="card"><h3>Yours · ${all.length} cop${all.length === 1 ? 'y' : 'ies'}${sh ? ` · ${sh} ✨` : ''}</h3>`;
+  let h = `<div class="card d5yours"><h3>Yours · ${all.length} cop${all.length === 1 ? 'y' : 'ies'}${sh ? ` · ${sh} ✨` : ''}</h3>`;
   h += `<div style="font-size:var(--t-s)">${[...by].map(([k, c]) => `${esc(D[k]?.name || '#' + k)} ${c.n}${c.s ? ` (${c.s} ✨)` : ''}`).join(' · ')}</div>`;
   h += `<select class="sel" data-act="dex-copy" data-fam="${R0}" style="margin-top:6px">${L.map((m) => `<option value="${esc(m.uid)}" ${m === pick ? 'selected' : ''}>${esc(optTxt(m))}</option>`).join('')}</select>`;
   const m = pick, away = pc.has(m.uid) ? '' : awayTxt(m.uid), lv = +m.level || 0, rk = +m.rank || 0, nm0 = nmOf(m);
@@ -6156,6 +6151,47 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .t5more{margin-top:8px;font-size:12px;color:#98a2b3}
 .t5left{justify-content:flex-start}
 @media (max-width:560px){.t5days{grid-template-columns:minmax(0,1fr)}}
+/* ---- 5.0 Pokédex + PC ---- */
+.d5head,.p5head{margin:0 0 12px}
+.d5regs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.d5reg{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px 9px;margin:0;border:1px solid #2a3142;border-radius:10px;background:#1d2230;color:#c3cad6;font:inherit;cursor:pointer;text-align:left}
+.d5reg b{font:600 13px 'Space Grotesk',Inter,sans-serif;color:#e6e9ef} .d5reg span{font-size:11px;color:#98a2b3}
+.d5reg i{position:absolute;left:0;bottom:0;height:3px;background:#58c4f0} .d5reg.full i{background:#3fbf7f}
+.d5reg.on{border-color:#58c4f0;background:#16384a} .d5reg.on span{color:#8fdcff}
+.d5m{grid-template-columns:repeat(4,minmax(0,1fr))} .p5m{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0}
+.d5f{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px} .d5f .n5c{cursor:pointer;font-size:11.5px;padding:4px 10px;background:none}
+.d5f .n5c.acc{background:#16384a}
+.d5grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;margin-top:6px}
+.d5c{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border:1px solid #222836;border-radius:10px;background:#141925;cursor:pointer;min-width:0;text-align:center}
+.d5c img{width:44px;height:44px;image-rendering:pixelated} .d5c b{font-size:11px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .d5c span{font-size:10px;color:#6b7486}
+.d5c.un img{filter:brightness(0);opacity:.45} .d5c.un b{color:#6b7486}
+.d5c .d5k{position:absolute;top:3px;right:5px;font-size:11px}
+.d5more{margin:10px 0 0} .d5key{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.d5back{width:auto!important;margin:0 0 10px!important}
+.d5hero{display:flex;gap:14px;align-items:center;margin:0 0 12px} .d5hero > img{flex:none;image-rendering:pixelated;background:#1d2230;border-radius:14px}
+.d5hb{flex:1;min-width:0} .d5hn{display:flex;align-items:baseline;gap:8px} .d5hn b{font:700 22px 'Space Grotesk',Inter,sans-serif}
+.d5hc{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.d5cols{column-count:2;column-gap:12px} .d5cols > *{break-inside:avoid;display:block;margin:0 0 12px!important}
+.d5way{padding:8px 0;border-top:1px solid #222836} .d5way:first-of-type{border-top:0} .d5wh{display:flex;gap:5px;flex-wrap:wrap} .d5wt{font-size:13px;margin-top:5px;line-height:1.4}
+.d5tl{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-top:1px solid #222836} .d5tl:first-of-type{border-top:0}
+.d5tl b{flex:none;min-width:96px;font-size:13px} .d5tc{display:flex;flex-wrap:wrap;gap:4px;flex:1;justify-content:flex-end} .d5tc .n5c{white-space:normal}
+.p5bar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px} .p5bar .q,.p5bar .sel{margin:0!important}
+.p5list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px;margin-top:4px}
+.p5r{display:flex;align-items:center;gap:7px;padding:5px 4px;border-top:1px solid #222836;cursor:pointer;min-width:0;border-radius:6px}
+.p5r:hover{background:#1d2230} .p5r.on{background:#16384a}
+.p5r img{flex:none;width:28px;height:28px;image-rendering:pixelated}
+.p5n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px} .p5r .lv{flex:none;font-size:11.5px} .p5w{flex:none;font-size:11px}
+.p5sel{margin:0 0 12px;border-color:#1f5470}
+.p5hero{display:flex;gap:12px;align-items:center} .p5hb{flex:1;min-width:0} .p5hn b{font:700 19px 'Space Grotesk',Inter,sans-serif}
+.p5chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px} .p5x{width:auto!important;margin:0!important;flex:none}
+.p5two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;margin-top:8px;align-items:start}
+.p5s{display:grid;grid-template-columns:34px 1fr 40px;gap:8px;align-items:center;padding:3px 0;font-size:12px} .p5s span:first-child{color:#98a2b3} .p5s b{text-align:right}
+.p5team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+@media (max-width:560px){.d5m,.p5m{grid-template-columns:repeat(2,minmax(0,1fr))} .d5cols{column-count:1} .p5list{grid-template-columns:minmax(0,1fr)} .p5bar{grid-template-columns:1fr 1fr} .p5bar .q{grid-column:1 / -1} .p5two{grid-template-columns:minmax(0,1fr)} .p5team{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.p5list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.d5grid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+.d5c b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;min-height:2.5em}
+@media (max-width:560px){.p5list{grid-template-columns:minmax(0,1fr)}}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -10731,15 +10767,17 @@ const Mirror = (() => {
       && (B.f === 'all' || (B.f === 'shiny' && m.shiny) || (B.f === 'l100' && m.level >= 100) || (B.f === 'under100' && m.level < 100) || (B.f === 'ranked' && m.rank) || (B.f === 'busy' && where)));
     const SO = { level: (a, b) => b.m.level - a.m.level || (b.m.rank || 0) - (a.m.rank || 0), newest: (a, b) => (b.m.caughtAt || 0) - (a.m.caughtAt || 0), rank: (a, b) => (b.m.rank || 0) - (a.m.rank || 0) || b.m.level - a.m.level, name: (a, b) => nmRaw(a.m.id).localeCompare(nmRaw(b.m.id)) || b.m.level - a.m.level, dex: (a, b) => (a.m.id % 10000) - (b.m.id % 10000) || a.m.id - b.m.id };
     list.sort(SO[B.sort] || SO.level);
-    const ic = { t: '⚔️', u: '⛏️', d: '🥚' };
+    const ic = { t: ['⚔️', 'Team'], u: ['⛏️', 'Underground'], d: ['🥚', 'Day Care'] };
+    const F = [['all', 'All'], ['shiny', '✨ Shiny'], ['l100', 'Lv 100'], ['under100', 'Under 100'], ['ranked', 'Ranked'], ['busy', 'Team / Away']];
     let h = detail(esc);
-    h += `<div class="card"><h3>PC Box · ${all.length} Pokémon</h3><div class="dim">✨ ${all.filter((x) => x.m.shiny).length} shiny · Lv 100: ${all.filter((x) => x.m.level >= 100).length} · ★ ranked: ${all.filter((x) => x.m.rank).length}</div>
-      <input class="q" data-mq="box" list="box-list" autocomplete="off" value="${esc(B.q)}" placeholder="Search by name…" style="margin-top:8px"><datalist id="box-list">${[...new Set(all.map(({ m }) => nmRaw(m.id)))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
-      ${chips([['all', 'All'], ['shiny', '✨ Shiny'], ['l100', 'Lv 100'], ['under100', 'Under 100'], ['ranked', '★ Ranked'], ['busy', 'Team / Away']], B.f, 'm-box-f')}
-      <div style="display:flex;gap:8px"><select class="sel" data-msel="sort">${[['level', 'Sort: Level'], ['newest', 'Sort: Newest'], ['rank', 'Sort: Rank'], ['name', 'Sort: Name'], ['dex', 'Sort: Pokédex No.']].map(([k, l]) => `<option value="${k}" ${B.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <select class="sel" data-msel="type"><option value="">All types</option>${TYPES.map((t) => `<option value="${t}" ${B.type === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></div>
-      <div class="grid">${list.slice(0, B.show).map(({ m, where, buddy }) => `<div class="mon" data-act="m-box-open" data-uid="${esc(m.uid)}" style="cursor:pointer;position:relative;${B.sel === m.uid ? 'border-color:var(--acc);box-shadow:0 0 0 2px var(--focus)' : ''}">${ic[where] ? `<span style="position:absolute;top:3px;right:5px;font-size:var(--t-s)">${ic[where]}</span>` : ''}<img src="${E.sprite(m.id)}" loading="lazy">${esc(nmRaw(m.id))}${MT(m)}<div class="dim">Lv ${m.level}${buddy ? ' 💛' : ''}</div></div>`).join('') || '<div class="dim">Nothing matches.</div>'}</div>
-      ${list.length > B.show ? `<button class="btn" data-act="m-box-more">Show More (${list.length - B.show})</button>` : ''}</div>`;
+    h += `<section class="n5t p5head"><div class="n5mets p5m"><div><b>${all.length.toLocaleString()}</b><span>Pokémon</span></div><div><b>${all.filter((x) => x.m.shiny).length}</b><span>✨ Shiny</span></div><div><b>${all.filter((x) => x.m.level >= 100).length}</b><span>Lv 100</span></div><div><b>${all.filter((x) => x.m.rank).length}</b><span>Ranked</span></div></div>
+      <div class="p5bar"><input class="q" data-mq="box" list="box-list" autocomplete="off" value="${esc(B.q)}" placeholder="Search by Name"><datalist id="box-list">${[...new Set(all.map(({ m }) => nmRaw(m.id)))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+      <select class="sel" data-msel="sort">${[['level', 'Sort: Level'], ['newest', 'Sort: Newest'], ['rank', 'Sort: Rank'], ['name', 'Sort: Name'], ['dex', 'Sort: Pokédex No.']].map(([k, l]) => `<option value="${k}" ${B.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="sel" data-msel="type"><option value="">All Types</option>${TYPES.map((t) => `<option value="${t}" ${B.type === t ? 'selected' : ''}>${cap1(t)}</option>`).join('')}</select></div>
+      <div class="d5f">${F.map(([k, l]) => `<button class="n5c${B.f === k ? ' acc' : ''}" data-act="m-box-f" data-v="${k}">${l}</button>`).join('')}</div></section>
+      <section class="n5t"><div class="n5h"><h3>PC Box</h3><span class="n5c mute">${list.length.toLocaleString()} Shown</span></div>
+      <div class="p5list">${list.slice(0, B.show).map(({ m, where, buddy }) => `<div class="p5r${B.sel === m.uid ? ' on' : ''}" data-act="m-box-open" data-uid="${esc(m.uid)}"><img src="${E.sprite(m.id)}" loading="lazy"><span class="p5n"><b>${esc(nmRaw(m.id))}</b>${MT(m)}</span><span class="lv">Lv ${m.level}</span>${buddy ? '<span class="p5w" title="Buddy">💛</span>' : ''}${ic[where] ? `<span class="p5w" title="${ic[where][1]}">${ic[where][0]}</span>` : ''}</div>`).join('') || '<span class="n5c mute">Nothing Matches</span>'}</div>
+      ${list.length > B.show ? `<button class="btn d5more" data-act="m-box-more">Show More (${list.length - B.show})</button>` : ''}</section>`;
     return h;
   }
   function detail(esc) {
@@ -10749,18 +10787,17 @@ const Mirror = (() => {
     const m = E.read('Game.getMon', null, uid) || care.find((x) => x.uid === uid) || under.find((x) => x.uid === uid);
     if (!m) { ui.box.sel = null; return ''; }
     const d = D()[m.id] || {}, st = E.read('Game.statsOf', null, m) || {}, cap = +E.read('Game.capFor', 100, m) || 100;
-    const where = (S0.team || []).includes(uid) ? 'On your team' : under.some((x) => x.uid === uid) ? 'In the Underground' : care.some((x) => x.uid === uid) ? 'In the Day Care' : 'In your PC';
+    const where = (S0.team || []).includes(uid) ? 'On Your Team' : under.some((x) => x.uid === uid) ? 'In the Underground' : care.some((x) => x.uid === uid) ? 'In the Day Care' : 'In Your PC';
     const stats = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map((k) => Math.round(+st[k] || 0)), mx = Math.max(...stats, 1), names = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
     const lvGoal = Plan.goals.some((g) => !g.done && g.type === 'level' && (g.uids || []).includes(uid));
     const team = (S0.team || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
-    return `<div class="card" style="border-color:var(--acc)"><div style="display:flex;gap:12px;align-items:center">${sp(m.id, 72)}<div style="flex:1"><div style="font-size:19px;font-weight:800">${esc(d.name || '#' + m.id)}${MT(m)}${S0.buddy?.uid === uid ? ' 💛' : ''}</div><div class="dim">${esc(d.genus || '')}</div><div>${(d.types || []).map(cap1).join(' / ')}</div></div><button class="btn sm" style="width:auto;padding:8px 12px" data-act="m-box-close">✕</button></div>
-      ${row('Level', `${m.level}${cap > m.level ? ` <span class="dim">(cap ${cap})</span>` : ''}`)}${m.rank ? row('Rank', RK(m.rank)) : ''}${row('Where', where)}
-      ${m.where ? row('Caught', `${esc(Casing.names(m.where))}${m.caughtAt ? ` <span class="dim">· ${new Date(m.caughtAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span>` : ''}`) : ''}${m.ot ? row('From', esc(m.ot)) : ''}
-      <div class="dim" style="margin-top:8px;font-weight:700">STATS</div>
-      ${stats.map((v, i) => `<div style="display:grid;grid-template-columns:40px 1fr 44px;gap:8px;align-items:center;margin:3px 0"><span class="dim">${names[i]}</span><div class="bar" style="margin:0"><i style="width:${(100 * v / mx).toFixed(0)}%"></i></div><b style="text-align:right">${v}</b></div>`).join('')}
-      ${where === 'In your PC' ? (team.length < 6 ? `<button class="btn gold" data-act="m-box-team" data-uid="${esc(uid)}" data-out="">⚔️ Add to Team</button>`
-        : `<div class="dim" style="margin-top:8px;font-weight:700">⚔️ PUT IN TEAM - REPLACE…</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center">${team.map((t) => `<div class="mon" style="cursor:pointer;padding:4px 2px" data-act="m-box-team" data-uid="${esc(uid)}" data-out="${esc(t.uid)}"><img src="${E.sprite(t.id)}" style="width:40px;height:40px">${esc(nmRaw(t.id))}</div>`).join('')}</div>`) : ''}
-      ${m.level < cap ? (lvGoal ? `<div class="dim" style="margin-top:8px">⬆️ Already in your queue to level up.</div>` : `<button class="btn" data-act="m-box-level" data-uid="${esc(uid)}">⬆️ Level to ${cap}</button>`) : ''}</div>`;
+    const c = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+    return `<section class="n5t p5sel"><div class="p5hero">${sp(m.id, 64)}<div class="p5hb"><div class="p5hn"><b>${esc(d.name || '#' + m.id)}</b>${MT(m)} <span class="lv">Lv ${m.level}</span>${S0.buddy?.uid === uid ? ' 💛' : ''}</div><div class="p5chips">${(d.types || []).map((t) => c(cap1(t), 'acc')).join('')}${d.genus ? c(esc(d.genus), 'mute') : ''}${c(where, where === 'In Your PC' ? 'mute' : 'live')}</div></div><button class="btn sm p5x" data-act="m-box-close">✕</button></div>
+      <div class="p5two"><div>${row('Level', `${m.level}${cap > m.level ? ` · Cap ${cap}` : ''}`)}${row('Rank', m.rank ? RK(m.rank) : 'Unranked')}${m.where ? row('Caught', `${esc(Casing.names(m.where))}${m.caughtAt ? ` · ${new Date(m.caughtAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}`) : ''}${m.ot ? row('From', esc(m.ot)) : ''}</div>
+      <div class="p5stats">${stats.map((v, i) => `<div class="p5s"><span>${names[i]}</span><span class="n5bar"><i style="width:${(100 * v / mx).toFixed(0)}%"></i></span><b>${v}</b></div>`).join('')}</div></div>
+      ${where === 'In Your PC' ? (team.length < 6 ? `<button class="btn gold n5go" data-act="m-box-team" data-uid="${esc(uid)}" data-out="">Add to Team</button>`
+        : `<div class="n5l">Put in Team · Replace</div><div class="p5team">${team.map((t) => `<div class="p5r" data-act="m-box-team" data-uid="${esc(uid)}" data-out="${esc(t.uid)}"><img src="${E.sprite(t.id)}"><span class="p5n"><b>${esc(nmRaw(t.id))}</b></span></div>`).join('')}</div>`) : ''}
+      ${m.level < cap ? (lvGoal ? row('Level Up', c('In Your Queue', 'live')) : `<button class="btn n5go" data-act="m-box-level" data-uid="${esc(uid)}">Level to ${cap}</button>`) : ''}</section>`;
   }
   function putInTeam(uid, out) {
     const team = [...(S().team || [])];
@@ -10786,23 +10823,27 @@ const Mirror = (() => {
     // beta.31: counts as the game counts them (species), forms on their own
     const spIds = DexInfo.speciesIds(R.key), spSet = new Set(spIds), fIds = ids.filter((id) => !spSet.has(id));
     const list = ids.filter((id) => ui.dex.f === 'all' || (ui.dex.f === 'missing' && !reg(id) && spSet.has(id)) || (ui.dex.f === 'formmiss' && !reg(id) && !spSet.has(id)) || (ui.dex.f === 'notown' && reg(id) && spSet.has(id) && !ownsNow(id)) || (ui.dex.f === 'noshiny' && !shiny.has(+id)) || (ui.dex.f === 'shiny' && shiny.has(+id)) || (ui.dex.f === 'hunt' && hunts.has(+id)));
-    return `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:6px">${regs.map((r) => { const l = DexInfo.speciesIds(r.key); return `<button class="btn sm" style="width:auto;padding:8px 12px;${r.key === R.key ? 'background:linear-gradient(90deg,var(--acc),var(--acc))' : ''}" data-act="m-dex-reg" data-v="${r.key}">${esc(r.name)} ${l.filter(reg).length} of ${l.length}</button>`; }).join('')}</div>
-      <div class="dim" style="margin-top:8px">${esc(R.name)}: ${spIds.filter(reg).length} of ${spIds.length} species, as the game counts them${fIds.length ? ` · forms ${fIds.filter(reg).length} of ${fIds.length} (extra - the game doesn't count them)` : ''} · ✨ ${ids.filter((id) => shiny.has(+id)).length} shiny</div>
-      ${chips([['all', 'All'], ['missing', 'Missing'], ['notown', 'Not Owned'], ['formmiss', 'Missing Forms'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']], ui.dex.f, 'm-dex-f')}
-      <div class="grid">${list.slice(0, ui.dex.show).map((id) => `<div class="mon" data-act="dexinfo" data-id="${id}" style="cursor:pointer;position:relative">${shiny.has(+id) ? '<span style="position:absolute;top:3px;right:5px">✨</span>' : hunts.has(+id) ? '<span style="position:absolute;top:3px;right:5px">🎯</span>' : ''}<img src="${E.sprite(id)}" loading="lazy" style="${reg(id) ? '' : 'filter:brightness(0);opacity:.45'}"><span class="${reg(id) ? '' : 'dim'}">${esc(nmRaw(id))}</span><div class="dim">#${id % 10000}</div></div>`).join('') || '<div class="dim">Nothing here.</div>'}</div>
-      ${list.length > ui.dex.show ? `<button class="btn" data-act="m-dex-more">Show More (${list.length - ui.dex.show})</button>` : ''}
-      <div class="dim" style="margin-top:8px">Dark = not registered yet · ✨ = you have a shiny · 🎯 = Mega is hunting its shiny. Click one for how to get it and to hunt a shiny.</div></div>`;
+    const F = [['all', 'All'], ['missing', 'Missing'], ['notown', 'Not Owned'], ['formmiss', 'Missing Forms'], ['noshiny', 'No Shiny Yet'], ['shiny', '✨ Have Shiny'], ['hunt', '🎯 Hunting']];
+    const pill = (r) => { const l = DexInfo.speciesIds(r.key), n = l.filter(reg).length; return `<button class="d5reg${r.key === R.key ? ' on' : ''}${n >= l.length ? ' full' : ''}" data-act="m-dex-reg" data-v="${r.key}"><b>${esc(r.name)}</b><span>${n} of ${l.length}</span><i style="width:${(100 * n / Math.max(1, l.length)).toFixed(1)}%"></i></button>`; };
+    const nS = spIds.filter(reg).length, nSh = ids.filter((id) => shiny.has(+id)).length;
+    const cell = (id) => `<div class="d5c${reg(id) ? '' : ' un'}" data-act="dexinfo" data-id="${id}">${shiny.has(+id) ? '<span class="d5k">✨</span>' : hunts.has(+id) ? '<span class="d5k">🎯</span>' : ''}<img src="${E.sprite(id)}" loading="lazy"><b>${esc(nmRaw(id))}</b><span>#${id % 10000}</span></div>`;
+    return `<section class="n5t d5head"><div class="d5regs">${regs.map(pill).join('')}</div>
+      <div class="n5mets d5m"><div><b>${nS} of ${spIds.length}</b><span>${esc(R.name)} Species</span></div>${fIds.length ? `<div><b>${fIds.filter(reg).length} of ${fIds.length}</b><span>Forms · Extra</span></div>` : ''}<div><b>${nSh}</b><span>✨ Shiny</span></div><div><b>${hunts.size}</b><span>🎯 Hunting</span></div></div>
+      <div class="d5f">${F.map(([k, l]) => `<button class="n5c${ui.dex.f === k ? ' acc' : ''}" data-act="m-dex-f" data-v="${k}">${l}</button>`).join('')}</div></section>
+      <section class="n5t"><div class="n5h"><h3>${esc(R.name)} · ${(F.find(([k]) => k === ui.dex.f) || F[0])[1]}</h3><span class="n5c mute">${list.length} Shown</span></div>
+      <div class="d5grid">${list.slice(0, ui.dex.show).map(cell).join('') || '<span class="n5c mute">Nothing Here</span>'}</div>
+      ${list.length > ui.dex.show ? `<button class="btn d5more" data-act="m-dex-more">Show More (${list.length - ui.dex.show})</button>` : ''}
+      <div class="d5key"><span class="n5c mute">Dark = Not Registered</span><span class="n5c mute">✨ Shiny</span><span class="n5c mute">🎯 Hunting</span></div></section>`;
   }
   function shinyCard(id, esc) {
     let sw = { owned: false, ways: [] }; try { sw = GoalTypes.shinyWays(+id); } catch (__e) { __h('67-mirror:152', __e); }
     const hunt = Plan.goals.find((g) => !g.done && ['shinyWild', 'shinyBreed'].includes(g.type) && +(g.target || g.foe) === +id);
-    let h = `<div class="card"><h3>✨ Shiny ${esc(nmRaw(id))}</h3>`;
-    if (sw.owned) h += `<div class="ok">You have a shiny one.</div>`;
-    else if (hunt) h += `<div class="ok">🎯 Already hunting: ${esc(Plan.label(hunt))}</div>`;
-    else if (!sw.ways.length) h += `<div class="dim">No way for Mega to hunt this one yet: it isn't in the wild anywhere you can go, and you have no shiny from its family to breed.</div>`;
-    else sw.ways.forEach((w, i) => { h += `<div style="${i ? 'border-top:1px solid #ffffff12;margin-top:10px;padding-top:10px' : ''}"><div class="dim" style="font-weight:700">${sw.ways.length > 1 ? (i ? 'OR' : 'FASTEST') + ' · ' : ''}${w.hours ? `ABOUT ${hm(w.hours * 3.6e6).toUpperCase()}${w.phase ? ` (${String(w.phase).toUpperCase()})` : ''}` : ''}</div><div>${esc(Casing.names(w.text))}</div>
-      ${w.way === 'raid' ? `<button class="btn" data-act="m-shiny-add" data-id="${id}" data-way="${i}">Use the Shiny Raid</button>` : `<button class="btn${i ? '' : ' gold'}" data-act="m-shiny-add" data-id="${id}" data-way="${i}">✨ Hunt Shiny</button>`}</div>`; });
-    if (!sw.owned && sw.ways.length && !hunt) h += `<div class="dim" style="font-size:var(--t-s);margin-top:8px">Times are rough averages - shinies are luck. Non-shiny catches and hatches stay in your PC (Mega never releases).</div>`;
+    let h = `<div class="card d5shiny"><h3>✨ Shiny ${esc(nmRaw(id))}</h3>`;
+    if (sw.owned) h += row('Shiny', '<span class="n5c ok">You Have One</span>');
+    else if (hunt) h += row('Hunting', `<span class="n5c live">${esc(Plan.label(hunt))}</span>`);
+    else if (!sw.ways.length) h += row('Ways', '<span class="n5c mute">None Yet · Not in the Wild, No Shiny to Breed</span>');
+    else sw.ways.forEach((w, i) => { h += `<div class="d5way"><div class="d5wh"><span class="n5c ${i ? 'mute' : 'gold'}">${sw.ways.length > 1 ? (i ? 'Or' : 'Fastest') : 'Way'}</span>${w.hours ? `<span class="n5c">Avg ${hm(w.hours * 3.6e6)}${w.phase ? ` · ${esc(w.phase)}` : ''}</span>` : ''}</div><div class="d5wt">${esc(Casing.names(w.text))}</div>
+      ${w.way === 'raid' ? `<button class="btn n5go" data-act="m-shiny-add" data-id="${id}" data-way="${i}">Use the Shiny Raid</button>` : `<button class="btn${i ? '' : ' gold'} n5go" data-act="m-shiny-add" data-id="${id}" data-way="${i}">Hunt Shiny</button>`}</div>`; });
     return h + `</div>`;
   }
   function shinyAdd(id, way) {
@@ -10890,13 +10931,30 @@ Views.teamEdit = (esc) => Mirror.teamEdit(esc);
 // 4.0.0-beta.71: the Discord tier lists for this Pokémon (and its Megas), right under the top card
 { const base = Views.dexDetail; Views.dexDetail = (id, esc) => {
   const h = base(id, esc); let d = null; try { d = TierList.detail(+id); } catch (__e) { __h('dex:tiers', __e); } if (!d) return h;
-  const li = (x) => `<div style="margin-top:6px"><b>${esc(x.name)}</b>${x.labels.length ? x.labels.map((l) => `<div class="ok" style="font-size:var(--t-s)">${esc(l)}</div>`).join('') : '<div class="dim" style="font-size:var(--t-s)">Not on any Discord tier list</div>'}</div>`;
+  const sh5 = (l) => String(l || '').replace(/^Shiny Mega Raids \((Megas|Pokémon)\)/, 'Mega Raids').replace(/ tier list\b/, ' List').replace(/ · tier (\S+) · score (\d+)/, ' · $1 · $2');
+  const li = (x) => `<div class="d5tl"><b>${esc(x.name)}</b><span class="d5tc">${x.labels.length ? x.labels.map((l) => `<span class="n5c ok">${esc(sh5(l))}</span>`).join('') : '<span class="n5c mute">Not on a List</span>'}</span></div>`;
   const card = `<div class="card"><h3>Discord Tier Lists</h3>
-    ${d.self.length ? d.self.map(li).join('') : '<div class="dim">This Pokémon and its evolutions are not on any Discord tier list.</div>'}
-    ${d.megas.length ? `<div class="bslot" style="margin-top:10px">Mega${d.megas.length > 1 ? 's' : ''}</div>${d.megas.map(li).join('')}` : '<div class="dim" style="font-size:var(--t-s);margin-top:8px">No Mega in this family.</div>'}</div>`;
+    ${d.self.length ? d.self.map(li).join('') : '<div class="d5tl"><b>Family</b><span class="d5tc"><span class="n5c mute">Not on a List</span></span></div>'}
+    ${d.megas.length ? `<div class="n5l">Mega${d.megas.length > 1 ? 's' : ''}</div>${d.megas.map(li).join('')}` : '<div class="d5tl"><b>Mega</b><span class="d5tc"><span class="n5c mute">None in Family</span></span></div>'}</div>`;
   const i = h.indexOf('<div class="card"', h.indexOf('<div class="card"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card;
 }; }
 { const base = Views.dexDetail; Views.dexDetail = (id, esc) => { const h = base(id, esc), card = Mirror.shinyCard(id, esc), i = h.indexOf('<div class="card"', h.indexOf('<div class="card"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card; }; }
+/* 5.0 Pokédex page for one Pokémon: the header across the top, then its cards in two columns (Yours, Shiny, Ways,
+ * Tier Lists first). Same cards and buttons as 4.0.19; only the order and the layout change. */
+{
+  const base = Views.dexDetail;
+  const order = [/^yours/, /shiny/, /way|best way/, /tier list/];
+  function lay(h) {
+    const t = document.createElement('template'); t.innerHTML = h;
+    const kids = [...t.content.children];
+    const top = kids.filter((k) => k.matches('.d5back, .d5hero')), rest = kids.filter((k) => !top.includes(k));
+    const rank = (c) => { const s = (c.querySelector('h3')?.textContent || '').toLowerCase(); const i = order.findIndex((r) => r.test(s)); return i < 0 ? 9 : i; };
+    rest.sort((a, b) => rank(a) - rank(b));
+    return top.map((x) => x.outerHTML).join('') + `<div class="d5cols">${rest.map((x) => x.outerHTML).join('')}</div>`;
+  }
+  Views.dexDetail = (id, esc) => { const h = base(id, esc); try { return lay(h); } catch (e) { __h('dex5', e); return h; } };
+}
+
 
 /* ---------------------------------------------------------------------------------------------
  * Guard: Mega never starts something you can't take back on bad information.
