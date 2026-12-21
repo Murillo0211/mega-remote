@@ -5008,7 +5008,6 @@ function addDexJob(id, way = 0) {
 const Sub = (() => {
   // [key, label, test on the card title (null = everything not matched: the catch-all section)]
   const SUBS = {
-    now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],
     act: [['hist', 'History', /^history/], ['goals', 'Goals', null], ['stats', 'Stats', /^(money|pokédex|pokedex|total levels|shinies|lv 100)/], ['log', 'Log', /^log\b/]],
     plan: [['goals', 'Active', null], ['wait', 'Waiting', /^\0$/], ['done', 'Done', /^done\b/], ['did', 'What Mega Did', /^what mega did/]],
     // 4.0.0-beta.1: five sections (were eight) - Discord Picks sit with Rank Up, the shop with the gem stock
@@ -5653,6 +5652,76 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .dcr5{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;font-size:13px} .dcr5:first-of-type{border-top:0}
 .wrap.th-b .btn.gold[disabled],.wrap.th-b .btn.gold:disabled{background:var(--well);border-color:var(--line-2);color:var(--mute);opacity:1}
 .pri5{padding:6px 0;border-top:1px solid #222836;font-size:13px} details.pri5 > summary{cursor:pointer;list-style:none} details.pri5 > summary::-webkit-details-marker{display:none} details.pri5 > div{margin-top:4px;font-size:12px}
+.ms5{padding:7px 0;border-top:1px solid #222836;font-size:13px} .ms5 .btn.sm{display:inline-block;width:auto;margin:6px 6px 0 0}
+.wrap.th-b .btn.gold.sm{background:#12301f;border-color:#2f7a4e;color:#7be3a4;font-weight:700}
+.rr5{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #222836;flex-wrap:wrap} .rr5t{flex:1;min-width:180px;font-size:13px} .rr5t > div{font-size:12px}
+.rr5b{display:flex;gap:6px;flex:none} .rr5b .btn{width:auto!important;margin:0!important}
+@media (max-width:560px){.rr5b{width:100%;padding-left:50px}}
+/* ---- 5.0 Now (Command Center body) ---- */
+.n5g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px;align-items:start}
+.n5t{background:#181c26;border:1px solid #262c3a;border-radius:12px;padding:11px 14px 10px;min-width:0;font-size:13px;color:#eef1f6}
+.n5t[data-act]{cursor:pointer}
+.n5wide{margin:0 0 12px}
+.n5h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;margin:0 0 4px}
+.n5h h3{margin:0!important;padding:0!important;border:0!important;font:600 11px/1.2 Inter,sans-serif!important;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3!important;background:none!important}
+.n5h h3::after{display:none!important}
+.wrap.th-b .n5t .btn{width:auto;margin:0;flex:none}
+.wrap.th-b .n5t .btn.sm{min-height:26px;padding:3px 10px;font-size:12px}
+.wrap.th-b .n5t .btn.gold,.wrap.th-b .n5t .btn.gold.sm{background:var(--gold);border-color:var(--gold);color:var(--on-gold)}
+.wrap.th-b .n5t .btn.n5go{display:block;width:100%;margin:10px 0 2px;min-height:36px}
+.n5r{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #222836;min-height:22px}
+.n5h + .n5r,.n5l + .n5r,.n5big + .n5r{border-top:0}
+.n5r[data-act]{cursor:pointer} .n5r[data-act]:hover .k b{color:#8fdcff}
+.n5r .k{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5r .v{flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.n5tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,20%) max-content} .n5tr .v{justify-content:flex-end}
+.n5q .k{display:flex;flex-direction:column}
+.n5q .k b,.n5pr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5pr{font-size:11.5px;margin-top:1px}
+.mute{color:#98a2b3} .lv{color:#98a2b3;font-size:12px}
+.n5t .ok{color:#7be3a4} .n5t .warn{color:#e0c165} .n5t .bad{color:#ff9a9a}
+.n5bar{display:block;height:5px;border-radius:3px;background:#262c3a;overflow:hidden;min-width:40px}
+.n5bar i{display:block;height:100%;background:#58c4f0;border-radius:3px}
+.n5bar.full i{background:#5ad68a}
+.n5c{display:inline-flex;align-items:center;gap:4px;font:600 11px/16px Inter,sans-serif;padding:2px 8px;border-radius:99px;border:1px solid #2a3142;color:#c3cad6;white-space:nowrap}
+.n5c b{font-weight:700;color:inherit}
+.n5c.live{background:#16384a;border-color:#1f5470;color:#8fdcff} .n5c.live::before{content:'';width:6px;height:6px;border-radius:50%;background:#58c4f0;box-shadow:0 0 6px #58c4f0}
+.n5c.acc{background:#16384a;border-color:#1f5470;color:#8fdcff}
+.n5c.ok{background:#12301f;border-color:#2f7a4e;color:#7be3a4}
+.n5c.gold{background:#3a2f0e;border-color:#8a6d1c;color:#f6c744}
+.n5c.warn{background:#1c1a14;border-color:#6b5a1e;color:#e0c165}
+.n5c.mute{color:#98a2b3}
+.n5c.berry{background:#1d2230;border-color:#2a3142}
+.n5big{font:700 17px/1.3 'Space Grotesk',Inter,sans-serif;color:#eef1f6;overflow-wrap:anywhere}
+.n5big .mute{font:500 13px Inter,sans-serif}
+.n5sub{font-size:12px;margin-top:2px}
+.n5prog{margin-top:8px} .n5prog b{font:700 20px 'Space Grotesk',Inter,sans-serif} .n5prog .n5bar{margin-top:6px;height:6px}
+.n5mets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.n5mets div{background:#1d2230;border-radius:8px;padding:6px 9px;min-width:0}
+.n5mets b{display:block;font:700 15px/1.25 'Space Grotesk',Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5mets span{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3}
+.n5chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.n5l{font:600 10.5px/1.2 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3;margin:10px 0 2px}
+.n5h + .n5l{margin-top:2px}
+.n5more{font-size:12px;padding:6px 0 0;border-top:1px solid #222836;cursor:pointer}
+.n5n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#1d2230;color:#98a2b3;font-size:11px;font-weight:700;margin-right:8px;vertical-align:1px}
+.n5steps{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.n5step{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:3px 9px 3px 4px;border-radius:99px;border:1px solid #2a3142;color:#98a2b3}
+.n5step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#262c3a;font-size:10px;font-weight:700}
+.n5step.done{color:#7be3a4;border-color:#2f7a4e} .n5step.done i{background:#2f7a4e;color:#eef1f6}
+.n5step.cur{color:#8fdcff;border-color:#1f5470;background:#16384a} .n5step.cur i{background:#58c4f0;color:#0f1218}
+.n5needs{border-color:#6b5a1e;background:#1c1a14;margin:0 0 12px} .n5needs .n5h h3{color:#e0c165!important} .n5needs .n5r{border-color:#3a3220}
+.n5need{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 13px;border:1px solid #6b5a1e;background:#1c1a14;border-radius:12px;font-size:13px}
+.n5need .lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#e0c165;flex:none}
+.n5need .s{flex:1;min-width:0} .wrap.th-b .n5need .btn{width:auto;margin:0}
+.n5st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.n5s{all:unset;box-sizing:border-box;cursor:pointer;background:#181c26;border:1px solid #262c3a;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.n5s .lbl{font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#98a2b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5s b{font:700 15px/1.3 'Space Grotesk',Inter,sans-serif;color:#eef1f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5s .s{font-size:11px;color:#98a2b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5s.need{border-color:#6b5a1e;background:#1c1a14} .n5s.need .lbl{color:#e0c165}
+.n5s:hover,.n5t[data-act]:hover{border-color:#364055}
+@media (max-width:560px){.n5g{grid-template-columns:minmax(0,1fr)}}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -5721,6 +5790,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
   const noFold = (h3) => /needs you|mega is paused|prediction misses/i.test(h3.textContent || '');
   if (!prefs.foldV2) { prefs.foldSet = (prefs.foldSet || []).map((k) => 'engine|' + foldPlain(k)); prefs.foldV2 = 1; } // before: Settings only, whole heading
   function foldCards(body, vt) {
+    if (vt === 'engine') { const seen = new Set(prefs.set5k || []), s0 = new Set(prefs.foldSet || []); let ch = 0; body.querySelectorAll('.card > h3').forEach((h) => { if (noFold(h)) return; const k = foldKey(vt, h); if (!seen.has(k)) { seen.add(k); s0.add(k); ch = 1; } }); if (ch) { prefs.set5k = [...seen]; prefs.foldSet = [...s0]; savePrefs(); } }
     const shut = new Set(prefs.foldSet || []);
     body.querySelectorAll('.card > h3').forEach((h) => {
       if (h.dataset.act && h.dataset.act !== 'fold-card') return;
@@ -6200,7 +6270,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
   }
   // 5.0 (Jimmy, Dec 20: "labels only, no explainer paragraphs"): a long plain paragraph (no buttons, not an alert) goes into a
   // closed How It Works fold. Runs on the Mac panel and on the copy sent to Helper, so both read the same.
-  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
+  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; n.remove(); } for (const d of [...el.querySelectorAll('details')]) { const sm = d.querySelector(':scope > summary'); if (sm && /^\s*How It Works\s*$/i.test(sm.textContent || '')) d.remove(); } } catch (__e) { __h('60-ui:how5', __e); } };
   function statusHtml(w) {
     const S = Engine.get('Game.S'), money = +(S?.money ?? NaN);
     if (session.money == null && Number.isFinite(money)) session.money = money;
@@ -7288,15 +7358,15 @@ const GemFocus = (() => {
     const UGt = (() => { try { const U = Engine.get('Underground'), S = Engine.get('Game').S, away = new Map(); (U.slots() || []).forEach((x, i) => x && x.team.forEach((u) => away.set(u, { bay: i + 1, end: x.end }))); return { used: S.under?.used || {}, away, left: +U.left() || 0 }; } catch { return null; } })();
     const ugTag = (m) => { if (!UGt || (m.rank || 0) >= (+Engine.get('CONFIG')?.UNDERGROUND?.RANK_MAX || 5)) return ''; const a = UGt.away.get(m.uid), t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       if (a) return ` <span class="pill" style="background:var(--well)">Underground · bay ${a.bay} · back ${t(a.end)}</span>`;
-      if (UGt.used[m.uid] || !UGt.left) return ` <span class="pill ok" style="background:var(--well)">Underground done today</span>`;
-      return ` <span class="pill dim" style="background:var(--well)">may still go today (${UGt.left} send${UGt.left === 1 ? '' : 's'} left)</span>`; };
+      if (UGt.used[m.uid] || !UGt.left) return ` <span class="pill ok" style="background:var(--well)">Underground: Done</span>`;
+      return ` <span class="pill dim" style="background:var(--well)">Underground: May Go</span>`; };
     let h = '';
     // ready-to-rank-up banner (Jimmy 2026-11-27): big and green at the top, so it can't be missed
     { const R = F.readyRows(), go = R.filter((r) => r.state === 'ready'), wait = R.filter((r) => r.state === 'gems'), share = R.filter((r) => r.state === 'share');
       if (go.length || wait.length) {
         h += `<div class="card gemready${go.length ? '' : ' soft'}"><h3>${go.length ? `Ready to Rank Up · ${go.length}` : 'Gems in Hand'}</h3>`;
         h += go.map((r) => { const sp0 = r.split || { [r.key]: r.need }, txt = F.splitText(r, sp0), spl = Object.entries(sp0).map(([k, n]) => `${k}=${n}`).join(',');
-          return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id, 40)}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><button class="btn gold" style="width:auto;margin:0;flex:none" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return gemMulti(Engine.get('Underground').rankOf(r.m)); } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose Gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
+          return `<div class="rr5">${sp(r.m.id, 40)}<div class="rr5t"><b>${esc(r.name)}</b>${MT(r.m)} <span class="dim">Lv ${r.m.level}</span>${ugTag(r.m)}<div style="font-size:var(--t-s)">${r.rank ? RK(r.rank) : 'unranked'} → ${RK(r.next)} · ${esc(txt)}</div></div><div class="rr5b"><button class="btn sm gold" data-act="gem-rank" data-name="${esc(r.name)}" data-uid="${r.m.uid}" data-split="${esc(spl)}" data-txt="${esc(txt)}" data-rank="${r.rank}" data-id="${r.m.id}" data-need="${r.need}" data-lv="${r.m.level}" data-ask="${esc(`Rank up ${r.name} (Lv ${r.m.level}) to Rank ${ROMAN[r.next] || r.next} with ${txt}? It goes back to Lv 5.`)}">Rank Up</button>${(() => { try { return gemMulti(Engine.get('Underground').rankOf(r.m)); } catch { return false; } })() ? `<button class="btn sm" data-act="tl-open" data-k="ready|${r.m.uid}" style="width:auto;margin:0 0 0 6px;flex:none">${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose Gems'}</button>` : ''}</div></div>${TL_OPEN === 'ready|' + r.m.uid ? tlRankPanel(r.m, 'ready|' + r.m.uid, esc) : ''}`; }).join('');
         if (share.length) h += `<div style="margin-top:10px;font-size:var(--t-s)"><b>Also could, but the gems go to the ones above first:</b> ${share.map((r) => `${esc(r.name)}${MT(r.m)}${r.with?.length ? ` <span class="dim">(shares with ${esc(r.with.slice(0, 2).join(', '))})</span>` : ''}`).join(' · ')}</div>`;
         if (wait.length) { // grouped by what they wait on (the game says "At level 100" = it ranks up at Lv 100)
           const by = new Map(); for (const r of wait) { const k = /level 100/i.test(r.why) ? 'Lv 100' : /underground/i.test(r.why) ? 'it to come back from the Underground' : r.why; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -8230,6 +8300,226 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
   const nowView = Views.now;
   Views.now = (w, esc, fmtIn) => nowView(w, esc, fmtIn) + (NoGame.on() ? '' : safe(() => card(esc), ''));
 }
+/* ---------------------------------------------------------------------------------------------
+ * 5.0 Now (Command Center): one screen of tiles and one-line rows, no explainer text.
+ * The 4 top tiles (Right Now / Next / raid / Needs You) come from statusHtml; this draws the body below them.
+ * Same information as 4.0.19's Now, regrouped: Needs You, Working On + Team, Queue + Raid, Today tiles,
+ * Dailies, then Rewards / Coming Up / Priorities / Underground / Day Care / Journey / Pokédex.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const now4 = Views.now;
+  const sf = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const left = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
+  const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dayClock = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const big = (x) => (x >= 1e9 ? (x / 1e9).toFixed(2) + ' B' : x >= 1e6 ? (x / 1e6).toFixed(1) + ' M' : x >= 1e4 ? Math.round(x / 1e3) + ' k' : Math.round(x).toLocaleString());
+  const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+  const bar = (p, k = '') => `<span class="n5bar${k ? ' ' + k : ''}"><i style="width:${(Math.max(0, Math.min(1, p)) * 100).toFixed(1)}%"></i></span>`;
+  const tile = (h3, body, x = {}) => `<section class="n5t${x.cls ? ' ' + x.cls : ''}"${x.act || ''}><div class="n5h"><h3>${h3}</h3>${x.right || ''}</div>${body}</section>`;
+  const row = (k, v, x = '') => `<div class="n5r"${x}><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const words = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+
+  function view(w, esc, fmtIn) {
+    if (!w.ok || NoGame.on()) return now4(w, esc, fmtIn);
+    const E = Engine, S = E.get('Game.S') || {}, D = E.get('Game.DEX') || {};
+    const nm = (id) => esc(sf(() => Casing.names(D[id]?.name || '#' + id), '#' + id));
+    const mon = (m) => `<b>${nm(m.id)}</b>${MT(m)} <span class="lv">Lv ${m.level}</span>`;
+    const live = (g) => Plan.live(g.id) || {}, open = Plan.goals.filter((g) => !g.done);
+    let h = '';
+
+    // ---- paused: one amber bar ----
+    if (!Plan.running) h += `<div class="n5need"><span class="lbl">Paused</span><span class="s">Nothing in your queue is running</span><button class="btn gold sm" data-act="plan-run">Resume</button></div>`;
+
+    // ---- Needs You: one row each, one gold button ----
+    const need = [];
+    if (Plan.oldOn()) need.push({ t: 'Alakazam 4.x Is On', s: 'Queue can\'t act', b: ['Open Queue', 'data-act="tab" data-tab="plan"'] });
+    for (const g of open) { const L = live(g); if (/error|could not|refused|zone 3 times|did not|stuck/i.test((L.why || '') + ' ' + (L.line || ''))) need.push({ t: esc(Plan.label(g)), s: esc(words(L.why || L.line).slice(0, 60)), b: ['Open', 'data-act="tab" data-tab="plan"'] }); }
+    sf(() => { const pend = E.get('LegendZones')?.leaguePending?.() || []; if (pend.length) need.push({ t: 'Pick Your Legendary Gem', s: pend.map((p) => `${esc(p.reg)} Tier ${p.tier}`).join(', ') }); });
+    for (const f of sf(() => Guard.failures(), []) || []) need.push({ t: 'Safety Check', s: `${esc(f.label)} · Paused` });
+    const miss = sf(() => E.audit().missing, []) || []; if (miss.length) need.push({ t: 'Game Update', s: `${miss.length} Functions Missing` });
+    sf(() => { const n = +w.dailies.underground?.finished || 0; if (n) need.push({ t: 'Underground', s: `${n} Back`, b: ['Collect', 'data-act="tab" data-tab="plan"'] }); });
+    const dc = sf(() => DayCare.info(), null), eggsReady = dc ? dc.eggs.filter((e) => e.ready).length : 0;
+    if (eggsReady) need.push({ t: 'Day Care', s: `${eggsReady} Egg${eggsReady === 1 ? '' : 's'} Ready`, b: [eggsReady > 1 ? 'Hatch All' : 'Hatch', 'data-act="m-egg-hatch" data-uid=""'] });
+    for (const p of sf(() => Problems.all(), []) || []) if (p.you) need.push({ t: esc(words(p.what)), s: esc(words(p.did).slice(0, 50)) });
+    if (need.length) {
+      let gold = false;
+      h += `<section class="n5t n5needs"><div class="n5h"><h3>Needs You · ${need.length}</h3></div>${need.map((n) => {
+        const btn = n.b ? `<button class="btn sm${gold ? '' : ' gold'}" ${n.b[1]}>${n.b[0]}</button>` : ''; if (n.b) gold = true;
+        return `<div class="n5r"><span class="k"><b>${n.t}</b> <span class="mute">${n.s}</span></span><span class="v">${btn}</span></div>`; }).join('')}</section>`;
+    }
+
+    // ---- Working On + Team ----
+    const scrGoal = open.find((g) => !g.paused && GoalTypes[g.type]?.uses !== 'background' && ['running', 'ready'].includes(live(g).state));
+    const a = S.adv || {}, ST = E.get('STORY');
+    let where = '';
+    if (w.screen?.kind === 'zone') where = `${nm(w.screen.id)} Zone`;
+    else if (a.tower) where = a.tower.kind === 'candy' ? 'Candy Factory' : 'Battle Tower';
+    else if (a.raid || a.event?.raid) where = esc(sf(() => RaidCount.label(a.event), 'Raid'));
+    else if (a.chapter != null) where = `${esc(sf(() => Casing.names(ST.CHAPTERS[a.chapter].name), 'Chapter ' + a.chapter))} · Stop ${(+a.node || 0) + 1} of ${(a.nodes || []).length || '?'}`;
+    const foes = (a.battle?.enemies || []).filter((e) => e && e.id != null);
+    let work = '', team = '';
+    if (scrGoal) {
+      const L = live(scrGoal);
+      let p = sf(() => GoalTypes[scrGoal.type]?.progress?.(scrGoal), null);
+      if (!p) { const m = /(?<!stop\s*)(?<![\d,])₽?([\d,]+)\s*(?:\/|of)\s*₽?([\d,]+)/i.exec(L.line || L.why || ''); if (m) { const x = +m[1].replace(/,/g, ''), y = +m[2].replace(/,/g, ''); if (y > 0 && x <= y) p = { have: x, need: y }; } }
+      const lvTask = scrGoal.type === 'discord' && ['xp', 'axsiom', 'mix'].includes(scrGoal.spot);
+      work += `<div class="n5big">${esc(Plan.label(scrGoal))}</div>`;
+      if (where) work += `<div class="mute n5sub">${where}${foes.length ? ` · vs ${foes.map((e) => nm(e.id)).join(', ')}` : ''}</div>`;
+      if (p) work += `<div class="n5prog"><b>${p.money ? '₽' : ''}${(+p.have).toLocaleString()}</b> <span class="mute">of ${p.money ? '₽' : ''}${(+p.need).toLocaleString()}${p.unit ? ' ' + esc(p.unit) : ''}</span>${bar(p.have / p.need)}</div>`;
+      const mets = [];
+      if (lvTask) { const X = sf(() => GoalTypes.xpRateOf(scrGoal), null); if (X) mets.push([X.perH != null ? big(X.perH) : '…', 'XP / Hour'], [`${(X.ms / 3.6e6).toFixed(1)} h`, 'Trained']); }
+      if (scrGoal.type === 'discord' && ['axsiom', 'mix'].includes(scrGoal.spot)) { const T = sf(() => GoalTypes.runTake(scrGoal), null); if (T) { const hrs = Math.max(1 / 60, (Date.now() - T.since) / 3.6e6); mets.push([`₽${big(T.money)}`, 'This Run'], [`₽${big(T.money / hrs)}`, 'Per Hour']); } }
+      if (mets.length) work += `<div class="n5mets">${mets.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
+      const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now());
+      if (B.length) work += `<div class="n5chips">${B.map((b) => chip(`${esc(String(b.key).replace(/-berry$/, '').split('-').map((x) => x[0].toUpperCase() + x.slice(1)).join(' '))} <span class="mute">${left(b.until - Date.now())}</span>`, 'berry')).join('')}</div>`;
+      const alert = sf(() => CandyAlert.box(esc), ''); if (alert) work += alert;
+      // the team: carriers then trainees, one line each
+      if (lvTask) {
+        const R = sf(() => GoalTypes.trainRows(scrGoal), []) || [], tr = new Set(R.map((r) => r.uid));
+        const carriers = (S.team || []).filter((u) => !tr.has(u)).map((u) => E.read('Game.getMon', null, u)).filter(Boolean);
+        team = carriers.map((m) => `<div class="n5r"><span class="k">${mon(m)}</span><span class="v">${chip('Carrier', 'acc')}</span></div>`).join('')
+          + R.map((r) => `<div class="n5r n5tr"><span class="k">${mon(r)}</span>${bar(r.pct)}<span class="v mute">${r.eta == null ? '' : r.eta <= 0 ? '✓' : esc(GoalTypes.etaText(r.eta).replace(/^~/, ''))}</span></div>`).join('');
+      }
+    } else work = `<div class="n5big">${Plan.running ? 'Idle' : 'Paused'}</div>${where ? `<div class="mute n5sub">${where}</div>` : ''}`;
+    if (!team) { const T = (S.team || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean); team = T.map((m) => `<div class="n5r"><span class="k">${mon(m)}</span><span class="v">${S.buddy?.uid === m.uid ? chip('Buddy') : ''}</span></div>`).join(''); }
+    const st = Plan.running ? chip('Running', 'live') : chip('Paused', 'warn');
+    h += `<div class="n5g">${tile('Working On', work, { right: st })}${tile(`Team · ${(S.team || []).length}`, team || '<div class="mute">Empty</div>', { right: '<button class="btn sm" data-act="team-edit">Change</button>' })}</div>`;
+    { const mf = sf(() => Mirror.fightCard(esc), ''); if (mf) h += mf; }
+
+    // ---- Queue + Raid ----
+    const sOf = (g) => { const s = g.paused ? 'paused' : live(g).state; return s === 'running' ? chip('Running', 'live') : s === 'ready' ? chip('Ready', 'ok') : s === 'paused' ? chip('Paused', 'mute') : chip('Waiting', 'mute'); };
+    const q = open.filter((g) => GoalTypes[g.type]?.uses !== 'background' || live(g).state === 'running').slice(0, 5);
+    const qRows = q.map((g) => { let pr = sf(() => Predict.line(g), '') || ''; pr = words(pr); if (/^No prediction/i.test(pr)) pr = '';
+      return `<div class="n5r n5q"><span class="k"><b>${esc(Plan.label(g))}</b>${pr ? `<span class="mute n5pr">${esc(pr.length > 70 ? pr.slice(0, 68) + '…' : pr)}</span>` : ''}</span><span class="v">${sOf(g)}</span></div>`; }).join('');
+    const qTile = tile(`Queue · ${open.length}`, (qRows || '<div class="mute">Empty</div>') + (open.length > q.length ? `<div class="mute n5more">+ ${open.length - q.length} More</div>` : ''), { right: '<button class="btn sm" data-act="tab" data-tab="plan">Open</button>' });
+    h += `<div class="n5g">${qTile}${raidTile(esc)}</div>`;
+
+    // ---- Today: small tiles ----
+    const d = w.dailies || {}, ug = d.underground, wb = d.worldBoss || {};
+    const st5 = [];
+    const T = (k, v, s, act, cls) => st5.push(`<button class="n5s${cls ? ' ' + cls : ''}" ${act || ''}><span class="lbl">${k}</span><b>${v}</b><span class="s">${s || '&nbsp;'}</span></button>`);
+    if (ug) T('Underground', ug.left == null ? '?' : `${ug.left} of ${ug.perDay}`, `${+ug.running || 0} of ${+ug.slotsMax || 0} Bays${ug.finished ? ` · ${ug.finished} Back` : ug.nextBack ? ` · ${left(+ug.nextBack - Date.now())}` : ''}`, 'data-act="task-open" data-k="under"', ug.finished ? 'need' : '');
+    if (dc) T('Day Care', `${dc.used} of ${dc.max || '?'}`, eggsReady ? `${eggsReady} Ready` : dc.nextEgg != null ? `Egg in ${sf(() => DayCare.left(dc.nextEgg), '')}` : dc.full ? 'Full' : 'Eggs', 'data-act="tab" data-tab="care"', eggsReady ? 'need' : '');
+    { const B = Object.values(S.buffs || {}).filter((b) => b && b.until > Date.now()); T('Berries', `${B.length} On`, B.length ? `Ends ${clock(Math.min(...B.map((b) => b.until)))}` : 'None', 'data-act="tab" data-tab="berries"'); }
+    if (d.tower) T('Battle Tower', S.tower?.best?.floor ? `Floor ${S.tower.best.floor}` : 'Not Run', `Resets in ${left(+d.tower.weekEnds - Date.now())}`, 'data-act="task-open" data-k="tower"');
+    T('Money', `₽${big(+sf(() => History.homeMoney(), S.money || 0))}`, (() => { const sm = sf(() => History.sideMoney(), null); return sm ? `${esc(sm.name)} ₽${big(sm.money)}` : ''; })());
+    { const rs = sf(() => Dailies.resetAt(), 0); if (rs) T('Reset', clock(rs), `In ${left(rs - Date.now())}`); }
+    h += `<div class="n5st">${st5.join('')}</div>`;
+
+    // ---- Dailies ----
+    sf(() => {
+      const DL = Dailies.list(); if (!DL.length) return;
+      const rs = Dailies.resetAt(), wk = sf(() => +E.get('Tower').weekEnds(), 0);
+      const lab = (x) => {
+        if (x.state === 'ready') return chip('Ready', 'gold');
+        if (x.state === 'run') return chip('Running', 'live');
+        if (x.state === 'wait') return chip('Waiting', 'warn');
+        if (x.state === 'load') return chip('Checking', 'mute');
+        const at = 'at' in x ? x.at : x.week ? wk : x.key === 'fete15' ? 0 : rs;
+        return at ? chip(`In ${left(at - Date.now())}`, 'mute') : x.state === 'done' ? chip('Done', 'ok') : chip('Not Now', 'mute');
+      };
+      const nR = DL.filter((x) => x.state === 'ready').length;
+      h += tile(`Dailies${nR ? ` · ${nR} Ready` : ''}`, DL.map((x) => {
+        const inQ = Plan.goals.some((g) => !g.done && !g.paused && g.type === x.key);
+        const sub = x.state === 'load' ? '' : x.state === 'done' ? '' : words(x.line).replace(/^Loading.*$/i, '');
+        return `<div class="n5r" data-act="task-open" data-k="${x.key}"><span class="k"><b>${esc(x.name)}</b>${sub ? ` <span class="mute">${esc(sub.length > 48 ? sub.slice(0, 46) + '…' : sub)}</span>` : ''}</span><span class="v">${x.state === 'ready' && !inQ ? chip('Not Queued', 'warn') : ''}${lab(x)}</span></div>`; }).join(''), { cls: 'n5wide' });
+    });
+
+    // ---- lower grid ----
+    const low = [];
+    // Best Next Rewards
+    sf(() => {
+      const R = nowRewards(), pc = (x) => (x >= 0.995 ? '99+' : x > 0 && x < 0.01 ? '<1' : Math.round(x * 100)) + '%';
+      let r = '';
+      if (R.tiers.length) r += `<div class="n5l">Easiest Tiers</div>` + R.tiers.slice(0, 3).map((t) => row(`${esc(t.what)} <span class="mute">→ ${esc(t.reward)}</span>`, `${t.queued ? chip('Queued', 'acc') : ''}<b class="${t.pct >= 0.6 ? 'ok' : t.pct >= 0.25 ? 'warn' : 'bad'}">${pc(t.pct)}</b>`, t.queued ? ' data-act="tab" data-tab="plan"' : ` data-act="rw-ask" data-k="${t.key}"`)).join('');
+      else r += row('Easiest Tiers', chip('Not Rated', 'mute'), ' data-act="tab" data-tab="legends"');
+      if (R.ready.length) r += `<div class="n5l">Ready to Rank Up · ${R.ready.length}</div>` + R.ready.slice(0, 4).map((c) => row(`<b>${esc(c.name)}</b>${MT(c.m)}`, `→ ${RK(c.next).trim()}`, ' data-act="tab" data-tab="rank"')).join('') + (R.ready.length > 4 ? `<div class="mute n5more" data-act="tab" data-tab="rank">+ ${R.ready.length - 4} More</div>` : '');
+      if (R.shop.length) r += `<div class="n5l">Gem Shop Today</div>` + R.shop.map((x) => row(`${esc(x.label.replace(/ Gem$/, ''))} <span class="mute">${esc(x.mons.slice(0, 2).join(', '))}</span>`, `<span class="${x.ok ? 'ok' : 'mute'}">${x.price ? x.price.toLocaleString() + ' Shards' : ''}</span>`)).join('');
+      low.push(tile('Best Next Rewards', r));
+    });
+    // Coming Up
+    sf(() => {
+      const U = Upcoming.list(); if (!U.length) return;
+      const r1 = (x) => row(`<span class="mute">${Upcoming.verb(x) === 'fight' ? 'Fight' : Upcoming.verb(x) === 'event' ? 'Event' : 'Catch'}</span> <b>${esc(Upcoming.what(x))}</b>`, `${x.queued ? chip('Queued', 'acc') : ''}${x.now ? chip('Now', 'ok') : `<span class="mute">${clock(x.at)}</span>`}`,
+        x.kind === 'fete' ? ' data-act="task-open" data-k="fete15"' : x.kind === 'noel' ? ' data-act="task-open" data-k="noel"' : x.queued ? ' data-act="tab" data-tab="plan"' : ` data-act="rw-ask" data-k="u${x.kind}${x.id}"`);
+      const Td = U.filter((x) => x.day === 'today'), Tm = U.filter((x) => x.day === 'tomorrow');
+      low.push(tile('Coming Up', `<div class="n5l">Today</div>${Td.length ? Td.map(r1).join('') : row('Nothing New', '')}<div class="n5l">Tomorrow</div>${Tm.length ? Tm.map(r1).join('') : row('Nothing New', '')}`));
+    });
+    // Priorities: the head of each, numbered
+    sf(() => { const P = Priorities.rows(); if (!P.length) return;
+      low.push(tile('Priorities', P.map((x, i) => { const t = String(x.t || ''), cut = t.search(/: | - | \(/), hd = cut > 0 ? t.slice(0, cut) : t; return `<div class="n5r"><span class="k"><span class="n5n">${i + 1}</span>${RKT(esc(hd))}</span><span class="v"></span></div>`; }).join(''))); });
+    // Ready for Candy
+    sf(() => {
+      const g = Plan.goals.find((x) => !x.done && x.type === 'discord' && (x.spot === 'xp' || x.candyAt));
+      const R = g && GoalTypes.CANDY_RULE ? GoalTypes.candyReady(g) : []; if (!R.length) return;
+      const P = sf(() => GoalTypes.candyPlan(g), null), by = new Map((P?.rows || []).map((x) => [x.uid, x]));
+      low.push(tile(`Ready for Candy · ${R.length}`, R.slice(0, 6).map((r) => { const x = by.get(r.uid), give = x ? [x.big && `${x.big} Big`, x.xl && `${x.xl} XL`, x.rare && `${x.rare} Rare`].filter(Boolean).join(' + ') : '';
+        return row(mon(r), give ? `<span class="ok">${give}</span>` : `<span class="mute">${big(r.left)} XP</span>`); }).join('') + (P ? row('You Have', `${P.have.big} Big · ${P.have.xl} XL · ${P.have.rare} Rare`) : ''), { right: '<button class="btn sm" data-act="tab" data-tab="rank">Candy Up</button>' }));
+    });
+    // Underground bays
+    sf(() => {
+      const U = E.get('Underground'); if (!U) return;
+      const slots = sf(() => U.slots(), []) || [], max = +sf(() => U.slotsMax(), slots.length) || slots.length, now = Date.now();
+      const TH = { flooded: 'Flooded', volcanic: 'Volcanic', crystal: 'Crystal', dark: 'Shadowy', ancient: 'Ancient', galleries: 'Tunnels' };
+      let r = '';
+      for (let i = 0; i < Math.max(4, max); i++) {
+        const s = slots[i];
+        if (i >= max) { r += row(`<b>Bay ${i + 1}</b>`, chip('Locked', 'mute')); continue; }
+        if (!s) { r += row(`<b>Bay ${i + 1}</b>`, chip('Empty', 'mute')); continue; }
+        const p = sf(() => U.progress(s), null), done = now >= s.end || p?.done, from = +s.from || 1, reach = s.res?.floors != null ? from - 1 + +s.res.floors : null;
+        r += `<div class="n5r n5tr"><span class="k"><b>Bay ${i + 1}</b> <span class="mute">${esc(TH[s.theme] || s.theme || '')} · Floor ${done ? '' : `${p?.floor ?? '?'} → `}${reach ?? '?'}</span></span>${done ? '' : bar((now - s.start) / Math.max(1, s.end - s.start))}<span class="v">${done ? chip('Back', 'gold') : `<span class="mute">${left(s.end - now)}</span>`}</span></div>`;
+      }
+      low.push(tile('Underground', r, { right: '<button class="btn sm" data-act="task-open" data-k="under">Task</button>' }));
+    });
+    // Day Care eggs
+    if (dc && (dc.used || dc.mons.length)) {
+      let r = dc.eggs.map((e) => { const sh = sf(() => EggPredict.eggs().find((x) => x.uid === e.uid)?.shiny, null);
+        return `<div class="n5r n5tr"><span class="k"><b>${nm(e.id)}</b>${sh ? ' ✨' : ''} <span class="mute">Egg</span></span>${e.ready ? '' : bar(1 - e.left / Math.max(1, e.hatchAt - e.laidAt))}<span class="v">${e.ready ? chip('Ready', 'gold') : `<span class="mute">${sf(() => DayCare.left(e.left), '')}</span>`}</span></div>`; }).join('');
+      if (dc.mons.length) r += `<div class="n5l">Staying</div>` + dc.mons.map((m) => row(mon(m), '')).join('');
+      low.push(tile(`Day Care · ${dc.used} of ${dc.max || '?'}`, r, { right: '<button class="btn sm" data-act="tab" data-tab="care">Open</button>' }));
+    }
+    // Region Journey
+    sf(() => { const J = Journey.info(); if (!J) return;
+      low.push(tile('Region Journey', `<div class="n5big">${esc(J.region)} <span class="mute">· Step ${J.cur + 1} of ${J.steps.length}</span></div><div class="n5steps">${J.steps.map((x, k) => `<span class="n5step${x.done ? ' done' : k === J.cur ? ' cur' : ''}"><i>${x.done ? '✓' : k + 1}</i>${esc(x.label.replace(/^Elite Challenges and the Weekly Mega Raid$/, 'Elite + Mega Raid'))}</span>`).join('')}</div>${J.line ? `<div class="mute n5sub">${esc(words(J.line))}</div>` : ''}`)); });
+    // Pokédex by region
+    sf(() => {
+      const c = Views.__nowDex && Date.now() - Views.__nowDex.at < 30_000 ? Views.__nowDex : (Views.__nowDex = { at: Date.now(), regs: w.regions.filter((r) => r.open && r.dex).map((r) => { const ids = DexInfo.speciesIds(r.key); return { name: r.name || r.key, have: ids.filter((id) => World.dex.registered(id)).length, total: ids.length }; }) });
+      if (!c.regs.length) return;
+      low.push(tile('Pokédex', c.regs.map((r) => `<div class="n5r n5tr"><span class="k"><b>${esc(r.name)}</b></span>${bar(r.have / Math.max(1, r.total), r.have >= r.total ? 'full' : '')}<span class="v mute">${r.have} of ${r.total}</span></div>`).join(''), { act: ' data-act="tab" data-tab="dexg"' }));
+    });
+    const stk = sf(() => Stuck.card(esc), ''); if (stk) low.unshift(stk);
+    h += `<div class="n5g">${low.join('')}</div>`;
+    return h;
+  }
+
+  // the weekly Mega raid as a tile: countdown, steps, plan rows, ready-by, odds, one gold button
+  function raidTile(esc) {
+    const I = sf(() => RaidGoal.info(), null); if (!I) return '';
+    const NAME = { 7: 'Capture', 1: 'Elite I', 2: 'Elite II', 3: 'Elite III', 4: 'Elite IV', 5: 'Elite V', 6: 'Shiny' }, ORDER = [7, 1, 2, 3, 4, 5, 6];
+    const { x, p, st } = I, boss = esc(sf(() => Casing.names(Engine.get('Game.DEX')[x.boss].name), 'Mega Raid'));
+    const pc = (v) => `${Math.round(v * 100)}%`;
+    let b = `<div class="n5big">${x.live ? `Closes in ${left(I.left)}` : left(I.left)} <span class="mute">· ${esc(dayClock(x.live ? x.ends : x.at))}</span></div>`;
+    b += `<div class="n5chips">${ORDER.map((s) => { const todo = st.todo.includes(s), odds = I.O?.by?.[s]; return chip(`${NAME[s]}${odds && todo ? ` <b>${pc(odds.w)}</b>` : ''}`, todo ? (odds ? 'acc' : 'mute') : 'ok'); }).join('')}</div>`;
+    if (!st.todo.length) return tile(`${boss} Raid`, b + row('Done', chip('Caught ✨', 'ok')));
+    if (!p) return tile(`${boss} Raid`, b + row('Plan', chip('No Plan', 'warn')), { right: '<button class="btn sm" data-act="tab" data-tab="legends">Pick Team</button>' });
+    b += `<div class="n5l">${esc(p.name)} · ${p.ready} of ${p.of} Ready</div>`;
+    for (const m of I.mem) {
+      let who = `<b>${esc(m.name)}</b>`, what = '';
+      if (m.kind === 'level') { who += ` ${RK1(m.rank)} <span class="lv">Lv ${m.lv}</span>`; what = [m.canRank ? chip('Rank Up', 'ok') : '', m.hrs != null ? `<span class="mute">~${m.hrs < 48 ? Math.round(m.hrs) + ' h' : Math.round(m.hrs / 24) + ' d'}</span>` : '', x.live || m.fits == null ? '' : m.fits ? chip('Fits', 'ok') : chip('Too Slow', 'warn')].filter(Boolean).join(' '); }
+      else if (m.kind === 'taste') { who += ` ${RK1(5)} <span class="lv">Lv 100</span>`; what = chip('Taste Not Set', 'warn'); }
+      else what = chip(/not shiny/.test(m.text) ? 'Not Shiny Yet' : 'Not Owned', 'warn');
+      b += row(who, what);
+    }
+    if (!x.live) { const miss = I.mem.filter((m) => m.block), late = I.mem.filter((m) => m.kind === 'level' && m.fits === false);
+      b += row(`Ready by ${esc(new Date(x.at).toLocaleString([], { weekday: 'short', hour: 'numeric' }))}`, !I.mem.length ? chip('Ready', 'ok') : miss.length || late.length ? chip('Not Yet', 'warn') : chip('On Track', 'ok')); }
+    if (!I.O && !I.busy) b += row('Capture Chance', chip('Not Played Yet', 'mute'));
+    else if (I.C?.n50) b += row('Caught Within', `<b>${I.C.n50}</b> <span class="mute">fights (half the time) · game's engine</span>`);
+    b += `<button class="btn${I.busy ? '' : ' gold'} n5go" data-act="rg-test" data-say="Play my plan" data-done="Playing your plan in the sealed copy" ${I.busy ? 'disabled' : ''}>${I.busy ? `Playing ${NAME[I.prog?.s] || ''} (${I.prog?.i || 1} of ${I.prog?.of || 1})…` : I.O ? 'Play My Plan Again' : 'Play My Plan Now'}</button>`;
+    return tile(`${boss} Raid`, b, { right: '<button class="btn sm" data-act="ep-show">Elite Prep</button>' });
+  }
+
+  Views.now = (w, esc, fmtIn) => { try { return view(w, esc, fmtIn); } catch (e) { __h('now5', e); return now4(w, esc, fmtIn); } };
+}
 
 /* ---------------------------------------------------------------------------------------------
  * Candy Up (Jimmy 2026-11-30): a section of the Rank Up tab, right after Rank Up. Your ranked Pokémon that
@@ -8354,17 +8644,16 @@ It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:aut
         const have = [...P.bag.map((k) => `${k.n} ${k.nm}`), `${P.rare} Rare`].join(' · ');
         if (last && Date.now() - last.at < 180_000) h += `<div class="${last.ok ? 'ok' : 'warn'}" style="font-weight:700;margin-bottom:6px">${last.ok ? 'Done: ' + esc(last.line) : 'Not fed: ' + esc(last.why)} <span class="dim" style="font-weight:400">(${new Date(last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})</span></div>`;
         h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have:</b> ${have}</div>`;
-        h += `<div class="dim" style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px">What to feed each Pokémon from your bag: Exp. Candies up to the switch level, then Rare Candies.</div>`;
-        if (P.sw && P.sw.some((l) => l != null)) h += `<div style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px"><b>Switch to Rare Candies at:</b> ${[1, 2, 3, 4, 5].filter((rk) => P.sw[rk] != null).map((rk) => `${RK1(rk)} Lv ${P.sw[rk]}`).join(' · ')}${P.sw[0] != null ? ` · unranked Lv ${P.sw[0]}` : ''} <span class="dim">(game's XP per level)</span></div>`;
+        if (P.sw && P.sw.some((l) => l != null)) h += `<div style="font-size:var(--t-s);line-height:1.5;margin-bottom:4px"><b>Switch to Rare Candies at:</b> ${[1, 2, 3, 4, 5].filter((rk) => P.sw[rk] != null).map((rk) => `${RK1(rk)} Lv ${P.sw[rk]}`).join(' · ')}${P.sw[0] != null ? ` · unranked Lv ${P.sw[0]}` : ''}</div>`;
         if (!P.rows.length) h += `<div class="dim" style="margin-top:6px">${P.none ? `None of your ${P.none} ranked Pokémon under their cap can go up a level with these candies.${P.rare > 0 && P.skip.length ? ` Keep your ${P.rare} Rare Cand${P.rare === 1 ? 'y' : 'ies'} for later: none of them is on a level worth ${RARE_MIN_BIG} Big Candies or more yet.` : ''}` : 'All your ranked Pokémon are at their level cap.'}</div>`;
         for (const r of P.rows) {
           const give = [...P.bag.filter((k) => r.use[k.id]).map((k) => `${r.use[k.id]} ${k.nm}`), r.rare ? `${r.rare} Rare` : ''].filter(Boolean).join(' + ');
           const done = r.to >= r.cap;
-          const spill = done && r.over > 0 ? ` · ${r.over.toLocaleString()} XP past Lv ${r.cap} is lost` : (done ? ' · exact, nothing lost' : '');
-          const rareAt = r.rare ? ` <span class="dim">(Exp. Candies to Lv ${r.to - r.rare}, then Rare to Lv ${r.to})</span>` : '';
+          const spill = done && r.over > 0 ? ` · ${r.over.toLocaleString()} XP past Lv ${r.cap} is lost` : (done ? ' · Exact' : '');
+          const rareAt = r.rare ? ` <span class="dim">· Rare from Lv ${r.to - r.rare}</span>` : '';
           const kt = keepTxt(r);
-          if (r === P.rows[0] && r.party) h += `<div style="margin-top:8px;font-weight:700">In the training party</div>`;
-          if (!r.party && (r === P.rows[0] || P.rows[P.rows.indexOf(r) - 1].party)) h += `<div style="margin-top:10px;font-weight:700">Other ranked Pokémon</div>`;
+          if (r === P.rows[0] && r.party) h += `<div class="lbl" style="margin-top:8px">Training Party</div>`;
+          if (!r.party && (r === P.rows[0] || P.rows[P.rows.indexOf(r) - 1].party)) h += `<div class="lbl" style="margin-top:10px">Other Ranked Pokémon</div>`;
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px">${sp(r.m.id)}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm(r.m)}</b>${MT(r.m)} <span class="dim">· Lv ${r.m.level} → </span><b class="${done ? 'ok' : ''}">${r.to}</b>${done ? '' : ` <span class="dim">of ${r.cap}</span>`}`
             + `<div style="font-size:var(--t-s)"><b>Feed ${give}</b>${rareAt}<span class="dim">${spill}</span></div>`
             + (done ? '' : `<div class="dim" style="font-size:var(--t-s)">then ${r.left.toLocaleString()} XP more to Lv ${r.cap}</div>`) + (kt ? `<div class="dim" style="font-size:var(--t-s)">${esc(kt[0].toUpperCase() + kt.slice(1))}</div>` : '') + `</div>`
@@ -8533,21 +8822,16 @@ var MegaStones;
     const megaL = mg?.labels || [], self = d.self.find((e) => String(e.name).toLowerCase() === String(nm(sp)).toLowerCase()) || null, baseL = self?.labels || [];
     const copies = (safe(() => everyMon(), []) || []).filter((m) => +m.id === sp && (!x.sh || m.shiny)).sort((a, b) => (+b.rank || 0) - (+a.rank || 0) || (+b.level || 0) - (+a.level || 0));
     const spare = copies.length >= 2, best = copies[0] || null, short = (L) => L.slice(0, 2).join('; ');
-    let cls, txt;
-    if (!x.c.length && (megaL.length || baseL.length)) { // nothing can take this stone yet (e.g. no shiny of it in your box)
-      cls = 'dim';
-      txt = megaL.length && !baseL.length ? `When it can be used: Mega Evolve - ${mg.name} is on ${short(megaL)}.`
-        : !megaL.length ? `When it can be used: wait for a spare - ${nm(sp)} itself is on ${short(baseL)}, ${mg ? mg.name : 'its Mega'} isn't.`
-        : `When it can be used: both are on lists, so it's best with a spare - ${mg.name} (${short(megaL)}) · ${nm(sp)} (${short(baseL)}).`;
-      return { html: `<div class="${cls}" style="font-size:var(--t-s);margin:2px 0 3px">${esc(txt)}</div>` };
-    }
-    if (megaL.length && !baseL.length) { cls = 'ok'; txt = `Mega Evolve: ${mg.name} is on ${short(megaL)}; ${nm(sp)} itself isn't on a list.`; }
-    else if (!megaL.length && baseL.length) {
-      cls = 'warn'; txt = spare ? `Use a spare: ${nm(sp)} is on ${short(baseL)} and ${mg ? mg.name + ' is not' : 'its Mega is not'} - keep your best one normal (${copies.length} copies).` : `Wait - don't Mega Evolve: ${nm(sp)} is on ${short(baseL)} and it's your only ${x.sh ? 'shiny ' : ''}one. Use the stone once you have a spare.`;
-    } else if (megaL.length && baseL.length) {
-      cls = 'ok'; txt = spare ? `Both are on lists - Mega Evolve a spare, keep your best one normal: ${mg.name} (${short(megaL)}) · ${nm(sp)} (${short(baseL)}).` : `Both are on lists and you have one ${x.sh ? 'shiny ' : ''}copy - your call: ${mg.name} (${short(megaL)}) or ${nm(sp)} (${short(baseL)}). A spare gives you both.`;
-    } else { cls = 'dim'; txt = `Neither ${mg ? mg.name : 'the Mega'} nor ${nm(sp)} is on a Discord tier list.`; }
-    return { html: `<div class="${cls}" style="font-size:var(--t-s);margin:2px 0 3px">${esc(txt)}</div>`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };
+    let cls, txt; // 5.0: a verdict word + the tier info, no sentences (Jimmy, Dec 20)
+    const tiers = [mg && megaL[0] ? `${mg.name}: ${megaL[0]}` : '', baseL[0] ? `${nm(sp)}: ${baseL[0]}` : ''].filter(Boolean).join(' · ');
+    const say = (c, v) => { cls = c; txt = v; };
+    if (!x.c.length && (megaL.length || baseL.length)) return { html: `<span class="dim"> · ${x.sh ? 'No Shiny Yet' : 'No Copy Yet'} · ${esc(tiers)}</span>` };
+    if (megaL.length && !baseL.length) say('ok', 'Mega Evolve');
+    else if (!megaL.length && baseL.length) say('warn', spare ? `Use a Spare (${copies.length} Copies)` : 'Wait for a Spare');
+    else if (megaL.length && baseL.length) say('ok', spare ? 'Mega Evolve a Spare' : 'Your Call');
+    else say('dim', 'Not on a Tier List');
+    txt = `<span class="${cls}">${esc(txt)}</span>${tiers ? `<span class="dim"> · ${esc(tiers)}</span>` : ''}`;
+    return { html: ` · ${txt}`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };
   }
   function board(id) {
     const g = G(), mons = (g.S.mons || []).filter((m) => +m.id === +id && !(m.rank > 0) && !(g.S.team || []).includes(m.uid)).sort((a, b) => (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
@@ -8570,7 +8854,7 @@ var MegaStones;
       h += `<div class="card"><h3>Mega Stones</h3>`;
       if (last && Date.now() - last.at < 180_000) h += `<div class="ok" style="font-weight:700;margin-bottom:6px">${esc(last.line)}</div>`;
       h += `<div style="font-size:var(--t-s);line-height:1.5"><b>You have ${have.length} of ${keys.length}</b> normal · ${shiny.length} of ${keys.length} shiny. ${leagueDone ? 'Kalos League beaten: every way is open.' : '<span class="warn">Kalos League not beaten yet: only the Kalos story stones drop, and a stone found in Kalos only works on Kalos Pokémon.</span>'}</div>`;
-      h += `<div style="margin:4px 0"><button class="btn sm${shinyAll() ? ' gold' : ''}" data-act="mstone-shinyall" style="width:auto;margin:0">Hunt every shiny stone: ${shinyAll() ? 'on' : 'off'}</button> <span class="dim" style="font-size:var(--t-s)">${shinyAll() ? 'Raids and wild drops keep going for the shiny stone of each one you picked, even without a shiny of that Pokémon yet.' : 'The shiny stone is hunted only when you own a shiny of that family.'}</span></div>`;
+      h += `<div style="margin:4px 0"><label class="chk" style="margin:0"><input type="checkbox" data-act="mstone-shinyall" ${shinyAll() ? 'checked' : ''}> Hunt Every Shiny Stone</label></div>`;
       h += `<details style="margin:2px 0 6px"><summary class="dim" style="font-size:var(--t-s)">How Mega Evolving works</summary><div class="dim" style="font-size:var(--t-s)">Since game v0.6.2x any Pokémon can Mega Evolve, ranked or not, and keeps its rank; one Mega per species. "Take back the Mega Stone" on its card turns it back.</div></details>`;
       // up right now
       const now = [];
@@ -8587,13 +8871,13 @@ var MegaStones;
         ev.push({ k, sh, c, blocked });
       }
       if (ev.length) {
-        h += `<div style="margin-top:6px;font-weight:700">Stones ready to use</div>`;
+        h += `<div class="lbl" style="margin-top:10px">Stones Ready to Use · ${ev.length}</div>`;
         for (const x of ev) {
           // 4.0.0-beta.74 (Jimmy: "indicate which one to megastone (if it's in the tier list) or which one to wait and no
           // megastone (because the non megastone is in a tier list) until I have a spare"): the Discord lists decide.
           const adv = megaAdvice(x, esc);
-          h += `<div style="font-size:var(--t-s);margin-top:6px">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class="dim">${esc(x.blocked)}</span>`}${adv.html}`;
-          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm${keep ? '' : ' gold'}" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${+m.rank > 0 ? RK(m.rank) : ' unranked'} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
+          h += `<div class="ms5"><div><b>${esc(title(x.k))}${x.sh ? ' ✨' : ''}</b>${adv.html || (x.c.length ? '' : `<span class="dim"> · ${esc(x.blocked)}</span>`)}</div>`;
+          for (const m of x.c) { const keep = adv.keep && adv.keep.uid === m.uid; h += `<button class="btn sm" data-act="mstone-evolve" data-key="${esc(x.k)}" data-sh="${x.sh ? 1 : 0}" data-uid="${esc(m.uid)}" data-ask="${esc(`Mega Evolve your ${nm(m.id)}${m.shiny ? ' ✨' : ''} Lv ${m.level} (${m.reg ? String(m.reg).replace(/^\w/, (c) => c.toUpperCase()) : '?'}) with the ${title(x.k)}? It stays Mega until you take the stone back on its card in the game.${keep ? `\n\nHeads up: this is the copy to keep normal - ${nm(m.id)} itself is on a Discord tier list (${adv.baseLabel}).` : ''}`)}" style="width:auto;margin:2px 6px 0 0">Mega Evolve ${esc(nm(m.id))}${m.shiny ? ' ✨' : ''}${+m.rank > 0 ? RK(m.rank) : ' unranked'} Lv ${m.level}${m.reg === 'kalos' ? ' (Kalos)' : ''}${keep ? ' · keep normal' : ''}</button>`; }
           h += `</div>`;
         }
       }
@@ -8651,7 +8935,7 @@ var MegaStones;
   const pct = (x) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
   function advice(m) {
     const st = E.get('Game.DEX')?.[m.id]?.stats || {}, phys = (+st.atk || 0) >= (+st.spa || 0);
-    return { like: phys ? 'atk' : 'spa', hate: phys ? 'spa' : 'atk', why: `${phys ? 'physical' : 'special'} attacker (base Attack ${st.atk} vs Sp. Atk ${st.spa})` };
+    return { like: phys ? 'atk' : 'spa', hate: phys ? 'spa' : 'atk', why: phys ? 'Physical' : 'Special' };
   }
   function rowOf(r) {
     const m = r.m, t = m.taste || null, a = advice(m), TT = T(), max = MAXL();
@@ -8706,13 +8990,13 @@ var MegaStones;
         for (const x of rows.slice(0, 40)) {
           const D = E.get('Game.DEX') || {}, nm = esc(D[x.m.id]?.name || '?') + (x.m.shiny ? ' ✨' : '');
           const step1 = !x.hateOk; // step 1 of the guide: Rainbow until it hates the unused attack stat
-          const verdict = step1 ? `<b>step 1: Rainbows until it hates ${STAT[x.a.hate]}</b> <span class="dim">(about 4 on average, random)</span>${x.need ? ` · then ${x.need} ${COLOR[x.a.like]}` : ''}`
-            : x.need ? `<b>step 2: feed ${x.need} ${COLOR[x.a.like]}</b> to max ${STAT[x.a.like]} (+20%)`
-            : `<span class="ok">done: hates ${STAT[x.a.hate]}, ${STAT[x.a.like]} maxed</span>`;
+          const verdict = step1 ? `<b>1. Rainbows → Hates ${STAT[x.a.hate]}</b>${x.need ? ` · 2. ${x.need} ${COLOR[x.a.like]}` : ''}`
+            : x.need ? `<b>2. Feed ${x.need} ${COLOR[x.a.like]}</b> → ${STAT[x.a.like]} +20%`
+            : `<span class="ok">Done</span>`;
           const can = !step1 && x.need > 0;
           const rb = Math.min(15, +safe(() => G.itemCount('mystery-candy'), 0) || 0);
           h += `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><img src="${Engine.sprite(x.m.id)}" width="36" height="36" style="image-rendering:pixelated;flex:none"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${nm}</b> <span class="dim">· ${esc(x.r.list || '')} · ${x.a.why}</span>`
-            + `<div style="font-size:var(--t-s)">Likes: ${x.likeNow} · Hates: ${x.hateNow}</div><div style="font-size:var(--t-s)">${verdict}</div></div>`
+            + `<div style="font-size:var(--t-s)"><span class="dim">Likes ${x.likeNow} · Hates ${x.hateNow} ·</span> ${verdict}</div></div>`
             + (can ? `<button class="btn sm gold" data-act="taste-feed" data-uid="${esc(x.m.uid)}" data-stat="${x.a.like}" data-n="${x.need}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} ${x.need} ${COLOR[x.a.like]} Pokéblocks (${STAT[x.a.like]})? It stops if you run out.`)}" style="width:auto;margin:0;flex:none">Feed</button>` : '')
             + (step1 && rb > 0 ? `<button class="btn sm gold" data-act="taste-rainbow" data-uid="${esc(x.m.uid)}" data-want="${x.a.hate}" data-n="${rb}" data-ask="${esc(`Feed ${D[x.m.id]?.name || 'it'} Rainbow Pokéblocks until it hates ${STAT[x.a.hate]}? At most ${rb} (you have ${+safe(() => G.itemCount('mystery-candy'), 0) || 0}); each one is random, it stops the moment the hate is right.`)}" style="width:auto;margin:0;flex:none">Rainbow</button>` : '') + `</div>`;
         }

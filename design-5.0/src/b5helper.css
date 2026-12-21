@@ -15,3 +15,6 @@
   .bnav button.on{color:#8fdcff;font-weight:600}
   .bnav .tcount{position:absolute;margin:-4px 0 0 22px;background:#5ad68a;color:#06210f;border-radius:99px;padding:0 5px;font-size:10px;font-weight:700;line-height:14px}
   .bnav button{position:relative}
+  html.th-b body .snav{border-bottom:1px solid #222836;gap:4px 18px;margin:0 0 12px}
+  html.th-b body .snav button{border:0;border-radius:0;padding:6px 1px 8px;background:transparent;border-bottom:2px solid transparent;color:#98a2b3;font-size:13px}
+  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}

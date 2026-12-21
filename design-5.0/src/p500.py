@@ -110,11 +110,11 @@ print('helper ok', len(h))
 m = open(mega_out).read()
 m = rep(m, "    if (f.dataset.html !== html) { f.innerHTML = html; f.dataset.html = html; }", "    f.classList.toggle('on-tasks', onTasks); // 5.0: Start Now and Add to Queue show on Tasks only\n    if (f.dataset.html !== html) { f.innerHTML = html; f.dataset.html = html; }")
 open(mega_out, 'w').write(m)
-# 9. labels only (Jimmy, Dec 20): explainer paragraphs go into a closed How It Works fold, on the Mac and the phone alike
+# 9. labels only (Jimmy, Dec 20 11:23 PM: "I thought explainer paragraphs were gone completely"): explainer paragraphs and How It Works folds are removed, on the Mac and the phone alike
 m = open(mega_out).read()
 how = r'''  // 5.0 (Jimmy, Dec 20: "labels only, no explainer paragraphs"): a long plain paragraph (no buttons, not an alert) goes into a
   // closed How It Works fold. Runs on the Mac panel and on the copy sent to Helper, so both read the same.
-  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; const d = document.createElement('details'); d.className = 'how5'; d.innerHTML = '<summary>How It Works</summary>'; n.replaceWith(d); d.appendChild(n); } } catch (__e) { __h('60-ui:how5', __e); } };
+  const How5 = (el) => { try { for (const n of [...el.querySelectorAll('.note, .card > div.dim, .card > p, .qnote, .dcbox div.dim, .dcauto > div.dim')]) { if (n.closest('details') || n.matches('.warn,.bad,.ok') || n.querySelector('button,input,select,a,[data-act],.warn,.bad,img')) continue; const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < (n.classList.contains('dim') ? 110 : 90)) continue; n.remove(); } for (const d of [...el.querySelectorAll('details')]) { const sm = d.querySelector(':scope > summary'); if (sm && /^\s*How It Works\s*$/i.test(sm.textContent || '')) d.remove(); } } catch (__e) { __h('60-ui:how5', __e); } };
 '''
 m = m.replace("  function statusHtml(w) {", how + "  function statusHtml(w) {", 1)
 m = rep(m, "Sub.apply(vt, html, prefs, esc)); } finally { swapping = false; } body.dataset.html = key;", "Sub.apply(vt, html, prefs, esc)); How5(body); } finally { swapping = false; } body.dataset.html = key;")
@@ -174,3 +174,83 @@ m = rep(m, "    if (R.shop.length) r += `<div class=\"lbl\" style=\"margin-top:8
         "    if (R.shop.length) r += `<div class=\"lbl\" style=\"margin-top:8px\">Gem Shop Today</div>${R.shop.map((x) => `<div class=\"row\"><span class=\"k\">${esc(x.label)} <span class=\"dim\">${esc(x.mons.slice(0, 2).join(', '))}</span></span><span class=\"v ${x.ok ? 'ok' : 'dim'}\">${x.price ? x.price.toLocaleString() + ' Shards' : ''}</span></div>`).join('')}`;")
 open(mega_out, 'w').write(m)
 print('now ok')
+# 13. Rank Up > Mega Stones: one row per stone - stone ✨ · verdict · tiers (sheet · tier · score), plain buttons
+m = open(mega_out).read()
+a = m.index("    let cls, txt;\n    if (!x.c.length && (megaL.length || baseL.length)) {")
+b = m.index("    return { html: `<div class=\"${cls}\" style=\"font-size:var(--t-s);margin:2px 0 3px\">${esc(txt)}</div>`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };", a)
+new = r'''    let cls, txt; // 5.0: a verdict word + the tier info, no sentences (Jimmy, Dec 20)
+    const tiers = [mg && megaL[0] ? `${mg.name}: ${megaL[0]}` : '', baseL[0] ? `${nm(sp)}: ${baseL[0]}` : ''].filter(Boolean).join(' · ');
+    const say = (c, v) => { cls = c; txt = v; };
+    if (!x.c.length && (megaL.length || baseL.length)) return { html: `<span class="dim"> · ${x.sh ? 'No Shiny Yet' : 'No Copy Yet'} · ${esc(tiers)}</span>` };
+    if (megaL.length && !baseL.length) say('ok', 'Mega Evolve');
+    else if (!megaL.length && baseL.length) say('warn', spare ? `Use a Spare (${copies.length} Copies)` : 'Wait for a Spare');
+    else if (megaL.length && baseL.length) say('ok', spare ? 'Mega Evolve a Spare' : 'Your Call');
+    else say('dim', 'Not on a Tier List');
+    txt = `<span class="${cls}">${esc(txt)}</span>${tiers ? `<span class="dim"> · ${esc(tiers)}</span>` : ''}`;
+'''
+m = m[:a] + new + m[b:]
+m = rep(m, "    return { html: `<div class=\"${cls}\" style=\"font-size:var(--t-s);margin:2px 0 3px\">${esc(txt)}</div>`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };",
+        "    return { html: ` · ${txt}`, keep: baseL.length && spare ? best : null, baseLabel: short(baseL) };")
+m = rep(m, "h += `<div style=\"font-size:var(--t-s);margin-top:6px\">${esc(title(x.k))}${x.sh ? ' ✨' : ''}: ${x.c.length ? '' : `<span class=\"dim\">${esc(x.blocked)}</span>`}${adv.html}`;",
+        "h += `<div class=\"ms5\"><div><b>${esc(title(x.k))}${x.sh ? ' ✨' : ''}</b>${adv.html || (x.c.length ? '' : `<span class=\"dim\"> · ${esc(x.blocked)}</span>`)}</div>`;")
+m = rep(m, "h += `<button class=\"btn sm${keep ? '' : ' gold'}\" data-act=\"mstone-evolve\"", "h += `<button class=\"btn sm\" data-act=\"mstone-evolve\"")
+m = rep(m, "<button class=\"btn sm${shinyAll() ? ' gold' : ''}\" data-act=\"mstone-shinyall\" style=\"width:auto;margin:0\">Hunt every shiny stone: ${shinyAll() ? 'on' : 'off'}</button> <span class=\"dim\" style=\"font-size:var(--t-s)\">${shinyAll() ? 'Raids and wild drops keep going for the shiny stone of each one you picked, even without a shiny of that Pokémon yet.' : 'The shiny stone is hunted only when you own a shiny of that family.'}</span>",
+        "<label class=\"chk\" style=\"margin:0\"><input type=\"checkbox\" data-act=\"mstone-shinyall\" ${shinyAll() ? 'checked' : ''}> Hunt Every Shiny Stone</label>")
+m = rep(m, "h += `<div style=\"margin-top:6px;font-weight:700\">Stones ready to use</div>`;", "h += `<div class=\"lbl\" style=\"margin-top:10px\">Stones Ready to Use · ${ev.length}</div>`;")
+open(mega_out, 'w').write(m)
+print('stones ok')
+# 14. Rank Up list + Tastes: short tags, one line per Pokémon where it fits; row buttons are not gold (one gold per card)
+m = open(mega_out).read()
+m = rep(m, "<span class=\"pill dim\" style=\"background:var(--well)\">may still go today (${UGt.left} send${UGt.left === 1 ? '' : 's'} left)</span>`; };",
+        "<span class=\"pill dim\" style=\"background:var(--well)\">Underground: May Go</span>`; };")
+m = rep(m, "<span class=\"pill ok\" style=\"background:var(--well)\">Underground done today</span>", "<span class=\"pill ok\" style=\"background:var(--well)\">Underground: Done</span>")
+m = rep(m, "why: `${phys ? 'physical' : 'special'} attacker (base Attack ${st.atk} vs Sp. Atk ${st.spa})` };", "why: phys ? 'Physical' : 'Special' };")
+m = rep(m, "`<b>step 1: Rainbows until it hates ${STAT[x.a.hate]}</b> <span class=\"dim\">(about 4 on average, random)</span>${x.need ? ` · then ${x.need} ${COLOR[x.a.like]}` : ''}`",
+        "`<b>1. Rainbows → Hates ${STAT[x.a.hate]}</b>${x.need ? ` · 2. ${x.need} ${COLOR[x.a.like]}` : ''}`")
+m = rep(m, ": x.need ? `<b>step 2: feed ${x.need} ${COLOR[x.a.like]}</b> to max ${STAT[x.a.like]} (+20%)`\n            : `<span class=\"ok\">done: hates ${STAT[x.a.hate]}, ${STAT[x.a.like]} maxed</span>`;",
+        ": x.need ? `<b>2. Feed ${x.need} ${COLOR[x.a.like]}</b> → ${STAT[x.a.like]} +20%`\n            : `<span class=\"ok\">Done</span>`;")
+m = rep(m, "+ `<div style=\"font-size:var(--t-s)\">Likes: ${x.likeNow} · Hates: ${x.hateNow}</div><div style=\"font-size:var(--t-s)\">${verdict}</div></div>`",
+        "+ `<div style=\"font-size:var(--t-s)\"><span class=\"dim\">Likes ${x.likeNow} · Hates ${x.hateNow} ·</span> ${verdict}</div></div>`")
+open(mega_out, 'w').write(m)
+print('rank ok')
+# 15. Rank Up ready rows: one block per Pokémon, buttons together on the right (below the name on a phone)
+m = open(mega_out).read()
+m = rep(m, "return `<div style=\"display:flex;gap:8px;align-items:center;margin-top:8px\">${sp(r.m.id, 40)}<div style=\"flex:1;min-width:0\"><b>${esc(r.name)}</b>${MT(r.m)} <span class=\"dim\">· Lv ${r.m.level}</span>${ugTag(r.m)}",
+        "return `<div class=\"rr5\">${sp(r.m.id, 40)}<div class=\"rr5t\"><b>${esc(r.name)}</b>${MT(r.m)} <span class=\"dim\">Lv ${r.m.level}</span>${ugTag(r.m)}")
+m = rep(m, "</div></div><button class=\"btn gold\" style=\"width:auto;margin:0;flex:none\" data-act=\"gem-rank\" data-name=\"${esc(r.name)}\"",
+        "</div></div><div class=\"rr5b\"><button class=\"btn sm gold\" data-act=\"gem-rank\" data-name=\"${esc(r.name)}\"")
+m = rep(m, "${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose Gems'}</button>` : ''}</div>${TL_OPEN === 'ready|' + r.m.uid ?",
+        "${TL_OPEN === 'ready|' + r.m.uid ? 'Close' : 'Choose Gems'}</button>` : ''}</div></div>${TL_OPEN === 'ready|' + r.m.uid ?")
+open(mega_out, 'w').write(m)
+# 16. Candy Up: labels only
+m = open(mega_out).read()
+m = rep(m, "        h += `<div class=\"dim\" style=\"font-size:var(--t-s);line-height:1.5;margin-bottom:4px\">What to feed each Pokémon from your bag: Exp. Candies up to the switch level, then Rare Candies.</div>`;\n", "")
+m = rep(m, " <span class=\"dim\">(game's XP per level)</span></div>`;", "</div>`;")
+m = rep(m, "(done ? ' · exact, nothing lost' : '');", "(done ? ' · Exact' : '');")
+m = rep(m, "const rareAt = r.rare ? ` <span class=\"dim\">(Exp. Candies to Lv ${r.to - r.rare}, then Rare to Lv ${r.to})</span>` : '';", "const rareAt = r.rare ? ` <span class=\"dim\">· Rare from Lv ${r.to - r.rare}</span>` : '';")
+m = rep(m, "h += `<div style=\"margin-top:8px;font-weight:700\">In the training party</div>`;", "h += `<div class=\"lbl\" style=\"margin-top:8px\">Training Party</div>`;")
+m = rep(m, "h += `<div style=\"margin-top:10px;font-weight:700\">Other ranked Pokémon</div>`;", "h += `<div class=\"lbl\" style=\"margin-top:10px\">Other Ranked Pokémon</div>`;")
+open(mega_out, 'w').write(m)
+# 17. Settings cards start folded (5.0 decision, Dec 20): seeded once per device into the remembered folds, so a card
+# you open stays open afterwards
+m = open(mega_out).read()
+m = rep(m, "  function foldCards(body, vt) {\n    const shut = new Set(prefs.foldSet || []);",
+        "  function foldCards(body, vt) {\n    if (vt === 'engine') { const seen = new Set(prefs.set5k || []), s0 = new Set(prefs.foldSet || []); let ch = 0; body.querySelectorAll('.card > h3').forEach((h) => { if (noFold(h)) return; const k = foldKey(vt, h); if (!seen.has(k)) { seen.add(k); s0.add(k); ch = 1; } }); if (ch) { prefs.set5k = [...seen]; prefs.foldSet = [...s0]; savePrefs(); } }\n    const shut = new Set(prefs.foldSet || []);")
+open(mega_out, 'w').write(m)
+h = open(hel_out).read()
+h = rep(h, "function mvFolds() { for (const h of document.querySelectorAll('.mv .card > h3')) {",
+        "function mvFolds() { { const seen = new Set(JSON.parse(localStorage.getItem('mr-set5k') || '[]')); let ch = 0; for (const h of document.querySelectorAll('.mv[data-mvtab=\"engine\"] .card > h3')) { if (noFold(h)) continue; const k = foldKey('engine', h); if (!seen.has(k)) { seen.add(k); MV_FOLD.add(k); ch = 1; } } if (ch) { localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); localStorage.setItem('mr-set5k', JSON.stringify([...seen])); } }\n  for (const h of document.querySelectorAll('.mv .card > h3')) {")
+open(hel_out, 'w').write(h)
+print('fold ok')
+
+# 20. Now, redrawn from the Command Center concept (Jimmy, Dec 20 11:24 PM: "It looks the same but with new tab names"):
+# tiles and one-line rows, Working On + Team and Queue + Raid side by side, no explainer text (src/now5.js)
+m = open(mega_out).read()
+anchor = "  Views.now = (w, esc, fmtIn) => nowView(w, esc, fmtIn) + (NoGame.on() ? '' : safe(() => card(esc), ''));\n}\n"
+assert m.count(anchor) == 1
+m = m.replace(anchor, anchor + open(D + 'now5.js').read(), 1)
+open(mega_out, 'w').write(m)
+# the new Now is one screen (no Overview / Day Care / Pokédex & Team split)
+m = open(mega_out).read()
+m = rep(m, "    now: [['main', 'Overview', null], ['care', 'Day Care', /day care/], ['more', 'Pokédex & Team', /^(pokédex|team|trades)$/]],\n", "")
+open(mega_out, 'w').write(m)
