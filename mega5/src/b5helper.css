@@ -1,0 +1,20 @@
+  /* ==== 5.0 Helper frame: group name on top, the group's tabs as chips, bottom bar Play / Collect / Pokémon / Setup ==== */
+  html.th-b body{background:#0f1218;font-family:var(--font);padding:calc(env(safe-area-inset-top) + 4px) 14px calc(env(safe-area-inset-bottom) + 84px)}
+  html.th-b header,html.th-b body.corner header{background:transparent;border:0;border-radius:0;padding:12px 2px 10px;flex-wrap:nowrap}
+  html.th-b header .logo{width:26px;height:26px;border-radius:6px;flex:none}
+  html.th-b header .t b{font:700 20px/1.1 var(--head)} html.th-b header .t span{font-size:11px}
+  html.th-b header .zbtn{font:600 12px var(--font);padding:6px 10px;border-radius:8px;border:1px solid #364055;background:#1d2230;color:#eef1f6;white-space:nowrap}
+  html.th-b .tabs{background:transparent;border:0;border-radius:0;padding:0 0 2px;gap:6px;margin:0 0 12px}
+  html.th-b .tabs:empty{display:none}
+  html.th-b .tabs button{flex:0 0 auto;padding:8px 14px;border-radius:99px;border:1px solid #2a3142;color:#c3cad6;font:600 13px var(--font)}
+  html.th-b .tabs button.on{background:#16384a;color:#8fdcff;border-color:#1f5470}
+  html.th-b .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}
+  .bnav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0c0e13;border-top:1px solid #222836;padding-bottom:env(safe-area-inset-bottom);z-index:40}
+  .bnav:empty{display:none}
+  .bnav button{all:unset;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 0 9px;font:500 11px Inter,sans-serif;color:#98a2b3;cursor:pointer}
+  .bnav button.on{color:#8fdcff;font-weight:600}
+  .bnav .tcount{position:absolute;margin:-4px 0 0 22px;background:#5ad68a;color:#06210f;border-radius:99px;padding:0 5px;font-size:10px;font-weight:700;line-height:14px}
+  .bnav button{position:relative}
+  html.th-b body .snav{border-bottom:1px solid #222836;gap:4px 18px;margin:0 0 12px}
+  html.th-b body .snav button{border:0;border-radius:0;padding:6px 1px 8px;background:transparent;border-bottom:2px solid transparent;color:#98a2b3;font-size:13px}
+  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}
