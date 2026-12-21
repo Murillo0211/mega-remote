@@ -29,6 +29,6 @@ open(mega, 'w').write(m)
 h = open(hel).read()
 h = rep(h, "data.act === 'subtab' || data.act === 'grp' || ['dexinfo',", "data.act === 'subtab' || data.act === 'grp' || ['sim-mode', 'dexinfo',")
 h = rep(h, "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n</style>",
-        "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n  .n5h .btn,h3 .btn,.n5h button,h3 .n5c,.n5h .n5c{text-transform:none}\n</style>")
+        "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n  body.gm .bnav{display:none!important} /* 5.0.1: Game Mode uses the whole screen; the bottom bar covered the game's own menu */\n  .n5h .btn,h3 .btn,.n5h button,h3 .n5c,.n5h .n5c{text-transform:none}\n</style>")
 open(hel, 'w').write(h)
 print('bundle ok')
