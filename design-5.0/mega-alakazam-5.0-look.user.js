@@ -5922,6 +5922,35 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 @media (max-width:560px){.es5r{flex-wrap:wrap}.es5r .v{flex-wrap:wrap;justify-content:flex-end;width:100%}.es5m .k{white-space:normal}}
 .n5g > :only-child{grid-column:1 / -1}
 .wrap.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
+/* ---- 5.0 Day Care ---- */
+.c5m3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.c5eggs{margin-top:8px}
+.c5egg{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid #222836} .c5egg:first-child{border-top:0}
+.c5egg img{flex:none;image-rendering:pixelated;border-radius:6px;background:#1d2230}
+.c5eb{flex:1;min-width:0} .c5et{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.c5ep{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:11.5px;color:#98a2b3} .c5ep .n5bar{flex:1;min-width:40px} .c5ep span{white-space:nowrap}
+.c5egg .btn.sm{width:auto;margin:0}
+.c5btns{display:flex;gap:8px;margin:10px 0 2px} .c5btns .btn{flex:1;margin:0}
+.c5chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:4px}
+.n5h .c5chips{margin-top:0;justify-content:flex-end}
+.c5n{flex:none;width:20px;height:20px;border-radius:6px;background:#1d2230;color:#98a2b3;font:700 11px/20px 'Space Grotesk',Inter,sans-serif;text-align:center}
+.c5par .c5pn{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c5ne{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end} .c5ne .n5bar{flex:1;max-width:160px} .c5ne span{white-space:nowrap}
+.n5mets .c5hi{background:#12301f} .n5mets .c5hi b{color:#7be3a4}
+.c5in{margin:8px 0 2px;flex-wrap:wrap} .c5in .btn{width:auto;margin:0 0 0 auto}
+.c5cyc .n5h h3{white-space:nowrap} .c5cyc .n5r{align-items:flex-start} .c5cyc .n5r .k{flex:none} .c5cyc .n5r .v{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;flex:1;min-width:0;white-space:normal;text-align:right}
+.c5fams{display:grid;grid-template-columns:minmax(0,1fr)}
+.c5fam{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid #222836;min-width:0}
+.c5fams > .c5fam:first-child{border-top:0}
+.c5fam img{flex:none;image-rendering:pixelated;border-radius:6px;background:#1d2230}
+.c5fam .c5n{margin-top:5px}
+.c5fb{flex:1;min-width:0} .c5ft{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:13.5px}
+.c5fo{font-size:12.5px;color:#c3cad6;min-width:0}
+.c5fb .n5c{white-space:normal}
+.c5fold{margin-top:8px} .c5fold > summary{cursor:pointer;list-style:none} .c5fold > summary::before{content:'▸ ';color:#58c4f0} .c5fold[open] > summary::before{content:'▾ '}
+.c5w{width:auto}
+.c5cyc .n5h .c5chips{flex-wrap:nowrap}
+@media (max-width:560px){.c5pri .n5h{flex-wrap:wrap;gap:6px}.c5pri .n5h .c5chips{width:100%;justify-content:flex-start}}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -8492,27 +8521,135 @@ const DcCycle = (() => {
     const ask = 'Turn on Day Care Auto-Cycle?\n\nMega boards and swaps your Day Care Pokémon by itself and keeps the incubator fed. Turn it off anytime.';
     const nextL = pk.filter((p) => p.m && !p.why && !p.inCare).slice(0, Math.max(1, sl - 1)).map((p) => nm(p.m));
     const noneWhy = !X0 ? "Mega can't read the priority list yet" : !(X0.rows || X0.need || []).length ? 'no family is on the priority list' : !X0.need.length ? 'every listed family already has two shinies' : pk.every((p) => p.inCare) ? 'they are all in the Day Care now' : 'the rest are skipped';
-    let h = `<div class="card"><h3>Day Care Auto-Cycle</h3><div class="dim" style="font-size:var(--t-s)">Boards your priority shinies, fills the incubator, then takes them back out for raids.</div>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> Auto-Cycle${half && !mine ? ` <b>· tick to confirm on this ${here}</b>` : ''}</label>
-      ${halfBox ? `<div class="warn" style="font-size:var(--t-s);margin:0 0 4px 26px">${esc(halfBox)} <button class="btn sm" data-act="dc-cycle-cancel" style="width:auto;margin:4px 0 0">Cancel</button></div>` : ''}
-      <div class="dim" style="font-size:var(--t-xs);margin:0 0 4px 26px">On: Mega boards and swaps Day Care Pokémon and feeds the incubator. Turning it on asks once.</div>
-      <div class="row"><span class="k">Now</span><span class="v">${esc(state)}</span></div>
-      <div class="row"><span class="k">Next to Board</span><span class="v">${nextL.length ? esc(nextL.join(', ')) : `None · ${esc(noneWhy)}`}${pk.some((p) => p.why) ? ` <span class="dim">· skipped: ${esc(pk.filter((p) => p.why && p.m).slice(0, 3).map((p) => `${nm(p.m)} (${p.why})`).join(', '))}</span>` : ''}</span></div>
-      <div class="row"><span class="k">Room</span><span class="v">Day Care ${care.length} of ${sl} · Incubator ${eggs} of ${c}</span></div>`;
-    if (plain.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(plain.map(nm).join(', '))} ${plain.length === 1 ? "isn't shiny and is laying too: its eggs are" : "aren't shiny and are laying too: their eggs are"} 1 in 512 shiny instead of 1 in 16 (the game picks each egg's parent at random among the Pokémon laying). Mega takes ${plain.length === 1 ? 'it' : 'them'} out only when you tap and confirm.<div>${plain.map((m) => `<button class="btn sm gold" data-act="dc-out" data-uid="${esc(m.uid)}" data-ask="${esc(`Take ${nm(m)} out of the Day Care?
-
-It goes back to your PC. Eggs already laid keep their odds.`)}" style="width:auto;margin:4px 6px 0 0">Take ${esc(nm(m))} Out</button>`).join('')}</div></div>`;
+    const C5 = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+    const R5 = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    const stK = !st.on ? 'mute' : !ditto || b ? 'warn' : 'live';
+    const stT = !st.on ? 'Off' : !ditto ? 'Waiting · Ditto' : b ? 'Paused' : eggs >= c ? 'Incubator Full' : 'Running';
+    const sw = `<label class="s5tog"><input type="checkbox" data-act="dc-cycle" ${st.on || mine ? 'checked' : ''}${mine ? ' disabled' : ''} data-ask="${esc(ask)}"> ${st.on ? 'On' : 'Off'}</label>`;
+    let h = `<section class="n5t c5cyc"><div class="n5h"><h3>Auto-Cycle</h3><span class="c5chips">${C5(stT, stK)}${sw}</span></div>`;
+    if (halfBox) h += `<div class="n5need c5in"><span class="s">${esc(halfBox)}</span><button class="btn sm" data-act="dc-cycle-cancel">Cancel</button></div>`;
+    const now5 = pend ? pend : !st.on ? 'Off' : !ditto ? 'Put Ditto in the Day Care' : b ? `Paused · ${b}` : eggs >= c ? 'Boards Again at the Next Ready Egg' : st.boarded.length ? `Boarded ${st.boarded.map((u) => nm(care.find((m) => m.uid === u))).join(', ')} · Filling to ${c}` : `${c - eggs} Free Slot${c - eggs === 1 ? '' : 's'} · Boards Within 30 s`;
+    h += R5('Now', esc(now5));
+    h += R5('Next to Board', nextL.length ? nextL.map((n) => C5(esc(n), 'acc')).join(' ') : C5(`None · ${esc(noneWhy)}`, 'mute'));
+    const skp = pk.filter((p) => p.why && p.m).slice(0, 3);
+    if (skp.length) h += R5('Skipped', skp.map((p) => C5(`${esc(nm(p.m))} · ${esc(p.why)}`, 'mute')).join(' '));
+    h += R5('Room', `Day Care <b>${care.length} of ${sl}</b> · Incubator <b>${eggs} of ${c}</b>`);
     const quiet = others.filter((m) => !plain.some((x) => x.uid === m.uid));
-    if (quiet.length) h += `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Also in the Day Care: ${esc(quiet.map(nm).join(', '))}. Mega leaves them in.</div>`;
-    if (st.on && !autoC) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">Auto-Collect is off, so the incubator only empties when you hatch eggs. <button class="btn sm gold" data-act="dc-autocollect" style="width:auto;margin:4px 0 0">Turn On Auto-Collect</button></div>`;
-    if (st.last && st.last.toLowerCase() !== state.toLowerCase()) h += `<div class="dim" style="font-size:var(--t-xs);margin-top:4px">Last: ${esc(st.last)} · ${new Date(st.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>`;
-    return h + `<details style="margin-top:6px"><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Whenever the incubator has a free slot, Mega boards the top shinies from Shiny Breeding Priorities into the free Day Care slots (Ditto stays), feeds Oran, then Pecha, then Sitrus Berries, with a Belue before each shiny-parent egg, until the incubator is full, then takes those shinies out. When the incubator is full, the game saves up the next egg and lays it the moment one hatches, so when eggs are ready Mega boards the shinies before Auto-Collect hatches them. Out of berries: they stay in and lay every 4 h until it's full. The game fixes each egg's shiny odds when it is laid (1 in 16 from a shiny parent, ×2 with a Belue), so taking the shinies out once the incubator is full loses nothing. Ditto stays in. Mega only takes out the Pokémon it put in. It waits during an Elite League fight, with a trade window open, or in Game Mode. Turning it off takes its shinies back out.</div></details></div>`;
+    if (quiet.length) h += R5('Also In', quiet.map((m) => C5(esc(nm(m)))).join(' ') + ' ' + C5('Mega Leaves In', 'mute'));
+    if (plain.length) h += `<div class="n5need c5in"><span class="lbl">Not Shiny, Laying</span><span class="s">${esc(plain.map(nm).join(', '))} · Eggs 1/512, Not 1/16</span>${plain.map((m) => `<button class="btn sm gold" data-act="dc-out" data-uid="${esc(m.uid)}" data-ask="${esc(`Take ${nm(m)} out of the Day Care?\n\nIt goes back to your PC. Eggs already laid keep their odds.`)}">Take ${esc(nm(m))} Out</button>`).join('')}</div>`;
+    if (st.on && !autoC) h += `<div class="n5need c5in"><span class="lbl">Auto-Collect Off</span><span class="s">Incubator Empties Only When You Hatch</span><button class="btn sm${plain.length ? '' : ' gold'}" data-act="dc-autocollect">Turn On</button></div>`;
+    if (st.last && st.last.toLowerCase() !== state.toLowerCase()) h += R5('Last', `${esc(st.last)} · ${new Date(st.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+    return h + `</section>`;
   }
   let timer = null;
   function boot() { if (timer) return; timer = setInterval(() => { tick(); }, 30_000); }
   return { boot, tick, setOn, tap, card, picks, prep, takeOut, get state() { return { ...st, boarded: st.boarded.slice() }; }, on: () => st.on, _rows: (f) => { rowsFn = f; } };
 })();
 { const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = DcCycle.card(esc); } catch (__e) { __h('dc:cycle', __e); } return h + c; }; }
+/* ---------------------------------------------------------------------------------------------
+ * 5.0 Day Care (Command Center): tiles and one-line rows, no explainer text.
+ * Same information as 4.0.19's Day Care: Incubator (eggs, Fill, Hatch, berries, Auto-Collect), Auto-Cycle,
+ * Day Care Parents, Shiny Odds (the game's PENSION numbers), Shiny Breeding Priorities.
+ * Every button keeps its 4.0.19 data-act, so the click code and its confirms are unchanged.
+ * --------------------------------------------------------------------------------------------- */
+{
+  const care4 = Views.daycare;
+  const sf = (f, d = null) => { try { const v = f(); return v === undefined ? d : v; } catch { return d; } };
+  const chip = (t, k = '') => `<span class="n5c${k ? ' ' + k : ''}">${t}</span>`;
+  const bar = (p, k = '') => `<span class="n5bar${k ? ' ' + k : ''}"><i style="width:${(Math.max(0, Math.min(1, p)) * 100).toFixed(1)}%"></i></span>`;
+  const tile = (h3, body, x = {}) => `<section class="n5t${x.cls ? ' ' + x.cls : ''}"><div class="n5h"><h3>${h3}</h3>${x.right || ''}</div>${body}</section>`;
+  const row = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const at = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const odds = (r) => `1/${Math.round(1 / r)}`;
+
+  function incubator(esc, E, S, P, C, dc, mine, nm) {
+    const it = S.items || {}, cnt = (k) => +it[k] || 0, cap = dc.max || +C.INCUBATOR || 4, room = Math.max(0, cap - dc.used);
+    const ready = dc.eggs.filter((e) => e.ready).length, hatched = +(S.stats?.hatched ?? 0);
+    let layers = sf(() => (E.read('Game.pensionLayers', []) || []).map((x) => x.mon || x), []) || [];
+    const shPar = layers.some((m) => m.shiny), filling = sf(() => DayCare.filling(), false);
+    let b = `<div class="n5mets c5m3"><div><b>${+P.bx || 0} of ${+C.SHINY_BERRY_MAX || 4}</b><span>Belue Charges</span></div><div><b>${ready}</b><span>Ready</span></div><div><b>${hatched.toLocaleString()}</b><span>Hatched</span></div></div>`;
+    b += '<div class="c5eggs">';
+    if (!dc.eggs.length) b += `<div class="n5r"><span class="k">Eggs</span><span class="v">${chip('None', 'mute')}</span></div>`;
+    for (const e of dc.eggs) {
+      const m = mine.find((x) => x.uid === e.uid), sh = m?.shiny, pct = e.ready ? 1 : 1 - e.left / Math.max(1, e.hatchAt - e.laidAt);
+      const tag = sh ? chip('✨ Shiny', 'ok') : sh === false ? chip('Normal', 'mute') : m ? chip(`${odds(m.odds)}${m.sp ? ' · Shiny Parent' : ''}${m.bx ? ' · Belue' : ''}`, m.sp || m.bx ? 'gold' : 'mute') : '';
+      b += `<div class="c5egg"><img src="${E.sprite(e.id)}" width="30" height="30" style="${e.ready ? '' : 'filter:grayscale(1);opacity:.55'}"><div class="c5eb"><div class="c5et"><b>${nm(e.id)}</b>${tag}</div>${e.ready ? '' : `<div class="c5ep">${bar(pct)}<span>${DayCare.left(e.left)} · ${at(e.hatchAt)}</span></div>`}</div>${e.ready ? `<button class="btn sm" data-act="m-egg-hatch" data-uid="${esc(e.uid)}">Hatch</button>` : ''}</div>`;
+    }
+    b += '</div>';
+    const fill = !room && !filling ? '' : `<button class="btn${room && !filling ? ' gold' : ''} c5w" data-act="egg-fill" data-ask="Fill the incubator? Mega feeds Oran Berries, then Pecha, then Sitrus, and gives Ditto a Belue Berry before each egg, until the incubator is full." ${room && !filling ? '' : 'disabled'}>${filling ? 'Filling…' : room ? `Fill Incubator (${room} Egg${room === 1 ? '' : 's'})` : 'Incubator Full'}</button>`;
+    const all = ready > 1 ? `<button class="btn c5w" data-act="m-egg-hatch" data-uid="">Hatch All Ready (${ready})</button>` : '';
+    b += `<div class="c5btns">${all}${fill}</div>`;
+    b += `<div class="n5l">Berries Fed</div><div class="c5chips">${chip(`Oran <b>${cnt('berry-oran')}</b>`, 'berry')}${chip(`Pecha <b>${cnt('berry-pecha')}</b>`, 'berry')}${chip(`Sitrus <b>${cnt('berry-sitrus')}</b>`, 'berry')}${chip(`Belue <b>${cnt('belue-berry')}</b> · ${shPar ? 'Each Egg' : 'Kept'}`, shPar ? 'gold' : 'berry')}</div>`;
+    b += `<div class="c5chips"><label class="s5tog"><input type="checkbox" data-act="egg-auto" ${sf(() => DayCare.autoOn(), false) ? 'checked' : ''}> Auto-Collect</label></div>`;
+    return tile('Incubator', b, { right: chip(`${dc.used} of ${cap}`, dc.full ? 'warn' : 'acc') });
+  }
+
+  function parents(esc, E, P, C, dc, nm) {
+    const mons = (P.mons || []).map((x) => x?.mon || x).filter(Boolean);
+    const layers = sf(() => (E.read('Game.pensionLayers', []) || []).map((x) => x.mon || x), []) || [];
+    const eggOf = (id) => { const L = C.LAYS || {}; if (L[id] != null) return +L[id]; const f = sf(() => E.get('Game').familyOf(+id), []) || []; return +(f[0] ?? id); };
+    let b = '';
+    if (!mons.length) b += row('Parents', chip('None', 'mute'));
+    mons.forEach((m, i) => {
+      const lays = layers.some((l) => +l.id === +m.id && !!l.shiny === !!m.shiny), ditto = +m.id === 132;
+      b += `<div class="n5r c5par"><span class="c5n">${i + 1}</span><span class="v c5pn"><b>${nm(m.id)}</b>${MT(m)}${m.level ? ` <span class="lv">Lv ${m.level}</span>` : ''}</span>${ditto ? chip('Needed for Eggs', 'acc') : lays ? chip(`Lays ${nm(eggOf(m.id))}`, 'ok') : chip('Can\'t Lay', 'mute')}</div>`;
+    });
+    if (dc.laying) {
+      const per = (+C.EGG_MIN || 240) * 60_000, goal = +P.eggGoal || per, prog = +P.egg || 0;
+      b += `<div class="n5r"><span class="k">Next Egg</span><span class="v c5ne">${bar(prog / goal)}<span>${dc.full ? 'Waiting for a Free Slot' : dc.nextEgg != null ? DayCare.left(dc.nextEgg) : ''}</span></span></div>`;
+    }
+    return tile('Day Care Parents', b, { right: chip(`${mons.length} In · ${layers.length} Can Lay`, 'mute') });
+  }
+
+  function shinyOdds(E, C) {
+    const base = EggPredict.rate(0, 0), par = EggPredict.rate(2, 0), mult = +C.SHINY_BERRY_MULT || 2;
+    const layers = sf(() => (E.read('Game.pensionLayers', []) || []).map((x) => x.mon || x), []) || [], shPar = layers.filter((m) => m.shiny).length;
+    let b = `<div class="n5mets"><div><b>${odds(base)}</b><span>Normal Parent</span></div><div><b>${odds(base * mult)}</b><span>Normal + Belue</span></div><div class="c5hi"><b>${odds(par)}</b><span>Shiny Parent</span></div><div class="c5hi"><b>${odds(par * mult)}</b><span>Shiny Parent + Belue</span></div></div>`;
+    b += row('Shiny Parents Laying', shPar ? chip(`${shPar} of ${layers.length}`, 'ok') : chip(`0 of ${layers.length} · Shiny Parent = ${Math.round(par / base)}×`, 'warn'));
+    b += row('Belue', `1 Charge per Egg · Holds ${+C.SHINY_BERRY_MAX || 4}`);
+    b += row('Decided', 'When the Egg Hatches');
+    return tile('Shiny Odds', b, { right: chip('Game Code', 'mute') });
+  }
+
+  // tier labels, short: "Shiny Mega Raids (Megas) · tier S · score 92" -> "Mega Raids · S · 92"
+  const short = (l) => String(l || '').replace(/^Shiny Mega Raids \((Megas|Pokémon)\)/, 'Mega Raids').replace(/ tier list\b/, ' List').replace(/ · tier (\S+) · score (\d+)/, ' · $1 · $2').replace(/ raid team$/, ' Raid Team');
+  function priorities(esc) {
+    const X = sf(() => dcShinyRows(), null); if (!X) return '';
+    const { E, D, rows, need, none, done } = X;
+    const fam = {}; for (const r of rows) (fam[r.egg] ||= []).push(D[r.base].name);
+    const own = (m) => `${esc(Casing.names(D[m.id]?.name || ''))} ✨${+m.rank > 0 ? RK(m.rank) : ' <span class="dim">Unranked</span>'} <span class="lv">Lv ${m.level}</span>`;
+    const line = (r, i) => {
+      const rest = (r.own || []).filter((m) => !m.shiny).length;
+      const shared = fam[r.egg].length > 1 ? ` · Shared With ${esc(fam[r.egg].filter((n) => n !== D[r.base].name).join(', '))}` : '';
+      return `<div class="c5fam">${i != null ? `<span class="c5n">${i + 1}</span>` : ''}<img src="${E.sprite(r.base)}" width="30" height="30"><div class="c5fb">
+        <div class="c5ft"><b>${esc(Casing.names(D[r.base].name))}</b><span class="c5fo">${r.sh.length ? r.sh.map(own).join(' · ') : '<span class="dim">No Shiny</span>'}</span>${r.inCare ? chip('In Day Care', 'live') : ''}${r.eggs ? chip(`${r.eggs} Shiny Egg${r.eggs > 1 ? 's' : ''}`, 'ok') : ''}${rest ? chip(`+${rest} Normal`, 'mute') : ''}</div>
+        <div class="c5chips">${chip(`${esc(r.megasOn[0].name)} · ${esc(short(r.megasOn[0].labels[0]))}`)}${chip(`${esc(D[r.base].name)} · ${esc(short(r.self.labels[0]))}`)}${chip(`Eggs: ${esc(D[r.egg]?.name || '')}${shared}`, 'mute')}</div></div></div>`;
+    };
+    let b = '';
+    if (need.length) b += `<div class="n5l">Board These · 1 Shiny Each</div><div class="c5fams">${need.map(line).join('')}</div>`;
+    else b += row('Board These', chip('All Have 2 Shinies', 'ok'));
+    if (none.length) b += `<details class="c5fold"><summary class="n5l">No Shiny Yet · ${none.length} · Find in Trades</summary><div class="c5fams">${none.map((r) => line(r)).join('')}</div></details>`;
+    if (done.length) b += `<details class="c5fold"><summary class="n5l">Done · ${done.length}</summary><div class="c5chips">${done.map((r) => chip(`✓ ${esc(D[r.base].name)} · ${r.sh.length + r.eggs}${r.eggs ? ` (${r.eggs} Egg)` : ''}`, 'ok')).join('')}</div></details>`;
+    return tile('Shiny Breeding Priorities', b, { cls: 'c5pri', right: `<span class="c5chips">${chip(`Board ${need.length}`, 'gold')}${chip(`No Shiny ${none.length}`, 'mute')}${chip(`Done ${done.length}`, 'ok')}</span>` });
+  }
+
+  function view(w, esc) {
+    if (!w.ok) return care4(w, esc);
+    const E = Engine, S = E.get('Game.S') || {}, P = S.pension || {}, C = E.get('CONFIG')?.PENSION || {};
+    const nm = (id) => esc(sf(() => Casing.names(E.get('Game.DEX')?.[id]?.name || '#' + id), '#' + id));
+    const dc = DayCare.info(), mine = sf(() => EggPredict.eggs(), []) || [];
+    const ready = dc.eggs.filter((e) => e.ready).length;
+    let h = '';
+    if (ready) h += `<div class="n5need"><span class="lbl">Needs You</span><span class="s">${ready} Egg${ready === 1 ? '' : 's'} Ready to Hatch</span><button class="btn gold sm" data-act="m-egg-hatch" data-uid="">${ready > 1 ? 'Hatch All' : 'Hatch'}</button></div>`;
+    const cyc = sf(() => DcCycle.card(esc), '') || '';
+    h += `<div class="n5g">${sf(() => incubator(esc, E, S, P, C, dc, mine, nm), '')}${cyc}</div>`;
+    h += `<div class="n5g">${sf(() => parents(esc, E, P, C, dc, nm), '')}${sf(() => shinyOdds(E, C), '')}</div>`;
+    h += sf(() => priorities(esc), '');
+    return h;
+  }
+  Views.daycare = (w, esc) => { try { return view(w, esc); } catch (e) { __h('care5', e); return care4(w, esc); } };
+}
+
 
 /* ---------------------------------------------------------------------------------------------
  * Underground card on Now (Jimmy 2026-12-01; first in Tasks, moved to Now the same day): all 4 bays - who's down there, the floor they're on, the time

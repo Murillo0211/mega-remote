@@ -283,3 +283,10 @@ open(mega_out, 'w').write(m)
 m = open(mega_out).read()
 m = rep(m, "/* ---------------------------------------------------------------------------------------------\n * EliteSim: teams for the elite fights.", open(D + 'league5.js').read() + "\n/* ---------------------------------------------------------------------------------------------\n * EliteSim: teams for the elite fights.")
 open(mega_out, 'w').write(m)
+# 23. Day Care (Jimmy approved Sim, Dec 21 12:25 AM PT; Day Care next): src/care5.js draws the tab, src/cycle5.py the Auto-Cycle tile
+from cycle5 import cycle5
+m = open(mega_out).read()
+m = cycle5(m)
+anchor = "{ const base = Views.daycare; Views.daycare = (w, esc) => { const h = base(w, esc); if (!w.ok) return h; let c = ''; try { c = DcCycle.card(esc); } catch (__e) { __h('dc:cycle', __e); } return h + c; }; }\n"
+m = rep(m, anchor, anchor + open(D + 'care5.js').read() + "\n")
+open(mega_out, 'w').write(m)
