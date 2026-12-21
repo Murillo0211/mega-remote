@@ -17,6 +17,10 @@ m = rep(m, "others = lane.filter((x) => x.key !== reg && !x.won && x.boss);",
 m = rep(m, "const hit = lane.find((x) => +x.boss === id && !x.won);",
         "const hit = lane.find((x) => +x.boss === id && !(() => { try { return RD().done(x.key); } catch { return false; } })());")
 m = rep(m, "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n  `;\n", "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n    .n5h .btn,h3 .btn,.n5h button{text-transform:none}\n  `;\n")
+# UI Reviewer nit (5.0 rev 2): ranks shown as Roman numerals in the Trainee Override texts and the Elite Prep level line
+m = rep(m, "until Rank 5", "until Rank V", 4)
+m = rep(m, "→ Rank 5 · Lv 100", "→ Rank V · Lv 100")
+m = rep(m, "reached Rank ${m.rank} Lv ${m.level} - its lock is done", "reached Rank ${['0', 'I', 'II', 'III', 'IV', 'V'][m.rank] || m.rank} Lv ${m.level} - its lock is done")
 open(mega, 'w').write(m)
 h = open(hel).read()
 h = rep(h, "data.act === 'subtab' || data.act === 'grp' || ['dexinfo',", "data.act === 'subtab' || data.act === 'grp' || ['sim-mode', 'dexinfo',")

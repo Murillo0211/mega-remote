@@ -22,8 +22,9 @@ const Trade5 = (() => {
   // shiny trades you can still receive today, per tier (the game's caps minus today's count; read only)
   function left() {
     const caps = sf(() => W().caps(), [5, 2, 1]) || [5, 2, 1], d = S().worldDay, used = d && d.d === paris() ? d.ns || [0, 0, 0] : [0, 0, 0];
-    const outs = (S().worldOuts || []).filter((o) => o?.mon?.shiny && !o.taken);
-    return [0, 1, 2].map((t) => Math.max(0, (+caps[t] || 0) - (+used[t] || 0) - outs.filter((o) => tierOf(o.want) === t).length));
+    // game v0.6.292: a shiny out counts on the tier of the shiny you GIVE, and only if posted today (o.day, Paris date)
+    const today = paris(), outs = (S().worldOuts || []).filter((o) => o?.mon?.shiny && (o.day || today) === today);
+    return [0, 1, 2].map((t) => Math.max(0, (+caps[t] || 0) - (+used[t] || 0) - outs.filter((o) => tierOf(o.mon.id) === t).length));
   }
   function tradeable() {
     const g = G(), last = sf(() => g.roadLastUid(), null);
