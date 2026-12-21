@@ -12,7 +12,7 @@ M=$OUT/mega-alakazam.user.js; X=$OUT/helper/index.html
 for p in $PIECES; do case $p in
   look)    python3 "$S/p500.py" "$M" "$M.tmp" "$X" "$X.tmp" >/dev/null && mv "$M.tmp" "$M" && mv "$X.tmp" "$X" && echo "look ok" ;;
   bundle)  python3 "$S/p501.py" "$M" "$X" ;;
-  trades)  [ -f "$S/p502.py" ] && python3 "$S/p502.py" "$M" "$X" || echo "trades: not in this build" ;;
+  trades)  python3 "$S/p502.py" "$M" "$X" ;;
   release) python3 "$S/p509.py" "$M" "$OUT/helper" "$VER" "$KB" ;;
   squeeze) node "$S/s5.js" "$M" ;;
 esac; done

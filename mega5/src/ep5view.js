@@ -125,6 +125,6 @@
       : `${C(`${A.off} of ${A.total} Off`, A.on ? 'acc' : 'ok')}${A.on ? C(`${A.on} Still On`, 'warn') : ''}${A.later ? C(`${A.later} Not Learned Yet`, 'mute') : ''}${A.last ? C(`${A.last} Must Stay On`, 'mute') : ''}${A.wait ? C(`${A.wait} Not Yours Yet`, 'mute') : ''}`;
     const rowsH = A.mons.map((o) => row(`<b>${esc(nm(o.id))}</b>${!o.have ? ' · Not Yours Yet' : o.away ? ' · Away' : ''}`, o.moves.map((mv) => mv.st === 'wait' ? C(esc(mv.name), 'mute') : C(`${esc(mv.name)} · ${mv.st === 'later' ? `Lv ${mv.lv}` : W[mv.st]?.[0] || mv.st}`, mv.st === 'later' ? 'mute' : W[mv.st]?.[1] || 'mute')).join(''))).join('');
     return `<div class="n5l">Axsiom's Moves</div>${row('Switched Off', head)}<details class="e5mv"><summary>Which Moves</summary>${rowsH}</details>`
-      + (tm && Date.now() - tm.at < 120_000 ? row('Last Tap', C(esc(tm.m), tm.bad ? 'warn' : 'ok')) : '')
+      + (tm && Date.now() - tm.at < 120_000 ? (tm.bad ? `<div class="n5c warn" style="display:block;white-space:normal;margin:4px 0">Last Tap · ${esc(tm.m)}</div>` : row('Last Tap', C(esc(String(tm.m).split(' · ')[0]), 'ok'))) : '')
       + (A.on || A.undo ? `<div class="c5btns">${A.on ? `<button class="btn" data-act="ep-moves" data-off="1" ${d} data-say="Switch off Axsiom's moves">Switch Off (${A.on})</button>` : ''}${A.undo ? `<button class="btn" data-act="ep-moves" data-off="0" ${d} data-say="Give back Axsiom's moves">Give Back (${A.undo})</button>` : ''}</div>` : '');
   }

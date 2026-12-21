@@ -16,15 +16,19 @@ m = rep(m, "others = lane.filter((x) => x.key !== reg && !x.won && x.boss);",
         "others = lane.filter((x) => x.key !== reg && x.boss && !(() => { try { return r.done(x.key); } catch { return false; } })()); // 5.0: lane \"won\" = region unlocked; done(key) = beaten today (game code)")
 m = rep(m, "const hit = lane.find((x) => +x.boss === id && !x.won);",
         "const hit = lane.find((x) => +x.boss === id && !(() => { try { return RD().done(x.key); } catch { return false; } })());")
-m = rep(m, "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n  `;\n", "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n    .n5h .btn,h3 .btn,.n5h button{text-transform:none}\n  `;\n")
+m = rep(m, "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n  `;\n", "    .th-b .foot.on-plan [data-tab=\"plan\"]{display:none}\n    .n5h .btn,h3 .btn,.n5h button,h3 .n5c,.n5h .n5c{text-transform:none}\n  `;\n")
 # UI Reviewer nit (5.0 rev 2): ranks shown as Roman numerals in the Trainee Override texts and the Elite Prep level line
 m = rep(m, "until Rank 5", "until Rank V", 4)
 m = rep(m, "→ Rank 5 · Lv 100", "→ Rank V · Lv 100")
 m = rep(m, "reached Rank ${m.rank} Lv ${m.level} - its lock is done", "reached Rank ${['0', 'I', 'II', 'III', 'IV', 'V'][m.rank] || m.rank} Lv ${m.level} - its lock is done")
+m = rep(m, "(Rank 5)']", "(Rank V)']", 3)
+m = rep(m, "your shiny ${D[+id]?.name} to Rank 5`", "your shiny ${D[+id]?.name} to Rank V`")
+m = rep(m, "to Rank 5 (a shiny one", "to Rank V (a shiny one")
+m = rep(m, "ranked up ${nm(m.id)} to Rank ${r.rank} with", "ranked up ${nm(m.id)} to Rank ${['0', 'I', 'II', 'III', 'IV', 'V'][r.rank] || r.rank} with")
 open(mega, 'w').write(m)
 h = open(hel).read()
 h = rep(h, "data.act === 'subtab' || data.act === 'grp' || ['dexinfo',", "data.act === 'subtab' || data.act === 'grp' || ['sim-mode', 'dexinfo',")
 h = rep(h, "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n</style>",
-        "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n  .n5h .btn,h3 .btn,.n5h button{text-transform:none}\n</style>")
+        "  html.th-b body .snav button.on{background:transparent;color:#eef1f6;border-bottom-color:#58c4f0}\n  .n5h .btn,h3 .btn,.n5h button,h3 .n5c,.n5h .n5c{text-transform:none}\n</style>")
 open(hel, 'w').write(h)
 print('bundle ok')
