@@ -353,3 +353,14 @@ R.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .p5sw i{flex:none;width:34px;height:20px;border-radius:99px;background:#2a3142;position:relative}
 .p5sw i::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#98a2b3}
 .p5sw.on i{background:#1f5470} .p5sw.on i::after{left:17px;background:#58c4f0}
+/* Elite Prep (5.0): team tiles, a cell per Pokémon */
+.e5team{margin:0 0 12px} .e5bar{margin:2px 0 6px}
+.e5v{flex-wrap:wrap;justify-content:flex-end;white-space:normal!important}
+.e5team > .n5r,.n5needs > .n5r{flex-wrap:wrap} .e5team > .n5r .k,.n5needs > .n5r .k{flex:1 0 auto;overflow:visible} .e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
+.e5grid .r5n .rkn{margin-left:2px} .e5cap{color:#6b7488;font-size:11px}
+.e5m.e5-ready{border-color:#2f7a4e33} .e5m.e5-rank,.e5m.e5-taste{border-color:#8a6d1c66}
+.e5open{margin:0 0 8px}
+.e5mv > summary{cursor:pointer;font-size:12px;color:#8fdcff;padding:6px 0;list-style:none} .e5mv > summary::-webkit-details-marker{display:none}
+.e5mv > summary::before{content:'▸ '} .e5mv[open] > summary::before{content:'▾ '}
+.n5needs .c5btns{margin-bottom:8px}
+.e5mv .n5r{flex-wrap:wrap} .e5mv .n5r .k{flex:none;overflow:visible} .e5mv .n5r .v{flex:1 1 200px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}

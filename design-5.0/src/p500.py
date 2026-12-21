@@ -323,3 +323,9 @@ from phone5 import phone5
 h = open(hel_out).read()
 h = phone5(h, rep)
 open(hel_out, 'w').write(h)
+
+# 29. Elite Prep (src/ep5.py, src/ep5view.js)
+from ep5 import ep5
+m = open(mega_out).read()
+m = ep5(m, rep, D)
+open(mega_out, 'w').write(m)

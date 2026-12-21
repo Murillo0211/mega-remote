@@ -6235,6 +6235,17 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .p5sw i{flex:none;width:34px;height:20px;border-radius:99px;background:#2a3142;position:relative}
 .p5sw i::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#98a2b3}
 .p5sw.on i{background:#1f5470} .p5sw.on i::after{left:17px;background:#58c4f0}
+/* Elite Prep (5.0): team tiles, a cell per Pokémon */
+.e5team{margin:0 0 12px} .e5bar{margin:2px 0 6px}
+.e5v{flex-wrap:wrap;justify-content:flex-end;white-space:normal!important}
+.e5team > .n5r,.n5needs > .n5r{flex-wrap:wrap} .e5team > .n5r .k,.n5needs > .n5r .k{flex:1 0 auto;overflow:visible} .e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
+.e5grid .r5n .rkn{margin-left:2px} .e5cap{color:#6b7488;font-size:11px}
+.e5m.e5-ready{border-color:#2f7a4e33} .e5m.e5-rank,.e5m.e5-taste{border-color:#8a6d1c66}
+.e5open{margin:0 0 8px}
+.e5mv > summary{cursor:pointer;font-size:12px;color:#8fdcff;padding:6px 0;list-style:none} .e5mv > summary::-webkit-details-marker{display:none}
+.e5mv > summary::before{content:'▸ '} .e5mv[open] > summary::before{content:'▾ '}
+.n5needs .c5btns{margin-bottom:8px}
+.e5mv .n5r{flex-wrap:wrap} .e5mv .n5r .k{flex:none;overflow:visible} .e5mv .n5r .v{flex:1 1 200px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
     /* ==== 5.0 Mac frame: docked full height on the right, side menu with the 9 tabs in 4 groups ==== */
     .wrap.th-b{left:auto;right:0;font:var(--t-m)/1.5 var(--font)}
     .th-b .panel{flex-direction:row;border-right:0;border-left:1px solid var(--line);box-shadow:-8px 0 30px #0006}
@@ -18868,95 +18879,135 @@ const ElitePrep = (() => {
     st.busy = false; st.at = Date.now(); ver++; redraw();
   }
   const pc = (v) => v == null ? '-' : `${Math.round(v * 100)}%`;
-  // ---- the screen ----
+  // ---- the screen (5.0 look, Designer): Needs You round, one tile per team, a cell per Pokémon, labels only ----
   function view(esc) {
     if (!safe(() => E.ready(), false)) return '<div class="note">Waiting for the game engine.</div>';
-    const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [], pins = ovr.length;
-    const sp = (id, w = 36) => `<img src="${E.sprite(id)}" width="${w}" height="${w}" style="image-rendering:pixelated;flex:none">`;
-    let h = `<div class="card"><h3>Elite Prep</h3></div>`;
-    if (!list.length) return h + `<div class="card"><div class="dim">No teams yet. Open Sim › Elite › Elite Team Sheets and tap Build This Team next to a team.</div><button class="btn gold" data-act="tab" data-tab="legends" style="margin-top:8px">Open Elite Team Sheets</button></div>`;
+    const all = mons(), aw = away(), line = safe(() => TraineePins.active(), []) || [], ovr = safe(() => TraineePins.slots().filter(Boolean), []) || [];
+    const sp = (id, w = 40) => `<img src="${E.sprite(id)}" width="${w}" height="${w}">`;
+    const C = (t, c) => `<span class="n5c ${c || ''}">${t}</span>`, row = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v e5v">${v}</span></div>`;
+    const sm = (a) => `<button class="btn sm"${a}>`;
+    let h = '';
+    if (!list.length) return `<section class="n5t"><div class="n5h"><h3>Teams</h3>${C('None Yet', 'mute')}</div>${row('Add One', C('Sim › Elite › Elite Team Sheets › Build This Team', 'mute'))}<div class="c5btns"><button class="btn gold" data-act="tab" data-tab="legends">Open Elite Team Sheets</button></div></section>`;
+    // Needs You: the Rank-Up Round (after the 3 PM reset, before the dailies)
     { const Q = round(); if (Q.cs.length || Q.rs.length) {
       const pC = candNow('candy-all'), pR = candNow('rank-all');
-      h += `<div class="card"><h3>Rank-Up Round</h3><div class="dim" style="font-size:var(--t-s)">After the 3 PM reset, before the dailies: Candy Up to Lv 100, then Rank Up.</div>`;
-      if (Q.cs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Candy to Lv 100, in this order:</b> ${Q.cs.map((x) => `${esc(nm(x.m.id))} (Lv ${x.m.level}: ${esc(x.cu.give)})`).join(' · ')}${Q.wait ? ` <span class="dim">· ${Q.wait} more wait${Q.wait === 1 ? 's' : ''}: the bag runs out first</span>` : ''}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100, in this order? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}" style="width:auto;margin:0">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-      if (Q.rs.length) h += `<div style="margin-top:6px;font-size:var(--t-s)"><b>Rank Up now:</b> ${Q.rs.map((x) => `${esc(nm(x.m.id))} to ${RK1(x.pk.ro.next)} (${esc(x.pk.txt)})`).join(' · ')}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm gold" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${ROMAN[x.pk.ro.next] || x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}" style="width:auto;margin:0">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-      h += `</div>`; } }
+      h += `<section class="n5t n5needs"><div class="n5h"><h3>Needs You · Rank-Up Round</h3>${C('After the 3 PM Reset', 'gold')}</div>`;
+      if (Q.cs.length) {
+        h += `<div class="n5l">Candy to Lv 100 · In This Order</div>` + Q.cs.map((x, i) => `<div class="n5r"><span class="c5n">${i + 1}</span><span class="k"><b>${esc(nm(x.m.id))}</b>${x.m.shiny ? ' ✨' : ''}${RK(+x.m.rank || 0)} Lv ${x.m.level}</span><span class="v">${C(esc(x.cu.give), 'mute')}</span></div>`).join('')
+          + (Q.wait ? row('Waiting', C(`${Q.wait} More · Bag Runs Out First`, 'warn')) : '')
+          + `<div class="c5btns"><button class="btn gold" data-act="ep-candy-all" data-sig="${esc(Q.sigC)}" data-ask="${esc(`Feed ${Q.cs.length} Pokémon to Lv 100, in this order? ${Q.cs.map((x) => `${nm(x.m.id)}: ${x.cu.give}`).join('; ')}. This uses the candies now.`)}">${pC ? `Confirm on the ${pC.mac ? 'phone' : 'Mac'}` : `Candy Up All (${Q.cs.length})`}</button>${pC ? `<button class="btn" data-act="ep-candy-cancel">Cancel</button>` : ''}</div>`;
+      }
+      if (Q.rs.length) {
+        h += `<div class="n5l">Rank Up Now</div>` + Q.rs.map((x) => `<div class="n5r"><span class="k"><b>${esc(nm(x.m.id))}</b>${x.m.shiny ? ' ✨' : ''}${RK(+x.m.rank || 0)} Lv ${x.m.level}</span><span class="v">${C('To ' + RK1(x.pk.ro.next), 'acc')}${C(esc(x.pk.txt), 'mute')}</span></div>`).join('')
+          + `<div class="c5btns"><button class="btn${Q.cs.length ? '' : ' gold'}" data-act="ep-rank-all" data-sig="${esc(Q.sigR)}" data-ask="${esc(`Rank up ${Q.rs.length} Pokémon? ${Q.rs.map((x) => `${nm(x.m.id)} to Rank ${ROMAN[x.pk.ro.next] || x.pk.ro.next} with ${x.pk.full}`).join('; ')}. Each goes back to Lv 5. This can't be undone.`)}">${pR ? `Confirm on the ${pR.mac ? 'phone' : 'Mac'}` : `Rank Up All (${Q.rs.length})`}</button>${pR ? `<button class="btn" data-act="ep-candy-cancel">Cancel</button>` : ''}</div>`;
+      }
+      h += `</section>`; } }
     const R = list.map((b) => ({ b, S: sheets()[b.boss], r: rows(b, all, aw) }));
     const where = new Map(); for (const x of R) for (const r of x.r || []) { const k = r.sp; if (!where.has(k)) where.set(k, []); where.get(k).push(x); }
+    // "a · b · c <span class="dim">· src</span>" lines from other cards -> chips + a source chip
+    const segs = (s) => String(s || '').split(' · ').map((t) => t.trim()).filter(Boolean);
     for (const x of R) {
       const { b, S, r } = x, key = kOf(b);
-      if (!S || !r) { h += `<div class="card"><h3>${esc(sheetTeamName(S, b.team))}</h3><div class="warn">That sheet isn't here any more.</div><button class="btn sm" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?" style="width:auto;margin-top:6px">Remove Team</button></div>`; continue; }
-      const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {};
-      h += `<div class="card"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))} · ${ready} of ${r.length} Ready</h3>
-        <div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${Math.round((ready / r.length) * 100)}%;background:var(--ok)"></div></div>${(() => { try { const rx = RaidGoal.raid(); if (!rx || +rx.boss !== +b.boss) return ''; const pl = RaidGoal.plan(rx); return pl && pl.b.team === b.team ? `<div class="ok" style="font-size:var(--t-s);margin-bottom:4px">Your raid plan · ${rx.live ? 'the raid is open now' : 'the raid opens ' + esc(RaidGoal.when(rx.at))} · Now and Sim › Legendary Mega Raid show this team</div>` : pl ? `<div class="dim" style="font-size:var(--t-s);margin-bottom:4px">Backup · your raid plan is ${esc(pl.name)} (the first team you built for this raid)</div>` : ''; } catch (__e) { __h('eprep:raidplan', __e); return ''; } })()}
-        <div style="font-size:var(--t-s)">Fully built (all six ${RK1(5)} · Lv 100): ${st[5] == null && st[6] == null ? `not played in the game's engine yet <span class="dim">· tap Check His Teams on its sheet</span>` : `${st[5] == null ? 'Elite V not played' : `Elite V ${pc(st[5])} win`} · ${st[6] == null ? 'Capture not played' : `Capture ${pc(st[6])}`} <span class="dim">· game engine, 200 fights (sheet of ${esc(S.at || '')})</span>`}</div>${(() => { try { return RaidGoal.todayLine(b, esc); } catch (__e) { __h('eprep:today', __e); return ''; } })()}`;
+      if (!S || !r) { h += `<section class="n5t e5team"><div class="n5h"><h3>${esc(sheetTeamName(S, b.team))}</h3>${C('Sheet Gone', 'warn')}</div><div class="c5btns"><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="Remove this team from Elite Prep?">Remove Team</button></div></section>`; continue; }
+      const ready = r.filter((y) => y.step === 'ready').length, st = sheetTeam(S, b.team)?.st || {}, full = ready === r.length && r.length;
+      h += `<section class="n5t e5team"><div class="n5h"><h3>Shiny ${esc(S.boss)} · ${esc(sheetTeamName(S, b.team))}</h3>${C(`${ready} of ${r.length} Ready`, full ? 'ok' : 'acc')}</div>
+        <span class="n5bar${full ? ' full' : ''} e5bar"><i style="width:${Math.round((ready / Math.max(1, r.length)) * 100)}%"></i></span>`;
+      h += (() => { try { const rx = RaidGoal.raid(); if (!rx || +rx.boss !== +b.boss) return ''; const pl = RaidGoal.plan(rx); return pl && pl.b.team === b.team ? row('Raid Plan', C('This Team', 'live') + C(rx.live ? 'Raid Open Now' : 'Opens ' + esc(RaidGoal.when(rx.at)), 'acc')) : pl ? row('Raid Plan', C('Backup', 'mute') + C('Plan: ' + esc(pl.name), 'mute')) : ''; } catch (__e) { __h('eprep:raidplan', __e); return ''; } })();
+      h += row(`Fully Built ${RK1(5)} · Lv 100`, st[5] == null && st[6] == null ? C('Not Played Yet', 'mute') + C('Check His Teams on Its Sheet', 'mute')
+        : `${C(st[5] == null ? 'Elite V Not Played' : `Elite V ${pc(st[5])}`, st[5] == null ? 'mute' : 'acc')}${C(st[6] == null ? 'Capture Not Played' : `Capture ${pc(st[6])}`, st[6] == null ? 'mute' : 'acc')}${C(`Engine · 200 Fights${S.at ? ' · ' + esc(S.at) : ''}`, 'mute')}`);
+      { let tl = ''; try { tl = RaidGoal.todayLine(b, esc); } catch (__e) { __h('eprep:today', __e); }
+        const mm = /As it is today: (.*?) <span class="dim">· (.*?)<\/span><\/div>/.exec(tl || '');
+        if (mm) { const src = segs(mm[2]); h += row('Today', segs(mm[1]).map((t) => C(t, 'acc')).join('') + C(src.slice(0, 2).join(' · ').replace(/^game's engine/i, 'Engine'), 'mute')); } }
       const t = res[key];
       if (t) {
         const got = STG.filter(([w]) => t.by?.[w] != null);
-        if (t.busy && !got.length) h += `<div class="dim" style="font-size:var(--t-s);margin-top:4px">Testing your copies: ${STG[t.done]?.[1] || ''}… (game engine, ${t.n} fights each stage)</div>`;
-        else if (!got.length) h += `<div class="warn" style="font-size:var(--t-s);margin-top:4px">${esc(t.err || 'No result yet.')}</div>`;
-        else h += `<div style="font-size:var(--t-s);margin-top:4px">Your copies now: ${got.map(([w, l]) => `${l} ${pc(t.by[w])}`).join(' · ')}${t.busy ? ` · <span class="dim">testing ${STG[t.done]?.[1] || ''}…</span>` : ''} <span class="dim">· game engine, ${t.n} fights each</span></div>`
-          + ((() => { const P = [t.missing.length ? `Plays without ${t.missing.map((i) => esc(nm(i))).join(', ')} (not owned)` : '', (t.mega2 || []).length ? `${t.mega2.map((i) => esc(nm(i))).join(', ')} sits out (yours holds a Mega Stone; a team takes one Mega)` : '', t.plain.length ? `${t.plain.map((i) => esc(nm(i))).join(', ')} not shiny yet (your plain copy plays)` : '', esc(AxMoves.txt(t.ax))].filter(Boolean); return P.length ? `<div class="dim" style="font-size:var(--t-xs)">${P.join(' · ')}</div>` : ''; })())
-          + (t.err ? `<div class="warn" style="font-size:var(--t-xs)">${esc(t.err)}</div>` : '');
+        if (t.busy && !got.length) h += row('Your Copies', C(`Testing ${STG[t.done]?.[1] || ''}…`, 'live') + C(`Engine · ${t.n} Fights a Stage`, 'mute'));
+        else if (!got.length) h += `<div class="n5need"><span class="lbl">Test</span><span class="s">${esc(t.err || 'No result yet.')}</span></div>`;
+        else {
+          h += row('Your Copies Now', got.map(([w, l]) => C(`${l} ${pc(t.by[w])}`, 'acc')).join('') + (t.busy ? C(`Testing ${STG[t.done]?.[1] || ''}…`, 'live') : '') + C(`Engine · ${t.n} Fights Each`, 'mute'));
+          const P = [...(t.missing.length ? [C(`Plays Without ${t.missing.map((i) => esc(nm(i))).join(', ')}`, 'warn')] : []), ...((t.mega2 || []).length ? [C(`${t.mega2.map((i) => esc(nm(i))).join(', ')} Sits Out · One Mega a Team`, 'warn')] : []), ...(t.plain.length ? [C(`${t.plain.map((i) => esc(nm(i))).join(', ')} Plain Copy Plays`, 'mute')] : []), ...(AxMoves.txt(t.ax) ? [C(esc(AxMoves.txt(t.ax)), 'mute')] : [])];
+          if (P.length) h += row('Played As', P.join(''));
+          if (t.err) h += `<div class="n5need"><span class="lbl">Test</span><span class="s">${esc(t.err)}</span></div>`;
+        }
       }
-      const FT = safe(() => RaidGoal.fit(r), null), sat = new Set(FT ? FT.out : []), megaKept = FT ? FT.use.find((u) => megaIds && megaIds.has(+(u.m || u.plain).id)) : null;
+      const FT = safe(() => RaidGoal.fit(r), null), sat = new Set(FT ? FT.out : []);
+      h += `<div class="n5l">Team</div><div class="r5grid e5grid">`;
+      const after = [];
       for (let i = 0; i < r.length; i++) {
         const y = r[i], rk = `${key}:${i}`, isOpen = !!open[rk], m = y.m;
-        const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `Shiny ${z.S?.boss || ''} · ${sheetTeamName(z.S, z.b.team)}`);
-        const checks = !m ? (y.plain ? `Have: not shiny yet (yours: ${RK1(+y.plain.rank || 0)} · Lv ${y.plain.level})` : 'Have: no')
-          : `Have ✓ · ${RK1(y.rank)} · Lv ${y.lv}/${y.cap} · Taste ${y.taste.closed ? '(not open yet)' : y.taste.ok ? '✓' : '–'}`;
-        let btn = '', note = '';
+        const also = (where.get(y.sp) || []).filter((z) => z !== x).map((z) => `${z.S?.boss || ''} ${sheetTeamName(z.S, z.b.team)}`);
+        const chips = [];
+        const STEP = { get: ['Get It', 'warn'], level: ['Leveling', 'acc'], rank: ['Rank Up', 'gold'], taste: ['Taste', 'gold'], ready: ['Ready', 'ok'] }[y.step] || [y.step, 'mute'];
+        chips.push(C(STEP[0], STEP[1]));
+        if (!m) chips.push(y.plain ? C(`Not Shiny Yet · Yours ${RK1(+y.plain.rank || 0)} Lv ${y.plain.level}`, 'mute') : C('Not Yours Yet', 'mute'));
+        else if (y.step !== 'taste' && y.step !== 'ready') chips.push(C(y.taste.closed ? 'Taste Not Open' : y.taste.ok ? 'Taste ✓' : 'Taste –', 'mute'));
+        let btn = '';
         if (y.step === 'get') {
-          if (y.legend) note = `<span class="dim">Can't come from a trade · catch it with Tasks › Catch a Legendary${y.shinyNeeded ? ' (its shiny stage)' : ''}</span>`;
-          else if (!y.shinyNeeded) note = '';
-          else { const w = wishFor(y.sp);
-            if (w.no) note = `<span class="dim">${esc(w.no[0].toUpperCase() + w.no.slice(1))}</span>`;
-            else if (w.on) note = `<span class="ok">On your Trade Wishes ✓ (${esc(nm(w.ask))} ✨)</span> <span class="dim">· first in the Trades tab's Daily Plan</span>`;
-            else if (w.full) note = `<span class="dim">First in the Trades tab's Daily Plan · your 5 Wishes are all Elite Prep picks</span>`;
-            else { btn = `<button class="btn sm gold" data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}" style="width:auto;margin:0 0 0 auto;flex:none">Add to Trade Wishes</button>`;
-              note = `<span class="dim">Asks for ${esc(nm(w.ask))} ✨ (cheapest stage) · first in the Trades tab's Daily Plan</span>`; }
+          if (y.legend) chips.push(C(`Not From Trades · Catch a Legendary${y.shinyNeeded ? ' (Shiny Stage)' : ''}`, 'mute'));
+          else if (y.shinyNeeded) { const w = wishFor(y.sp);
+            if (w.no) chips.push(C(esc(w.no[0].toUpperCase() + w.no.slice(1)), 'mute'));
+            else if (w.on) chips.push(C('On Trade Wishes ✓', 'ok'), C(`Asks ${esc(nm(w.ask))} ✨`, 'mute'));
+            else if (w.full) chips.push(C('Wishes Full · First in Daily Plan', 'mute'));
+            else { btn = `${sm(` data-act="ep-wish" data-id="${y.sp}" data-ask="${esc(`Put ${nm(w.ask)} ✨ on your Trade Wishes (for ${nm(y.sp)})?${w.out ? ` It replaces ${nm(w.out.w.id)}${w.out.w.shiny ? ' ✨' : ''}.` : ''}`)}"`)}Add to Trade Wishes</button>`; chips.push(C(`Asks ${esc(nm(w.ask))} ✨`, 'mute')); }
           }
         } else if (y.step === 'level') {
-          const pos = line.indexOf(m.uid) + 1;
-          const cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null;
-          const pc0 = cu && cu.give ? candNow(m.uid) : null;
-          if (cu && cu.give) btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, only on levels worth 5 Big Candies or more)' : ''}. ${cu.over > 0 ? `${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : `Nothing goes past Lv ${cu.cap}`}. This uses the candies now.`)}" style="width:auto;margin:0">${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up (Lv ${m.level} → ${cu.to})`}</button>${pc0 ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : ''}</div>`;
-          note = (cu && !cu.give && cu.keepTxt ? `<div class="dim" style="font-size:var(--t-xs)">${esc(cu.keepTxt)}</div>` : '') + (cu && cu.give ? `<div class="dim" style="font-size:var(--t-xs)">Feeds ${esc(cu.give)}${cu.to >= cu.cap ? (cu.over > 0 ? ` · to Lv ${cu.cap} · ${cu.over.toLocaleString()} XP past it is lost` : ' · lands on Lv ' + cu.cap + ', nothing lost') : ` · to Lv ${cu.to}${cu.keepTxt ? ' · ' + esc(cu.keepTxt) : ''}`}${pc0 ? ` · <span class="ok">confirmed on the ${pc0.mac ? 'Mac' : 'phone'}</span>` : ''}</div>` : '') + (cu && cu.give && !y.away && pos ? '<span class="dim">or wait for training: </span>' : '') + (y.away ? `<span class="dim">${(E.get('Game.S')?.pension?.mons || []).some((x) => (x?.mon || x)?.uid === m.uid) ? "In the Day Care · take it out first to Candy Up or train it" : "In the Underground · Candy Up and training once it's back"}</span>` : pos ? `<span class="ok">In Trainee Line · #${pos}</span>${ovr.includes(m.uid) ? ' <span class="dim">· your pick, always on the team</span>' : ''}${pos > 5 ? ' <span class="dim">· waits for a free trainee slot</span>' : ''}${y.rank < 5 ? ` <span class="dim">· Rank Up at Lv 100</span>` : ''}` : `<span class="dim">Joins the trainee line on the next farming team</span>`);
+          const pos = line.indexOf(m.uid) + 1, cu = !y.away ? safe(() => CandyUp.one(m.uid, EP), null) : null, pc0 = cu && cu.give ? candNow(m.uid) : null;
+          if (cu && cu.give) {
+            btn = `${sm(` data-act="ep-candy" data-uid="${esc(m.uid)}" data-sig="${esc(cu.sig)}" data-ask="${esc(`Feed ${nm(m.id)} ${cu.give}? Lv ${m.level} to ${cu.to}${cu.rare ? ' (Rare Candy last, only on levels worth 5 Big Candies or more)' : ''}. ${cu.over > 0 ? `${cu.over.toLocaleString()} XP past Lv ${cu.cap} is lost` : `Nothing goes past Lv ${cu.cap}`}. This uses the candies now.`)}"`)}${pc0 ? `Confirm on the ${pc0.mac ? 'phone' : 'Mac'}` : `Candy Up · Lv ${cu.to}`}</button>${pc0 ? `${sm(' data-act="ep-candy-cancel"')}Cancel</button>` : ''}`;
+            chips.push(C(esc(cu.give), 'mute'), C(cu.to >= cu.cap ? (cu.over > 0 ? `${cu.over.toLocaleString()} XP Lost` : 'Nothing Lost') : `To Lv ${cu.to}`, cu.over > 0 && cu.to >= cu.cap ? 'warn' : 'mute'));
+            if (pc0) chips.push(C(`Confirmed on the ${pc0.mac ? 'Mac' : 'Phone'}`, 'ok'));
+          }
+          if (cu && cu.keepTxt) chips.push(C(esc(String(cu.keepTxt).replace(/^keeps your ([\d,]+) Rare Cand(?:y|ies) \(Rare starts at Lv (\d+)\)$/i, 'Keeps $1 Rare · Rare From Lv $2')), 'mute'));
+          if (y.away) chips.push(C((E.get('Game.S')?.pension?.mons || []).some((q) => (q?.mon || q)?.uid === m.uid) ? 'In the Day Care · Take It Out First' : 'In the Underground', 'warn'));
+          else if (pos) { chips.push(C(`Trainee #${pos}`, 'ok')); if (ovr.includes(m.uid)) chips.push(C('Your Pick', 'acc')); if (pos > 5) chips.push(C('Waits for a Slot', 'mute')); }
+          else chips.push(C('Joins the Next Farming Team', 'mute'));
         } else if (y.step === 'rank' && awayTxt(m.uid)) {
-          note = `<span class="warn">${esc(awayTxt(m.uid))}</span> <span class="dim">· Rank Up when it's back in your PC</span>`; // beta.113 (Lugia "Not found.")
+          chips.push(C(esc(awayTxt(m.uid)), 'warn'));
         } else if (y.step === 'rank' && y.lv >= 100 && safe(() => rankPick(m)?.k, null)) {
-          // beta.112: offered as soon as it's Lv 100 - one tap, the gem kind that covers it all, then your confirm
           const pk = rankPick(m), sg = `${y.rank}|${pk.split}`, pr = candNow('rank:' + m.uid);
-          btn = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;margin-left:auto"><button class="btn sm gold" data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}" style="width:auto;margin:0">${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${ROMAN[pk.ro.next] || pk.ro.next} (${esc(pk.txt)})`}</button>${pr ? `<button class="btn sm" data-act="ep-candy-cancel" style="width:auto;margin:0">Cancel</button>` : gemMulti(pk.ro) ? `<button class="btn sm" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0">${isOpen ? 'Close' : 'Choose Gems'}</button>` : ''}</div>`;
-          note = `<span class="ok">Lv 100 · ready to Rank Up</span>${pr ? ` <span class="ok">· confirmed on the ${pr.mac ? 'Mac' : 'phone'}</span>` : ''}`;
+          btn = `${sm(` data-act="ep-rank" data-uid="${esc(m.uid)}" data-sig="${esc(sg)}" data-ask="${esc(`Rank up ${nm(m.id)} (Lv 100) to Rank ${ROMAN[pk.ro.next] || pk.ro.next} with ${pk.full}? It goes back to Lv 5 and levels again. This can't be undone.`)}"`)}${pr ? `Confirm on the ${pr.mac ? 'phone' : 'Mac'}` : `Rank Up to ${ROMAN[pk.ro.next] || pk.ro.next}`}</button>${pr ? `${sm(' data-act="ep-candy-cancel"')}Cancel</button>` : gemMulti(pk.ro) ? `${sm(` data-act="ep-open" data-k="${esc(rk)}"`)}${isOpen ? 'Close' : 'Choose Gems'}</button>` : ''}`;
+          chips.push(C(esc(pk.txt), 'mute'));
+          if (pr) chips.push(C(`Confirmed on the ${pr.mac ? 'Mac' : 'Phone'}`, 'ok'));
         } else if (y.step === 'rank') {
-          const ro = y.ro; btn = ro && !ro.why ? `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Rank Up (${ro.need} Gem${ro.need === 1 ? '' : 's'})`}</button>` : '';
-          if (!btn) note = ro ? `<span class="warn">Rank Up: ${esc(ro.why)}</span>` : `<span class="warn">Rank Up: Mega can't read which gems it needs yet</span>`;
+          const ro = y.ro;
+          if (ro && !ro.why) btn = `${sm(` data-act="ep-open" data-k="${esc(rk)}"`)}${isOpen ? 'Close' : `Rank Up · ${ro.need} Gem${ro.need === 1 ? '' : 's'}`}</button>`;
+          else chips.push(C(ro ? `Rank Up: ${esc(ro.why)}` : 'Gems Not Readable Yet', 'warn'));
         } else if (y.step === 'taste') {
-          btn = `<button class="btn sm${isOpen ? '' : ' gold'}" data-act="ep-open" data-k="${esc(rk)}" style="width:auto;margin:0 0 0 auto;flex:none">${isOpen ? 'Close' : `Set Taste (+${esc(y.taste.stat || '')})`}</button>`;
-        } else note = `<span class="ok" style="font-weight:800">Ready</span>`;
-        h += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">${sp(y.id)}<div style="flex:1 1 170px;min-width:0"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${also.length ? ` <span class="dim" style="font-size:var(--t-xs)">· also in ${esc(also.join(', '))}</span>` : ''}
-          <div style="font-size:var(--t-xs)" class="dim">${checks}</div>${note ? `<div style="font-size:var(--t-s)">${note}</div>` : ''}${sat.has(y) ? `<div class="warn" style="font-size:var(--t-xs)">Yours holds a Mega Stone. A team takes one Mega${megaKept ? ` and this team's is ${esc(nm((megaKept.m || megaKept.plain).id))}` : ''}, so it sits out of Play My Plan, Test My Version and Add to Queue.</div>` : ''}</div>${btn}</div>`;
-        if (isOpen && m && y.step === 'rank') h += tlRankPanel(m, 'ep|' + m.uid, esc);
-        if (isOpen && m && y.step === 'taste') h += `<div style="margin:4px 0 8px 44px;padding:6px 8px;border-left:2px solid var(--gold);font-size:var(--t-s)">${esTaste(m, esc).html}</div>`;
+          btn = `${sm(` data-act="ep-open" data-k="${esc(rk)}"`)}${isOpen ? 'Close' : `Set Taste · +${esc(y.taste.stat || '')}`}</button>`;
+        }
+        if (sat.has(y)) chips.push(C('Mega Stone · Sits Out (One Mega a Team)', 'warn'));
+        for (const a of also) chips.push(C('Also in ' + esc(a), 'mute'));
+        h += `<div class="r5m e5m e5-${esc(y.step)}">${sp(y.id)}<div class="r5b"><div class="r5t"><span class="r5n"><b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${m ? `${RK(y.rank)} Lv ${y.lv}<span class="e5cap">/${y.cap}</span>` : ''}</span></div><div class="r5s">${chips.join('')}</div></div>${btn ? `<div class="r5a">${btn}</div>` : ''}</div>`;
+        if (isOpen && m && y.step === 'rank') after.push(`<div class="r5box e5open"><div class="n5l">${esc(nm(m.id))} · Rank Up</div>${tlRankPanel(m, 'ep|' + m.uid, esc)}</div>`);
+        if (isOpen && m && y.step === 'taste') after.push(`<div class="r5box e5open"><div class="n5l">${esc(nm(m.id))} · Taste</div>${esTaste(m, esc).html}</div>`);
       }
-      try { const A = AxMoves.state(S, b.team, r); if (A.mons.length) h += movesBlock(A, b, S, esc); } catch (__e) { __h('eprep:moves', __e); }
+      h += `</div>` + after.join('');
+      try { const A = AxMoves.state(S, b.team, r); if (A.mons.length) h += moves5(A, b, S, esc, C, row); } catch (__e) { __h('eprep:moves', __e); }
       const busy = t && t.busy;
-      // beta.119 (Jimmy: "if a team is complete (6/6) and ... (fight is open) I like to be able to click add task, and it adds
-      // that fight to the queue with that exact team that we prepped")
       let addShown = false;
-      if (ready === r.length && r.length) {
+      if (full) {
         const q = taskFor(b), uids = r.map((y) => y.m.uid), same = q && q.fixed && q.fixed.join() === uids.join(), next = q && q.fixedNext && q.fixedNext.uids.join() === uids.join(), op = fightOpen(b.boss);
-        if (next) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In Your Queue ✓</span> <span class="dim">· swaps in when the fight under way ends</span></div>`;
-        else if (same) h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">In Your Queue ✓</span> <span class="dim">· fights with exactly this team</span></div>`;
-        else if (op.open) { addShown = true; h += `<button class="btn gold" style="margin-top:10px" data-act="ep-task" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}">${q ? 'Use This Team in the Queue' : 'Add to Queue'}</button><div class="dim" style="font-size:var(--t-xs);margin-top:2px">${q ? `Swaps this team into your Elite ${esc(S.boss)} task.${inFight(b.boss) ? ' That task is mid-fight: the swap waits until the fight ends.' : ''}` : `Adds Elite ${esc(S.boss)} to your Queue: up to tier 5 and its shiny raid, with exactly this team.`}</div>`; }
-        else h += `<div style="margin-top:10px;font-size:var(--t-s)"><span class="ok">All ${r.length} Ready</span> <span class="dim">· Add to Queue shows once the fight opens (${esc(op.why)})</span></div>`;
+        if (next) h += row('Queue', C('In Your Queue ✓', 'ok') + C('Swaps In After This Fight', 'mute'));
+        else if (same) h += row('Queue', C('In Your Queue ✓', 'ok') + C('This Exact Team', 'mute'));
+        else if (op.open) { addShown = true; h += row('Queue', q ? C(`Swaps Into Elite ${esc(S.boss)}`, 'acc') + (inFight(b.boss) ? C('After This Fight', 'mute') : '') : C(`Elite ${esc(S.boss)} · Up to Tier 5 + Shiny Raid`, 'acc')); }
+        else h += row('Queue', C(`All ${r.length} Ready`, 'ok') + C(`Opens: ${esc(op.why)}`, 'mute'));
+        if (addShown) h += `<div class="c5btns"><button class="btn gold" data-act="ep-task" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}">${q ? 'Use This Team in the Queue' : 'Add to Queue'}</button></div>`;
       }
-      { const tm = taskMsg[key]; if (tm && Date.now() - tm.at < 120_000) h += `<div class="${tm.bad ? 'warn' : 'ok'}" style="margin-top:6px;font-size:var(--t-s)">${esc(tm.m)}</div>`; } // the last Add to Queue answer, on the Mac and the phone alike
-      h += `<div class="btns" style="margin-top:10px"><button class="btn${busy ? ' dimb' : addShown ? '' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></div>`;
+      { const tm = taskMsg[key]; if (tm && Date.now() - tm.at < 120_000) h += row('Last Tap', C(esc(tm.m), tm.bad ? 'warn' : 'ok')); }
+      h += `<div class="c5btns"><button class="btn${busy ? ' dimb' : addShown ? '' : ' gold'}" data-act="ep-test" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" ${busy ? 'disabled' : ''}>${busy ? 'Testing…' : 'Test My Version'}</button><button class="btn" data-act="ep-remove" data-boss="${esc(b.boss)}" data-team="${esc(b.team)}" data-ask="${esc(`Remove Shiny ${S.boss} · ${sheetTeamName(S, b.team)} from Elite Prep? Its Pokémon leave the trainee line and the Trades plan. Nothing else changes.`)}">Remove Team</button></div></section>`;
     }
-    h += `<div class="card"><details><summary>How It Works</summary><div class="dim" style="font-size:var(--t-s)">Each Pokémon's next step follows the game's rules: get it (a shiny one where the sheet uses a shiny), level it to Lv 100 (the game ranks up only at Lv 100), Rank Up (it goes back to Lv 5), level again, until Rank V at its level cap, then the taste. Your ${pins ? pins + ' ' : ''}Trainee Override pick${pins === 1 ? ' is' : 's are'} always on the team in every farming task; Pokémon on their leveling step here fill the trainee slots left. A missing shiny goes first in the Trades tab's plan; Add to Trade Wishes puts it on your Wishes now. Fully built = the sheet's numbers (any Pokémon, Rank V, Lv 100, shiny, right taste, and the moves Axsiom lists switched off). Moves: Switch Off Axsiom's Moves does that on your own copies with the game's own move switch. It is free, takes only moves a Pokémon has learned, never its last attacking move, and Give Back Axsiom's Moves turns back on exactly the moves that button switched off. Test My Version plays your own copies as they are now, every stage, in the sealed copy (nothing is sent or saved). Candy Up here feeds Exp. Candies biggest first and never past Lv 100, so no XP is lost; a Rare Candy only goes on a level worth 5 Big Candies or more (from Lv 90 at Rank 1 down to Lv 66 at Rank 5, by the game's XP per level), and the rest are kept for later. A Pokémon at Lv 100 gets a Rank Up button right away (the gem type that covers it all; Other Gems for a mix), and you get one phone alert for it.</div></details></div>`;
     return h;
+  }
+  // Axsiom's move list for a team: one row of counts, then one row per Pokémon in a fold
+  function moves5(A, b, S, esc, C, row) {
+    const key = kOf(b), d = `data-boss="${esc(b.boss)}" data-team="${esc(b.team)}"`, tm = mvMsg[key];
+    const W = { off: ['Off ✓', 'ok'], on: ['On', 'warn'], last: ['Stays On · Last Attack', 'mute'], none: ['Not Its Move', 'mute'] };
+    const head = !A.total ? C(`${A.wait} on Pokémon Not Yours Yet`, 'mute')
+      : `${C(`${A.off} of ${A.total} Off`, A.on ? 'acc' : 'ok')}${A.on ? C(`${A.on} Still On`, 'warn') : ''}${A.later ? C(`${A.later} Not Learned Yet`, 'mute') : ''}${A.last ? C(`${A.last} Must Stay On`, 'mute') : ''}${A.wait ? C(`${A.wait} Not Yours Yet`, 'mute') : ''}`;
+    const rowsH = A.mons.map((o) => row(`<b>${esc(nm(o.id))}</b>${!o.have ? ' · Not Yours Yet' : o.away ? ' · Away' : ''}`, o.moves.map((mv) => mv.st === 'wait' ? C(esc(mv.name), 'mute') : C(`${esc(mv.name)} · ${mv.st === 'later' ? `Lv ${mv.lv}` : W[mv.st]?.[0] || mv.st}`, mv.st === 'later' ? 'mute' : W[mv.st]?.[1] || 'mute')).join(''))).join('');
+    return `<div class="n5l">Axsiom's Moves</div>${row('Switched Off', head)}<details class="e5mv"><summary>Which Moves</summary>${rowsH}</details>`
+      + (tm && Date.now() - tm.at < 120_000 ? row('Last Tap', C(esc(tm.m), tm.bad ? 'warn' : 'ok')) : '')
+      + (A.on || A.undo ? `<div class="c5btns">${A.on ? `<button class="btn" data-act="ep-moves" data-off="1" ${d} data-say="Switch off Axsiom's moves">Switch Off (${A.on})</button>` : ''}${A.undo ? `<button class="btn" data-act="ep-moves" data-off="0" ${d} data-say="Give back Axsiom's moves">Give Back (${A.undo})</button>` : ''}</div>` : '');
   }
   // a tap, from the window, the main panel or Kinesis (sure = the phone already confirmed)
   function act(d, phone) {
@@ -18983,9 +19034,10 @@ const ElitePrep = (() => {
     host = document.createElement('div'); host.id = 'mega-eprep';
     const sh = host.attachShadow({ mode: 'open' });
     sh.innerHTML = `<style>${safe(() => UI.css(), '')}
-      .ep-win{position:fixed;right:12px;bottom:12px;z-index:2147483000;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:12px;padding:10px;box-shadow:0 6px 24px #000a;font:400 var(--t-m)/1.35 system-ui,sans-serif}
-      .ep-win[hidden]{display:none}.ep-top{display:flex;justify-content:flex-end;margin:0 0 6px}.ep-win .btn.sm.ep-in{width:auto;flex:none;margin:0}</style>
-      <div class="wrap th-night th-zg"><div class="ep-win" hidden><div class="ep-top"><button class="btn sm ep-in" data-act="ep-close">Close</button></div><div class="ep-body"></div></div></div>`;
+      .ep-win{position:fixed;right:0;top:0;bottom:0;z-index:2147483000;width:min(var(--ep-w,760px),100vw);overflow:auto;background:#0f1218;color:#eef1f6;border-left:1px solid #262c3a;padding:0 20px 20px;box-shadow:-8px 0 30px #0008;font:400 13px/1.4 Inter,system-ui,sans-serif;box-sizing:border-box}
+      .ep-win[hidden]{display:none}.ep-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:18px 0 12px;margin:0 0 4px;background:#0f1218;border-bottom:1px solid #1d2230}
+      .ep-top h1{margin:0;font:600 22px/1.1 'Space Grotesk',Inter,sans-serif;color:#eef1f6}.ep-top .e5sub{display:flex;gap:6px;flex-wrap:wrap;flex:1}.ep-win .btn.sm.ep-in{width:auto;flex:none;margin:0}</style>
+      <div class="wrap th-b"><div class="ep-win" hidden><div class="ep-top"><h1>Elite Prep</h1><div class="e5sub"></div><button class="btn sm ep-in" data-act="ep-close">Close</button></div><div class="ep-body"></div></div></div>`;
     rootEl = sh;
     sh.addEventListener('click', (e) => safe(() => UI.detTap(e, 'eprep')), true); // beta.111: sections you open stay open
     sh.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const a = t.dataset.act;
@@ -18999,6 +19051,7 @@ const ElitePrep = (() => {
     redraw = () => {
       const win = rootEl.querySelector('.ep-win'); win.hidden = !isOpen; if (!isOpen) return;
       const body = rootEl.querySelector('.ep-body'), y = win.scrollTop;
+      try { const pw = parseFloat(getComputedStyle(document.body).paddingRight) || 0; if (pw > 300) win.style.setProperty('--ep-w', pw + 'px'); const n = list.length, rd = list.reduce((s, b) => { const r = safe(() => rows(b), null) || []; return s + (r.length && r.every((y) => y.step === 'ready') ? 1 : 0); }, 0); rootEl.querySelector('.e5sub').innerHTML = `<span class="n5c acc">${n} Team${n === 1 ? '' : 's'}</span>${rd ? `<span class="n5c ok">${rd} Ready</span>` : ''}`; } catch (__e) { __h('eprep:head', __e); }
       try { body.innerHTML = Icons.swap(Casing.names(view(esc)).replace(/&#39;/g, "'")); } catch (e) { body.innerHTML = `<div class="warn">Elite Prep could not draw: ${esc(String(e?.message || e))}</div>`; }
       safe(() => UI.winDrawn(body, 'eprep'));
       win.scrollTop = y;
