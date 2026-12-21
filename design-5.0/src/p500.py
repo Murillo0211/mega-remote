@@ -310,3 +310,10 @@ m = mirror5c(m, rep)
 anchor = "{ const base = Views.dexDetail; Views.dexDetail = (id, esc) => { const h = base(id, esc), card = Mirror.shinyCard(id, esc), i = h.indexOf('<div class=\"card\"', h.indexOf('<div class=\"card\"') + 1); return i > 0 ? h.slice(0, i) + card + h.slice(i) : h + card; }; }\n"
 m = rep(m, anchor, anchor + open(D + 'dex5.js').read() + "\n")
 open(mega_out, 'w').write(m)
+# 27. Rank Up + Pokéblocks (Jimmy approved Pokédex/PC, Dec 21 1:31 AM PT; Rank Up next): src/rank5.js lays every card out again
+m = open(mega_out).read()
+anchor = "{ const gv = Views.gems; Views.gems = (esc) => { let g = ''; try { g = Geodes.card(esc); }"
+i = m.index(anchor); assert m.count(anchor) == 1
+j = m.index("\n", i) + 1
+m = m[:j] + open(D + 'rank5.js').read() + "\n" + m[j:]
+open(mega_out, 'w').write(m)
