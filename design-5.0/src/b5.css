@@ -348,3 +348,8 @@ R.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .r5card > label.chk input:disabled{opacity:.4}
 .r5card > .btn,.r5card > button.btn{display:inline-block;width:auto!important;margin:8px 8px 0 0!important}
 .r5card > .btns{display:flex;flex-wrap:wrap;gap:8px} .r5card > .btns .btn{width:auto!important;margin:8px 0 0!important}
+/* Helper > This Phone: switch row (same switch as Mega's settings) */
+.p5sw{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;margin:0;border:0;border-top:1px solid #222836;background:none;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.p5sw i{flex:none;width:34px;height:20px;border-radius:99px;background:#2a3142;position:relative}
+.p5sw i::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#98a2b3}
+.p5sw.on i{background:#1f5470} .p5sw.on i::after{left:17px;background:#58c4f0}

@@ -668,6 +668,11 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .r5card > label.chk input:disabled{opacity:.4}
 .r5card > .btn,.r5card > button.btn{display:inline-block;width:auto!important;margin:8px 8px 0 0!important}
 .r5card > .btns{display:flex;flex-wrap:wrap;gap:8px} .r5card > .btns .btn{width:auto!important;margin:8px 0 0!important}
+/* Helper > This Phone: switch row (same switch as Mega's settings) */
+.p5sw{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;margin:0;border:0;border-top:1px solid #222836;background:none;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.p5sw i{flex:none;width:34px;height:20px;border-radius:99px;background:#2a3142;position:relative}
+.p5sw i::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#98a2b3}
+.p5sw.on i{background:#1f5470} .p5sw.on i::after{left:17px;background:#58c4f0}
   /* ==== 5.0 Helper frame: group name on top, the group's tabs as chips, bottom bar Play / Collect / Pokémon / Setup ==== */
   html.th-b body{background:#0f1218;font-family:var(--font);padding:calc(env(safe-area-inset-top) + 4px) 14px calc(env(safe-area-inset-bottom) + 84px)}
   html.th-b header,html.th-b body.corner header{background:transparent;border:0;border-radius:0;padding:12px 2px 10px;flex-wrap:nowrap}
@@ -1186,14 +1191,13 @@ function vSet() {
   // 2.14.1: Mega's own Settings first, exactly as on the Mac (its Text Size buttons size this phone's text);
   // then what only the phone has: its alerts and its pairing
   return `${mvTab('engine')}
-  <div class="lbl" style="margin:16px 2px 6px">This phone</div>
+  <div class="lbl" style="margin:16px 2px 6px">This Phone</div>
   ${alertsCard()}
-    <div class="card"><h3>Screen Corner</h3><div>Keep the top-right corner clear (the iPhone's floating status pill covers it): the header, the tabs and the Game Mode bar leave room there.</div>
-    <div class="btns"><button class="btn ${cornerOn() ? 'gold' : ''}" data-x="corner">${cornerOn() ? 'On - tap to turn off' : 'Off - tap to turn on'}</button></div></div>
-    <div class="card"><h3>This Phone</h3><div>Paired with your Mac.${snap ? ` Mega ${esc(snap.ver)}.` : ''}</div>
+    <div class="card"><h3>Screen Corner <span class="n5c s5sum ${cornerOn() ? 'acc' : 'mute'}">${cornerOn() ? 'On' : 'Off'}</span></h3>
+    <button class="p5sw${cornerOn() ? ' on' : ''}" data-x="corner"><i></i><span>Keep the Top-Right Corner Clear</span></button></div>
+    <div class="card"><h3>This Phone <span class="n5c s5sum ok">Paired</span></h3><div class="n5r"><span class="k">Paired With</span><span class="v"><span class="n5c live">Your Mac</span></span></div>${snap ? `<div class="n5r"><span class="k">Mega</span><span class="v"><span class="n5c acc">${esc(snap.ver)}</span></span></div>` : ''}<div class="n5r"><span class="k">Pairing Saved In</span><span class="v"><span class="n5c warn">This Link · Keep Private</span></span></div>
     <div class="btns"><button class="btn" data-c="ping" data-l="Test the connection">Test the Connection</button><button class="btn" data-c="game.reload" data-l="Reload the game">⟳ Reload Game</button></div>
-    <button class="btn danger" data-x="unpair">Unpair This Phone</button>
-    <div class="dim" style="margin-top:8px">The pairing is saved in this page's link, so a bookmark or Share → Add to Home Screen made from here keeps working (make it from this page, not from an old link). Keep the link to yourself: it's the key to your Mega.</div></div>`;
+    <button class="btn danger" data-x="unpair">Unpair This Phone</button></div>`;
 }
 // ---- alerts on this phone straight from Mega Relay (Web Push - no ntfy) ----
 const push = { st: null, busy: false };
@@ -1211,11 +1215,11 @@ function alertsCard() {
   if (!RELAY) return '';
   if (!push.st) { setTimeout(refreshPush, 0); return `<div class="card"><h3>🔔 Alerts on This Phone</h3><div class="dim">Checking…</div></div>`; }
   const P = push.st;
-  return `<div class="card"><h3>🔔 Alerts on This Phone</h3>
-    ${!P.can ? `<div>${esc(P.why)}</div>`
-      : P.on ? `<div class="ok">● On - Mega's alerts come straight from your Mac (no ntfy, no daily limit).</div><div class="dim" style="margin-top:4px">${P.subs ?? '?'} phone${P.subs === 1 ? '' : 's'} getting alerts.</div><button class="btn" data-x="pushTest">Send a Test Alert</button><button class="btn" data-x="pushOff">Turn Off on This Phone</button>`
-      : P.perm === 'denied' ? `<div class="warn">Alerts are blocked for this app. iPhone: Settings → Notifications → Mega → Allow Notifications, then come back here.</div>`
-      : `<div>Get Mega's alerts (eggs ready, raids, problems, catches…) straight from your Mac - no ntfy and no daily limit. Which alerts you get is still set in Mega's Settings on the Mac.</div><button class="btn gold" data-x="pushOn" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning On…' : '🔔 Turn On Alerts'}</button>`}
+  return `<div class="card"><h3>Alerts on This Phone <span class="n5c s5sum ${P.on ? 'acc' : P.perm === 'denied' ? 'warn' : 'mute'}">${!P.can ? 'Not Here' : P.on ? 'On' : P.perm === 'denied' ? 'Blocked' : 'Off'}</span></h3>
+    ${!P.can ? `<div class="n5need"><span class="lbl">Needs</span><span class="s">${esc(P.why)}</span></div>`
+      : P.on ? `<div class="n5r"><span class="k">Sent From</span><span class="v"><span class="n5c live">Your Mac</span></span></div><div class="n5r"><span class="k">Phones Getting Alerts</span><span class="v"><span class="n5c acc">${P.subs ?? '?'}</span></span></div><div class="c5btns"><button class="btn" data-x="pushTest">Send a Test Alert</button><button class="btn" data-x="pushOff">Turn Off on This Phone</button></div>`
+      : P.perm === 'denied' ? `<div class="n5need"><span class="lbl">Fix</span><span class="s">iPhone Settings → Notifications → Mega → Allow</span></div>`
+      : `<div class="n5r"><span class="k">Sent From</span><span class="v"><span class="n5c live">Your Mac</span></span></div><div class="n5r"><span class="k">Which Alerts</span><span class="v"><span class="n5c mute">Phone Alerts card above</span></span></div><button class="btn gold" style="margin-top:8px" data-x="pushOn" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning On…' : '🔔 Turn On Alerts'}</button>`}
   </div>`;
 }
 async function pushOn() {

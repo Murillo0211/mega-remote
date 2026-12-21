@@ -317,3 +317,9 @@ i = m.index(anchor); assert m.count(anchor) == 1
 j = m.index("\n", i) + 1
 m = m[:j] + open(D + 'rank5.js').read() + "\n" + open(D + 'settings5.js').read() + "\n" + m[j:]
 open(mega_out, 'w').write(m)
+
+# 28. Settings > This Phone (Helper only): rows + chips, explainers gone (src/phone5.py)
+from phone5 import phone5
+h = open(hel_out).read()
+h = phone5(h, rep)
+open(hel_out, 'w').write(h)
