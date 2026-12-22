@@ -144,6 +144,22 @@
         return `<div class="n5r" data-act="task-open" data-k="${x.key}"><span class="k"><b>${esc(x.name)}</b>${sub ? ` <span class="mute">${esc(sub.length > 48 ? sub.slice(0, 46) + '…' : sub)}</span>` : ''}</span><span class="v">${x.state === 'ready' && !inQ ? chip('Not Queued', 'warn') : ''}${lab(x)}</span></div>`; }).join(''), { cls: 'n5wide' });
     });
 
+    // ---- 5.0.5 Friend Gifts: one gold button (Send), Open All, the daily switch ----
+    sf(() => {
+      const g = typeof Gifts !== 'undefined' ? Gifts.info() : null; if (!g) return;
+      const rs = sf(() => Dailies.resetAt(), 0);
+      const sendV = g.running === 'send' ? chip('Sending', 'live') : g.sent ? chip('Sent Today', 'ok') : g.can ? `<button class="btn gold sm" data-act="fg-send">Send Gifts to All</button>` : chip(g.loaded ? 'None to Send' : 'Signing In', 'mute');
+      const openV = g.running === 'open' ? chip('Opening', 'live') : g.waiting ? `<button class="btn sm" data-act="fg-open">Open All · ${g.waiting}</button>` : chip('None Waiting', 'mute');
+      const L = g.last || {}, when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : dayClock(t)), n = (k) => `${k} Friend${k === 1 ? '' : 's'}`;
+      const did = g.sent ? (L.sent ? `${n(L.sent)} · ${when(L.at)}` : '') : `${g.can} of ${n(g.friends)}`;
+      let b = row(`<b>Send</b> <span class="mute">${did}</span>`, sendV) + row(`<b>Received</b>${L.opened ? ` <span class="mute">Opened ${L.opened} · ${when(L.openAt)}</span>` : ''}`, openV);
+      if (L.items?.length) b += row('Last Gifts', `<span class="mute">${esc(L.items.slice(0, 4).join(' · '))}</span>`);
+      if (g.err && Date.now() - g.err.at < 3_600_000) b += row('Problem', `<span class="warn">${esc(words(g.err.what))}</span>`);
+      else if (g.auto && g.busy && (g.can || g.waiting)) b += row('Waiting', `<span class="mute">${esc(g.busy.replace(/^./, (c) => c.toUpperCase()))}</span>`);
+      b += `<button class="p5sw${g.auto ? ' on' : ''}" data-act="fg-auto"><i></i><span>Send + Open Every Day</span></button>`;
+      h += tile('Friend Gifts', b, { cls: 'n5wide', right: rs ? chip(`Resets ${clock(rs)}`, 'mute') : '' });
+    });
+
     // ---- lower grid ----
     const low = [];
     // Best Next Rewards
