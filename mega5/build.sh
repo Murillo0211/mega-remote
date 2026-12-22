@@ -4,7 +4,7 @@
 #   PIECES="look bundle" ./build.sh out          build only some pieces, to test one on its own
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); S=$H/src; OUT=${1:?out dir}; VER=${2:-5.0.0}; KB=${3:-$(date +%s)}
-PIECES=${PIECES:-"look bundle trades release squeeze"}
+PIECES=${PIECES:-"look bundle trades fixes release squeeze"}
 mkdir -p "$OUT/helper"; B=$H/base
 cp "$B/helper-4.0.19.html" "$OUT/helper/index.html"; cp "$B/mega-4.0.19.user.js" "$OUT/mega-alakazam.user.js"
 cp "$B/manifest.webmanifest" "$B/sw.js" "$OUT/helper/"; cp "$H/helper/icon-192.png" "$H/helper/icon-512.png" "$OUT/helper/"
@@ -13,6 +13,7 @@ for p in $PIECES; do case $p in
   look)    python3 "$S/p500.py" "$M" "$M.tmp" "$X" "$X.tmp" >/dev/null && mv "$M.tmp" "$M" && mv "$X.tmp" "$X" && echo "look ok" ;;
   bundle)  python3 "$S/p501.py" "$M" "$X" ;;
   trades)  python3 "$S/p502.py" "$M" "$X" ;;
+  fixes)   python3 "$S/p503.py" "$M" ;;
   release) python3 "$S/p509.py" "$M" "$OUT/helper" "$VER" "$KB" ;;
   squeeze) node "$S/s5.js" "$M" ;;
 esac; done
