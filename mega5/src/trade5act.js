@@ -28,6 +28,7 @@ const Trade5Act = (() => {
     const a = S().adv || {};
     if (a.league) return 'an Elite League fight is running';
     if (modal()) return 'a game window is open';
+    if (typeof Gifts !== 'undefined' && Gifts.info()?.running) return 'Friend Gifts is sending or opening';
     if (document.querySelector('#screen-trade.active')) return 'the Trades screen is already open';
     if (typeof GameMode !== 'undefined' && (() => { try { return GameMode.on(); } catch { return false; } })()) return 'Game Mode is on';
     if (E.get('Cloud')?.hold) return 'the game has trades on hold';

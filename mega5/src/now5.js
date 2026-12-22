@@ -155,7 +155,7 @@
       let b = row(`<b>Send</b> <span class="mute">${did}</span>`, sendV) + row(`<b>Received</b>${L.opened ? ` <span class="mute">Opened ${L.opened} · ${when(L.openAt)}</span>` : ''}`, openV);
       if (L.items?.length) b += row('Last Gifts', `<span class="mute">${esc(L.items.slice(0, 4).join(' · '))}</span>`);
       if (g.err && Date.now() - g.err.at < 3_600_000) b += row('Problem', `<span class="warn">${esc(words(g.err.what))}</span>`);
-      else if (g.auto && g.busy && (g.can || g.waiting)) b += row('Waiting', `<span class="mute">${esc(g.busy.replace(/^./, (c) => c.toUpperCase()))}</span>`);
+      else if (g.busy && (g.can || g.waiting)) b += row('Waiting', `<span class="mute">${esc(g.busy.replace(/^./, (c) => c.toUpperCase()))}</span>`);
       b += `<button class="p5sw${g.auto ? ' on' : ''}" data-act="fg-auto"><i></i><span>Send + Open Every Day</span></button>`;
       h += tile('Friend Gifts', b, { cls: 'n5wide', right: rs ? chip(`Resets ${clock(rs)}`, 'mute') : '' });
     });
