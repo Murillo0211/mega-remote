@@ -63,14 +63,17 @@ print('5.0.3 fixes ok')
 m = open(mega).read()
 m = rep(m, "const Recorder = (() => {", r"""const KoTally = (() => {
   const KEY = 'mega-kotally';
-  // the raid day: 3 PM Pacific to 3 PM Pacific (the game's daily reset; a Legendary Mega Raid lasts exactly one)
-  const dayOf = (t) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(t - 15 * 3_600_000)); } catch { return new Date(t - 15 * 3_600_000).toDateString(); } };
+  // the raid day = the game's day, Paris midnight (3 PM Pacific in winter; a Legendary Mega Raid lasts exactly one)
+  const dayOf = (t) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(t)); } catch { return new Date(t).toDateString(); } };
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
   const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (__e) { __h('kotally:save', __e); } };
   const fresh = (x) => x && x.day === dayOf(Date.now());
   // one scored fight (outcome 'ko' / 'wipe', scored by 5.0.3+: f.cap0 set); counted once (by time)
-  function add(f) {
+  async function add(f) {
     if (!f || f.cap0 == null || !(f.outcome === 'ko' || f.outcome === 'wipe') || dayOf(f.at) !== dayOf(Date.now())) return;
+    // first fight of the day (or since the update): start from the Recorder's scored fights first - put() already stored f,
+    // so the seed holds it and the f.at <= last check below skips it (UI Reviewer, 5.0.4 rev 2)
+    if (!fresh(load()[String(+f.foeId)])) { try { await seed(f.foeId, await Recorder.all(+f.foeId)); } catch (__e) { __h('kotally:seed', __e); } }
     const o = load(), k = String(+f.foeId); let x = o[k]; if (!fresh(x)) x = { day: dayOf(Date.now()), since: f.at, ko: 0, wipe: 0, last: 0 };
     if (f.at <= x.last) return; x[f.outcome]++; x.last = f.at; x.since = Math.min(x.since || f.at, f.at); o[k] = x; save(o);
   }
@@ -86,10 +89,12 @@ m = rep(m, "const Recorder = (() => {", r"""const KoTally = (() => {
 })();
 const Recorder = (() => {""")
 m = rep(m, "    try { await put(f); } catch (e) { console.warn('[Mega Alakazam] could not store fight', e); }",
-        "    try { await put(f); } catch (e) { console.warn('[Mega Alakazam] could not store fight', e); }\n    try { KoTally.add(f); } catch (__e) { __h('40-record:tally', __e); } // 5.0.4")
+        "    try { await put(f); } catch (e) { console.warn('[Mega Alakazam] could not store fight', e); }\n    try { await KoTally.add(f); } catch (__e) { __h('40-record:tally', __e); } // 5.0.4")
 # fightCalc: a Mega raid capture zone uses the game's count + the tally
 m = rep(m, "    const koRate = kos + wipes ? kos / (kos + wipes) : null;\n    // expected:",
-        """    let game = false, since = null;
+        """    // 5.0.4 rev 2 (UI Reviewer, game v0.6.292): mcap / chroma throw with he(w, !0, { prob: ELITE.CHROMA.CATCH }) - 1% a Ball, not the wild formula
+    if (a.zone && (a.zone.mcap || a.zone.chroma) && +(C.ELITE?.CHROMA?.CATCH) > 0) chance = +C.ELITE.CHROMA.CATCH;
+    let game = false, since = null;
     if (kind === 'elite' && mega && (a.zone?.mcap || a.zone?.chroma)) { // 5.0.4: the game's own KO count; wipes + rate from Mega's exact tally
       let t = null; try { t = KoTally.get(foe) || await KoTally.seed(foe, fights); } catch (__e) { __h('80-remote:tally', __e); }
       game = true; kos = tries; wipes = t ? t.wipe : 0; since = t?.since || null;
@@ -97,12 +102,13 @@ m = rep(m, "    const koRate = kos + wipes ? kos / (kos + wipes) : null;\n    //
     }
     const koRate = game ? (tallyKo + wipes ? tallyKo / (tallyKo + wipes) : null) : kos + wipes ? kos / (kos + wipes) : null;
     // expected:""")
-m = rep(m, "    return { k: kind, mega, foe, kos, wipes, rate: koRate,", "    return { k: kind, mega, game, since, tallyKo: game ? tallyKo : null, foe, kos, wipes, rate: koRate,")
+m = rep(m, "    return { k: kind, mega, foe, kos, wipes, rate: koRate,", "    return { k: kind, mega, game, since, tallyKo: game ? tallyKo : null, stage: game ? (a.zone?.mcap ? 'Capture' : 'Shiny Capture') : null, foe, kos, wipes, rate: koRate,")
 m = rep(m, "fights: kos + wipes };\n  }\n  function fightNow() {", "fights: game ? tallyKo + wipes : kos + wipes };\n  }\n  function fightNow() {")
 # fight card labels
 m = rep(m, """<div class="dim">KOs today</div>""", """<div class="dim">${f.game ? 'KOs · Game Count' : 'KOs today'}</div>""")
 m = rep(m, """<div class="dim">wipes</div>""", """<div class="dim">${f.game ? (f.since ? `Wipes · Since ${new Date(f.since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Wipes · No Fights Scored Yet') : 'wipes'}</div>""")
 m = rep(m, """<div class="dim">KO rate</div>""", """<div class="dim">${f.game ? (f.since ? `KO Rate · ${f.tallyKo} of ${f.tallyKo + f.wipes} Since ${new Date(f.since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'KO Rate') : 'KO rate'}</div>""")
+m = rep(m, "${row('Catch chance per KO', pct(f.chance))}", "${row(f.stage ? `Catch Chance per Ball · ${f.stage} (Game Rule)` : 'Catch chance per KO', pct(f.chance))}")
 m = rep(m, "${f.pity ? row('Tries toward the guarantee', `${f.tries} of ${f.pity}`) : row('Capture tries so far', f.tries)}",
         "${f.pity ? row('Tries toward the guarantee', `${f.tries} of ${f.pity}`) : f.game ? '' : row('Capture tries so far', f.tries)}")
 open(mega, 'w').write(m)

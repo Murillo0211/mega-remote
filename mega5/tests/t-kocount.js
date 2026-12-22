@@ -3,7 +3,7 @@
 const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: process.env.GAME }); await sleep(10000);
   const r = await B.mac.evaluate(async () => { const M = window.__MEGA, S = M.Engine.get('Game').S, FOE = 73801;
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(Date.now() - 15 * 3_600_000));
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
     const since = Date.now() - 30 * 60_000;
     localStorage.setItem('mega-kotally', JSON.stringify({ [FOE]: { day, since, ko: 37, wipe: 9, last: Date.now() - 60_000 } }));
     S.elite = S.elite || {}; S.elite[FOE] = { ...(S.elite[FOE] || {}), mc: { tries: 211 } };
@@ -13,5 +13,5 @@ const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => 
     finally { clearInterval(iv); S.adv.zone = z0; S.adv.battle = b0; }
     return { txt, since: new Date(since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }; });
   console.log(JSON.stringify(r));
-  const ok = /211\s*KOs · Game Count/.test(r.txt) && new RegExp('9\\s*Wipes · Since ' + r.since.replace(/\s/g, '\\s')).test(r.txt) && /80%\s*KO Rate · 37 of 46 Since/.test(r.txt) && !/Capture tries so far/.test(r.txt);
+  const ok = /211\s*KOs · Game Count/.test(r.txt) && new RegExp('9\\s*Wipes · Since ' + r.since.replace(/\s/g, '\\s')).test(r.txt) && /80%\s*KO Rate · 37 of 46 Since/.test(r.txt) && !/Capture tries so far/.test(r.txt) && /Catch Chance per Ball · Capture \(Game Rule\)\s*1%/.test(r.txt);
   console.log(ok ? 'PASS game KO count + tally since first scored fight' : 'FAIL'); console.log('errors', JSON.stringify(B.errors).slice(0, 400)); await B.stop(); process.exit(ok ? 0 : 1); })().catch((e) => { console.error(e); process.exit(1); });
