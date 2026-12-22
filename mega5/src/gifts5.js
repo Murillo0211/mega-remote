@@ -45,7 +45,7 @@ const Gifts = (() => {
     } catch (e) { return fail('send failed: ' + String(e?.message || e).slice(0, 60)); } finally { running = ''; }
   }
   // an answer after Mega gave up still opens the game's gift window: close that one too
-  async function lateClose() { for (let i = 0; i < 600; i++) { await sleep(1000); const d = document.querySelector('.modal.gift-dlg'); if (d) { await sleep(2500); if (d.isConnected) d.querySelector('.modal-actions button')?.click(); return; } } }
+  async function lateClose() { for (const t0 = Date.now(); Date.now() - t0 < 600000;) { await sleep(1000); const d = document.querySelector('.modal.gift-dlg'); if (d) { await sleep(2500); if (d.isConnected) d.querySelector('.modal-actions button')?.click(); return; } } }
   // close: the game's gift window waits for its button - Mega presses it when nobody is at the Mac (auto / a phone press)
   async function open(why, close = true) {
     const G = FG(); if (!G?.openAll) return 'not in this game version';
@@ -53,7 +53,7 @@ const Gifts = (() => {
     running = 'open';
     try {
       let res = null, done = false, bad = null; const p = G.openAll().then((r) => { res = r; done = true; }, (e) => { bad = e || 'error'; done = true; });
-      let dlg = null; for (let i = 0; i < 360 && !dlg && !done; i++) { await sleep(250); dlg = document.querySelector('.modal.gift-dlg'); }
+      let dlg = null; for (const t0 = Date.now(); Date.now() - t0 < 90000 && !dlg && !done;) { await sleep(250); dlg = document.querySelector('.modal.gift-dlg'); }
       const items = dlg ? [...dlg.querySelectorAll('.fg-it')].map((x) => (x.textContent || '').replace(/\s+/g, ' ').replace(/\s*×/, ' ×').trim()).filter(Boolean) : [];
       const eggs = dlg ? [...dlg.querySelectorAll('.fg-egg')].map((x) => (x.textContent || '').replace(/\s+/g, ' ').trim()) : [];
       if (dlg && close) { await sleep(2500); const b = dlg.isConnected && dlg.querySelector('.modal-actions button'); if (b) b.click(); }
