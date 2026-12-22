@@ -55,7 +55,7 @@
     else if (a.raid || a.event?.raid) where = esc(sf(() => RaidCount.label(a.event), 'Raid'));
     else if (a.chapter != null) where = `${esc(sf(() => Casing.names(ST.CHAPTERS[a.chapter].name), 'Chapter ' + a.chapter))} · Stop ${(+a.node || 0) + 1} of ${(a.nodes || []).length || '?'}`;
     const foes = (a.battle?.enemies || []).filter((e) => e && e.id != null);
-    let work = '', team = '';
+    let work = '', team = '', teamTitle = '', teamRight = null;
     if (scrGoal) {
       const L = live(scrGoal);
       let p = sf(() => GoalTypes[scrGoal.type]?.progress?.(scrGoal), null);
@@ -78,10 +78,31 @@
         team = carriers.map((m) => `<div class="n5r"><span class="k">${mon(m)}</span><span class="v">${chip('Carrier', 'acc')}</span></div>`).join('')
           + R.map((r) => `<div class="n5r n5tr"><span class="k">${mon(r)}</span>${bar(r.pct)}<span class="v mute">${r.eta == null ? '' : r.eta <= 0 ? '✓' : esc(GoalTypes.etaText(r.eta).replace(/^~/, ''))}</span></div>`).join('');
       }
+      // 5.0.3 (Jimmy 2026-12-21, Mega Latias raid: "the team displayed isn't the team, the KO rate isn't being recorded"):
+      // a fight shows the team the game really uses (the battle's allies, else the task's zone team from teamInfo),
+      // the Boss with HP, and the engine's win % (real KOs: the fight card below, Mirror.fightCard)
+      if (!lvTask) {
+        const T = L.team || null, bt = a.battle || {}, inFight = foes.length > 0 && (bt.allies || []).filter(Boolean).length > 0;
+        const uids = inFight ? bt.allies.filter(Boolean) : (T?.uids || []);
+        const zoneTask = ['elite', 'legend', 'wboss', 'mraid', 'roam'].includes(scrGoal.type);
+        if ((zoneTask || a.zone) && (inFight || uids.length)) {
+          const hp = (m) => { const mx = +E.read('Game.maxHp', 0, m) || 0, c = +E.read('Game.curHp', 0, m) || 0; return mx ? Math.max(0, Math.min(1, c / mx)) : null; };
+          const hpRow = (m, cls = '') => { const f = inFight ? hp(m) : null; return `<div class="n5r n5tr${cls}"><span class="k">${mon(m)}</span>${f == null ? '' : bar(f, f > 0.5 ? 'ok' : f > 0.2 ? 'warn' : 'bad') + `<span class="v mute">${Math.round(f * 100)}%</span>`}</div>`; };
+          const mine = uids.map((u) => (typeof u === 'string' ? E.read('Game.getMon', null, u) : u)).filter(Boolean);
+          let x = '';
+          if (inFight) x += `<div class="n5l">${foes.length > 1 ? 'Opponents' : 'Boss'}</div>` + foes.map((e) => hpRow(e)).join('') + `<div class="n5l">Team</div>`;
+          x += mine.map((m) => hpRow(m)).join('');
+          // the engine's win % for the step being fought: teamInfo's, else (a Mega raid's capture has no tier field) the Elite task's own sim key
+          let win = T?.win ?? null, stepTxt = a.zone?.tier ? `Tier ${['', 'I', 'II', 'III', 'IV', 'V'][+a.zone.tier] || a.zone.tier}` : '';
+          if (win == null && scrGoal.type === 'elite') { const k = sf(() => GoalTypes.elite.simKey(scrGoal), null), r = k && sf(() => EliteSim.get(k.key), null); if (r?.engine && typeof r.ko === 'number') { win = r.ko; stepTxt = k.next === 7 ? 'Catch' : k.next === 6 ? 'Shiny Catch' : `Tier ${['', 'I', 'II', 'III', 'IV', 'V'][k.next] || k.next}`; } }
+          if (win != null) x += `<div class="n5r"><span class="k">Engine Win %${stepTxt ? ' · ' + stepTxt : ''}</span><span class="v">${chip(`${Math.round(win * 100)}%`, win >= 0.6 ? 'ok' : win >= 0.3 ? 'warn' : 'bad')}</span></div>`;
+          team = x; teamTitle = `Fight Team · ${mine.length}`; teamRight = '';
+        }
+      }
     } else work = `<div class="n5big">${Plan.running ? 'Idle' : 'Paused'}</div>${where ? `<div class="mute n5sub">${where}</div>` : ''}`;
     if (!team) { const T = (S.team || []).map((u) => E.read('Game.getMon', null, u)).filter(Boolean); team = T.map((m) => `<div class="n5r"><span class="k">${mon(m)}</span><span class="v">${S.buddy?.uid === m.uid ? chip('Buddy') : ''}</span></div>`).join(''); }
     const st = Plan.running ? chip('Running', 'live') : chip('Paused', 'warn');
-    h += `<div class="n5g">${tile('Working On', work, { right: st })}${tile(`Team · ${(S.team || []).length}`, team || '<div class="mute">Empty</div>', { right: '<button class="btn sm" data-act="team-edit">Change</button>' })}</div>`;
+    h += `<div class="n5g">${tile('Working On', work, { right: st })}${tile(teamTitle || `Team · ${(S.team || []).length}`, team || '<div class="mute">Empty</div>', { right: teamRight ?? '<button class="btn sm" data-act="team-edit">Change</button>' })}</div>`;
     { const mf = sf(() => Mirror.fightCard(esc), ''); if (mf) h += mf; }
 
     // ---- Queue + Raid ----
