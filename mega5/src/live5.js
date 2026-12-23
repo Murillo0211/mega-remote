@@ -26,8 +26,8 @@ const LiveScreen = (() => {
     return [...opts].some((o) => o && (exact ? o === w : soft(o) === soft(w)));
   }
   /* game v0.6.311: every button that spends (money, coins, Tower points, Shards, gems, candies, Pokéblocks, stones, plates) */
-  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],[data-noel],.cs-start,.cs-lever,.cs-auto,.cs-reels,.cs-mult-buy,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give,.pen-res';
-  const SPEND_SAY = /₽|\b(buy|purchase|fuse|reroll|unlock|spin|feed|spend|exchange|evolve|rank up|rank [ivx\d]+|give|offer|trade|put (up|on) (for )?sale)\b|^(×|x)?\s*\d+\s*(gems?|coins?|shards?|points?)$|acheter|fusionner|relancer|débloquer|lancer|donner|échanger|évoluer|vendre/i;
+  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],.sell,.cs-start,.cs-lever,.cs-auto,.cs-reels,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give';
+  const SPEND_SAY = /₽|\b(buy|sell|purchase|fuse|reroll|unlock|spin|feed|spend|exchange|evolve|rank up|rank [ivx\d]+|give|offer|trade|put (up|on) (for )?sale)\b|^(×|x)?\s*\d+\s*(gems?|coins?|shards?|points?)$|acheter|fusionner|relancer|débloquer|lancer|donner|échanger|évoluer|vendre/i;
   const COSTS = /₽|\b(gems?|cand(y|ies)|coins?|shards?|points?|stones?|plates?|pokéblocks?|tickets?|cost|spend)\b|gemmes?|bonbons?|jetons?|éclats?|plaques?|pierres?|pokéblocs?/i;
   function spends(el) {
     const b = box(el); if (b.closest('.bag-cell[data-k]')) return false; /* using a berry is free (Jimmy, Dec 19) */

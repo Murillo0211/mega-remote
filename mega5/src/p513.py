@@ -31,7 +31,7 @@ m = rep(m, "return p.then((r) => { Log.add(`Trades: ${r}`);", "return p.then((r)
 m = rep(m, "    return X.need.map((r) => { const m = r.sh[0], inC", "    const kept = keptMons(); // 5.0.10: Elite Prep members and Trainee Override picks stay out\n    return X.need.map((r) => { const m = r.sh.find((x) => !kept.has(x.uid)) || r.sh[0], inC")
 m = rep(m, "inC ? '' : team.has(m.uid) ? 'in your team'", "inC ? '' : kept.has(m.uid) ? kept.get(m.uid) : team.has(m.uid) ? 'in your team'")
 m = rep(m, "SheetMaker, SheetBreed,", "SheetMaker, SheetBreed, GuideTrades,")
-CSS = ".c5fold{margin-top:8px}"; NEW = ".g5row{align-items:center} .g5 select.g5sel{flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:26px!important;min-height:0!important;margin:0!important;padding:0 24px 0 9px!important;font-size:12px!important;line-height:24px!important;border-radius:13px} .g5 .t5act .n5c{flex:none} .g5ev{margin-top:10px} .g5ev .n5l{margin:0 0 5px} .g5 .n5c{white-space:normal} .g5w{width:auto;margin:0;flex:none} "
+CSS = ".c5fold{margin-top:8px}"; NEW = ".g5row{align-items:center} .g5 select.g5sel{flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:26px!important;min-height:0!important;margin:0!important;padding:4px 24px 4px 9px!important;font-size:12px!important;line-height:16px!important;border-radius:13px} .g5 .n5r{flex-wrap:wrap} .g5 .n5r .k{flex:none} .g5 .t5act .n5c{flex:none} .g5ev{margin-top:10px} .g5ev .n5l{margin:0 0 5px} .g5 .n5c{white-space:normal} .g5w{width:auto;margin:0;flex:none} "
 m = rep(m, CSS, NEW + CSS)
 if h.count(CSS): h = rep(h, CSS, NEW + CSS)
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p513 daily ok')

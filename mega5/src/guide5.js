@@ -122,12 +122,12 @@ const GuideTrades = (() => {
     for (const x of P.today) { const g = x.g, okM = wallet(g.m) >= g.fee, lab = (y) => `${nm(y.g.m.id)} ✨ Lv ${y.g.m.level} · ${pct(y.c.p)}`, keep = chip(g.grade ? 'Last Copy' : `Spare ×${g.spare}`, g.grade ? 'warn' : 'ok');
       const give = x.o || x.opts.length < 2 ? chip(`Give ${nm(g.m.id)} ✨ Lv ${g.m.level}`) + keep : `<select class="sel g5sel" data-act="tr5-gg" data-k="${x.s.id}">${x.opts.map((y) => `<option value="${esc(y.g.m.uid)}"${y.g.m.uid === g.m.uid ? ' selected' : ''}>Give ${lab(y)}</option>`).join('')}</select>${keep}`;
       const odds = x.o ? chip('On the Board Now', 'live') : chip(`${pct(x.c.p)} Taken${x.c.mid ? ` · ~${x.c.mid} min` : ''}`, x.c.dem === 3 ? 'ok' : 'acc');
-      const btn = x.o ? `<button class="btn sm${okM ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="1" data-fee="${g.fee}" data-ask="${esc(`Trade your ${askOf(x)} Lv ${x.o.give_lv}? Fee ${money(g.fee)}.`)}"${okM ? '' : ' disabled'}>Trade</button>`
-        : `<button class="btn sm" data-act="tr5-post" data-want="${x.s.id}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="1" data-sh="1" data-fee="${g.fee}" data-ask="${esc(`Post an offer: your ${askOf(x)}? Fee ${money(g.fee)}.${g.grade ? ` It is your last shiny ${clean(g.m.id)}.` : ''}`)}"${okM && P.slots ? '' : ' disabled'}>Post</button>`;
+      const btn = x.o ? `<button class="btn sm${okM ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="${g.grade ? 'last' : 'spare'}" data-fee="${g.fee}" data-ask="${esc(`Trade your ${askOf(x)} Lv ${x.o.give_lv}? Fee ${money(g.fee)}.`)}"${okM ? '' : ' disabled'}>Trade</button>`
+        : `<button class="btn sm" data-act="tr5-post" data-want="${x.s.id}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="${g.grade ? 'last' : 'spare'}" data-sh="1" data-fee="${g.fee}" data-ask="${esc(`Post an offer: your ${askOf(x)}? Fee ${money(g.fee)}.${g.grade ? ` It is your last shiny ${clean(g.m.id)}.` : ''}`)}"${okM && P.slots ? '' : ' disabled'}>Post</button>`;
       rows.push(`<div class="t5mon tr5row g5row">${sp(x.s.id)}<div class="t5mb"><div class="t5mt"><b>${nm(x.s.id)} ✨</b>${chip(TS[x.s.t], x.s.t === 2 ? 'gold' : x.s.t === 1 ? 'acc' : '')}${goal(x, x.s.id)}${forOf(x)}</div><div class="t5mt tr5sub">${give}${odds}${chip(`Fee ${money(g.fee)}`, okM ? 'mute' : 'warn')}</div></div>${btn}</div>`); }
     b += rows.slice(0, 3).join('');
     if (!P.today.length) b += `<div class="n5r"><span class="k">Today</span><span class="v">${chip(!P.needs ? 'Nothing Missing' : !P.left.some(Boolean) ? "Today's Trades Used" : !P.wait.length ? 'Nothing Left to Ask For' : 'No Spare Shiny to Give', P.needs && P.wait.length ? 'warn' : 'ok')}</span></div>`;
-    if (can.length > 1) { const list = can.map((x) => ({ want: x.s.id, uid: x.g.m.uid, cp: CopyId.sig(x.g.m), gt: 1, sh: 1, fee: x.g.fee }));
+    if (can.length > 1) { const list = can.map((x) => ({ want: x.s.id, uid: x.g.m.uid, cp: CopyId.sig(x.g.m), gt: x.g.grade ? 'last' : 'spare', sh: 1, fee: x.g.fee }));
       b += `<div class="t5act"><button class="btn gold" data-act="tr5-postall" data-list="${esc(JSON.stringify(list))}" data-ask="${esc(`Post ${can.length} offers?\n\n${can.map((x) => `Your ${askOf(x)} · ${money(x.g.fee)}${x.g.grade ? ' · last copy' : ''}`).join('\n')}\n\nFees in all: ${money(can.reduce((n, x) => n + x.g.fee, 0))}.`)}">Post ${can.length === post.length ? 'All' : 'the First'} ${can.length}</button>${chip('Not Taken in 3 h · Shiny and Fee Come Back', 'mute')}</div>`; }
     if (rows.length > 3) b += `<details class="c5fold" data-k="g5more"><summary class="n5l">Later Today · ${rows.length - 3}</summary>${rows.slice(3).join('')}</details>`;
     const row = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v t5chips">${v}</span></div>`;
@@ -156,5 +156,12 @@ const GuideTrades = (() => {
     sf(() => Notify.send('ready', `Guide Trades: ${P.today.length} Today`, `${P.today.slice(0, 4).map((x) => `${clean(x.s.id)} ✨ for ${clean(x.g.m.id)} ✨`).join(' · ')}. Open Trades to post them.`));
   }
   setInterval(() => sf(tell), 5 * 60_000);
-  return { plan, tile, chance, gives, spare: (uid) => gives(SheetBreed.needs()).some((g) => g.m.uid === uid), swapWish, tell, choose(want, uid) { pick[+want] = uid; memo = null; }, clear() { memo = null; } };
+  return { plan, tile, chance, gives, 
+    // is this still the trade the card showed: that shiny still free to give, not his last copy unless the card said so, and the one asked for still missing
+    old(uid, want, said) {
+      SheetBreed.clear(); memo = null; const P = plan(), g = P.gives.find((x) => x.m.uid === uid), nm = (id) => clean(id);
+      if (!g) return 'that shiny is not spare any more'; if (said === 'spare' && g.grade) return `it is your last shiny ${nm(g.m.id)} now`;
+      if (![...P.today, ...P.wait].some((r) => r.stages.some((s) => s.id === +want))) return `you already have ${nm(want)} ✨, or it is on offer`; return '';
+    },
+    swapWish, tell, choose(want, uid) { pick[+want] = uid; memo = null; }, clear() { memo = null; } };
 })();

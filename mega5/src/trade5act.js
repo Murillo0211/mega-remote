@@ -66,18 +66,17 @@ const Trade5Act = (() => {
     return '';
   }
   // the copy the card showed (same form, shiny and rank; it may have levelled up since) and free to go; '' = fine. Run on the tap and again right before the game's list is pressed
-  function wrong({ uid, cp, gt }) {
+  function wrong({ uid, cp, gt, want }) {
     const why = CopyId.changed(uid, cp); if (why) return why.replace(' · Nothing Spent', '');
     const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'that Pokémon is not in your PC any more';
     const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;
     const l = lookalike(m); if (l) return `another ${nm(m.id)} Lv ${m.level} looks the same in the game's list, and that one ${l}`;
-    if (gt) { GuideTrades.clear(); SheetBreed.clear(); if (!GuideTrades.spare(uid)) return `your ${nm(m.id)} is not spare any more`; }
-    return '';
+    return gt ? GuideTrades.old(uid, want, gt) : '';
   }
   const feeIn = (t) => +((t.match(/Trade fee\s*([\d,]+)\s*₽/i) || [])[1] || '').replace(/,/g, '');
   async function accept({ oid, uid, fee, cp, gt }) {
-    const bad = wrong({ uid, cp, gt }); if (bad) return `not traded - ${bad}`;
     const o = (Trade5.board().list || []).find((x) => x.id === oid); if (!o) return 'not traded - the offer is gone';
+    const bad = wrong({ uid, cp, gt, want: o.give_id }); if (bad) return `not traded - ${bad}`;
     const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'not traded - that Pokémon is not in your PC any more';
     if (S().tradeIn) return 'not traded - a trade is already waiting in the game';
     const f = Trade5.fee(m); if (f !== +fee) return `not traded - the fee is now ₽${money(f)}, not ₽${money(fee)}`;
@@ -113,7 +112,7 @@ const Trade5Act = (() => {
     });
   }
   async function post({ want, uid, sh, fee, cp, gt }) {
-    const bad = wrong({ uid, cp, gt }); if (bad) return `not posted - ${bad}`;
+    const bad = wrong({ uid, cp, gt, want }); if (bad) return `not posted - ${bad}`;
     const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'not posted - that Pokémon is not in your PC any more';
     if ((S().worldOuts || []).length >= 3) return 'not posted - you already have 3 offers out';
     const f = Trade5.fee(m); if (f !== +fee) return `not posted - the fee is now ₽${money(f)}, not ₽${money(fee)}`;
