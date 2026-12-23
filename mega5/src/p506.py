@@ -1,4 +1,4 @@
-# Mega 5.0.6 (Jimmy, Dec 22 3:29 PM PT: "on this screen [Elite Prep team cards], i want the ability to add them to the trainee
+# Mega 5.0.7 (Jimmy, Dec 22 3:29 PM PT: "on this screen [Elite Prep team cards], i want the ability to add them to the trainee
 # override list. also, on the Now screen, when it announced the new legendary mega raid, when i click Pick Team, I want it to
 # already open up with the announced pokemon's sheet"):
 #  1. Elite Prep: "Add to Trainee Override" on every owned member that still levels or waits for a Rank Up. A free slot is used
@@ -16,7 +16,7 @@ def rep(s, a, b, n=1):
     return s.replace(a, b)
 m = open(mega).read()
 # --- 1. Trainee Override from Elite Prep
-m = rep(m, "  return { slots, locks, lock, active, set, front, choices, find, card, miss, typed, N };\n", """  // 5.0.6: put one Pokemon in the list. at = the slot to replace; without it the first free slot. 'pick' = say which one goes first
+m = rep(m, "  return { slots, locks, lock, active, set, front, choices, find, card, miss, typed, N };\n", """  // 5.0.7: put one Pokemon in the list. at = the slot to replace; without it the first free slot. 'pick' = say which one goes first
   const spc = (u) => { const m = u != null && mon(u); if (!m) return null; try { return Sim.species(m); } catch { return m.id; } };
   const twin = (u) => { const s = spc(u); return s == null ? -1 : slots().findIndex((x) => x != null && x !== u && spc(x) === s); };
   function put(u, at) {
@@ -32,7 +32,7 @@ m = rep(m, "  return { slots, locks, lock, active, set, front, choices, find, ca
   return { slots, locks, lock, active, set, front, choices, find, card, miss, typed, N, put, twin, mon };
 """)
 m = rep(m, "if (ovr.includes(m.uid)) chips.push(C('Your Pick', 'acc')); ", "")
-m = rep(m, "        if (sat.has(y)) chips.push(C('Mega Stone · Sits Out (One Mega a Team)', 'warn'));\n", """        // 5.0.6: Trainee Override from the card
+m = rep(m, "        if (sat.has(y)) chips.push(C('Mega Stone · Sits Out (One Mega a Team)', 'warn'));\n", """        // 5.0.7: Trainee Override from the card
         let pinBtn = '', pinBox = '';
         if (m && (y.step === 'level' || y.step === 'rank')) {
           const sl = safe(() => TraineePins.slots(), []) || [], at = sl.indexOf(m.uid), pk = `pin|${rk}`;
@@ -52,7 +52,7 @@ m = rep(m, "        if (sat.has(y)) chips.push(C('Mega Stone · Sits Out (One Me
 m = rep(m, """</div></div>${btn ? `<div class="r5a">${btn}</div>` : ''}</div>`;
         if (isOpen && m && y.step === 'rank')""", """</div></div>${btn || pinBtn ? `<div class="r5a">${btn}${pinBtn}</div>` : ''}${pinBox}</div>`;
         if (isOpen && m && y.step === 'rank')""")
-m = rep(m, "    if (a === 'ep-open') { open[d.k]", """    if (a === 'ep-pin') { // 5.0.6: add to Trainee Override; a slot only if it still holds the Pokemon shown on the button
+m = rep(m, "    if (a === 'ep-open') { open[d.k]", """    if (a === 'ep-pin') { // 5.0.7: add to Trainee Override; a slot only if it still holds the Pokemon shown on the button
       const i = d.i == null || d.i === '' ? null : +d.i; if (i != null && String(TraineePins.slots()[i] ?? '') !== String(d.old ?? '')) { redraw(); return 'ok'; }
       const r = TraineePins.put(d.uid, i); if (r === 'ok' && d.k) delete open[d.k]; if (r !== 'ok' && r !== 'pick') Log.add('Trainee Override: not added · ' + r); redraw(); return 'ok'; }
     if (a === 'ep-open') { open[d.k]""")
@@ -60,7 +60,7 @@ m = rep(m, ".e5grid .r5n .rkn{margin-left:2px}", ".e5pin{flex:1 1 100%;margin-to
 # --- 2. Pick Team opens the announced boss's sheet
 m = rep(m, """'<button class="btn sm" data-act="tab" data-tab="legends">Pick Team</button>'""", """`<button class="btn sm" data-act="rg-sheet" data-boss="${+x.boss}" data-say="${boss} sheet">Pick Team</button>`""")
 m = rep(m, """that team becomes your plan here, in Elite Prep and in Sim › Legendary Mega Raid.</div><button class="btn" data-act="tab" data-tab="legends\"""", """that team becomes your plan here, in Elite Prep and in Sim › Legendary Mega Raid.</div><button class="btn" data-act="rg-sheet" data-boss="${+x.boss}\"""")
-m = rep(m, "    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); }\n", """    if (act === 'rg-sheet') { // 5.0.6: this raid boss's Elite Team Sheet (without a sheet: Sim > Legendary Mega Raid, never another Pokemon's sheet)
+m = rep(m, "    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); }\n", """    if (act === 'rg-sheet') { // 5.0.7: this raid boss's Elite Team Sheet (without a sheet: Sim > Legendary Mega Raid, never another Pokemon's sheet)
       const k = String(+t.dataset.boss), has = eliteSheetKeys().includes(k);
       if (has) { ES_OPEN = ''; try { localStorage.setItem('mega-es-pick', k); } catch (__e) { __h('60-ui:rgs', __e); } prefs.sub = { ...(prefs.sub || {}), legends: 'el' }; }
       legUi.mode = prefs.simMode = has ? 'elite' : 'lmraid'; goTab('legends'); savePrefs(); render(); if (!phoneSwap) root?.querySelector('.body')?.scrollTo?.(0, 0); return; }

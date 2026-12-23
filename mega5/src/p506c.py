@@ -32,7 +32,8 @@ const CopyId = (() => {
   const twins = (id, L) => L.filter((m) => +m.id !== +id && fam(m.id) === fam(id)); // the same Pokémon with its Mega Stone on, or off
   const plain = (id) => { const n = D()[+id]?.name || D()[baseOf(id)]?.name || '#' + id; try { return Casing.names(n) || n; } catch { return n; } };
   const kind = (id) => (isMega(id) ? (/^primal/i.test(plain(id)) ? 'Primal' : 'Mega') : 'Regular');
-  const name = (m) => `${!isMega(m.id) && hasMega(m.id) ? 'Regular ' : ''}${plain(m.id)}${m.shiny ? ' ✨' : ''}`;
+  const who = (id) => `${!isMega(id) && hasMega(id) ? 'Regular ' : ''}${plain(id)}`;
+  const name = (m) => `${who(m.id)}${m.shiny ? ' ✨' : ''}`;
   const full = (m) => `${name(m)} (${+m.rank ? 'Rank ' + (ROMN[+m.rank] || m.rank) : 'unranked'}, Lv ${+m.level || 0})`;
   const sig = (m) => `cp:${+m.id}.${m.shiny ? 1 : 0}.${+m.rank || 0}.${+m.level || 0}`;
   // '' = still the copy the card showed; else why it stops. lv: the level must match too (a Rank Up; for food it only climbs)
@@ -46,7 +47,7 @@ const CopyId = (() => {
   };
   const stopped = (uid) => (stop && stop.uid === uid && Date.now() - stop.at < 120_000 ? stop.why : '');
   const last = (ms) => (stop && Date.now() - stop.at < ms ? stop.why : '');
-  return { isMega, hasMega, exact, twins, kind, name, full, sig, changed, stopped, last };
+  return { isMega, hasMega, exact, twins, kind, who, name, full, sig, changed, stopped, last };
 })();
 function awayTxt(uid) {
 """)
@@ -95,6 +96,18 @@ m = rep(m, ": '<span class=\"dim\">Not owned</span>'} · ${shinyTxt}</div>", ": 
 m = rep(m, "// own a shiny one. A Mega counts the Pokémon it Mega Evolves from (Mega Sableye -> your Sableye); forms by their own name.\n", "// own a shiny one. Every form by its own name (5.0.6: Mega Sableye is only your Mega Sableye).\n")
 m = rep(m, "const have = (x) => box.some((m) => (+m.id === +x.id || bOf(m.id) === bOf(x.id)) && (x.normalLegend", "const have = (x) => box.some((m) => +m.id === +x.id && (x.normalLegend")
 m = rep(m, "ownsSp = (id) => mine.some((m) => baseOf(m.id) === baseOf(id));", "ownsSp = (id) => mine.some((m) => +m.id === +id);")
+
+# Jimmy, Dec 22 3:51 PM PT (Mega Blastoise): "almost displaying the stats of the highest rank, even if that particular choice isn't
+# actually that rank". True in Tier Lists: "Yours" was the best copy of all, Rank Up used the best shiny one (or the menu's pick).
+m = rep(m, "${best ? `<span class=\"dim\">Yours: ${RKT(esc(cp(best)))}${best.shiny ? ' ✨' : ''}</span>`", "${copyOf ? `<span class=\"dim\">Yours: ${RKT(esc(cp(copyOf)))}${copyOf.shiny ? ' ✨' : ''}</span>`")
+m = rep(m, "✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''} · ${RKT(esc(cp(shBest)))}</span>`", "✨ Shiny: yes${sh.length > 1 ? ` (${sh.length})` : ''}</span>`")
+# and in the Pokedex: the copy picked under Blastoise stayed picked on the Mega Blastoise page. Now each page keeps its own pick
+m = rep(m, "DEX_PICK = new Map(); // family root ->", "DEX_PICK = new Map(); // the page's Pokémon ->")
+m = rep(m, "m.uid === DEX_PICK.get(R0)", "m.uid === DEX_PICK.get(+id)")
+m = rep(m, 'data-act="dex-copy" data-fam="${R0}"', 'data-act="dex-copy" data-fam="${+id}"')
+m = rep(m, '"><b>${esc(nm0)}</b>${m.shiny ? \' ✨\' : \'\'}${rk > 0', '"><b>${esc(CopyId.name(m))}</b>${rk > 0')
+# Elite Prep: the star is the copy's own once there is one
+m = rep(m, "<b>${esc(nm(y.id))}</b>${y.shinyNeeded ? ' ✨' : ''}${m ?", "<b>${esc(nm(y.id))}</b>${(m ? m.shiny : y.shinyNeeded) ? ' ✨' : ''}${m ?")
 
 # --- 2 + 3. the buttons: the copy they were drawn for, and its full name in the confirm
 CP = 'data-cp="${esc(CopyId.sig(m))}"'; KEY = 'data-key="${esc(CopyId.sig(%s))}" '
@@ -146,4 +159,13 @@ m = rep(m, "      const r = U.rankUp(m.uid, pay); if (!r) throw new Error('the g
 m = rep(m, "Log.add(`phone: ranked up ${D()[m.id]?.name} to rank", "Log.add(`phone: ranked up ${was} to rank")
 m = rep(m, "return `${D()[m.id]?.name} is rank ${r.rank} now (back to Lv 5)`;", "return `${was} is rank ${r.rank} now (back to Lv 5)`;")
 m = rep(m, "Elite Prep (your tap): ranked up ${nm(m.id)} to", "Elite Prep (your tap): ranked up ${CopyId.name(m)} to")
+# the Log names the copy that was used: form, shiny and uid (Game Reader's ask: "ranked up Altaria" did not say which)
+m = rep(m, "Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5)`)", "Log.add(`ranked up ${nm} to rank ${r.rank} with ${txt} (back to Lv 5) · copy ${m.uid}`)")
+m = rep(m, "Log.add(`phone: ranked up ${was} to rank ${r.rank} with ${txt} (back to Lv 5)`)", "Log.add(`phone: ranked up ${was} to rank ${r.rank} with ${txt} (back to Lv 5) · copy ${m.uid}`)")
+m = rep(m, ".join(' + ')} (back to Lv 5)`);\n    safe(() => freshRanked(m.uid)); return '';", ".join(' + ')} (back to Lv 5) · copy ${m.uid}`);\n    safe(() => freshRanked(m.uid)); return '';")
+m = rep(m, "const G = E.get('Game'), name = Casing.names(E.get('Game.DEX')?.[r.m.id]?.name || '#' + r.m.id), from", "const G = E.get('Game'), name = CopyId.name(r.m), from")
+m = rep(m, "that's your call in the game` : ''}`);", "that's your call in the game` : ''} · copy ${uid}`);")
+m = rep(m, "const line = `fed ${D[m.id]?.name || 'it'} ${used} Rainbow", "const line = `fed ${CopyId.name(m)} ${used} Rainbow")
+m = rep(m, "    const nm = E.get('Game.DEX')?.[m.id]?.name || 'it';\n    const line = `fed ${nm} ${done}", "    const nm = CopyId.name(m);\n    const line = `fed ${nm} ${done}")
+m = rep(m, "Log.add(`Tastes (your tap): ${line}`)", "Log.add(`Tastes (your tap): ${line} · copy ${uid}`)", 2)
 open(mega, 'w').write(m); print('copies ok')
