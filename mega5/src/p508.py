@@ -2,7 +2,7 @@
 #  1. The two sheets show his new teams. The teams they showed before become "Old Draft" teams with their own keys (old-main,
 #     old-A, old-B): a team already in Elite Prep keeps exactly its Pokemon, and nothing in Elite Prep, the Queue or Trainee
 #     Override changes by itself. Primal Groudon's three dropped "Optimized" teams stay on the sheet, marked Old Draft.
-#  2. Build This Team on a new team takes the place of an Old Draft team of the same boss in Elite Prep (one tap; Jimmy goes
+#  2. Build This Team on a new team takes the place of one Old Draft team of the same boss in Elite Prep (one tap; Jimmy goes
 #     with the new Team A), so Candy Up All covers the new team only.
 #  3. Taste steps follow the sheet: before, every member was asked for its attack stat, also where the sheet says Neutral.
 #  4. "Only Your Mega" on the raid card (was "Not Owned"); "Regular Copy Needed" (was "Its Mega Stone Is On").
@@ -92,8 +92,10 @@ m = m[:j] + "safe(() => lockOld(SheetMaker.pre()), {})" + m[j + len("safe(() => 
 m = rep(m, """    list.push({ boss: String(boss), team, at: Date.now() }); save(); ver++;
     Log.add(`Elite Prep: added Shiny ${sheets()[boss].boss} · ${sheetTeamName(sheets()[boss], team)} (your tap)`); return true;""",
 """    // 5.0.8: a team of the new guide takes the place of the replaced draft's team
-    const S = sheets()[boss], e = { boss: String(boss), team, at: Date.now() }, isOld = (b) => String(b.boss) === String(boss) && /^old-/.test(b.team), at = /^old-/.test(team) ? -1 : list.findIndex(isOld), gone = at < 0 ? [] : list.filter(isOld);
-    if (at < 0) list.push(e); else { list[at] = e; list = list.filter((b) => !isOld(b)); for (const b of gone) delete res[kOf(b)]; }
+    const S = sheets()[boss], e = { boss: String(boss), team, at: Date.now() }, isOld = (b) => String(b.boss) === String(boss) && /^old-/.test(b.team), olds = /^old-/.test(team) ? [] : list.filter(isOld);
+    // only one goes: the draft's team of the same kind, else its first (UI Reviewer: a tap must not clear several teams at once)
+    const was = olds.find((b) => b.team.split('+')[0] === 'old-' + team.split('+')[0]) || olds[0], gone = was ? [was] : [];
+    if (!was) list.push(e); else { list[list.indexOf(was)] = e; delete res[kOf(was)]; }
     save(); ver++;
     Log.add(`Elite Prep: added Shiny ${S.boss} · ${sheetTeamName(S, team)}${gone.length ? ` · replaces ${gone.map((b) => sheetTeamName(S, b.team)).join(', ')}` : ''} (your tap)`); return true;""")
 
@@ -105,13 +107,36 @@ function sheetTaste(txt) {
   const x = /^\\+(\\d+(?:\\.\\d+)?)% ([^/+]+?) \\/ [−-]20% (.+)$/.exec(s); if (!x) return null;
   const like = K[x[2].trim().toLowerCase()], hate = K[x[3].trim().toLowerCase()]; return like && hate ? { like, up: +x[1], hate } : null;
 }
+// the fewest blocks that give a sheet's percent (the game's curve: 25 blocks = +20%)
+function sheetBlocks(up) { const E = Engine, TT = E.get('TASTES'), full = +(E.get('CONFIG')?.TASTES?.MAX ?? 25); if (!(up < 20)) return full; for (let k = 1; k <= full; k++) { try { if (TT.eff(k) * 100 >= up - 0.5) return k; } catch { return full; } } return full; }
 function esTaste(m, esc, txt) {
 """)
 m = rep(m, "  const like = tr.a.like, hate = tr.a.hate, t = m.taste || {};\n", """  const W = sheetTaste(txt), like = W?.like || tr.a.like, hate = W?.hate || tr.a.hate, t = m.taste || {};
   if (W?.neutral) return { ok: true, like: null, stat: '', html: `<div style="margin-top:6px">Taste: likes ${esc(tr.likeNow)} · hates ${esc(tr.hateNow)} <span class="dim">(sheet: Neutral)</span></div><div class="ok">✓ no taste needed</div>` };
   // steps still to feed: the fewest that give the sheet's percent (25 steps = +20%)
-  const up0 = +(t.up?.[like] || 0), full = +(E.get('CONFIG')?.TASTES?.MAX ?? 25), want = W && W.up < 20 ? (() => { for (let k = 1; k <= full; k++) { try { if (TT.eff(k) * 100 >= W.up - 0.5) return k; } catch { return full; } } return full; })() : full, needN = Math.max(0, Math.ceil(want - up0 - 1e-9));
+  const up0 = +(t.up?.[like] || 0), full = +(E.get('CONFIG')?.TASTES?.MAX ?? 25), want = W ? sheetBlocks(W.up) : full, needN = Math.max(0, Math.ceil(want - up0 - 1e-9));
 """)
+# Rank Up > Tastes: a copy in an Elite Prep team follows that team's sheet (UI Reviewer, 5.0.8 rev 1: it still asked for the attack stat)
+m = rep(m, "  function rainbow(uid, want, n) {\n", """  // { from, W } per Elite Prep team this copy is in; the same taste is listed once
+  function prepWants(m) {
+    const out = []; for (const b of safe(() => ElitePrep.list, []) || []) { const y = (safe(() => ElitePrep.rows(b), []) || []).find((r) => r.m?.uid === m.uid), W = y && sheetTaste(y.tasteTxt); if (!W) continue;
+      const from = `${E.get('Game.DEX')?.[b.boss]?.name || ''} ${safe(() => sheetTeamName(eliteSheetAll()[b.boss], b.team), b.team)}`, key = W.neutral ? 'n' : `${W.like}|${W.hate}|${W.up}`, o = out.find((x) => x.key === key); if (o) o.from.push(from); else out.push({ key, W, from: [from] }); }
+    return out;
+  }
+  function rowFor(r) {
+    const x = rowOf(r), L = prepWants(r.m); if (!L.length) return x; x.prep = L;
+    if (L.length > 1) return { ...x, clash: true, hateOk: true, need: 0 };
+    const W = L[0].W; if (W.neutral) return { ...x, neutral: true, hateOk: true, need: 0 };
+    x.a = { like: W.like, hate: W.hate, why: x.a.why, up: W.up }; x.at = +(r.m.taste?.up?.[W.like] || 0); x.need = Math.max(0, Math.ceil(sheetBlocks(W.up) - x.at - 1e-9)); x.hateOk = r.m.taste?.h === W.hate; return x;
+  }
+  const wantTxt = (W) => W.neutral ? 'Neutral' : `+${W.up}% ${STAT[W.like]} · Hates ${STAT[W.hate]}`;
+  function rainbow(uid, want, n) {
+""")
+m = rep(m, "(safe(() => GemFocus.watchRows(), []) || []).map(rowOf);", "(safe(() => GemFocus.watchRows(), []) || []).map(rowFor);")
+m = rep(m, "          const verdict = step1 ? `<b>1. Rainbows", "          const verdict = x.clash ? x.prep.map((p) => `<b>${esc(p.from.join(', '))}</b>: ${wantTxt(p.W)}`).join(' · ') : x.neutral ? '<span class=\"ok\">No Taste Needed</span>' : step1 ? `<b>1. Rainbows")
+m = rep(m, "→ ${STAT[x.a.like]} +20%`\n", "→ ${STAT[x.a.like]} +${x.a.up ?? 20}%`\n")
+m = rep(m, "· ${esc(x.r.list || '')} · ${x.a.why}</span>`", "· ${esc(x.r.list || '')} · ${x.clash ? '<b class=\"warn\">Two Tastes Asked</b>' : x.prep ? `Elite Prep: ${esc(x.prep[0].from.join(', '))}` : x.a.why}</span>`")
+m = rep(m, "var Tastes = { feed, rainbow, rowOf };", "var Tastes = { feed, rainbow, rowOf, rowFor };")
 i = m.index("function esTaste(m, esc, txt) {"); j = m.index("\n}\n", i); f = m[i:j]
 f = rep(f, "(sheet: +${STAT[like]} / -${STAT[hate]})", "(sheet: +${W ? W.up + '% ' : ''}${STAT[like]} / -${STAT[hate]})")
 f = rep(f, "const ok = t.h === hate && !(tr.need > 0);", "const ok = t.h === hate && !(needN > 0);")
