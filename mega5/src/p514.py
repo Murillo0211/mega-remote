@@ -55,4 +55,27 @@ m = rep(m, "  window.addEventListener('click', (e) => {\n    try {\n      const 
     try {
       const t = e.target?.closest?.('.ot-tile.npc')""")
 m = rep(m, "  function scan() {\n    noRanked();", "  function scan() {\n    watchTown(); noRanked();")
+# Helper Reviewer, 5.0.10 rev 6: the phone said "Trade: ok" before the game had answered. The answer now waits for the game's real result
+m = rep(m, "    const p = act === 'tr5-postall' ? postAll(data)", "    let q = null; const p = act === 'tr5-postall' ? postAll(data)")
+m = rep(m, "    return p.then((r) => { GuideTrades.clear();", "    q = p.then((r) => { GuideTrades.clear();")
+m = rep(m, "try { UI.refresh(); } catch (__e) { __h('tr5:redraw', __e); } return r; });", "try { UI.refresh(); } catch (__e) { __h('tr5:redraw', __e); } return r; }); last = q; return q;")
+m = rep(m, "  function run(act, data) {\n    let q = null;", "  let last = null; // the trade running or just done (the phone waits for its result)\n  function run(act, data) {\n    let q = null;")
+m = rep(m, "  return { run, accept, post, withdraw, blocked, lookalike, get busy() { return busy; } };", "  return { run, accept, post, withdraw, blocked, lookalike, get busy() { return busy; }, get last() { return last; } };")
+m = rep(m, "    const at0 = Date.now();\n    asPhone(", "    const at0 = Date.now(), tr0 = Trade5Act.last;\n    asPhone(")
+m = rep(m, "CopyId.last(Date.now() - at0 + 1) : ''; if (why) return 'error: ' + why;", """CopyId.last(Date.now() - at0 + 1) : ''; if (why) return 'error: ' + why;
+    if (/^tr5-(accept|post|postall|withdraw)$/.test(act || '') && Trade5Act.last && Trade5Act.last !== tr0) {
+      const r = String(await Promise.race([Trade5Act.last, new Promise((x) => setTimeout(() => x('still working in the game · look at the Trades screen'), 100_000))]));
+      return /^(traded|posted|withdrawn): /.test(r) ? 'done: ' + r.replace(/\\b(traded|posted|withdrawn): /g, '') : 'error: ' + r;
+    }""")
+m = rep(m, "/^error: /.test(r0)) ? r0 : 'ok'; },", "/^(error|done): /.test(r0)) ? r0 : 'ok'; },")
+m = rep(m, "(plain && res !== 'ok' && res != null && typeof res === 'string')", "(plain && res !== 'ok' && res != null && typeof res === 'string' && !/^done: /.test(res))")
+assert h.count(r"String(res).replace(/^error:?\s*/, '')") == 2; h = h.replace(r"String(res).replace(/^error:?\s*/, '')", r"String(res).replace(/^(error|done):?\s*/, '')")
+h = rep(h, "if (!quiet) toast(`Sent: ${label || name} - waiting for your Mac…`);", "const tw = name === 'ui.act' && { 'tr5-accept': 'Trading…', 'tr5-post': 'Posting…', 'tr5-postall': 'Posting…', 'tr5-withdraw': 'Withdrawing…' }[args.data?.act]; if (!quiet && pending.has(id)) toast(tw || `Sent: ${label || name} - waiting for your Mac…`, tw ? 110_000 : 4500);")
+h = rep(h, "function toast(t) {", "function toast(t, ms = 4500) {"); h = rep(h, "toastT = setTimeout(() => (el.style.opacity = 0), 4500); }", "toastT = setTimeout(() => (el.style.opacity = 0), ms); }")
+# an "any shiny" offer can ask for a minimum score (o.min): the game refuses less, so Mega no longer lists it (his shiny Bagon). A mystery shiny (give_id 0) has its tier in o.tier
+m = rep(m, "const c = ctx(), got = o.give_id, sh = !!o.give_shiny, t = c.T(got);", "const c = ctx(), got = o.give_id, sh = !!o.give_shiny, t = got ? c.T(got) : +o.tier || 0, okMin = (m) => !o.min || +sf(() => W().score(+m.id), 0) >= o.min;")
+m = rep(m, "c.shinies.filter((m) => c.T(m.id) === t && !(o.have || []).includes(+m.id)) : [];", "c.shinies.filter((m) => c.T(m.id) === t && !(o.have || []).includes(+m.id) && okMin(m)) : [];")
+m = rep(m, "missing = sh ? !c.shinyOf(got) : !caught(got), tl", "missing = !got ? false : sh ? !c.shinyOf(got) : !caught(got), tl")
+m = rep(m, "    const nm = (id) => esc(sf(() => Casing.names(D()[id]?.name || '#' + id), '#' + id));\n    const sp = (id) => `<img class=\"t5sp\" src=\"${E.sprite(id)}\" width=\"28\" height=\"28\">`;", "    const nm = (id) => (+id ? esc(sf(() => Casing.names(D()[id]?.name || '#' + id), '#' + id)) : 'Mystery Shiny');\n    const sp = (id) => (+id ? `<img class=\"t5sp\" src=\"${E.sprite(id)}\" width=\"28\" height=\"28\">` : '<span class=\"t5sp\" style=\"display:grid;place-items:center;width:28px;height:28px;font-weight:800\">?</span>');")
+m = rep(m, "D = () => E.get('Game.DEX') || {}, nm = (id) => D()[id]?.name || '#' + id;", "D = () => E.get('Game.DEX') || {}, nm = (id) => (+id ? D()[id]?.name || '#' + id : 'Mystery Shiny');")
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p514 live ok')

@@ -33,6 +33,7 @@ const LiveScreen = (() => {
   function spends(el) {
     const b = box(el); if (b.closest('.bag-cell[data-k]')) return false; /* using a berry is free (Jimmy, Dec 19) */
     if (b.matches('input,select,textarea') && !/^(button|submit)$/i.test(b.type || '')) return false;
+    if (b.closest('.cs-auto[aria-pressed=true]')) return false; /* stopping Auto Spin costs nothing */
     if (b.closest(SPEND_AT)) return true;
     if (!b.matches('button,a,[role=button]')) return false;
     if (b.closest(TABS) && !/₽/.test(label(b))) return false;
@@ -42,9 +43,14 @@ const LiveScreen = (() => {
     return !!(b.closest('.dc-mine,.dexcard-modal') && b.classList.contains('btn') && b.querySelector('img')); /* a stone or another item used from a Pokémon's card */
   }
   /* "Buy ×10 · Great Ball · 6,000 ₽": the button, what it is for, the price next to it */
+  /* Game Corner price: slots show "250 ₽"; the other two show only a number, which is Coins */
+  const betOf = (st) => { const t = flat(st?.querySelector('.cs-betv')?.textContent); return t && !/₽/.test(t) ? t + ' Coins' : t; };
   function what(el) {
     const gm = box(el).closest('.gm-base'); /* the Pokémon under a ready Mega Stone: one tap Mega Evolves it (UI Reviewer, 5.1.0 rev 1) */
     if (gm) { const m = everyMon().find((x) => String(x.uid) === gm.dataset.base), st = flat(gm.closest('.gm-hero')?.querySelector('.gm-facts .dc-fact span')?.textContent); return `Mega Evolve ${m ? CopyId.full(m) : 'this Pokémon'} · uses ${st || 'its Mega Stone'}`.slice(0, 160); }
+    const au = box(el).closest('.cs-auto'); /* Game Corner: Auto Spin keeps paying; the price is on the spin button beside it (UI Reviewer, rev 3) */
+    if (au && au.getAttribute('aria-pressed') !== 'true') { const st = au.closest('.cs-controls'), bv = betOf(st), ql = flat(st?.querySelector('.cs-mult')?.textContent); return `Auto Spin · ${bv || 'the price shown'} each spin${ql ? ` (${ql})` : ''} · keeps paying until you stop it`; }
+    const sp = box(el).closest('.cs-controls .cs-start'); if (sp) return `Spin once · ${betOf(sp.closest('.cs-controls')) || 'the price shown'}`;
     const b = box(el), it = b.closest('.sh-item,.ug-shop-item,.mk-row,[data-id]'), m = b.closest('.modal,[role=dialog]');
     const name = flat(it?.querySelector('h4,h3,b')?.textContent) || flat(m?.querySelector('h2,h3,h4,.dc-name,.rk-name,b')?.textContent);
     const qty = flat(it?.querySelector('.seg .on')?.textContent), cost = flat(it?.querySelector('.sh-price .total,.total')?.textContent);
