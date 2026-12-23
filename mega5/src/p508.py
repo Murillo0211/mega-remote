@@ -159,6 +159,11 @@ m = rep(m, "        // 5.0.7: Trainee Override from the card\n", """        { co
         // 5.0.7: Trainee Override from the card
 """)
 
+# --- Feed: a button that is already used must not feed again, past the sheet (Helper Reviewer, 5.0.8 rev 2). It carries the taste it was drawn with
+m = rep(m, 'data-stat="${like}" data-n="${n}"', 'data-stat="${like}" data-n="${n}" data-at="${up0}"')
+m = rep(m, 'data-stat="${x.a.like}" data-n="${x.need}"', 'data-stat="${x.a.like}" data-n="${x.need}" data-at="${x.at}"')
+m = rep(m, "Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0)", """{ const at = +(Engine.read('Game.getMon', null, t.dataset.uid)?.taste?.up?.[t.dataset.stat] || 0); if (t.dataset.at == null || Math.abs(at - +t.dataset.at) > 1e-6) { const why = 'That Feed button was old: its taste has changed since · Nothing Spent'; CopyId.fail(t.dataset.uid, why); Log.add('Stopped: ' + why); renderBody(true); return; } } Tastes.feed(t.dataset.uid, t.dataset.stat, +t.dataset.n || 0)""")
+
 # --- three buttons on a card wrap to a second line (before, the third ran off the phone's edge)
 WRAP = (".r5grid:not(.one) .r5a{flex-basis:100%;flex-direction:row;", ".r5grid:not(.one) .r5a{flex-basis:100%;min-width:0;max-width:100%;flex-wrap:wrap;flex-direction:row;")
 m = rep(m, *WRAP)
