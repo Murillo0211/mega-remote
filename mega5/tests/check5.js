@@ -34,6 +34,7 @@ const scan = (root) => { // runs in the page: text, buttons, long paragraphs
   await B.phone.setViewportSize({ width: 390, height: 844 });
   for (const k of await B.phoneScreens()) {
     await B.phoneGo(k); await sleep(k === 'eprep' ? 8000 : 2500); for (let i = 0; i < 24 && await B.phone.evaluate(() => /Loading from your Mac/.test(document.querySelector('#main')?.innerText || '')); i++) await sleep(250);
+    for (let i = 0; i < 60 && await B.phone.evaluate(() => (document.querySelector('#main')?.innerText || '').trim().length < 80); i++) await sleep(250); // a busy machine draws late: up to 15 s
     const s = await B.phone.evaluate(`(${scan.toString()})(document.querySelector('#main') || document.body)`);
     await B.phone.screenshot({ path: path.join(OUT, 'shots', `phone-${k}.png`) });
     res.phone[k] = { chars: s.text.length, acts: s.acts.length };
