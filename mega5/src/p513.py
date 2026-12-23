@@ -35,6 +35,21 @@ m = rep(m, "if (/^(taste-|candy-feed)/.test(act || '') && CopyId.last(1500)) ret
 m = rep(m, "    return X.need.map((r) => { const m = r.sh[0], inC", "    const kept = keptMons(); // 5.0.10: Elite Prep members and Trainee Override picks stay out\n    return X.need.map((r) => { const m = r.sh.find((x) => !kept.has(x.uid)) || r.sh[0], inC")
 m = rep(m, "inC ? '' : team.has(m.uid) ? 'in your team'", "inC ? '' : kept.has(m.uid) ? kept.get(m.uid) : team.has(m.uid) ? 'in your team'")
 m = rep(m, "SheetMaker, SheetBreed,", "SheetMaker, SheetBreed, GuideTrades,")
+# Jimmy, Dec 22 2026 8:57 PM PT: "My trades or offer should never show ranked pokemon. Ever". Nothing at Rank I or higher is ever something to give:
+# not on Offers Now, Create Offer or the plan, not at the tap; and on the game's own Trades screen it is hidden (styling only, the game is not changed)
+m = rep(m, "if (/^not /.test(r)) CopyId.fail('trade', r);", "if (/^(not |0 of )/.test(r)) CopyId.fail('trade', r);")
+m = rep(m, "return (S().mons || []).filter((m) => m?.uid && !sf(() => g.tradeBlock(m, { last }), 'x'));", "return (S().mons || []).filter((m) => m?.uid && !(+m.rank > 0) && !sf(() => g.tradeBlock(m, { last }), 'x')); // never a ranked one")
+m = rep(m, "mons.some((m) => m?.shiny && +safe(() => E.call('Game.tierIndex', +m.id), 9) === t", "mons.some((m) => m?.shiny && !(+m.rank > 0) && +safe(() => E.call('Game.tierIndex', +m.id), 9) === t")
+m = rep(m, "    const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;", "    if (+m.rank > 0) return `your ${nm(m.id)} is ranked, and a ranked Pokémon is never traded`;\n    const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;")
+m = rep(m, "      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}", "      .ot-pickdlg .ot-cell:has(.rk-n),#screen-trade .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-dr .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-tile.npc.mega-rankgive{display:none!important}\n      .ot-dlg:not(.ot-pickdlg):has(.ot-bn-side.give .ot-bn-role b, .ot-pair .ot-box.give .ot-lv b) .modal-actions .btn.primary{display:none!important}\n      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}")
+m = rep(m, "  function scan() {\n    const dlg = [...document.querySelectorAll('.ot-pickdlg')]", """  function noRanked() { // the town trainers' trades show no rank: hide one that would take a ranked Pokémon
+    css(); const A = Engine.get('Adventure'); if (!document.querySelector('#screen-trade.active .ot-tile.npc') || !A?.npcOffers || !A.spareMon) return;
+    const L = A.npcOffers() || [], id = (t, c) => +t.querySelector(`.ot-box.${c} img[data-id]`)?.dataset.id;
+    for (const t of document.querySelectorAll('#screen-trade .ot-tile.npc')) { const o = L.find((x) => +x.give === id(t, 'give') && +x.get === id(t, 'get')); t.classList.toggle('mega-rankgive', !!o && !A.npcTradeDone(o) && +A.spareMon(o)?.rank > 0); }
+  }
+  function scan() {
+    noRanked();
+    const dlg = [...document.querySelectorAll('.ot-pickdlg')]""")
 CSS = ".c5fold{margin-top:8px}"; NEW = ".g5row{align-items:center} .g5 select.g5sel{flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:26px!important;min-height:0!important;margin:0!important;padding:4px 24px 4px 9px!important;font-size:12px!important;line-height:16px!important;border-radius:13px} .g5 .n5r{flex-wrap:wrap} .g5 .n5r .k{flex:none} .g5 .t5act .n5c{flex:none} .g5ev{margin-top:10px} .g5ev .n5l{margin:0 0 5px} .g5 .n5c{white-space:normal} .g5w{width:auto;margin:0;flex:none} "
 m = rep(m, CSS, NEW + CSS)
 if h.count(CSS): h = rep(h, CSS, NEW + CSS)
