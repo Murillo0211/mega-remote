@@ -46,10 +46,10 @@ h = rep(h, "const now = window.scrollY; if (now < want - 150) { window.scrollTo(
 h = rep(h, "(page ${document.documentElement.scrollHeight}, screen", "(page ${$('#page').scrollHeight}, screen")
 h = rep(h, "for (const ev of ['touchstart', 'touchmove', 'wheel', 'scroll']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true });", "for (const ev of ['touchstart', 'touchmove', 'wheel']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); $('#page').addEventListener('scroll', () => { touchAt = Date.now(); }, { passive: true });")
 
-# --- trade pictures: cut to the Pokemon with the game's own SPRITE_BOUNDS (68x56 pictures with a small Pokemon at the bottom)
+# --- trade pictures: cut to the Pokemon with the game's own SPRITE_BOUNDS, read through Engine.get (the game keeps it private) (68x56 pictures with a small Pokemon at the bottom)
 m = rep(m, "  return { ns, ready, get, call, read, audit, sprite, pool,", """  // a small box filled by the Pokemon itself; unknown bounds = the whole picture
   const spriteBox = (id, px = 36) => {
-    const [x0, y0, x1, y1] = window.SPRITE_BOUNDS?.[`assets/pokemon/${id}.png`] || [6, 0, 62, 56], w = x1 - x0, h = y1 - y0, k = Math.min(1.5, (px - 4) / Math.max(w, h)), r = (n) => Math.round(n * 10) / 10;
+    const [x0, y0, x1, y1] = get('SPRITE_BOUNDS')?.[`assets/pokemon/${id}.png`] || [6, 0, 62, 56], w = x1 - x0, h = y1 - y0, k = Math.min(1.5, (px - 4) / Math.max(w, h)), r = (n) => Math.round(n * 10) / 10;
     return `<span class="t5sp" style="width:${px}px;height:${px}px"><img src="${sprite(id)}" alt="" style="left:${r(px / 2 - (x0 + w / 2) * k)}px;top:${r(px / 2 - (y0 + h / 2) * k)}px;width:${r(68 * k)}px;height:${r(56 * k)}px"></span>`;
   };
   return { ns, ready, get, call, read, audit, sprite, spriteBox, pool,""")
