@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797950000">
+<meta name="kbuild" content="1797970000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -573,7 +573,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .t5top .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;min-width:0}
 .t5mon{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;min-width:0}
 .n5h + .t5mon,.t5cols > .t5mon:first-child{border-top:0}
-.t5sp{flex:none;image-rendering:pixelated;border-radius:6px;background:#1d2230}
+.t5sp{flex:none;display:inline-block;position:relative;overflow:hidden;border-radius:6px;background:#1d2230} .t5sp img{position:absolute;max-width:none;image-rendering:pixelated}
 .t5mb{flex:1;min-width:0} .t5mt{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:13px}
 .t5why{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .t5day{display:flex;align-items:flex-start;gap:8px;padding:3px 0} .t5day .k{flex:none;width:72px;font-size:12px;color:#98a2b3;padding-top:2px} .t5day .t5chips{justify-content:flex-start;flex:1}
@@ -695,8 +695,13 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
   html.th-b .tabs:empty{display:none}
   html.th-b .tabs button{flex:0 0 auto;padding:8px 14px;border-radius:99px;border:1px solid #2a3142;color:#c3cad6;font:600 13px var(--font)}
   html.th-b .tabs button.on{background:#16384a;color:#8fdcff;border-color:#1f5470}
-  html.th-b .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}
-  .bnav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0c0e13;border-top:1px solid #222836;padding-bottom:env(safe-area-inset-bottom);z-index:40}
+  html.th-b .toast{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 76px)}
+  html{height:100dvh;overflow:hidden} @media (display-mode:standalone){html{height:100vh}}
+  html.th-b body,body{height:100%;overflow:hidden;position:relative;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) / var(--z,1)) 0 0}
+  body.gm,body.ls{--z:1!important}
+  #page{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;padding:4px 14px 20px}
+  body.gm #page{padding:0;overflow:hidden}
+  .bnav{flex:none;position:relative;display:flex;background:#0c0e13;border-top:1px solid #222836;padding-bottom:calc(env(safe-area-inset-bottom) / var(--z,1));z-index:40}
   .bnav:empty{display:none}
   .bnav button{all:unset;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 0 9px;font:500 11px Inter,sans-serif;color:#98a2b3;cursor:pointer}
   .bnav button.on{color:#8fdcff;font-weight:600}
@@ -715,9 +720,11 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 </style>
 </head>
 <body>
+<div id="page">
 <header><img class="logo" src="icon-192.png?v=5" alt="" style="padding:0;object-fit:cover"><div class="t"><b>Helper</b><span id="sub">connecting…</span></div><button class="zbtn gmb" data-x="gm" title="Game Mode: play the game from here">Game</button><button class="zbtn" data-x="eprep" title="Elite Prep: the Elite teams you're building and each Pokémon's next step">Elite Prep</button><button class="zbtn" data-x="refresh" title="Ask your Mac for an update now">⟳</button></header>
 <div class="tabs" id="tabs"></div>
 <main id="main"></main>
+</div>
 <nav class="bnav" id="bnav"></nav>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
 <script>
@@ -1038,7 +1045,20 @@ async function relayPair() {
 // text size (A− / A+), remembered on this phone
 const ZOOMS = [0.85, 0.95, 1, 1.1, 1.2, 1.35];
 let zoomI = store.get('mr-zoom', 2);
-const applyZoom = () => { document.body.style.zoom = ZOOMS[zoomI]; };
+const pageY = () => $('#page').scrollTop, pageTo = (y) => { $('#page').scrollTop = y; };
+/* the phone may still push the whole page up for its keyboard: once nobody is typing, put it back. Tells Mega's Log if the bar is ever off */
+let barNoteAt = 0;
+function keepBar() {
+  const v = window.visualViewport, a = document.activeElement, n = $('#bnav');
+  if (document.hidden || (v && v.scale > 1.05) || a?.matches?.('input:not([type=checkbox]):not([type=radio]),textarea,select')) return;
+  if (window.scrollY) window.scrollTo(0, 0);
+  const r = n?.getBoundingClientRect(); if (!r?.height || !pair) return;
+  const end = v ? v.offsetTop + v.height : innerHeight, off = Math.round(end - r.bottom);
+  if (Math.abs(off) < 12 || Date.now() - barNoteAt < 600_000) return; barNoteAt = Date.now();
+  cmd('k.note', { t: `bottom bar ${off} px off on ${view()} (screen ${innerHeight}, seen ${v ? Math.round(v.height) + ' from ' + Math.round(v.offsetTop) : '?'}, phone ${screen.height})` }, '', null, true);
+}
+{ let t = 0; const soon = () => { clearTimeout(t); t = setTimeout(keepBar, 350); }; for (const e of ['resize', 'scroll', 'orientationchange', 'focusout', 'pageshow']) addEventListener(e, soon, { passive: true }); document.addEventListener('visibilitychange', soon); window.visualViewport?.addEventListener('resize', soon); window.visualViewport?.addEventListener('scroll', soon); }
+const applyZoom = () => { document.body.style.zoom = ZOOMS[zoomI]; document.body.style.setProperty('--z', ZOOMS[zoomI]); };
 const pairHash = () => '#pair-' + b64u(new TextEncoder().encode(JSON.stringify({ s: pair.s, c: pair.c, k: pair.k })));
 if (pair && location.hash !== pairHash()) history.replaceState(null, '', location.pathname + pairHash());
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1288,7 +1308,7 @@ function loadDexAll(user) { dx.loading = true; cmd('dex.all', {}, 'Load the Pok�
 // Nothing trades unless you tap Trade / Post here AND confirm the summary; Mega then makes the same
 // taps in the game on your Mac and checks the game's own confirmation matches before the last tap.
 const tr = { sel: null, data: null, loading: false, give: {}, mode: null, want: null, wq: '', hits: null, opts: null, friends: false };
-function openTrades(id, sh) { tr.sel = { id, sh }; tr.data = null; tr.give = {}; if (!wideNow()) window.scrollTo({ top: 0, behavior: 'smooth' }); render(); loadOffers(); }
+function openTrades(id, sh) { tr.sel = { id, sh }; tr.data = null; tr.give = {}; if (!wideNow()) pageTo(0); render(); loadOffers(); }
 function loadOffers() { if (!tr.sel) return; tr.loading = true; cmd('trade.offers', { id: tr.sel.id, shiny: !!tr.sel.sh }, 'Load offers', (r, data) => { tr.loading = false; if (data) { tr.data = data; Object.assign(snap.nm || (snap.nm = {}), data.nm || {}); } render(); }, true); }
 const until1 = (t) => { const m = Math.max(0, Math.round((t - Date.now()) / 60000)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 function offerList() {
@@ -1383,7 +1403,7 @@ async function tradePost(uid) {
 // This keeps Kinesis and Mega the same: anything those screens get, the phone gets too.
 const MV = { html: {}, at: {}, busy: {} };
 // keep your place while you scroll (Jimmy 2026-11-30): no redraw when nothing changed, none while a finger is on the screen
-let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel', 'scroll']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
+let touchAt = 0; for (const ev of ['touchstart', 'touchmove', 'wheel']) addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true }); $('#page').addEventListener('scroll', () => { touchAt = Date.now(); }, { passive: true }); addEventListener('touchend', () => { touchAt = Date.now(); }, { passive: true });
 const scrolling = () => Date.now() - touchAt < 900;
 let lastJumpNote = 0;
 function mvLoad(tab) { if (MV.busy[tab] && Date.now() - MV.busy[tab] < 15_000) return; MV.busy[tab] = Date.now(); /* no answer in 15 s: ask again */ const asked = Date.now(); cmd('ui.html', { tab }, 'Load from your Mac', (r, d) => { MV.busy[tab] = 0; if (asked < (MV.actAt?.[tab] || 0)) return; /* asked before your last tap here: older than the answer to the tap */ if (d && d.html != null) { const same = MV.html[tab] === d.html; MV.html[tab] = d.html; MV.at[tab] = Date.now(); if (!same) mvRedraw(); } }, true); }
@@ -1423,23 +1443,23 @@ setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: '
 let mvTyping = null;
 document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; if (el.dataset.act === 'tpin') return; /* Trainee Override boxes: sent once you pick a name (change), not on every letter - each send redrew the screen (Jimmy 2026-12-17: "it keeps selecting the first field") */ clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
 function vFights() { return mvTab('fights'); }
-function openEprep() { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; MV.at.eprep = 0; window.scrollTo(0, 0); render(); } // outside mvSend: in there "tab" is the screen's own name
+function openEprep() { tab = 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; MV.at.eprep = 0; pageTo(0); render(); } // outside mvSend: in there "tab" is the screen's own name
 function mvSend(el, kind) {
   const box = el.closest('.mv'); if (!box) return;
   const tab = box.dataset.mvtab, data = { ...el.dataset };
   if (data.act === 'fold-card') { el.closest('.card')?.classList.toggle('folded'); return; }
-  if (data.act === 'tab' && data.tab) { goTab(data.tab); window.scrollTo(0, 0); render(); return; } // a link to another of Mega's screens
+  if (data.act === 'tab' && data.tab) { goTab(data.tab); pageTo(0); render(); return; } // a link to another of Mega's screens
   if (data.act === 'dc-cycle' && el.checked && !data.sure) { askConfirm(data.ask || 'Turn on Day Care Auto-Cycle?').then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } else el.checked = false; }); return; } // Mega 4.0.0-beta.105: the standing OK for incubator berries is confirmed on the phone too
   if ((data.act === 'rm-on' || data.act === 'rm-relay') && el.type === 'checkbox' && !el.checked && !data.sure) { // Mega 4.0.0-beta.121: cutting the phone's own link asks first
     askConfirm(data.ask || (data.act === 'rm-on' ? 'Turn off Helper? Your phone can no longer see or control Mega until you turn this back on at the Mac.' : "Turn off Mega Relay? Helper at your Mac's address stops updating until Mega Relay is back on.")).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; offBy = { act: data.act, at: Date.now() }; store.set('mr-offby', offBy); setTimeout(setSub, 300); } else el.checked = true; }); return; }
   if (data.act === 'tpin-clear' && data.locked === '1' && !data.sure) { askConfirm(data.ask || 'Remove this locked pick from Trainee Override?', data.yes).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; } // Mega 4.0.0-beta.123: a locked pick isn't dropped by one stray tap
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
-  if (data.act === 'rg-sheet') setTimeout(() => { delete MV.html.legends; MV.at.legends = 0; goTab('legends'); window.scrollTo(0, 0); render(); }, 0); // Mega 5.0.6: Pick Team - Mega picks the boss's sheet, the phone goes to Sim
-  if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
+  if (data.act === 'rg-sheet') setTimeout(() => { delete MV.html.legends; MV.at.legends = 0; goTab('legends'); pageTo(0); render(); }, 0); // Mega 5.0.6: Pick Team - Mega picks the boss's sheet, the phone goes to Sim
+  if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); pageTo(0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
   if (['gem-fuse', 'gem-buy', 'gem-reroll', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'tp-apply', 'tr5-accept', 'tr5-post', 'tr5-postall', 'tr5-wish', 'tr5-withdraw', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
   // the phone's own sheets for what must be confirmed here (Mega never does these from a phone tap by itself)
-  if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
+  if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); pageTo(0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
   if (data.act === 'bigger' || data.act === 'smaller') { zoomI = Math.max(0, Math.min(ZOOMS.length - 1, zoomI + (data.act === 'bigger' ? 1 : -1))); store.set('mr-zoom', zoomI); applyZoom(); toast(`Text size: ${Math.round(ZOOMS[zoomI] * 100)}%`); return; } // Mega's Text Size card sizes the phone's text here
   if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key, sp: data.split, tx: data.txt, nm: data.name || (/^Rank up (.+?) \(Lv /.exec(data.ask || '') || [])[1] || '' }); return; }
@@ -1601,19 +1621,19 @@ function lsGame(why) { lsClose(true); if (why) toast(`Live Screen: ${why}. Game 
    presses the same thing there. Mega steps aside while it's open and picks up again when you leave (or 45 s after
    the phone stops asking). "Two saves found", releasing and password / PIN boxes stay on the Mac. ---- */
 // Mega 4.0: watch (Mega keeps playing, you look) until you take control; the fight window comes on its own channel (arena)
-const GM = { on: false, f: 0, h: '', ah: '', arena: null, bt: 0, watch: true, busy: false, css: null, at: 0, fast: 0, err: '', zoom: store.get('mr-gmzoom', 0.62) };
+const GM = { on: false, f: 0, h: '', ah: '', arena: null, bt: 0, watch: true, busy: false, css: null, mine: false, due: false, s: '', old: new Map(), at: 0, fast: 0, err: '', zoom: store.get('mr-gmzoom', 0.62) };
 // the game is laid out for a wide screen: stack its columns, keep its look
 // the game has its own phone layout (640 px and below): it shows here as it would on a phone; only these two extras
 const GM_CSS = `[data-gmx]{opacity:.35!important;filter:grayscale(1)!important}
 .gm-hit{outline:3px solid #79dcba!important;outline-offset:-2px!important}`;
 const SPEND = /\bbuy\b|acheter|purchase|fuse|fusionner|reroll|₽\s*[\d.,]+|[\d.,]+\s*₽|\$\s*\d|coins?\b|jetons?/i;
-function gmOpen() { GM.on = true; GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.akey = ''; GM.cs = null; GM.busy = false; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
+function gmOpen() { GM.on = true; GM.asking = 0; GM.mine = false; GM.due = false; GM.at = Date.now(); GM.old.clear(); GM.f = 0; GM.h = ''; GM.ah = ''; GM.arena = null; GM.akey = ''; GM.cs = null; GM.busy = false; GM.watch = true; GM.css = null; GM.err = ''; document.body.classList.add('gm'); document.body.style.zoom = 1; render(); gmCss(); }
 function gmClose() { GM.on = false; document.body.classList.remove('gm'); applyZoom(); $('#gmwrap')?.remove(); if (!GM.watch) { cmd('gm.off', {}, 'Leave Game Mode', null, true); toast('Mega is back in charge'); } render(); }
 function gmShow() {
   $('#tabs').innerHTML = '';
   if ($('#gmwrap')) return;
   $('#main').className = '';
-  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><button class="zbtn" data-x="gmctl" id="gmctl">Take control</button><button class="zbtn" data-x="gmnow" id="gmnowb">Now</button><button class="zbtn" data-x="gmls">Live</button><span class="dim" id="gmst" data-x="gmnow">connecting to the game…</span></div><div id="gmnow" style="display:none"></div><div id="gmsheet"></div><div id="gmaw" style="display:none"><iframe id="gma" title="The fight"></iframe></div><iframe id="gmf" title="The game"></iframe></div>`;
+  $('#main').innerHTML = `<div id="gmwrap"><div class="gmbar"><button class="zbtn" data-x="gmx">Exit</button><button class="zbtn" data-x="gmctl" id="gmctl">Take Control</button><button class="zbtn" data-x="gmnow" id="gmnowb">Now</button><span class="dim" id="gmst" data-x="gmnow">connecting to the game…</span></div><div id="gmnow" style="display:none"></div><div id="gmsheet"></div><div id="gmaw" style="display:none"><iframe id="gma" title="The fight"></iframe></div><iframe id="gmf" title="The game"></iframe></div>`;
 }
 function gmCss() { cmd('gm.css', { w: GM.watch ? 1 : 0 }, 'Game Mode', (r, d) => { if (!d || !GM.on) return; GM.css = d; gmDoc(); GM.h = ''; gmPull(true); }, true); }
 function gmDoc() {
@@ -1626,25 +1646,54 @@ function gmDoc() {
   d.addEventListener('input', gmInput, true);
   d.addEventListener('submit', (e) => e.preventDefault(), true);
 }
-function gmPull(now) {
-  if (!GM.on || GM.busy || !GM.css) return;
-  GM.busy = true; const t0 = Date.now();
-  cmd('gm.frame', { h: GM.h, ah: GM.ah, w: GM.watch ? 1 : 0, d: 1 }, 'Game Mode', (r, d) => {
-    GM.busy = false; GM.doneAt = Date.now(); if (!GM.on) return;
-    // the page comes in pieces: all of them the first time, then only the ones that changed
-    if (d && d.cs) { GM.cs = d.cs; d.html = d.cs.join(''); } else if (d && d.ch) { const cs = (GM.cs || []).slice(0, d.n); for (const [i, v] of Object.entries(d.ch)) cs[+i] = v; if (cs.length !== d.n || cs.includes(undefined)) { GM.h = ''; GM.cs = null; return; } GM.cs = cs; d.html = cs.join(''); }
-    if (/^error/.test(r || '')) { GM.err = r; $('#gmst') && ($('#gmst').textContent = '⚠ ' + r); return; }
-    GM.at = Date.now();
-    const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'watching · Mega is playing' : 'you control · Mega waits'} · ${((Date.now() - t0) / 1000).toFixed(1)} s`;
-    const cb = $('#gmctl'); if (cb) cb.textContent = GM.watch ? 'Take control' : 'Give back to Mega';
-    gmNow();
-    if (d) GM.bt = d.bt || 0;
-    if (d && 'a' in d) { GM.arena = d.a; GM.ah = d.ah; gmArena(); }
-    if (!d || d.same) { if (d?.f) GM.f = d.f; return; }
-    const doc = $('#gmf')?.contentDocument; if (!doc?.body) return;
-    gmApply(d);
+// 5.1.2: a tap comes back with the new picture (one trip, not two), and only the parts that changed are sent.
+// Mega names the price of anything that spends; it is pressed after your Yes. Mega took control back: watching again until you tap.
+function gmBar(ms) {
+  const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'Watching' : 'You Control'}${ms == null ? '' : ` · ${(ms / 1000).toFixed(1)} s`}`;
+  const cb = $('#gmctl'); if (cb) cb.textContent = GM.watch ? 'Take Control' : 'Give Back';
+}
+function gmLost() { if (GM.watch) return; GM.watch = true; GM.mine = false; $('#gmsheet') && ($('#gmsheet').innerHTML = ''); gmBar(); toast('Mega took control back. Tap Take Control to play'); }
+function gmStale() { if (!GM.watch && GM.mine && Date.now() - GM.at > 40000) { gmLost(); cmd('gm.off', {}, '', null, true); GM.at = Date.now(); return true; } return false; }
+document.addEventListener('visibilitychange', () => { if (GM.on && !document.hidden) { gmStale(); GM.busy = false; gmPull(true); } });
+const gmAsk = () => ({ h: GM.h, ah: GM.ah, w: GM.watch ? 1 : 0, k: !GM.watch && GM.mine ? 1 : 0 });
+function gmSend(name, args, done) {
+  if (name === 'gm.tap' && (GM.asking || Date.now() - (GM.shut || 0) < 500)) return;
+  if (gmStale()) return; const t0 = Date.now(); GM.fast = t0 + 4000;
+  cmd(name, { f: GM.f, ...args, ...gmAsk(), ...(name === 'gm.use' ? { k: GM.s ? gmAsk().k : args.k0 } : {}), fr: 1, t: t0 }, 'Tap', (r, d) => {
+    if (!GM.on) return;
+    if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, ''));
+    else if (r === 'gone') gmLost();
+    else if (d?.ask) { GM.at = Date.now(); if (GM.asking) return; GM.asking = 1; askConfirm(d.ask).then((yes) => { GM.asking = 0; GM.shut = Date.now(); if (yes && GM.on) gmSend('gm.ok', { id: d.id }, done); }); return; }
+    else { if (d) gmGot(d, t0); else GM.h = ''; done?.(); }
+    gmPull(true);
   }, true);
-  setTimeout(() => { if (GM.busy && Date.now() - t0 > 8000) GM.busy = false; }, 8500);
+}
+// one answer with a picture: true = shown (or nothing new)
+function gmGot(d, t0) {
+  GM.at = Date.now();
+  if (d.s && d.s !== GM.s) { GM.s = d.s; GM.f = 0; GM.old.clear(); }
+  if (d.gone) gmLost(); else if (!GM.watch && d.ctl) GM.mine = true;
+  gmBar(Date.now() - t0); gmNow();
+  if (d.s && d.f < GM.f) return; // an older picture that came in late
+  GM.bt = d.bt || 0;
+  if ('a' in d) { GM.arena = d.a; GM.ah = d.ah; gmArena(); }
+  let cs = d.cs || null;
+  if (d.r) { const b = GM.old.get(d.b); if (!b) { GM.h = ''; GM.due = true; return; } cs = []; for (const x of d.r) { if (typeof x === 'string') cs.push(x); else for (let i = 0; i < x[1]; i++) cs.push(b[x[0] + i]); } }
+  else if (d.ch) { cs = (GM.cs || []).slice(0, d.n); for (const [i, v] of Object.entries(d.ch)) cs[+i] = v; if (cs.length !== d.n || cs.includes(undefined)) { GM.h = ''; GM.cs = null; return; } } // a Mac from before 5.1.2
+  GM.f = d.f; if (d.same) return;
+  const html = cs ? cs.join('') : d.html; if (html == null || !$('#gmf')?.contentDocument?.body) return;
+  if (cs) { GM.cs = cs; GM.old.delete(d.h); GM.old.set(d.h, cs); if (GM.old.size > 6) GM.old.delete(GM.old.keys().next().value); }
+  gmApply({ html, h: d.h });
+}
+function gmPull(now) {
+  if (!GM.on || !GM.css) return; if (GM.busy) { if (now) GM.due = true; return; } // asked again as soon as this one lands
+  gmStale(); GM.busy = true; GM.due = false; const t0 = Date.now(), n = GM.n = (GM.n || 0) + 1;
+  cmd('gm.frame', { ...gmAsk(), d: 2 }, 'Game Mode', (r, d) => {
+    if (GM.n === n) { GM.busy = false; GM.doneAt = Date.now(); } if (!GM.on) return;
+    if (/^error/.test(r || '')) { GM.err = r; $('#gmst') && ($('#gmst').textContent = '⚠ ' + r); return; }
+    if (d) gmGot(d, t0); if (GM.due) gmPull();
+  }, true);
+  setTimeout(() => { if (GM.busy && GM.n === n) GM.busy = false; }, 8500);
 }
 function gmApply(d) {
   const f = $('#gmf'), doc = f?.contentDocument; if (!doc?.body) return;
@@ -1657,7 +1706,7 @@ function gmApply(d) {
     const again = (typing.id && doc.getElementById(typing.id)) || [...doc.querySelectorAll('input,textarea')].find((x) => (x.getAttribute('placeholder') || '') === typing.ph && !/^(checkbox|radio|button|submit|file)$/i.test(x.type || ''));
     if (again) { again.value = typing.v; try { again.focus({ preventScroll: true }); again.setSelectionRange(typing.s ?? typing.v.length, typing.s ?? typing.v.length); } catch (e) {} }
   }
-  GM.f = d.f; GM.h = d.h; GM.pendingFrame = null;
+  GM.h = d.h;
   if (doc.scrollingElement) doc.scrollingElement.scrollTop = y;
 }
 // the fight window: Mega sends it apart from the page (it changes every moment); it goes into the game's own #arena
@@ -1692,9 +1741,15 @@ function gmMorph(a, b) {
     for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.ownerDocument.activeElement !== a && 'value' in b) { if (a.value !== b.value) a.value = b.value; }
   }
-  const ac = [...a.childNodes], bc = [...b.childNodes];
+  const ac = [...a.childNodes], bc = [...b.childNodes], kk = (n) => (n?.nodeType === 1 && n.getAttribute('data-gm')) || '';
+  const keyed = bc.some((y, i) => kk(y) && kk(y) !== kk(ac[i])), want = keyed ? new Set(bc.map(kk).filter(Boolean)) : null;
   for (let i = 0; i < bc.length; i += 1) {
-    const x = ac[i], y = bc[i];
+    const y = bc[i]; let x = ac[i];
+    if (keyed && kk(y) && x && kk(x) !== kk(y)) {
+      const j = ac.findIndex((n, q) => q > i && kk(n) === kk(y));
+      if (j > 0) { x = ac.splice(j, 1)[0]; a.insertBefore(x, ac[i]); ac.splice(i, 0, x); }
+      else if (want.has(kk(x))) { a.insertBefore(y, x); ac.splice(i, 0, y); continue; }
+    }
     if (!x) { a.appendChild(y); continue; }
     if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y, x); continue; }
     if (x.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
@@ -1710,9 +1765,7 @@ function gmGroup(grp) {
   const title = (grp.querySelector('.nav-grp-h')?.textContent || '').trim();
   box.innerHTML = `<div class="gmsheet"><b>${esc(title)}</b>${btns.map((b) => `<button class="btn" data-x="gmgo" data-i="${b.dataset.gm}">${esc((b.textContent || '').trim())}</button>`).join('')}<button class="btn" data-x="gmsheetx">Close</button></div>`;
 }
-function gmPress(i, label) {
-  cmd('gm.tap', { f: GM.f, i: +i }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
-}
+function gmPress(i) { gmSend('gm.tap', { i: +i }); }
 // a berry in Consumables: first what it does (the game's own tooltip, read on the Mac), then a Use button
 function gmBerry(bc) {
   const box = $('#gmsheet'); if (!box) return;
@@ -1728,10 +1781,10 @@ function gmBerry(bc) {
 function gmTap(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el) return;
   const tag = el.tagName;
-  { const bc = el.closest('.bag-cell'); if (bc && !bc.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); gmBerry(bc); return; } }
+  { const bc = el.closest('.bag-cell[data-k]'); if (bc && !bc.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); gmBerry(bc); return; } }
   // looking only: a Pokémon under "Found here" opens its Pokédex card, and the card's own buttons work - also while watching
   const look = !!el.closest('#zone-panel .zone-cell, .dexcard-modal') && !el.closest('.dc-mine');
-  if (GM.watch && !look) { e.preventDefault(); e.stopPropagation(); toast(el.closest('.dc-mine') ? 'That opens your PC - tap "Take control" first' : 'Watching - tap "Take control" to play'); return; }
+  if (GM.watch && !look) { e.preventDefault(); e.stopPropagation(); toast(el.closest('.dc-mine') ? 'That opens your PC - tap "Take Control" first' : 'Watching - tap "Take Control" to play'); return; }
   if (el.closest('[data-gmx]')) { e.preventDefault(); e.stopPropagation(); toast('That one stays on the Mac (save choice, release or a password)'); return; }
   if (/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(tag) && !/^(checkbox|radio|button|submit)$/i.test(el.type || '')) return; // typed / picked: sent on change
   e.preventDefault(); e.stopPropagation();
@@ -1741,9 +1794,9 @@ function gmTap(e) {
     box.classList.add('gm-hit'); setTimeout(() => box.classList.remove('gm-hit'), 400);
     const gi = /^a/.test(el.dataset.gm) ? el.dataset.gm : +el.dataset.gm;
     const shut = GM.watch && !!el.closest('.dc-x');
-    cmd('gm.tap', { f: GM.f, i: gi }, 'Tap', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); if (shut) cmd('gm.off', {}, 'Back to Mega', null, true); /* card closed: Mega carries on at once */ GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true);
+    gmSend('gm.tap', { i: gi }, () => { if (shut) cmd('gm.off', {}, 'Back to Mega', null, true); /* card closed: Mega carries on at once */ });
   };
-  if (SPEND.test(label) && label.length < 60) askConfirm(`${label} - on your game?`).then((ok) => { if (ok) go(); }); else go();
+  if (!GM.s && SPEND.test(label) && label.length < 60) askConfirm(`${label} - on your game?`).then((ok) => { if (ok) go(); }); else go();
 }
 // typing (Mega 4.0): sent as you type (0.3 s after the last key), so the game's list narrows without pressing Enter
 let gmTypeT = 0;
@@ -1751,13 +1804,13 @@ function gmInput(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el || el.closest('[data-gmx]') || GM.watch) return;
   if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(checkbox|radio|button|submit|file|range)$/i.test(el.type || '')) return;
   clearTimeout(gmTypeT);
-  gmTypeT = setTimeout(() => { cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v: el.value }, 'Type', () => { GM.h = ''; GM.fast = Date.now() + 3000; gmPull(true); }, true); }, 300);
+  gmTypeT = setTimeout(() => { gmSend('gm.set', { i: +el.dataset.gm, v: el.value }); }, 300);
 }
 function gmChange(e) {
   const el = e.target.closest?.('[data-gm]'); if (!el || el.closest('[data-gmx]')) return;
   if (GM.watch) return;
   const v = /^(checkbox|radio)$/i.test(el.type || '') ? el.checked : el.value;
-  cmd('gm.set', { f: GM.f, i: +el.dataset.gm, v }, 'Type', (r) => { if (/^error/.test(r || '')) toast('⚠ ' + r.replace(/^error:?\s*/, '')); GM.h = ''; gmPull(true); }, true);
+  gmSend('gm.set', { i: +el.dataset.gm, v });
 }
 // a frame every ~1.2 s (every ~0.6 s just after a tap); the CSS again if it never came
 setInterval(() => { if (!GM.on || document.hidden) return; if (!GM.css) { if (Date.now() - (GM.cssAt || 0) > 6000) { GM.cssAt = Date.now(); gmCss(); } return; } /* the next look starts right after the last answer: 80 ms while you play or just tapped, 200 ms in a fight, 400 ms otherwise */ const gap = Date.now() < GM.fast || !GM.watch ? 80 : GM.bt ? 200 : 400; if (!GM.busy && Date.now() - (GM.doneAt || 0) >= gap) gmPull(); }, 40);
@@ -1790,15 +1843,15 @@ function render() {
   const ae = document.activeElement, mvBox = ae && ae.closest?.('.mv'), mvFocus = mvBox && ae.matches('input') ? { tab: mvBox.dataset.mvtab, act: ae.dataset.act || '', i: ae.dataset.i ?? null, idx: [...mvBox.querySelectorAll('input')].indexOf(ae), v: ae.value, text: !/^(checkbox|radio|button|submit|range)$/i.test(ae.type || ''), pos } : null;
   const why = relayWhy ? `<div class="card" style="border-color:var(--bad)"><b>Connection problem</b><div>${esc(relayWhy)}</div>${RELAY ? '<div class="dim" style="margin-top:6px">Check that the Tailscale app is on, the Mac is awake, and the Mega Relay window is open.</div>' : ''}</div>` : '';
   $('#main').className = (['set', 'gems', 'blocs'].includes(vt) ? 'cols' : '') + (vt === 'now' ? ' v-now' : '');
-  { const M0 = $('#main'), y = window.scrollY, hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
+  { const M0 = $('#main'), y = pageY(), hh = M0.offsetHeight; M0.style.minHeight = hh + 'px'; // pictures load a moment later: hold the height so the page can't jump up
     const fresh = Icons.swap(why + (tab === 'set' ? '' : banner) + V());
     // typing in a box on Mega's screens (a search, a Trainee Override slot): update the page AROUND the box instead of rebuilding it,
     // so the same box stays (on an iPhone a rebuilt box loses the keyboard and the next letters). Jimmy 2026-12-18: "searching isn't working"
     if (mvFocus && mvFocus.text && ae.isConnected) { const t = M0.cloneNode(false); t.innerHTML = fresh; gmMorph(M0, t); /* same id and class: only what's inside changes */ } else M0.innerHTML = fresh;
-    if (y) window.scrollTo(0, y);
+    if (y) pageTo(y);
     // the phone can still throw the page up after a redraw (Jimmy 2026-11-30, Queue, at the last task): put it back
     // for the next half second, and tell Mega's Log once when it happens so the cause can be found
-    if (y > 200) { const want = y, seenAt = view(); const fix = (n) => { if (view() !== seenAt || scrolling()) return; const now = window.scrollY; if (now < want - 150) { window.scrollTo(0, want); if (!fix.told && Date.now() - lastJumpNote > 60_000) { fix.told = 1; lastJumpNote = Date.now(); cmd('k.note', { t: `scroll jump on ${seenAt}: ${Math.round(want)} to ${Math.round(now)} (page ${document.documentElement.scrollHeight}, screen ${innerHeight}) ${n === 0 ? 'right after' : (n * 100) + ' ms after'} a redraw - put back` }, '', null, true); } } if (n < 5) setTimeout(() => fix(n + 1), 100); }; requestAnimationFrame(() => fix(0)); }
+    if (y > 200) { const want = y, seenAt = view(); const fix = (n) => { if (view() !== seenAt || scrolling()) return; const now = pageY(); if (now < want - 150) { pageTo(want); if (!fix.told && Date.now() - lastJumpNote > 60_000) { fix.told = 1; lastJumpNote = Date.now(); cmd('k.note', { t: `scroll jump on ${seenAt}: ${Math.round(want)} to ${Math.round(now)} (page ${$('#page').scrollHeight}, screen ${innerHeight}) ${n === 0 ? 'right after' : (n * 100) + ' ms after'} a redraw - put back` }, '', null, true); } } if (n < 5) setTimeout(() => fix(n + 1), 100); }; requestAnimationFrame(() => fix(0)); }
     clearTimeout(render.mh); render.mh = setTimeout(() => { M0.style.minHeight = ''; }, 1500); }
   animateHp();
   if (mvFocus) { const box = document.querySelector(`.mv[data-mvtab="${mvFocus.tab}"]`), all = box ? [...box.querySelectorAll('input')] : [];
@@ -1818,7 +1871,7 @@ document.addEventListener('click', async (e) => {
   const z = e.target.closest('[data-z]'); if (z) { zoomI = Math.max(0, Math.min(ZOOMS.length - 1, zoomI + +z.dataset.z)); store.set('mr-zoom', zoomI); applyZoom(); return; }
   const t = e.target.closest('[data-tab],[data-c],[data-x],[data-sm]'); if (!t) return;
   if (t.dataset.sm) { ui.simMode = t.dataset.sm; store.set('mr-sm', ui.simMode); if (ui.simMode === 'elite' && !ui.elite) loadElite(); if (ui.simMode === 'league' && !ui.league) loadLeague(); render(); return; }
-  if (t.dataset.tab) { goTab(t.dataset.tab); window.scrollTo(0, 0); render(); return; }
+  if (t.dataset.tab) { goTab(t.dataset.tab); pageTo(0); render(); return; }
   if (t.dataset.c) {
     if (t.dataset.confirm && !await askConfirm(t.dataset.confirm)) return;
     const after = t.dataset.after;
@@ -1826,34 +1879,33 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const x = t.dataset.x;
-  if (x === 'gm') { if (GM.on) gmClose(); else lsOpen(); return; }
+  if (x === 'gm') { if (GM.on) gmClose(); else gmOpen(); return; }
   if (x === 'gmx') { gmClose(); return; }
-  if (x === 'gmls') { gmClose(); lsOpen(); return; }
   if (x === 'gmnow') { const b = $('#gmnow'); if (b) { const open = b.style.display === 'none'; b.style.display = open ? '' : 'none'; $('#gmnowb')?.classList.toggle('on', open); b.dataset.h = ''; gmNow(); } return; }
-  if (x === 'gmctl') { GM.watch = !GM.watch; if (GM.watch) cmd('gm.off', {}, 'Give back to Mega', null, true); toast(GM.watch ? 'Mega is back in charge - you\'re watching' : 'You control the game - Mega waits'); GM.h = ''; GM.fast = Date.now() + 3000; gmPull(true); return; }
+  if (x === 'gmctl') { GM.watch = !GM.watch; GM.mine = false; GM.at = Date.now(); if (GM.watch) cmd('gm.off', {}, 'Give back to Mega', null, true); toast(GM.watch ? 'Mega is back in charge - you\'re watching' : 'You control the game - Mega waits'); GM.fast = Date.now() + 3000; gmBar(); gmPull(true); return; }
   if (x === 'corner') { localStorage.setItem('k-corner', cornerOn() ? '0' : '1'); cornerApply(); render?.(); return; }
   if (x === 'gmgo') { $('#gmsheet').innerHTML = ''; gmPress(t.dataset.i); return; }
   if (x === 'gmsheetx') { $('#gmsheet').innerHTML = ''; return; }
-  if (x === 'gmuse') { const n = t.dataset.n || 'berry'; $('#gmsheet').innerHTML = ''; cmd('gm.use', { k: t.dataset.k }, 'Use ' + n, (r) => { toast(/^error/.test(r || '') ? '⚠ ' + r.replace(/^error:?\s*/, '') : 'Used ' + n); GM.h = ''; GM.fast = Date.now() + 4000; gmPull(true); }, true); return; }
+  if (x === 'gmuse') { const n = t.dataset.n || 'berry'; $('#gmsheet').innerHTML = ''; gmSend('gm.use', { k0: t.dataset.k }, () => toast('Used ' + n)); return; }
   if (x === 'gmz') { GM.zoom = Math.max(0.35, Math.min(1.2, +(GM.zoom + 0.08 * +t.dataset.v).toFixed(2))); store.set('mr-gmzoom', GM.zoom); const d = $('#gmf')?.contentDocument; if (d) { d.documentElement.style.setProperty('--gmz', GM.zoom); setTimeout(() => { const f = $('#gmf'); if (f) f.style.height = Math.max(400, d.documentElement.scrollHeight) + 'px'; }, 100); } return; }
-  if (x === 'grp') { grp = { ...grp, [tab]: t.dataset.v }; store.set('mr-grp', grp); window.scrollTo(0, 0); render(); return; }
-  if (x === 'sub') { ui.sub = { ...(ui.sub || {}), [t.dataset.t]: t.dataset.v }; store.set('mr-sub', ui.sub); render(); window.scrollTo(0, 0); return; }
+  if (x === 'grp') { grp = { ...grp, [tab]: t.dataset.v }; store.set('mr-grp', grp); pageTo(0); render(); return; }
+  if (x === 'sub') { ui.sub = { ...(ui.sub || {}), [t.dataset.t]: t.dataset.v }; store.set('mr-sub', ui.sub); render(); pageTo(0); return; }
   if (x === 'trOpen') { openTrades(+t.dataset.v, t.dataset.sh === '1'); return; }
   if (x === 'trClose') { tr.sel = null; tr.data = null; render(); return; }
   if (x === 'trGive') { tr.give[t.dataset.v] = +t.dataset.i; render(); return; }
   if (x === 'trAccept') { tradeAccept(t.dataset.v); return; }
-  if (x === 'trPost') { tr.mode = 'post'; tr.want = null; tr.opts = null; tr.hits = null; tr.wq = ''; window.scrollTo(0, 0); render(); return; }
+  if (x === 'trPost') { tr.mode = 'post'; tr.want = null; tr.opts = null; tr.hits = null; tr.wq = ''; pageTo(0); render(); return; }
   if (x === 'trPostX') { tr.mode = null; render(); return; }
   if (x === 'trWant') { tr.want = +t.dataset.v; tr.opts = null; render(); cmd('trade.postopts', { want: tr.want }, 'Load your Pokémon', (r, data) => { if (data) { tr.opts = data.opts || []; Object.assign(snap.nm || (snap.nm = {}), data.nm || {}); } render(); }, true); return; }
   if (x === 'trWantX') { tr.want = null; tr.opts = null; render(); return; }
   if (x === 'trOffer') { tradePost(t.dataset.v); return; }
-  if (x === 'bxOpen') { openMon(t.dataset.v); if (!wideNow()) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (x === 'bxOpen') { openMon(t.dataset.v); if (!wideNow()) pageTo(0); return; }
   if (x === 'bxClose') { bx.sel = null; bx.info = null; render(); return; }
   if (x === 'bxF') { bx.f = t.dataset.v; bx.show = 120; render(); return; }
   if (x === 'bxMore') { bx.show += 200; render(); return; }
   if (x === 'bxReload') { loadBox(true); return; }
-  if (x === 'bxTeam') { tm.data = null; tm.q = ''; tm.add = t.dataset.v; tab = 'team'; window.scrollTo(0, 0); render(); return; }
-  if (x === 'teamEdit') { tm.data = null; tm.q = ''; tab = 'team'; window.scrollTo(0, 0); render(); return; }
+  if (x === 'bxTeam') { tm.data = null; tm.q = ''; tm.add = t.dataset.v; tab = 'team'; pageTo(0); render(); return; }
+  if (x === 'teamEdit') { tm.data = null; tm.q = ''; tab = 'team'; pageTo(0); render(); return; }
   if (x === 'tmSlot') { if (tm.add) { const d = tm.draft.slice(); d[+t.dataset.v] = tm.add; tm.draft = d; tm.add = null; } tm.slot = +t.dataset.v; render(); return; }
   if (x === 'tmDrop') { e.stopPropagation(); tm.draft[+t.dataset.v] = undefined; tm.draft = [...tm.draft.filter(Boolean)]; tm.slot = Math.min(tm.draft.length, 5); render(); return; }
   if (x === 'tmPick') { if (tm.slot < 0) tm.slot = Math.min(tm.draft.length, 5); tm.add = null; const d = tm.draft.slice(); d[tm.slot] = t.dataset.v; tm.draft = d.filter(Boolean).slice(0, 6); tm.slot = Math.min(tm.draft.length, 5); render(); return; }
@@ -1903,7 +1955,7 @@ document.addEventListener('click', async (e) => {
     if ((ty === 'legend' || ty === 'region' || ty === 'story' || ty === 'league') && !v) { toast('Choose one first'); return; }
     cmd('goal.add', args, 'Add goal', () => { ui.addVal = ''; if (ty === 'legend') loadSims(); });
   }
-  if (x === 'eprep') { tab = tab === 'eprep' ? 'home' : 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0); render(); return; } // Mega 4.0.0-beta.104: Elite Prep, Mega's own screen
+  if (x === 'eprep') { tab = tab === 'eprep' ? 'home' : 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; pageTo(0); render(); return; } // Mega 4.0.0-beta.104: Elite Prep, Mega's own screen
   if (x === 'unpair') { if (await askConfirm('Unpair this phone? You can pair again from Mega\'s Settings.')) { localStorage.clear(); pair = null; snap = null; history.replaceState(null, '', location.pathname); try { es?.close(); } catch {} render(); } }
 });
 document.addEventListener('change', (e) => {
@@ -1938,7 +1990,7 @@ document.addEventListener('input', (e) => {
   if (ui.dexQ.length < 2) { render(); return; }
   qT = setTimeout(() => cmd('dex.search', { q: ui.dexQ }, 'Search', (r, data) => { ui.dexHits = data || []; render(); }), 700);
 });
-function openDex(id) { cmd('dex.info', { id }, 'Look up', (r, data) => { if (data) { ui.dexInfo = data; if (!wideNow()) window.scrollTo({ top: 0, behavior: 'smooth' }); render(); } }, true); }
+function openDex(id) { cmd('dex.info', { id }, 'Look up', (r, data) => { if (data) { ui.dexInfo = data; if (!wideNow()) pageTo(0); render(); } }, true); }
 function loadElite() { cmd('elite.list', {}, 'Load elite legendaries', (r, data) => { ui.elite = data || []; render(); }); }
 function loadLeague() { cmd('league.list', {}, 'Load Elite League', (r, data) => { ui.league = data || []; render(); }); }
 function loadItems() { cmd('item.list', {}, 'Load rare items', (r, data) => { ui.items = data || []; render(); }); }
