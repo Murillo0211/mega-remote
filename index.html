@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797910000">
+<meta name="kbuild" content="1797920000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -652,7 +652,8 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .r5keep{margin:6px 0}
 @media (max-width:560px){.r5grid{grid-template-columns:minmax(0,1fr)}}
 .r5grid:not(.one) .r5m{flex-wrap:wrap}
-.r5grid:not(.one) .r5a{flex-basis:100%;flex-direction:row;justify-content:flex-end;padding-top:2px}
+.e5pin{flex:1 1 100%;margin-top:4px;padding-top:4px;border-top:1px solid #262c3a} .e5pin .btn{width:auto!important;margin:0!important}
+.r5grid:not(.one) .r5a{flex-basis:100%;min-width:0;max-width:100%;flex-wrap:wrap;flex-direction:row;justify-content:flex-end;padding-top:2px}
 .r5grid:not(.one) .r5a .btn{flex:0 1 auto}
 .r5n{white-space:nowrap}
 .r5card .n5c{display:inline-block;white-space:normal;line-height:15px;max-width:100%}
@@ -1139,10 +1140,13 @@ const pickerOpen = () => !!document.activeElement?.matches?.('.mv select') && Da
 const MV_OPEN = new Map(), MV_PICK = new Map();
 const plainKey = (t) => (t || '').replace(/\s+·\s+.*$/, '').replace(/\([^)]*\)/g, '').replace(/[\d,.:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 function detKeys(box) { const seen = {}, tab = box.dataset.mvtab; return [...box.querySelectorAll('details')].map((d) => { const a = d.querySelector(':scope > summary')?.dataset || {}; let k = a.act ? a.act + ':' + (a.k || a.id || '') : plainKey(d.querySelector(':scope > summary')?.textContent); seen[k] = (seen[k] || 0) + 1; return [d, tab + '|' + k + '#' + seen[k]]; }); }
-const pickKey = (tab, el) => tab + '|' + (el.dataset.act || el.dataset.msel || '') + '|' + (el.dataset.id || el.dataset.k || el.dataset.name || '');
+const pickKey = (tab, el) => tab + '|' + (el.dataset.act || el.dataset.msel || '') + '|' + (el.dataset.id || el.dataset.k || el.dataset.name || el.dataset.fam || '');
+// 5.0.8: another copy picked (Tier Lists, Pokedex): the pick stays, and that row's spend buttons are off, until Mega's page shows that copy (30 s at most)
+const PICK_AT = new Map(), copyPick = (el) => /^(tl-copy|dex-copy)$/.test(el.dataset.act || '');
+function pickLock(el, on) { const c = el.dataset.act === 'dex-copy' ? [el.closest('.card')] : [el.parentElement?.parentElement, el.parentElement?.parentElement?.nextElementSibling?.querySelector?.('[data-act="tl-open"]') ? null : el.parentElement?.parentElement?.nextElementSibling]; for (const x of c) for (const b of x?.querySelectorAll?.('button') || []) { b.disabled = on; b.style.opacity = on ? '.45' : ''; } }
 const mvRemember = (d) => { const box = d.closest('.mv'); if (!box) return; const hit = detKeys(box).find(([x]) => x === d); if (hit) MV_OPEN.set(hit[1], d.open); };
 document.addEventListener('click', (e) => { const s = e.target.closest?.('.mv details > summary'); if (!s || s.dataset.act) return; const d = s.parentElement; setTimeout(() => mvRemember(d), 0); }, true); // only your own taps count (not Mega opening one)
-function mvRestore() { for (const box of document.querySelectorAll('.mv')) { for (const [d, k] of detKeys(box)) if (MV_OPEN.has(k) && d.open !== MV_OPEN.get(k)) d.open = MV_OPEN.get(k); for (const el of box.querySelectorAll('select')) { const k = pickKey(box.dataset.mvtab, el); if (MV_PICK.has(k)) el.value = MV_PICK.get(k); } } }
+function mvRestore() { for (const box of document.querySelectorAll('.mv')) { for (const [d, k] of detKeys(box)) if (MV_OPEN.has(k) && d.open !== MV_OPEN.get(k)) d.open = MV_OPEN.get(k); for (const el of box.querySelectorAll('select')) { const k = pickKey(box.dataset.mvtab, el); if (!MV_PICK.has(k)) continue; const own = [...el.options || []].find((o) => o.defaultSelected)?.value ?? el.value, v = MV_PICK.get(k); if (copyPick(el)) { if (own === v || ![...el.options].some((o) => o.value === v) || Date.now() - (PICK_AT.get(k) || 0) > 30000) { MV_PICK.delete(k); continue; } el.value = v; pickLock(el, true); continue; } el.value = v; } } }
 function mvBox(tab) {
   if (!MV.html[tab] || Date.now() - (MV.at[tab] || 0) > 60_000) mvLoad(tab);
   if (!MV.html[tab]) { const old = snap?.at && Date.now() - snap.at > 60_000; return `<div class="card dim">Loading from your Mac…${old ? `<div style="margin-top:6px">No full update from Mega since ${new Date(snap.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. If this stays, tap Reload Game in Settings or reload the game tab on the Mac.</div>` : ''}</div>`; }
@@ -1176,6 +1180,7 @@ function mvSend(el, kind) {
   if (data.act === 'tpin-clear' && data.locked === '1' && !data.sure) { askConfirm(data.ask || 'Remove this locked pick from Trainee Override?', data.yes).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; } // Mega 4.0.0-beta.123: a locked pick isn't dropped by one stray tap
   if (data.act === 'ep-add' || data.act === 'ep-show') setTimeout(openEprep, 0); // Mega 4.0.0-beta.104: Build This Team / In Elite Prep open the phone's Elite Prep
   if (data.act === 'ep-show') return;
+  if (data.act === 'rg-sheet') setTimeout(() => { delete MV.html.legends; MV.at.legends = 0; goTab('legends'); window.scrollTo(0, 0); render(); }, 0); // Mega 5.0.6: Pick Team - Mega picks the boss's sheet, the phone goes to Sim
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
   if (['gem-fuse', 'gem-buy', 'gem-reroll', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'tp-apply', 'tr5-accept', 'tr5-post', 'tr5-withdraw', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
   // the phone's own sheets for what must be confirmed here (Mega never does these from a phone tap by itself)
@@ -1185,8 +1190,8 @@ function mvSend(el, kind) {
   if (data.act === 'gem-rank') { gemSheet({ i: data.id, n: data.need, lb: data.label, r: data.rank, g: data.gain, lv: data.lv, ev: data.ev, u: data.uid, k: data.key, sp: data.split, tx: data.txt, nm: data.name || (/^Rank up (.+?) \(Lv /.exec(data.ask || '') || [])[1] || '' }); return; }
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
-  if (el.tagName === 'SELECT') MV_PICK.set(pickKey(tab, el), el.value); // your pick stays shown until Mega's answer comes
-  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || (el.tagName === 'SELECT' ? (el.options[el.selectedIndex]?.textContent || '').trim() : el.textContent.trim()).slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT') MV_PICK.delete(pickKey(tab, el)); if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp' || /^tr5-(f|sort|more|sh|want|give)$/.test(data.act) || ['sim-mode', 'dexinfo', 'dexback', 'dex-copy', 'dex-q', 'tl-open', 'tl-adj', 'gem-pick-open', 'ep-open'].includes(data.act), data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message (Mega 4.0.13: nor opening a Pokédex page, a copy or a gem picker)
+  if (el.tagName === 'SELECT') { MV_PICK.set(pickKey(tab, el), el.value); PICK_AT.set(pickKey(tab, el), Date.now()); if (copyPick(el)) pickLock(el, true); } // your pick stays shown until Mega's answer comes
+  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || (el.tagName === 'SELECT' ? (el.options[el.selectedIndex]?.textContent || '').trim() : el.textContent.trim()).slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT' && (!copyPick(el) || /^error/.test(r))) { MV_PICK.delete(pickKey(tab, el)); if (copyPick(el)) pickLock(el, false); } if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp' || /^tr5-(f|sort|more|sh|want|give)$/.test(data.act) || ['sim-mode', 'dexinfo', 'dexback', 'dex-copy', 'dex-q', 'tl-open', 'tl-adj', 'gem-pick-open', 'ep-open'].includes(data.act), data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message (Mega 4.0.13: nor opening a Pokédex page, a copy or a gem picker)
 }
 document.addEventListener('click', (e) => {
   const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
