@@ -46,4 +46,13 @@ h = rep(h, "  if (GM.on || !['now',", "  if (LS.on) return; /* the live picture 
 h = rep(h, '<span class="dim" id="gmst"', '<button class="zbtn" data-x="gmls">Live</button><span class="dim" id="gmst"')
 h = rep(h, "  body.gm .bnav{display:none!important}", "  #lsbox{position:fixed;inset:0;z-index:8;background:#0b1220;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box} body.ls #lsbox{display:flex} body.ls{overflow:hidden} body.ls .bnav,body.ls header,body.ls .tabs,body.ls #slowbar{display:none!important} body.ls .toast{z-index:9} #lsview{flex:1;min-height:0;position:relative} .lsnow{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 52px);max-height:60%;overflow:auto;z-index:2}\n  body.gm .bnav{display:none!important}")
 G5 = '.g5 .t5act .n5c{flex:none}'; m = rep(m, G5, G5 + ' .g5ev{margin-bottom:8px}'); h = rep(h, G5, G5 + ' .g5ev{margin-bottom:8px}')  # UI Reviewer, 5.0.10: room above the Wish line
+# UI Reviewer, 5.0.10 rev 6: a town trade that would take a ranked Pokemon blinked back for a moment when the game redrew the list. Tagged in the same instant now
+m = rep(m, "  window.addEventListener('click', (e) => {\n    try {\n      const t = e.target?.closest?.('.ot-tile.npc')", """  const townObs = new MutationObserver(() => { try { noRanked(); } catch (__e) { __h('tp:town2', __e); } }), watched = new WeakSet();
+  const watchTown = () => { for (const x of document.querySelectorAll('#screen-trade, .ot-dr')) if (!watched.has(x)) { watched.add(x); townObs.observe(x, { childList: true, subtree: true }); } };
+  const bodyObs = new MutationObserver(() => { if (document.querySelector('.ot-dr')) { watchTown(); noRanked(); } });
+  if (document.body) bodyObs.observe(document.body, { childList: true });
+  window.addEventListener('click', (e) => {
+    try {
+      const t = e.target?.closest?.('.ot-tile.npc')""")
+m = rep(m, "  function scan() {\n    noRanked();", "  function scan() {\n    watchTown(); noRanked();")
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p514 live ok')

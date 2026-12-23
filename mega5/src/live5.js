@@ -26,7 +26,7 @@ const LiveScreen = (() => {
     return w ? opts.some((o) => o && f(o) === w) : !opts.some(Boolean);
   }
   /* game v0.6.311: every button that spends (money, coins, Tower points, Shards, gems, candies, Pokéblocks, stones, plates) */
-  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],.sell,.cs-start,.cs-lever,.cs-auto,.cs-reels,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give,[data-price],.cs-shop button,[data-ug-geode],[data-ug-all]';
+  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],.sell,.cs-start,.cs-lever,.cs-auto,.cs-reels,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give,[data-price],.cs-shop button,[data-ug-geode],[data-ug-all],.gm-base:not(.off),.gift-go';
   const SPEND_SAY = /₽|^(buy|sell|purchase|fuse|re-?roll|unlock|spin|feed|spend|exchange|evolve|mega evolve|rank up|rank [ivx\d]+|give|offer|trade|post|confirm|put (up|on))\b|^(×|x)?\s*[\d,. ]+\s*(gems?|coins?|shards?|points?)$|^(acheter|vendre|fusionner|relancer|débloquer|lancer|donner|échanger|proposer|évoluer|confirmer)/i;
   const TABS = '#tabs,#side,[class*=tabs],[role=tab],[role=tablist]'; /* pages and tabs only open something, whatever they are called (Gems, Trades, Buy) */
   const COSTS = /₽|\b(gems?|cand(y|ies)|coins?|shards?|points?|stones?|plates?|pokéblocks?|tickets?|cost|spend)\b|gemmes?|bonbons?|jetons?|éclats?|plaques?|pierres?|pokéblocs?/i;
@@ -43,6 +43,8 @@ const LiveScreen = (() => {
   }
   /* "Buy ×10 · Great Ball · 6,000 ₽": the button, what it is for, the price next to it */
   function what(el) {
+    const gm = box(el).closest('.gm-base'); /* the Pokémon under a ready Mega Stone: one tap Mega Evolves it (UI Reviewer, 5.1.0 rev 1) */
+    if (gm) { const m = everyMon().find((x) => String(x.uid) === gm.dataset.base), st = flat(gm.closest('.gm-hero')?.querySelector('.gm-facts .dc-fact span')?.textContent); return `Mega Evolve ${m ? CopyId.full(m) : 'this Pokémon'} · uses ${st || 'its Mega Stone'}`.slice(0, 160); }
     const b = box(el), it = b.closest('.sh-item,.ug-shop-item,.mk-row,[data-id]'), m = b.closest('.modal,[role=dialog]');
     const name = flat(it?.querySelector('h4,h3,b')?.textContent) || flat(m?.querySelector('h2,h3,h4,.dc-name,.rk-name,b')?.textContent);
     const qty = flat(it?.querySelector('.seg .on')?.textContent), cost = flat(it?.querySelector('.sh-price .total,.total')?.textContent);
