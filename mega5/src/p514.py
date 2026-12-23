@@ -18,23 +18,32 @@ m = rep(m, "  return { on, hold, off, css, get, tap, set, tip, useBag };", """  
 A = "/* ---------------------------------------------------------------------------------------------\n * Main: wait for the page and the engine, then mount the panel."
 m = rep(m, A, open(H + 'live5.js').read() + A)
 m = rep(m, "    'game.reload': () => {", """    'ls.offer': async (a, rid) => { const d = await LiveScreen.offer(a?.sdp); replies[rid] = { at: Date.now(), once: 1, data: d }; return 'ok'; },
-    'ls.hold': () => LiveScreen.hold(),
+    'ls.hold': (a) => LiveScreen.hold(!!a?.w),
     'ls.ok': (a) => LiveScreen.ok(a?.id),
     'ls.off': (a) => LiveScreen.off(!!a?.end),
     'game.reload': () => {""")
 m = rep(m, "/^ui\\.html|^ui\\.act$|^gm\\.(frame|tap|get|hold|set)|", "/^ui\\.html|^ui\\.act$|^ls\\.|^gm\\.(frame|tap|get|hold|set)|")
 m = rep(m, "if (c.args?.lean && /^gm\\./.test(c.cmd) && relay())", "if (c.args?.lean && /^(gm|ls)\\./.test(c.cmd) && relay())")
+m = rep(m, "  function openTab(tab) { prefs.open = true;", '''  // Live Screen: fold the panel while the phone looks, and only ever reopen one that Live Screen folded (kept through a reload)
+  function fold(on) {
+    const K = 'mega-ls-fold', mine = localStorage.getItem(K);
+    if (on) { if (!prefs.open || !root) return; localStorage.setItem(K, '1'); prefs.open = false; render(); }
+    else if (mine) { if (!root) return; localStorage.removeItem(K); if (!prefs.open) { prefs.open = true; savePrefs(); render(); } }
+  }
+  function openTab(tab) { prefs.open = true;''')
+m = rep(m, "css: () => CSS, mount, openTab,", "css: () => CSS, mount, openTab, fold,")
 m = rep(m, "SheetBreed, GuideTrades,", "SheetBreed, GuideTrades, LiveScreen,")
 # Helper: Live Screen opens first; Game Mode takes over by itself when no picture comes in 8 s
-view = open(H + 'live-view.js').read() if os.path.exists(H + 'live-view.js') else open(H + 'live-stub.js').read()
+view = open(H + ('live-stub.js' if os.environ.get('LIVE_STUB') else 'live-view.js')).read()  # the stand-in is for the bench only
 if '</script' in view.lower(): raise SystemExit('p514: live-view.js holds a closing script tag')
 h = rep(h, "/* ---- Game Mode (2.15, Jimmy 2026-11-23)", open(H + 'live5helper.js').read() + "\n/* ---- Game Mode (2.15, Jimmy 2026-11-23)")
 h = rep(h, "<script>\n", "<script>\n/* Live Screen: the phone view (own file: live-view.js) */\n" + view.rstrip() + "\n</script>\n<script>\n") if h.count("<script>\n") == 1 else h.replace("<script>\n", "<script>\n/* Live Screen: the phone view (own file: live-view.js) */\n" + view.rstrip() + "\n</script>\n<script>\n", 1)
 h = rep(h, "if (/^gm\\./.test(name)) args", "if (/^(gm|ls)\\./.test(name)) args")
 h = rep(h, "quick = GM.on; }", "quick = GM.on || LS.on; }")
 h = rep(h, "if (x === 'gm') { if (GM.on) gmClose(); else gmOpen(); return; }", "if (x === 'gm') { if (GM.on) gmClose(); else lsOpen(); return; }")
-h = rep(h, "  if (x === 'gmx') { gmClose(); return; }", "  if (x === 'gmx') { gmClose(); return; }\n  if (x === 'lsgm') { lsGame(''); return; }\n  if (x === 'lsx') { lsClose(); return; }\n  if (x === 'gmls') { gmClose(); lsOpen(); return; }")
+h = rep(h, "  if (x === 'gmx') { gmClose(); return; }", "  if (x === 'gmx') { gmClose(); return; }\n  if (x === 'gmls') { gmClose(); lsOpen(); return; }")
 h = rep(h, "  if (GM.on || !['now',", "  if (LS.on) return; /* the live picture stays as it is */\n  if (GM.on || !['now',")
 h = rep(h, '<span class="dim" id="gmst"', '<button class="zbtn" data-x="gmls">Live</button><span class="dim" id="gmst"')
-h = rep(h, "  body.gm .bnav{display:none!important}", "  #lsbox{position:fixed;inset:0;z-index:8;background:#0b1220;display:none;flex-direction:column} body.ls #lsbox{display:flex} body.ls{overflow:hidden} #lsview{flex:1;min-height:0;position:relative} .lswait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;pointer-events:none} .lswait *{pointer-events:auto} .lsnow{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 52px);max-height:60%;overflow:auto;z-index:2}\n  body.gm .bnav{display:none!important}")
+h = rep(h, "  body.gm .bnav{display:none!important}", "  #lsbox{position:fixed;inset:0;z-index:8;background:#0b1220;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box} body.ls #lsbox{display:flex} body.ls{overflow:hidden} body.ls .bnav,body.ls header,body.ls .tabs,body.ls #slowbar{display:none!important} body.ls .toast{z-index:9} #lsview{flex:1;min-height:0;position:relative} .lsnow{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 52px);max-height:60%;overflow:auto;z-index:2}\n  body.gm .bnav{display:none!important}")
+G5 = '.g5 .t5act .n5c{flex:none}'; m = rep(m, G5, G5 + ' .g5ev{margin-bottom:8px}'); h = rep(h, G5, G5 + ' .g5ev{margin-bottom:8px}')  # UI Reviewer, 5.0.10: room above the Wish line
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p514 live ok')
