@@ -1,0 +1,7 @@
+// how long Mega's screens take to build, and how busy the page is: MEGA HELPER GAME node t-speed.js
+const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: process.env.GAME }); await sleep(8000);
+  const r = await B.mac.evaluate(async () => { const M = window.__MEGA, k = Object.keys(M.SheetMaker.pre()).find((x) => M.SheetMaker.pre()[x].boss === 'Primal Groudon'); M.ElitePrep.add(k, 'A'); M.ElitePrep.add(k, 'main'); const o = {}, t = (n, f, c = 10) => { try { f(); const a = performance.now(); for (let i = 0; i < c; i++) f(); o[n] = +((performance.now() - a) / c).toFixed(2); } catch (e) { o[n] = String(e).slice(0, 80); } };
+    t('made', () => M.SheetMaker.made(), 50); t('rows', () => M.ElitePrep.rows(M.ElitePrep.list[0])); t('round', () => M.ElitePrep.round()); t('raidplan', () => M.RaidGoal.hasPlan(k)); t('wants', () => M.ElitePrep.wants()); t('trainees', () => M.ElitePrep.trainees());
+    let long = 0; const a = performance.now(); while (performance.now() - a < 30000) { const b = performance.now(); await new Promise((r) => setTimeout(r, 0)); const d = performance.now() - b; if (d > 50) long += d; } o.busyPct = Math.round(long / 300); return o; });
+  console.log(JSON.stringify(r)); process.exit(0); })().catch((e) => { console.log(String(e).slice(0, 300)); process.exit(1); });

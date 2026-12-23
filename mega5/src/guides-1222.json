@@ -1,0 +1,759 @@
+{
+ "Primal Groudon": {
+  "place": "Grotte Origine",
+  "status": "guide",
+  "posted": "2026-12-22 4:05 PM PT",
+  "file": "Shiny_Primal_Groudon_Grotte_Origine_200_Guide_v1.0.2.png",
+  "conditions": "Sun; Precipice Blades; own Groudon; legendary primal raid; Elite I-II and IV-V gems; Elite III frame; no separate shiny qualification. Level 100, Rank V, regional shiny bonuses +10% each. Replaces Draft v1.0.1.",
+  "stages": [
+   "Elite I",
+   "Elite II",
+   "Elite III",
+   "Elite IV",
+   "Elite V",
+   "Capture"
+  ],
+  "swapAt": "[Elite IV, Elite V, Capture]",
+  "teams": [
+   {
+    "k": "main",
+    "name": "Main team",
+    "team": [
+     {
+      "n": "Kyogre",
+      "sh": true,
+      "t": {
+       "up": {
+        "def": 11
+       },
+       "h": "atk"
+      }
+     },
+     {
+      "n": "Mega Slowbro",
+      "sh": true
+     },
+     {
+      "n": "Gyarados",
+      "sh": true,
+      "ban": [
+       "Dragon Rage",
+       "Hyper Beam",
+       "Whirlpool"
+      ]
+     },
+     {
+      "n": "Mantine",
+      "sh": true
+     },
+     {
+      "n": "Politoed",
+      "sh": true
+     },
+     {
+      "n": "Altaria",
+      "sh": true
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     96.5
+    ],
+    "sw": [
+     {
+      "f": "Kyogre",
+      "to": {
+       "n": "Palkia",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       79.5
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Blastoise",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       81.5
+      ]
+     },
+     {
+      "f": "Gyarados",
+      "to": {
+       "n": "Swanna",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       94.5
+      ]
+     },
+     {
+      "f": "Mantine",
+      "to": {
+       "n": "Swanna",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       76
+      ]
+     },
+     {
+      "f": "Kyogre",
+      "to": {
+       "n": "Suicune",
+       "sh": true
+      },
+      "r": [
+       100,
+       99,
+       46.5
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Sharpedo",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       66.5
+      ]
+     },
+     {
+      "f": "Gyarados",
+      "to": {
+       "n": "Samurott",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       91.5
+      ]
+     },
+     {
+      "f": "Mantine",
+      "to": {
+       "n": "Kingdra",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       75.5
+      ]
+     }
+    ]
+   },
+   {
+    "k": "A",
+    "name": "Team A",
+    "team": [
+     {
+      "n": "Kyogre",
+      "sh": false,
+      "t": {
+       "up": {
+        "def": 11
+       },
+       "h": "spe"
+      },
+      "ban": [
+       "Double Edge",
+       "Body Slam"
+      ],
+      "nl": 1
+     },
+     {
+      "n": "Mega Slowbro",
+      "sh": true,
+      "t": {
+       "up": {
+        "spa": 18
+       },
+       "h": "atk"
+      }
+     },
+     {
+      "n": "Gyarados",
+      "sh": true,
+      "t": {
+       "up": {
+        "atk": 20
+       },
+       "h": "spe"
+      },
+      "ban": [
+       "Dragon Rage",
+       "Hyper Beam",
+       "Whirlpool"
+      ]
+     },
+     {
+      "n": "Slowking",
+      "sh": true
+     },
+     {
+      "n": "Mantine",
+      "sh": true,
+      "t": {
+       "up": {
+        "def": 20
+       },
+       "h": "spe"
+      }
+     },
+     {
+      "n": "Exeggutor",
+      "sh": true
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     95
+    ],
+    "sw": [
+     {
+      "f": "Kyogre",
+      "to": {
+       "n": "Palkia",
+       "sh": false,
+       "nl": 1
+      },
+      "r": [
+       100,
+       100,
+       72
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Blastoise",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       81
+      ]
+     },
+     {
+      "f": "Gyarados",
+      "to": {
+       "n": "Samurott",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       81.5
+      ]
+     },
+     {
+      "f": "Slowking",
+      "to": {
+       "n": "Samurott",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       96
+      ]
+     }
+    ]
+   },
+   {
+    "k": "B",
+    "name": "Team B",
+    "team": [
+     {
+      "n": "Kyogre",
+      "sh": false,
+      "t": {
+       "up": {
+        "def": 20
+       },
+       "h": "atk"
+      },
+      "nl": 1
+     },
+     {
+      "n": "Slowbro",
+      "sh": true,
+      "t": {
+       "up": {
+        "spa": 18
+       },
+       "h": "atk"
+      }
+     },
+     {
+      "n": "Gyarados",
+      "sh": true,
+      "t": {
+       "up": {
+        "atk": 20
+       },
+       "h": "spe"
+      }
+     },
+     {
+      "n": "Clawitzer",
+      "sh": true,
+      "t": {
+       "up": {
+        "spa": 20
+       },
+       "h": "atk"
+      }
+     },
+     {
+      "n": "Ludicolo",
+      "sh": true,
+      "t": {
+       "up": {
+        "spa": 20
+       },
+       "h": "atk"
+      }
+     },
+     {
+      "n": "Mantine",
+      "sh": true,
+      "t": {
+       "up": {
+        "def": 20
+       },
+       "h": "atk"
+      }
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     95
+    ],
+    "sw": [
+     {
+      "f": "Kyogre",
+      "to": {
+       "n": "Palkia",
+       "sh": false,
+       "nl": 1
+      },
+      "r": [
+       100,
+       100,
+       51
+      ]
+     },
+     {
+      "f": "Clawitzer",
+      "to": {
+       "n": "Pelipper",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       89.5
+      ]
+     },
+     {
+      "f": "Ludicolo",
+      "to": {
+       "n": "Altaria",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       84.5
+      ]
+     },
+     {
+      "f": "Gyarados",
+      "to": {
+       "n": "Exeggutor",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       82
+      ]
+     }
+    ]
+   }
+  ],
+  "alternatives": "No additional validated option met the cutoff (main, A or B)."
+ },
+ "Groudon": {
+  "place": "Grotte Terra",
+  "status": "guide",
+  "posted": "2026-12-22 4:05 PM PT",
+  "file": "Shiny_Groudon_Grotte_Terra_200_Guide_v1.0.2.png",
+  "conditions": "Sun; Precipice Blades; Badge Pluie; Ground & Fire Pokédex requirement; Elite I-IV gems; Elite V frame; one-time shiny qualification. Level 100, Rank V, regional shiny bonuses +10% each. Every member Neutral taste. Replaces Draft v1.0.1.",
+  "stages": [
+   "Elite I",
+   "Elite II",
+   "Elite III",
+   "Elite IV",
+   "Elite V",
+   "Qualify",
+   "Capture"
+  ],
+  "swapAt": "[Elite V, Qualify, Capture]",
+  "teams": [
+   {
+    "k": "main",
+    "name": "Main team",
+    "team": [
+     {
+      "n": "White Kyurem",
+      "sh": true
+     },
+     {
+      "n": "Mega Slowbro",
+      "sh": true
+     },
+     {
+      "n": "Venusaur",
+      "sh": true
+     },
+     {
+      "n": "Walrein",
+      "sh": true
+     },
+     {
+      "n": "Exeggutor",
+      "sh": true
+     },
+     {
+      "n": "Tangrowth",
+      "sh": true
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "sw": [
+     {
+      "f": "White Kyurem",
+      "to": {
+       "n": "Kyogre",
+       "sh": true
+      },
+      "r": [
+       100,
+       98,
+       99
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Sceptile",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Venusaur",
+      "to": {
+       "n": "Bellossom",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Walrein",
+      "to": {
+       "n": "Slowbro",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "White Kyurem",
+      "to": {
+       "n": "Palkia",
+       "sh": true
+      },
+      "r": [
+       100,
+       96.5,
+       95.5
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Venusaur",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Venusaur",
+      "to": {
+       "n": "Slowbro",
+       "sh": true
+      },
+      "r": [
+       100,
+       99.5,
+       99.5
+      ]
+     },
+     {
+      "f": "Walrein",
+      "to": {
+       "n": "Kingdra",
+       "sh": true
+      },
+      "r": [
+       100,
+       99,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "k": "A",
+    "name": "Team A",
+    "team": [
+     {
+      "n": "White Kyurem",
+      "sh": false,
+      "ban": [
+       "Slash"
+      ],
+      "nl": 1
+     },
+     {
+      "n": "Mega Slowbro",
+      "sh": true
+     },
+     {
+      "n": "Venusaur",
+      "sh": true
+     },
+     {
+      "n": "Roserade",
+      "sh": true
+     },
+     {
+      "n": "Exeggutor",
+      "sh": true
+     },
+     {
+      "n": "Tangrowth",
+      "sh": true
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     99,
+     97.5
+    ],
+    "sw": [
+     {
+      "f": "White Kyurem",
+      "to": {
+       "n": "Kyogre",
+       "sh": false,
+       "nl": 1
+      },
+      "r": [
+       100,
+       93,
+       94.5
+      ]
+     },
+     {
+      "f": "Mega Slowbro",
+      "to": {
+       "n": "Mega Sceptile",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Venusaur",
+      "to": {
+       "n": "Slowbro",
+       "sh": true
+      },
+      "r": [
+       100,
+       99,
+       96.5
+      ]
+     },
+     {
+      "f": "Roserade",
+      "to": {
+       "n": "Slowbro",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       99.5
+      ]
+     }
+    ]
+   },
+   {
+    "k": "B",
+    "name": "Team B",
+    "team": [
+     {
+      "n": "White Kyurem",
+      "sh": false,
+      "nl": 1
+     },
+     {
+      "n": "Sceptile",
+      "sh": true
+     },
+     {
+      "n": "Venusaur",
+      "sh": true
+     },
+     {
+      "n": "Meganium",
+      "sh": true
+     },
+     {
+      "n": "Exeggutor",
+      "sh": true
+     },
+     {
+      "n": "Tangrowth",
+      "sh": true
+     }
+    ],
+    "rates": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     99,
+     99.5
+    ],
+    "sw": [
+     {
+      "f": "White Kyurem",
+      "to": {
+       "n": "Kyogre",
+       "sh": false,
+       "nl": 1
+      },
+      "r": [
+       100,
+       97,
+       95.5
+      ]
+     },
+     {
+      "f": "Sceptile",
+      "to": {
+       "n": "Bellossom",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Venusaur",
+      "to": {
+       "n": "Bellossom",
+       "sh": true
+      },
+      "r": [
+       100,
+       100,
+       100
+      ]
+     },
+     {
+      "f": "Meganium",
+      "to": {
+       "n": "Bellossom",
+       "sh": true
+      },
+      "r": [
+       100,
+       99.5,
+       98.5
+      ]
+     }
+    ]
+   }
+  ],
+  "alternatives": "Main: Mega Sceptile 100/100/100, Mega Venusaur 100/100/100, Mega Venusaur (role switch, Mega Slowbro to base) 100/100/99.5, Kyogre 100/98/99, Palkia 100/96.5/95.5. A: Mega Sceptile 100/100/100, Mega Venusaur (role switch) 100/99.5/97.5, Mega Blastoise 100/96.5/95.5, Kyogre 100/93/94.5, Shaymin (Land) 100/95.5/94.5. B: Kyogre 100/97/95.5, Black Kyurem 100/93.5/94."
+ }
+}
