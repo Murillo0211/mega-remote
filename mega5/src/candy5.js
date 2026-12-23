@@ -22,6 +22,7 @@ const CandyLab = (() => {
       return f;
     };
     const starts = tops.map((t) => t.map((u) => by.get(u))).filter((t) => t.every(Boolean) && legal(t));
+    if (!starts.length) { const t = []; for (const m of cands) if (t.length < tops[0].length && legal([...t, m])) t.push(m); if (t.length === tops[0].length) starts.push(t); }
     let team = null, v = -1;
     for (const t of starts) { tell(`team ${seen.size + 1}`); const f = await play(t, 3); if (f && avg(f) > v) { v = avg(f); team = t; } }
     if (!team) return null;
@@ -43,5 +44,5 @@ const CandyLab = (() => {
     const s = f.slice().sort((x, y) => x - y), at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
     return { uids: team.map((m) => m.uid), n: s.length, med: at(0.5), bad: at(0.25), min: s[0], p90: s.filter((x) => x >= GOAL).length / s.length, teams: seen.size, runs };
   }
-  return { best, GOAL };
+  return { best, legal, GOAL };
 })();

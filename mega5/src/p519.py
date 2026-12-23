@@ -35,6 +35,9 @@ m = rep(m, "${r.teams} teams played in the game's engine (${r.runs} runs) - the 
 m = rep(m, "quick: true, floors: from + Math.floor(est.floors), uids: est.uids }", "quick: true, off: !safe0(() => Lab.usable()), uids: est.uids }")
 # the quick ranking is not repeated every second while the engine works
 m = rep(m, "      // team: the best clearers against the day's Pokémon (same damage math as the training carriers)\n      const pool = candyPool(from);", "      if (cBusy) return `checking today's best teams in the game's engine (${cProg})…`;\n      // team: the best clearers against the day's Pokémon (same damage math as the training carriers)\n      const pool = candyPool(from);")
+# the quick estimate's own teams: one Mega at most, as the game allows
+m = rep(m, "    let team = pool.slice(0, size), best = candyDepth(team, from), tries = 1; note(team, best);", "    let team = []; for (const m of cands.map((x) => x.m)) if (team.length < size && CandyLab.legal([...team, m])) team.push(m);\n    let best = candyDepth(team, from), tries = 1; note(team, best);")
+m = rep(m, "          const trial = team.slice(); trial[slot] = c; const d = candyDepth(trial, from); tries++; note(trial, d);", "          const trial = team.slice(); trial[slot] = c; if (!CandyLab.legal(trial)) continue; const d = candyDepth(trial, from); tries++; note(trial, d);")
 # 4. no floor is promised from the quick estimate any more
 m = rep(m, "if (est) Log.add(`Candy Factory: tested ${est.tries} teams floor by floor - best gets to about floor ${from + Math.floor(est.floors)}`);", "if (est && g.eng?.quick) Log.add('Candy Factory: starting without a prediction - the game\\'s engine did not answer');")
 m = rep(m, "text: `about floor ${from + Math.floor(t.floors)}` };", "text: `strength ${Math.floor(t.floors)}` };")
