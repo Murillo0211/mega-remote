@@ -12,16 +12,15 @@ m = rep(m, a, open(H + 'spiky5.js').read() + a)
 # Auto-Cycle: ours in for the winning number, out again after it
 m = rep(m, "  function prep() {\n    if (!st.on ||", """  // 5.1.3: the Spiky-eared Pichu number is close: our shinies out, a Pikachu or Raichu in (true = the winning egg will be its egg)
   function spiky() {
-    const k = SpikyPlan.next(), mine = () => inCare().find((m) => m.uid === st.spk), others = st.boarded.filter((u) => u !== st.spk && inCare().some((m) => m.uid === u));
+    const k = SpikyPlan.next(), others = st.boarded.filter((u) => inCare().some((m) => m.uid === u && !SpikyPlan.isPar(m)));
     if (others.length) { const keep = st.boarded.filter((u) => !others.includes(u)); st.boarded = others; const t = unboard(`the Spiky-eared Pichu egg is #${k}`); st.boarded = [...st.boarded, ...keep]; save(); if (t) log(t); }
-    if (SpikyPlan.ready()) return true;
-    if (mine()) { const r = safe(() => G().fromPension(st.spk), { error: 'no' }); if (r && r.error) { logOnce(`couldn't move ${nm(mine())} (${r.error})`); return false; } st.boarded = st.boarded.filter((u) => u !== st.spk); st.spk = null; save(); }
+    if (SpikyPlan.seat()) return true; // one is in already (his shiny Raichu, say): it stays, no other goes in
     if (inCare().length >= slots()) { SpikyPlan.tellOnce('full' + k, 'Take a Pokémon out of the Day Care', `The Spiky-eared Pichu egg is #${k} and the Day Care is full. Mega needs one place for a Pikachu or Raichu.`); return false; }
     for (const m of SpikyPlan.parents()) {
-      const r = safe(() => G().toPension(m.uid, SpikyPlan.place(k)), { error: 'no' }); if ((r && r.error) || !inCare().some((x) => x.uid === m.uid)) continue;
+      const r = safe(() => G().toPension(m.uid), { error: 'no' }); if ((r && r.error) || !inCare().some((x) => x.uid === m.uid)) continue;
       st.boarded.push(m.uid); st.spk = m.uid; save(); safe(() => E.call('Game.save')); log(`boarded ${nm(m)} for the Spiky-eared Pichu egg #${k}`); break;
     }
-    return SpikyPlan.ready();
+    return SpikyPlan.seat();
   }
   function spikyDone() { if (!st.spk) return; const all = st.boarded; st.boarded = all.filter((u) => u === st.spk); const t = unboard('the Spiky-eared Pichu number went by'); st.boarded = [...all.filter((u) => u !== st.spk), ...st.boarded]; if (!st.boarded.includes(st.spk)) st.spk = null; save(); if (t) log(t); }
   function prep() {

@@ -4,7 +4,7 @@
  * own number passes a 1 in 100 roll. Both are fixed when the egg is LAID and come from the egg's number (Game.fixedRoll('egg', k, 1)
  * = which layer is the parent, k, 2 = the 1 in 100), so the winning numbers are known ahead. Only the shiny roll is the server's.
  * From SAFE eggs before the winning number Auto-Cycle keeps a Pikachu or Raichu as the only layer it has in there; if a layer of
- * Jimmy's stays in, ours is seated so that the game picks it for that egg (Game.toPension(uid, place)). One per save, so it stops
+ * Jimmy's stays in, ours takes the place the game picks for that egg (Game.reorderPension, order only). One per save, so it stops
  * once the egg or the Pokemon is his. Everything is read again before every egg: a story egg also takes a number.
  * SAFE = 3: with the game closed it lays for 8 hours at most (2 eggs), plus the one saved up behind a full incubator.
  * --------------------------------------------------------------------------------------------- */
@@ -33,10 +33,11 @@ const SpikyPlan = (() => {
     return (S().mons || []).filter((m) => isPar(m) && sf(() => G().canLay(m), false) && !kept.has(m.uid) && !team.has(m.uid) && !under.has(m.uid)).sort((a, b) => !!b.shiny - !!a.shiny || (+a.rank || 0) - (+b.rank || 0) || a.level - b.level);
   }
   const inCare = () => (P().mons || []).map((x) => x?.mon || x).filter(Boolean);
-  // where ours has to go so the game picks it for egg k (null = no matter, it is the only layer)
-  function place(k) {
-    const M = inCare(), L = layers(), i = Math.floor(roll(k, 1) * (L.length + 1)); if (!L.length) return M.length;
-    return i >= L.length ? M.length : M.findIndex((m) => m.uid === L[i].uid);
+  // a Pikachu or Raichu that is in: put in the place the game picks for the winning egg (only the order changes; shiny first)
+  function seat() {
+    if (ready()) return true; const L = layers(), p = L.filter(isPar).sort((a, b) => !!b.shiny - !!a.shiny)[0]; if (!p) return false;
+    for (let i = 0; i <= inCare().length; i++) { sf(() => G().reorderPension(p.uid, i)); if (ready()) return true; }
+    return false;
   }
   function tellOnce(id, title, text) { if (st.told === id) return; st.told = id; save(); Log.add(`Spiky-eared Pichu: ${title} - ${text}`); try { Notify.send('egg', title, text); } catch (e) { __h('spiky5:tell', e); } }
   // before every step of Auto-Cycle: notes the pace, and says so when the egg is laid or a number went by
@@ -55,8 +56,8 @@ const SpikyPlan = (() => {
   function when(k) { const a = st.pace?.[0], n = laid(), now = Date.now(); if (!a || now - a[0] < 12 * 3_600_000 || n <= a[1]) return ''; return new Date(now + (k - n) * ((now - a[0]) / (n - a[1]))).toLocaleDateString([], { month: 'short', day: 'numeric' }); }
   function row(chip, esc) { // the line on the Auto-Cycle tile
     if (!rule() || !P().open) return ''; const e = egg(); if (e) return chip(`Egg #${e.k} Laid · Hatches ${new Date(+e.hatchAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`, 'live');
-    if (!open()) return ''; const k = next(); if (k == null) return ''; const n = k - laid(), w = when(k), par = inCare().find((m) => isPar(m)), p = par || parents()[0];
+    if (!open()) return ''; const k = next(); if (k == null) return ''; const n = k - laid(), w = when(k), par = inCare().filter((m) => isPar(m)).sort((a, b) => !!b.shiny - !!a.shiny)[0], p = par || parents()[0];
     return [chip(`Egg #${k} · ${n ? `${n} to Go` : 'Next Egg'}${w ? ` · About ${w}` : ''}`, active() ? 'live' : 'acc'), p ? chip(`From Your ${esc(nm(p))}${par ? ' · In Day Care' : ''}`, 'mute') : chip('No Pikachu or Raichu Free', 'warn')].join(' ');
   }
-  return { SAFE, next, laid, active, ready, parents, place, isPar, parentOf, layers, watch, row, egg, owned, open, nm, tellOnce, get state() { return { ...st }; } };
+  return { SAFE, next, laid, active, ready, parents, seat, isPar, parentOf, layers, watch, row, egg, owned, open, nm, tellOnce, get state() { return { ...st }; } };
 })();
