@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1797930000">
+<meta name="kbuild" content="1797940000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -544,7 +544,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .c5fb{flex:1;min-width:0} .c5ft{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:13.5px}
 .c5fo{font-size:12.5px;color:#c3cad6;min-width:0}
 .c5fb .n5c{white-space:normal}
-.c5pri > .n5l{margin-top:10px} .c5pa{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:12.5px;color:#c3cad6;margin:4px 0} .c5st{white-space:normal} .c5ar{font-style:normal;color:#58c4f0} .c5fold{margin-top:8px} .c5fold > summary{cursor:pointer;list-style:none} .c5fold > summary::before{content:'▸ ';color:#58c4f0} .c5fold[open] > summary::before{content:'▾ '}
+.c5pri > .n5l{margin-top:10px} .c5pa{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:12.5px;color:#c3cad6;margin:4px 0} .c5st{white-space:normal} .c5ar{font-style:normal;color:#58c4f0} .g5row{align-items:center} .g5 select.g5sel{flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:26px!important;min-height:0!important;margin:0!important;padding:4px 24px 4px 9px!important;font-size:12px!important;line-height:16px!important;border-radius:13px} .g5 .n5r{flex-wrap:wrap} .g5 .n5r .k{flex:none} .g5 .t5act .n5c{flex:none} .g5ev{margin-top:10px} .g5ev .n5l{margin:0 0 5px} .g5 .n5c{white-space:normal} .g5w{width:auto;margin:0;flex:none} .c5fold{margin-top:8px} .c5fold > summary{cursor:pointer;list-style:none} .c5fold > summary::before{content:'▸ ';color:#58c4f0} .c5fold[open] > summary::before{content:'▾ '}
 .c5w{width:auto}
 .c5cyc .n5h .c5chips{flex-wrap:nowrap}
 @media (max-width:560px){.c5pri .n5h{flex-wrap:wrap;gap:6px}.c5pri .n5h .c5chips{width:100%;justify-content:flex-start}}
@@ -869,7 +869,7 @@ async function onPart(text) {
     try {
       const s = await open(p.join(''));
       if (s.k === 'tick') { mergeTick(s); return; }
-      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^error:?\s*/, '')}`); p.cb?.(res, s.re?.[id]?.data); } return; }
+      if (s.k === 're') { for (const [id, res] of s.acks || []) { const p = pending.get(id); if (!p) continue; pending.delete(id); if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^(error|done):?\s*/, '')}`); p.cb?.(res, s.re?.[id]?.data); } return; }
       if (!snap || s.at >= snap.at) { const live = snap?.live; snap = s; if (live && Date.now() - live.at < 15000) snap.live = live; /* keep the battle: full updates do not carry it */ store.set('mr-snap', s); onSnap(); }
     } catch {}
   }
@@ -899,7 +899,7 @@ async function cmd(name, args = {}, label = '', cb = null, quiet = false, done =
         : await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pair.c, message: msg, priority: 1 }) });
       if (!r.ok) throw new Error(RELAY ? 'your Mac said ' + r.status : r.status === 429 ? 'too many messages today - try again later' : 'relay said ' + r.status);
     }
-    if (!quiet) toast(`Sent: ${label || name} - waiting for your Mac…`);
+    const tw = name === 'ui.act' && { 'tr5-accept': 'Trading…', 'tr5-post': 'Posting…', 'tr5-postall': 'Posting…', 'tr5-withdraw': 'Withdrawing…' }[args.data?.act]; if (!quiet && pending.has(id)) toast(tw || `Sent: ${label || name} - waiting for your Mac…`, tw ? 110_000 : 4500);
   } catch (e) { if (!quiet) toast('Could not send: ' + e.message); pending.delete(id); }
   return id;
 }
@@ -907,7 +907,7 @@ function onSnap() {
   for (const [id, res] of snap.acks || []) {
     const p = pending.get(id); if (!p) continue;
     pending.delete(id);
-    if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^error:?\s*/, '')}`);
+    if (!p.quiet) toast(res === 'ok' && p.done ? `✓ ${p.done}` : `${/^error/.test(res) ? '⚠' : '✓'} ${p.label}: ${String(res).replace(/^(error|done):?\s*/, '')}`);
     p.cb?.(res, snap.re?.[id]?.data);
   }
   // replies that arrive later (a sim finishing)
@@ -933,7 +933,7 @@ function mergeTick(t) {
 }
 for (const [id, p] of pending) if (Date.now() - p.at > 120000) pending.delete(id);
 let toastT = null;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (el.style.opacity = 0), 4500); }
+function toast(t, ms = 4500) { const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (el.style.opacity = 0), ms); }
 
 // ---- views ----
 // Kinesis follows the tab order you set in Mega on the Mac (Mega's Simulate and Settings tabs are 'legends' and 'engine'
@@ -1182,7 +1182,7 @@ function mvSend(el, kind) {
   if (data.act === 'ep-show') return;
   if (data.act === 'rg-sheet') setTimeout(() => { delete MV.html.legends; MV.at.legends = 0; goTab('legends'); window.scrollTo(0, 0); render(); }, 0); // Mega 5.0.6: Pick Team - Mega picks the boss's sheet, the phone goes to Sim
   if (data.act === 'task-open') setTimeout(() => { goTab('tasks'); window.scrollTo(0, 0); render(); }, 0); // a daily / Coming Up row: Mega picks the task, the phone goes to Tasks
-  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'tp-apply', 'tr5-accept', 'tr5-post', 'tr5-withdraw', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
+  if (['gem-fuse', 'gem-buy', 'gem-reroll', 'need-use', 'need-go', 'need-recall', 'candy-feed', 'plan-add-night', 'taste-feed', 'mstone-board', 'mstone-evolve', 'taste-rainbow', 'tp-apply', 'tr5-accept', 'tr5-post', 'tr5-postall', 'tr5-wish', 'tr5-withdraw', 'ep-wish', 'ep-remove', 'ep-candy', 'dc-out', 'ep-rank', 'ep-candy-all', 'ep-rank-all', 'geo-open-all'].includes(data.act) && !data.sure) { askConfirm(data.ask || ((el.textContent || '').trim() + '?')).then((ok) => { if (ok) { el.dataset.sure = '1'; mvSend(el, kind); delete el.dataset.sure; } }); return; }
   // the phone's own sheets for what must be confirmed here (Mega never does these from a phone tap by itself)
   if (data.act === 'tr-open' && data.id) { openTrades(+data.id, !!data.shiny); window.scrollTo(0, 0); return; }
   if (data.act === 'm-egg-hatch') { askConfirm(data.uid ? 'Hatch this egg?' : 'Hatch every ready egg?').then((ok) => { if (ok) cmd('egg.hatch', { uid: data.uid || null }, 'Hatch', () => { MV.at.care = 0; MV.at.now = 0; render(); }); }); return; }
@@ -1191,7 +1191,7 @@ function mvSend(el, kind) {
   MV.fastUntil = Date.now() + 60_000; (MV.actAt || (MV.actAt = {}))[tab] = Date.now();
   if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS') { const d = el.parentElement; d.open = !d.open; mvRemember(d); } // shows at once; before, nothing moved for a second or two, and a second tap closed it again
   if (el.tagName === 'SELECT') { MV_PICK.set(pickKey(tab, el), el.value); PICK_AT.set(pickKey(tab, el), Date.now()); if (copyPick(el)) pickLock(el, true); } // your pick stays shown until Mega's answer comes
-  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || (el.tagName === 'SELECT' ? (el.options[el.selectedIndex]?.textContent || '').trim() : el.textContent.trim()).slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT' && (!copyPick(el) || /^error/.test(r))) { MV_PICK.delete(pickKey(tab, el)); if (copyPick(el)) pickLock(el, false); } if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } }, data.act === 'subtab' || data.act === 'grp' || /^tr5-(f|sort|more|sh|want|give)$/.test(data.act) || ['sim-mode', 'dexinfo', 'dexback', 'dex-copy', 'dex-q', 'tl-open', 'tl-adj', 'gem-pick-open', 'ep-open'].includes(data.act), data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message (Mega 4.0.13: nor opening a Pokédex page, a copy or a gem picker)
+  cmd('ui.act', { tab, data, kind, checked: !!el.checked, value: el.value ?? '', tag: el.tagName.toLowerCase() }, data.say || (el.tagName === 'SELECT' ? (el.options[el.selectedIndex]?.textContent || '').trim() : el.textContent.trim()).slice(0, 40) || data.act, (r, d) => { if (el.tagName === 'SELECT' && (!copyPick(el) || /^error/.test(r))) { MV_PICK.delete(pickKey(tab, el)); if (copyPick(el)) pickLock(el, false); } if (el.tagName === 'SUMMARY') for (const k of [...MV_OPEN.keys()]) if (k.startsWith(tab + '|' + data.act + ':')) MV_OPEN.delete(k); /* Mega's answer decides from here */ if (d && d.html != null) { MV.html[tab] = d.html; MV.at[tab] = Date.now(); render(); } else { MV.busy[tab] = 0; mvLoad(tab); } }, data.act === 'subtab' || data.act === 'grp' || /^tr5-(f|sort|more|sh|want|give|gg)$/.test(data.act) || ['sim-mode', 'dexinfo', 'dexback', 'dex-copy', 'dex-q', 'tl-open', 'tl-adj', 'gem-pick-open', 'ep-open'].includes(data.act), data.done || ''); // opening a sub-tab or a group is not an action: no "Queue: ok" message (Mega 4.0.13: nor opening a Pokédex page, a copy or a gem picker)
 }
 document.addEventListener('click', (e) => {
   const h3 = e.target.closest('.mv .card > h3'); if (h3 && !e.target.closest('[data-act]') && !noFold(h3)) { const c = h3.parentElement, k = foldKey(h3.closest('.mv').dataset.mvtab, h3); c.classList.toggle('folded'); if (c.classList.contains('folded')) MV_FOLD.add(k); else MV_FOLD.delete(k); localStorage.setItem('mr-mvfold', JSON.stringify([...MV_FOLD])); return; }
