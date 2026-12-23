@@ -14,8 +14,12 @@ const W = +process.argv[2] || 390, HH = +process.argv[3] || 800, TOP = 47, BOT =
     if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/${W}-${k}.png` });
     await P.evaluate(() => { document.querySelector('#page').scrollTop = 1e6; window.scrollTo(0, 150); }); await sleep(120); const e = await at(k + ' end');
     ck(e.last <= e.top + 1, k + ' last card under the bar ' + JSON.stringify(e)); ck(a.wide <= 1, k + ' sideways ' + a.wide); }
+  // a tap on the bar, a chip or a link opens the new screen at its top (Helper Reviewer, rev 1)
+  await B.phoneGo('tplan'); await sleep(1500);
+  for (const sel of ['#bnav button:nth-child(1)', '#bnav button:nth-child(2)', '#bnav button:nth-child(3)', '#bnav button:nth-child(4)', '#bnav button:nth-child(1)', '#tabs button:nth-child(2)', '#bnav button:nth-child(1)', '.snav button:nth-child(2)', 'header [data-x="eprep"]']) {
+    await P.evaluate(() => { document.querySelector('#page').scrollTop = 600; }); await sleep(1000); const from = (await look()).y; await P.evaluate((q) => document.querySelector(q).click(), sel); await sleep(1300); const y = (await look()).y; ck(y === 0, `${sel} opened at ${y} (from ${from})`); }
   // a redraw keeps your place
-  await B.phoneGo('trades').catch(() => {}); const keep = await P.evaluate(async () => { const p = document.querySelector('#page'); p.scrollTop = 400; await new Promise((r) => setTimeout(r, 1200)); const y = p.scrollTop; render(); await new Promise((r) => setTimeout(r, 900)); return [y, p.scrollTop, tab]; });
+  await B.phoneGo('tplan'); await sleep(1500); const keep = await P.evaluate(async () => { const p = document.querySelector('#page'); p.scrollTop = 400; await new Promise((r) => setTimeout(r, 1200)); const y = p.scrollTop; render(); await new Promise((r) => setTimeout(r, 900)); return [y, p.scrollTop, tab]; });
   ck(keep[0] === keep[1] && keep[0] > 100, 'place after a redraw ' + keep); console.log('place', JSON.stringify(keep));
   if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/${W}-trades-mid.png` });
   // real finger scroll moves the page, not the bar

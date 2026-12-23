@@ -22,7 +22,9 @@ h = rep(h, "  html.th-b .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}"
 h = rep(h, '<body>\n<header>', '<body>\n<div id="page">\n<header>')
 h = rep(h, '<main id="main"></main>\n', '<main id="main"></main>\n</div>\n')
 
-# --- everything that read or set the page's scroll now uses #page
+# --- everything that read or set the page's scroll now uses #page (Helper Reviewer, rev 1: a new screen must open at its top)
+h = rep(h, "goTab('legends'); window.scrollTo(0, 0);", "goTab('legends'); pageTo(0);")
+h = h.replace("window.scrollTo(0, 0)", "pageTo(0)").replace("window.scrollTo({ top: 0, behavior: 'smooth' })", "pageTo(0)")
 h = rep(h, "const applyZoom = () =>", """const pageY = () => $('#page').scrollTop, pageTo = (y) => { $('#page').scrollTop = y; };
 /* the phone may still push the whole page up for its keyboard: once nobody is typing, put it back. Tells Mega's Log if the bar is ever off */
 let barNoteAt = 0;
@@ -38,8 +40,6 @@ function keepBar() {
 { let t = 0; const soon = () => { clearTimeout(t); t = setTimeout(keepBar, 350); }; for (const e of ['resize', 'scroll', 'orientationchange', 'focusout', 'pageshow']) addEventListener(e, soon, { passive: true }); document.addEventListener('visibilitychange', soon); window.visualViewport?.addEventListener('resize', soon); window.visualViewport?.addEventListener('scroll', soon); }
 const applyZoom = () =>""")
 h = rep(h, "{ document.body.style.zoom = ZOOMS[zoomI]; };", "{ document.body.style.zoom = ZOOMS[zoomI]; document.body.style.setProperty('--z', ZOOMS[zoomI]); };")
-h = rep(h, "goTab('legends'); window.scrollTo(0, 0);", "goTab('legends'); pageTo(0);")
-h = rep(h, "MV.fastUntil = Date.now() + 60_000; window.scrollTo(0, 0);", "MV.fastUntil = Date.now() + 60_000; pageTo(0);")
 h = rep(h, "const M0 = $('#main'), y = window.scrollY,", "const M0 = $('#main'), y = pageY(),")
 h = rep(h, "if (y) window.scrollTo(0, y);", "if (y) pageTo(y);")
 h = rep(h, "const now = window.scrollY; if (now < want - 150) { window.scrollTo(0, want);", "const now = pageY(); if (now < want - 150) { pageTo(want);")
@@ -66,4 +66,5 @@ h = rep(h, "\n  if (x === 'gmls') { gmClose(); lsOpen(); return; }", "")
 h = rep(h, '<button class="zbtn" data-x="gmls">Live</button>', '')
 m = rep(m, "  window.addEventListener('message', hello);", "  const LIVE_OFF = true; if (!LIVE_OFF) window.addEventListener('message', hello);")
 
+if h.count('window.scrollTo') != 1: raise SystemExit('p515: window.scrollTo left over')
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p515 bar ok')
