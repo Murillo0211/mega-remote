@@ -20,7 +20,7 @@ for p in $PIECES; do case $p in
   pins)    python3 "$S/p506.py" "$M" "$X" ;;
   guides)  python3 "$S/p508.py" "$M" "$X" ;;
   breed)   python3 "$S/p510.py" "$M" "$X" ;;
-  drafts)  python3 "$S/p511.py" "$M" ;;
+  drafts)  python3 "$S/p511.py" "$M" && python3 "$S/p512.py" "$X" ;;
   release) python3 "$S/p509.py" "$M" "$OUT/helper" "$VER" "$KB" ;;
   squeeze) node "$S/s5.js" "$M" ;;
 esac; done
