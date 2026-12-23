@@ -59,4 +59,11 @@ m = rep(m, 'display:grid;place-items:center;width:28px;height:28px;font-weight:8
 css = '.t5sp{flex:none;image-rendering:pixelated;border-radius:6px;background:#1d2230}'
 new = '.t5sp{flex:none;display:inline-block;position:relative;overflow:hidden;border-radius:6px;background:#1d2230} .t5sp img{position:absolute;max-width:none;image-rendering:pixelated}'
 m = rep(m, css, new); h = rep(h, css, new)
+# --- Jimmy, Dec 22 11:33 PM PT: "Let's just go back to game mode." Live Screen is switched off, its code stays for later:
+# the phone never opens it, and Mega never answers the add-on, so it makes no difference whether the add-on is installed
+h = rep(h, "if (x === 'gm') { if (GM.on) gmClose(); else lsOpen(); return; }", "if (x === 'gm') { if (GM.on) gmClose(); else gmOpen(); return; }")
+h = rep(h, "\n  if (x === 'gmls') { gmClose(); lsOpen(); return; }", "")
+h = rep(h, '<button class="zbtn" data-x="gmls">Live</button>', '')
+m = rep(m, "  window.addEventListener('message', hello);", "  const LIVE_OFF = true; if (!LIVE_OFF) window.addEventListener('message', hello);")
+
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p515 bar ok')
