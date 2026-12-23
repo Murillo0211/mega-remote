@@ -18,10 +18,10 @@ m = rep(m, "    const { E, D, rows, need, none, done } = X;\n    const fam = {};
     const covered = new Set(sheet.map((r) => r.base)), none = X.none.filter((r) => !covered.has(+r.base));
     const dn = (id) => esc(Casing.names(D[id]?.name || '#' + id)), T5 = { main: 'Main', A: 'Team A', B: 'Team B', 'old-main': 'Old Main', 'old-A': 'Old Team A', 'old-B': 'Old Team B' };
     const use = (u) => chip(`${dn(u.foe)} · ${T5[u.k]}${u.sw ? ` · Swap for ${dn(u.sw)}` : ''}`, u.prep ? 'gold' : '');
-    const uses = (r, n) => r.uses.slice(0, n).map(use).join('') + (r.uses.length > n ? chip(`+${r.uses.length - n} Teams`, 'mute') : '');
+    const uses = (r, n) => r.uses.slice(0, n).map(use).join('') + (r.uses.length > n ? chip(`+${r.uses.length - n} Team${r.uses.length - n === 1 ? '' : 's'}`, 'mute') : '');
     const cnt = (k) => +(E.get('Game.S')?.items || {})[k] || 0;
     const item = (k) => `${esc(sf(() => DexInfo.itemName(k), k))} <span class="${cnt(k) ? 'dim' : 'warn'}">(You: ${cnt(k)})</span>`;
-    const step = (s) => { const t = sf(() => DexInfo.timeOf(s.to), null), how = [s.item ? item(s.item) : s.party ? `Level Up With ${dn(s.party)}` : +s.level > 1 ? `Lv ${s.level}` : 'Level Up', t ? Casing.title(String(t)) : ''].filter(Boolean).join(' · '); return `<span class="c5st"><b>${dn(s.to)}</b> ${how}</span>`; };
+    const step = (s) => { const t = sf(() => DexInfo.timeOf(s.to), null), how = [s.item ? item(s.item) : s.party ? `${dn(s.party)} in Your Team` : +s.level > 1 ? `Lv ${s.level}` : 'Level Up', t ? Casing.title(String(t)) : '', s.weather ? esc([].concat(s.weather).map((w) => sf(() => DexInfo.wxName(w), w)).join(' or ')) : ''].filter(Boolean).join(' · '); return `<span class="c5st"><b>${dn(s.to)}</b> ${how}</span>`; };
     const sline = (r, i) => {
       const p = [r.kind === 'breed' ? `<span class="c5st"><b>${dn(r.egg)}</b> Egg</span>` : '', ...r.steps.map(step), ...r.stones.map((k) => `<span class="c5st"><b>${dn(r.miss.find((x) => CopyId.isMega(x)))}</b> ${item(k)}</span>`)].filter(Boolean).join('<i class="c5ar">→</i>');
       return `<div class="c5fam c5sb">${i != null ? `<span class="c5n">${i + 1}</span>` : ''}<img src="${E.sprite(r.miss[0])}" width="30" height="30"><div class="c5fb">
@@ -32,7 +32,7 @@ m = rep(m, "    const { E, D, rows, need, none, done } = X;\n    const fam = {};
 m = rep(m, "${rest ? chip(`+${rest} Normal`, 'mute') : ''}</div>\n        <div class=\"c5chips\">", "${rest ? chip(`+${rest} Normal`, 'mute') : ''}</div>\n        <div class=\"c5chips\">${onNeed.has(+r.base) ? uses(onNeed.get(+r.base), 2) : ''}")
 m = rep(m, "    let b = '';\n    if (need.length) b += `<div class=\"n5l\">Board These", """    let b = '';
     if (sheet.length) { const o = SheetBreed.odds(), N = 5;
-      b += `<div class="n5l">Breed for Elite Sheets · 1 in ${o[0]} an Egg, 1 in ${o[1]} With Belue · Game Code</div><div class="c5fams">${sheet.slice(0, N).map(sline).join('')}</div>`;
+      b += `<div class="n5l">Breed for Elite Sheets</div><div class="c5chips">${chip(`1 in ${o[0]} an Egg · 1 in ${o[1]} With Belue · Game Code`, 'mute')}</div><div class="c5fams">${sheet.slice(0, N).map(sline).join('')}</div>`;
       if (sheet.length > N) b += `<details class="c5fold" data-k="c5sheet"><summary class="n5l">More for Elite Sheets · ${sheet.length - N}</summary><div class="c5fams">${sheet.slice(N).map((r, i) => sline(r, i + N)).join('')}</div></details>`; }
     if (need.length) b += `<div class="n5l">Board These""")
 m = rep(m, "right: `<span class=\"c5chips\">${chip(`Board ${need.length}`, 'gold')}", "right: `<span class=\"c5chips\">${sheet.length ? chip(`Elite Sheets ${sheet.length}`, 'acc') : ''}${chip(`Board ${need.length}`, 'gold')}")

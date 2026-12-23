@@ -3,7 +3,7 @@
  * sheets, and find shiny pokemon i dont have for it, but i have another form ... i have a shiny poliwrath, so i can breed that, to
  * get a poliwag to evolve and get a politoed"). Suggestions only: nothing is boarded, and the Auto-Cycle's own list is unchanged.
  * For every shiny a sheet asks for (Axsiom's and Mega's teams and their swaps) that you don't have in that exact form:
- *  - a shiny earlier stage you can spare: evolve it, no egg needed
+ *  - an unranked shiny earlier stage you can spare: evolve it, no egg needed
  *  - else a shiny of the family that lays eggs (the game's Game.canLay): its egg, then the evolutions up to the form
  *  - a Mega whose regular shiny you own and no sheet needs: only its Mega Stone is missing, so it isn't listed (Elite Prep says so)
  * Egg species = the game's own order: PENSION.LAYS, FORMS.eggOf, the family's first stage.
@@ -49,7 +49,8 @@ const SheetBreed = (() => {
     const out = [];
     for (const r of by.values()) {
       const fam = sh.filter((m) => path(baseOf(m.id), r.base) || path(eggOf(m.id), r.base)); if (!fam.length) continue;
-      const pre = fam.filter((m) => { if (isMega(m.id) || +m.id === r.base) return false; const p = path(m.id, r.base); return p?.length && have(m.id).length > (W.has(+m.id) ? 1 : 0); }).sort(spare)[0];
+      // a ranked Pokemon never evolves (the game's own rule), so only an unranked one counts
+      const pre = fam.filter((m) => { if (isMega(m.id) || +m.id === r.base || +m.rank > 0) return false; const p = path(m.id, r.base); return p?.length && have(m.id).length > (W.has(+m.id) ? 1 : 0); }).sort(spare)[0];
       const par = fam.filter((m) => path(eggOf(m.id), r.base) && sf(() => G.canLay(m), false)).sort(spare)[0];
       if (!pre && !par) continue;
       const m = pre || par, egg = pre ? null : eggOf(m.id), steps = path(pre ? m.id : egg, r.base);
