@@ -58,7 +58,7 @@ const LiveScreen = (() => {
     if (!el || el === document.body || el === document.documentElement) return { no: 'nothing to press there' };
     if (el.closest('#mega-alakazam,#mega-topline,[id^="mega-"]')) return { blocked: "Mega's own buttons: use Helper" };
     if (el.closest('iframe')) return { blocked: 'that part stays on the Mac' };
-    if ([...document.querySelectorAll('.modal,[role=dialog]')].some((d) => d.getClientRects().length && /two saves|deux sauvegardes/i.test(d.textContent || ''))) return { blocked: '"Two saves found" stays on the Mac' };
+    if ([...document.querySelectorAll('.modal,[role=dialog]')].some((d) => d.getClientRects().length && (d.matches('.cl-modal') || d.querySelector('.cl-modal') || /two (?:saves|games) found|deux (?:sauvegardes|parties) trouv/i.test(d.textContent || '')))) return { blocked: '"Two games found" stays on the Mac' };
     const b = box(el);
     try { for (const e of new Set([el, b])) GameMode.guard(e); } catch (e) { return { blocked: e.message }; }
     if (b.matches('input,textarea') && (/password/i.test(b.type || '') || /pin|password|mot de passe/i.test(`${b.name || ''} ${b.placeholder || ''} ${b.getAttribute('aria-label') || ''} ${b.autocomplete || ''}`))) return { blocked: 'passwords and PINs stay on the Mac' };

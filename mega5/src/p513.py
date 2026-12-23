@@ -41,16 +41,39 @@ m = rep(m, "if (/^not /.test(r)) CopyId.fail('trade', r);", "if (/^(not |0 of )/
 m = rep(m, "return (S().mons || []).filter((m) => m?.uid && !sf(() => g.tradeBlock(m, { last }), 'x'));", "return (S().mons || []).filter((m) => m?.uid && !(+m.rank > 0) && !sf(() => g.tradeBlock(m, { last }), 'x')); // never a ranked one")
 m = rep(m, "mons.some((m) => m?.shiny && +safe(() => E.call('Game.tierIndex', +m.id), 9) === t", "mons.some((m) => m?.shiny && !(+m.rank > 0) && +safe(() => E.call('Game.tierIndex', +m.id), 9) === t")
 m = rep(m, "    const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;", "    if (+m.rank > 0) return `your ${nm(m.id)} is ranked, and a ranked Pokémon is never traded`;\n    const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;")
-m = rep(m, "      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}", "      .ot-pickdlg .ot-cell:has(.rk-n),#screen-trade .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-dr .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-tile.npc.mega-rankgive{display:none!important}\n      .ot-dlg:not(.ot-pickdlg):has(.ot-bn-side.give .ot-bn-role b, .ot-pair .ot-box.give .ot-lv b) .modal-actions .btn.primary{display:none!important}\n      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}")
-m = rep(m, "  function scan() {\n    const dlg = [...document.querySelectorAll('.ot-pickdlg')]", """  function noRanked() { // the town trainers' trades show no rank: hide one that would take a ranked Pokémon
-    css(); const A = Engine.get('Adventure'); if (!document.querySelector('#screen-trade.active .ot-tile.npc') || !A?.npcOffers || !A.spareMon) return;
-    const L = A.npcOffers() || [], id = (t, c) => +t.querySelector(`.ot-box.${c} img[data-id]`)?.dataset.id;
-    for (const t of document.querySelectorAll('#screen-trade .ot-tile.npc')) { const o = L.find((x) => +x.give === id(t, 'give') && +x.get === id(t, 'get')); t.classList.toggle('mega-rankgive', !!o && !A.npcTradeDone(o) && +A.spareMon(o)?.rank > 0); }
+m = rep(m, "      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}", "      .ot-pickdlg .ot-cell:has(.rk-n),#screen-trade .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-dr .ot-tile:not(.own):has(.ot-box.give .ot-lv b),.ot-tile.npc.mega-rankgive{display:none!important}\n      .ot-dlg:not(.ot-pickdlg):has(.ot-bn-side.give .ot-bn-role b, .ot-pair .ot-box.give .ot-lv b) .modal-actions .btn.primary,.ot-dlg.mega-rankgive .modal-actions .btn.primary{display:none!important}\n      .mega-onlyspare .ot-cell:not(.mega-spare){display:none}")
+m = rep(m, "  function scan() {\n    const dlg = [...document.querySelectorAll('.ot-pickdlg')]", """  // the town trainers' trades never show a rank (on the Trades screen, inside an offer drawer, and in their own confirm): one that would take
+  // a ranked Pokémon is hidden, and a tap on it, or on its confirm, is stopped however fast it comes
+  function townRanked(el) {
+    const A = Engine.get('Adventure'), id = (c) => +el.querySelector(`.ot-box.${c} img[data-id]`)?.dataset.id; if (!A?.npcOffers || !A.spareMon) return null;
+    const o = (A.npcOffers() || []).find((x) => +x.give === id('give') && +x.get === id('get') && !A.npcTradeDone(x)), m = o && A.spareMon(o); return +m?.rank > 0 ? m : null;
   }
+  const TOWN = '.ot-dlg:not(.ot-pickdlg):has(.ot-pair .ot-box.give):not(:has(.ot-pair .ot-box.give .ot-lv))'; // only a town trade's confirm has no level on the give side
+  function noRanked() {
+    css();
+    for (const t of document.querySelectorAll('.ot-tile.npc')) t.classList.toggle('mega-rankgive', !!townRanked(t));
+    for (const d of document.querySelectorAll('#modal-root ' + TOWN)) d.classList.toggle('mega-rankgive', !!townRanked(d));
+  }
+  window.addEventListener('click', (e) => {
+    try {
+      const t = e.target?.closest?.('.ot-tile.npc'), b = !t && e.target?.closest?.('#modal-root .modal-actions .btn.primary'), d = b && b.closest(TOWN), m = (t || d) && townRanked(t || d);
+      if (m) { e.preventDefault(); e.stopImmediatePropagation(); noRanked(); Log.add(`Trades: stopped a town trade - your ${Engine.get('Game.DEX')?.[m.id]?.name || 'Pokémon'} is ranked, and a ranked Pokémon is never traded`); return; }
+      if (e.target?.closest?.('#screen-trade, .ot-dr, #modal-root')) for (const ms of [0, 60, 250]) setTimeout(() => { try { noRanked(); } catch (__e) { __h('tp:town1', __e); } }, ms);
+    } catch (__e) { __h('tp:town', __e); }
+  }, true);
   function scan() {
     noRanked();
     const dlg = [...document.querySelectorAll('.ot-pickdlg')]""")
 CSS = ".c5fold{margin-top:8px}"; NEW = ".g5row{align-items:center} .g5 select.g5sel{flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:26px!important;min-height:0!important;margin:0!important;padding:4px 24px 4px 9px!important;font-size:12px!important;line-height:16px!important;border-radius:13px} .g5 .n5r{flex-wrap:wrap} .g5 .n5r .k{flex:none} .g5 .t5act .n5c{flex:none} .g5ev{margin-top:10px} .g5ev .n5l{margin:0 0 5px} .g5 .n5c{white-space:normal} .g5w{width:auto;margin:0;flex:none} "
 m = rep(m, CSS, NEW + CSS)
 if h.count(CSS): h = rep(h, CSS, NEW + CSS)
+# Helper Reviewer, 5.1.0 rev 1: game v0.6.311 calls the save question "Two games found" (.cl-modal, and "Keep the less advanced one?"), and
+# "Delete my game" (.wipe-modal, Options > Account) was never on the list. Both stay on the Mac: Game Mode, its picture and the alert know them now
+W = "two (?:saves|games) found|deux (?:sauvegardes|parties) trouv"
+m = rep(m, "const BLOCK = /two saves|deux sauvegardes|", "const TWO = '.cl-modal', WIPE = '.wipe-modal,[data-act=reset]';\n  const BLOCK = /" + W + "|delete (?:my|your) game|effacer (?:ma|ta) partie|")
+m = rep(m, "    const m = el.closest('#modal-root, .modal, [role=dialog]'); if (m && /two saves|deux sauvegardes/i.test(m.textContent || '')) throw new Error('\"Two saves found\" stays on the Mac');",
+  "    const m = el.closest('#modal-root, .modal, [role=dialog]'); if (el.closest(TWO) || (m && /" + W + "/i.test(m.textContent || ''))) throw new Error('\"Two games found\" stays on the Mac');\n    if (el.closest(WIPE)) throw new Error('deleting your game stays on the Mac');")
+m = rep(m, "return !!(m && BLOCK.test(m.textContent || '') && /two saves|deux sauvegardes/i.test(m.textContent || '')); };", "return !!(el.closest?.(TWO + ',.wipe-modal') || (m && /" + W + "/i.test(m.textContent || ''))); };")
+m = rep(m, "if (/two saves|deux sauvegardes/i.test(txt)) {", "if (document.querySelector('.cl-modal') || /" + W + "/i.test(txt)) {")
+m = rep(m, "The game is asking which save to keep (Two saves found).", "The game is asking which save to keep (Two games found).")
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p513 daily ok')
