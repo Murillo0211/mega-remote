@@ -17,8 +17,13 @@ m = rep(m, a, """            if (cday && CRm && !CRm.run()) {
 """ + a)
 c = "r.cut = true; r.left = Math.max(0, (+((G.S.candy.run || {}).floor) || tier) - 1); return; }"
 m = rep(m, c, "r.cut = true; r.left = Math.max(0, (+((G.S.candy.run || {}).floor) || tier) - 1); try { CRm.finish(); } catch (e) {} return; }") # finish() also clears the game's list of the run's Pokemon
-# 2. the light copy: a run only ever uses its own six
-m = rep(m, "    const b = { ...snapLab() }; b.candy = {", "    const b0 = snapLab(), b = { ...b0, mons: (b0.mons || []).filter((x) => uids.includes(x.uid)) }; b.candy = {")
+# 2. the light copy: a run only ever uses its own six, so the box holds the few Pokemon in question, sent once per search
+m = rep(m, "  async function candy(uids, from, n, day) {\n    if (!labOn() || !day) return null;\n    const b = { ...snapLab() }; b.candy = { ...(b.candy || {}), __day: { day: day.day, type: day.type } };",
+  """  const candyBase = (uids, day) => { const s = snapLab(), u = new Set(uids); return { ...s, mons: (s.mons || []).filter((x) => u.has(x.uid)), candy: { ...(s.candy || {}), __day: { day: day.day, type: day.type } } }; };
+  async function candy(uids, from, n, day, base) {
+    if (!labOn() || !day) return null;
+    const b = base || candyBase(uids, day);""")
+m = rep(m, "refine, candy, raidOnce", "refine, candy, candyBase, raidOnce")
 # 3. the engine picks the team
 i, j = m.index("  async function engineCheck(tops, from, day) {"), m.index("  function predict(g) {\n    const c = CR(); if (!c) return null;")
 m = m[:i] + "  const engineCheck = (tops, cands, from, day) => CandyLab.best(tops, cands, from, day, (t) => { cProg = t; });\n" + m[j:]
@@ -28,6 +33,8 @@ m = rep(m, "(g.engTried ||= {})[ekey] = 1; if (r)", "const tr = (g.engTried ||= 
 m = rep(m, "safe0(() => Lab.usable()) && !g.engTried?.[ekey]", "safe0(() => Lab.usable()) && !((g.engTried?.[ekey] || 0) >= 3)")
 m = rep(m, "${r.teams} teams played in the game's engine (${r.runs} runs) - the best reaches floor ${r.med}, floor ${r.bad} on a bad run`)", "${r.teams} teams played in the game's engine (${r.runs} runs) - the best reaches floor ${r.med}, floor ${r.bad} on a bad run, floor ${CandyLab.GOAL} in ${Math.round(r.p90 * 100)}% of ${r.n} runs`)")
 m = rep(m, "quick: true, floors: from + Math.floor(est.floors), uids: est.uids }", "quick: true, off: !safe0(() => Lab.usable()), uids: est.uids }")
+# the quick ranking is not repeated every second while the engine works
+m = rep(m, "      // team: the best clearers against the day's Pokémon (same damage math as the training carriers)\n      const pool = candyPool(from);", "      if (cBusy) return `checking today's best teams in the game's engine (${cProg})…`;\n      // team: the best clearers against the day's Pokémon (same damage math as the training carriers)\n      const pool = candyPool(from);")
 # 4. no floor is promised from the quick estimate any more
 m = rep(m, "if (est) Log.add(`Candy Factory: tested ${est.tries} teams floor by floor - best gets to about floor ${from + Math.floor(est.floors)}`);", "if (est && g.eng?.quick) Log.add('Candy Factory: starting without a prediction - the game\\'s engine did not answer');")
 m = rep(m, "text: `about floor ${from + Math.floor(t.floors)}` };", "text: `strength ${Math.floor(t.floors)}` };")

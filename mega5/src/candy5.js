@@ -13,16 +13,19 @@ const CandyLab = (() => {
   // tops = teams (uids) to start from, cands = his Pokémon to try in every place, best first
   // -> { uids, n, med, bad, min, p90, floors, teams, runs } or null when the engine did not answer
   async function best(tops, cands, from, day, tell = () => {}) {
-    const by = new Map(cands.map((m) => [m.uid, m])), seen = new Map(), t0 = Date.now(); let runs = 0;
-    const play = async (t, n) => {
-      const k = t.map((m) => m.uid).sort().join(), f = seen.get(k) || [];
-      if (f.length < n) { const r = await GameSim.candy(t.map((m) => m.uid), from, n - f.length, day); if (!r) return f.length ? f : null; f.push(...r.floors); runs += r.n; seen.set(k, f); }
+    const by = new Map(cands.map((m) => [m.uid, m])), seen = new Map(), t0 = Date.now(), base = GameSim.candyBase([...by.keys()], day); let runs = 0;
+    // every 5th floor heals the whole team, so the search may start two stops below its level; the last word is played from floor 1
+    let at0 = from;
+    const play = async (t, n, whole) => {
+      const k = (whole ? 'all|' : '') + t.map((m) => m.uid).sort().join(), f = seen.get(k) || [];
+      if (f.length < n) { const r = await GameSim.candy(t.map((m) => m.uid), whole ? from : at0, n - f.length, day, base); if (!r) return f.length ? f : null; f.push(...r.floors); runs += r.n; seen.set(k, f); }
       return f;
     };
     const starts = tops.map((t) => t.map((u) => by.get(u))).filter((t) => t.every(Boolean) && legal(t));
     let team = null, v = -1;
     for (const t of starts) { tell(`team ${seen.size + 1}`); const f = await play(t, 3); if (f && avg(f) > v) { v = avg(f); team = t; } }
     if (!team) return null;
+    at0 = Math.max(from, Math.floor(v / 5) * 5 - 9);
     for (let round = 0; round < 3; round++) {
       let better = false;
       for (let i = 0; i < team.length; i++) for (const c of cands) {
@@ -36,7 +39,7 @@ const CandyLab = (() => {
       if (!better) break;
     }
     tell('the best team once more');
-    const f = await play(team, RUNS); if (!f || !f.length) return null;
+    const f = await play(team, RUNS, true); if (!f || !f.length) return null;
     const s = f.slice().sort((x, y) => x - y), at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
     return { uids: team.map((m) => m.uid), n: s.length, med: at(0.5), bad: at(0.25), min: s[0], p90: s.filter((x) => x >= GOAL).length / s.length, teams: seen.size, runs };
   }
