@@ -50,6 +50,7 @@ const LiveScreen = (() => {
     if (gm) { const m = everyMon().find((x) => String(x.uid) === gm.dataset.base), st = flat(gm.closest('.gm-hero')?.querySelector('.gm-facts .dc-fact span')?.textContent); return `Mega Evolve ${m ? CopyId.full(m) : 'this Pokémon'} · uses ${st || 'its Mega Stone'}`.slice(0, 160); }
     const au = box(el).closest('.cs-auto'); /* Game Corner: Auto Spin keeps paying; the price is on the spin button beside it (UI Reviewer, rev 3) */
     if (au && au.getAttribute('aria-pressed') !== 'true') { const st = au.closest('.cs-controls'), bv = betOf(st), ql = flat(st?.querySelector('.cs-mult')?.textContent); return `Auto Spin · ${bv || 'the price shown'} each spin${ql ? ` (${ql})` : ''} · keeps paying until you stop it`; }
+    const ge = box(el).closest('[data-ug-geode]'); if (ge) return `Break 1 ${flat(ge.querySelector('small')?.textContent) || 'Geode'} · you have ${flat(ge.querySelector('.ug-vgeo-q')?.textContent).replace(/^×/, '') || '?'}`;
     const sp = box(el).closest('.cs-controls .cs-start'); if (sp) return `Spin once · ${betOf(sp.closest('.cs-controls')) || 'the price shown'}`;
     const b = box(el), it = b.closest('.sh-item,.ug-shop-item,.mk-row,[data-id]'), m = b.closest('.modal,[role=dialog]');
     const name = flat(it?.querySelector('h4,h3,b')?.textContent) || flat(m?.querySelector('h2,h3,h4,.dc-name,.rk-name,b')?.textContent);
@@ -153,7 +154,8 @@ const LiveScreen = (() => {
   /* while the phone looks, Mega's panel folds so the game has the Mac's whole width; it opens again once the phone is gone (45 s) */
   let look = 0; const fold = (v) => { try { UI.fold(v); } catch (__e) { __h('83-live:fold', __e); } };
   setInterval(() => { if (Date.now() > look) fold(false); }, 5000);
-  const hold = (watch) => { look = Date.now() + 45_000; fold(true); if (!watch) { GameMode.hold(); until = Date.now() + 45_000; } tick(); return 'ok'; };
+  /* keep = the phone still holds control: it renews, but never takes control back once Mega has it (a phone that slept; Helper Reviewer, 5.1.0) */
+  const hold = (watch, keep) => { look = Date.now() + 45_000; fold(true); if (keep && !on()) { tick(); return 'gone'; } if (!watch) { GameMode.hold(); until = Date.now() + 45_000; } tick(); return 'ok'; };
   const off = (end) => { until = 0; asks.clear(); GameMode.off(); if (end) { look = 0; fold(false); say({ t: 'ls.stop' }); } tick(); return 'Mega is back in charge'; };
   return { offer, hold, off, ok, on, here: () => !!port, spends, what };
 })();
