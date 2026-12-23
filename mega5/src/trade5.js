@@ -105,7 +105,7 @@ const Trade5 = (() => {
         const ask = u ? `Trade your ${words(give)} to ${x.o.owner_name} for ${words(nm(x.got))}${x.sh ? ' ✨' : ''} Lv ${x.o.give_lv}? Fee ${money(x.fee)}.` : '';
         return `<div class="t5mon tr5row">${sp(x.got)}<div class="t5mb"><div class="t5mt"><b>${nm(x.got)}${x.sh ? ' ✨' : ''}</b> <span class="lv">Lv ${x.o.give_lv}</span>${chip(TS[x.t], x.t === 2 ? 'gold' : x.t === 1 ? 'acc' : '')}${x.missing ? chip('Missing', 'live') : ''}${x.tl ? chip(esc(x.tl.short || 'Tier List'), 'acc') : ''}${x.sh && !x.fits ? chip('Limit Used', 'warn') : ''}</div>
           <div class="t5mt tr5sub">${chip(`Give ${give}`)}${lock}${u ? chip(`Fee ${money(x.fee)}`, 'mute') : ''}${chip(`Ends ${clock(x.ends)}`, 'mute')}</div></div>
-          ${u ? `<button class="btn sm${x.can && x.fits ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(u.m.uid)}" data-fee="${x.fee}" data-ask="${esc(ask)}"${x.can && x.fits ? '' : ' disabled'}>Trade</button>` : ''}</div>`;
+          ${u ? `<button class="btn sm${x.can && x.fits ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(u.m.uid)}" data-cp="${esc(CopyId.sig(u.m))}" data-fee="${x.fee}" data-ask="${esc(ask)}"${x.can && x.fits ? '' : ' disabled'}>Trade</button>` : ''}</div>`;
       }).join('') : `<div class="n5r"><span class="k">Offers</span><span class="v">${chip('None Match', 'mute')}</span></div>`;
       if (list.length > show.length || ui.more) b += `<div class="t5act"><button class="btn sm" data-act="tr5-more">${ui.more ? 'Show Fewer' : `Show All ${list.length}`}</button></div>`;
       h += tile('Offers Now', b, chip(`${list.length} of ${all}`, 'mute'));
@@ -124,7 +124,7 @@ const Trade5 = (() => {
         b += `<div class="t5chips">${chip(sh ? 'Taken: Rolls Every Few Min · Lives 3 h' : d > 60 ? "Won't Be Taken" : `Taken in ~${mins(d)}`, sh ? 'mute' : d > 60 ? 'warn' : 'ok')}${chip(`Offer ${Math.min(MAX, outs + 1)} of ${MAX}`)}${chip(`Fee ${money(f)}`, 'mute')}</div>`;
         const ask = `Post an offer: your ${words(nm(g.m.id))}${g.m.shiny ? ' ✨' : ''} Lv ${g.m.level} for ${words(nm(want))}${sh ? ' ✨' : ''}? Fee ${money(f)}.`;
         const ok = outs < MAX && (sh || d <= 60) && g.n > 1 && !g.team;
-        b += `<div class="t5act"><button class="btn${ok ? ' gold' : ''}" data-act="tr5-post" data-want="${want}" data-uid="${esc(g.m.uid)}" data-sh="${sh ? 1 : 0}" data-fee="${f}" data-ask="${esc(ask)}"${ok ? '' : ' disabled'}>Post Offer</button></div>`;
+        b += `<div class="t5act"><button class="btn${ok ? ' gold' : ''}" data-act="tr5-post" data-want="${want}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-sh="${sh ? 1 : 0}" data-fee="${f}" data-ask="${esc(ask)}"${ok ? '' : ' disabled'}>Post Offer</button></div>`;
       }
       h += tile('Create Offer', b, chip(`${outs} of ${MAX} Out`, outs >= MAX ? 'warn' : 'mute'));
     }

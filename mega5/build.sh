@@ -22,6 +22,7 @@ for p in $PIECES; do case $p in
   breed)   python3 "$S/p510.py" "$M" "$X" ;;
   drafts)  python3 "$S/p511.py" "$M" && python3 "$S/p512.py" "$X" ;;
   daily)   python3 "$S/p513.py" "$M" "$X" ;;
+  live)    python3 "$S/p514.py" "$M" "$X" ;;
   release) python3 "$S/p509.py" "$M" "$OUT/helper" "$VER" "$KB" ;;
   squeeze) node "$S/s5.js" "$M" ;;
 esac; done

@@ -21,6 +21,16 @@ const PART = process.argv[2] || 'list', O = process.env.OUT; let bad = 0; const 
     await ev(() => { const M = window.__MEGA, G = M.Engine.get('Game'), S = M.Engine.get('Game.S'), m = G.makeMon(79, 60, { shiny: true }); m.shiny = true; m.uid = 'tslow'; S.mons.push(m); }); const Q = await plan();
     ok('with a shiny Slowpoke: not asked again, Evolve row', !Q.today.some((x) => x.n === 'Slowpoke') && Q.evolve.some((x) => /Slowbro/.test(x)), Q.evolve);
     end(); }
+  if (PART === 'copy') { // UI Reviewer, 5.0.10 rev 1: the exact copy of the card, still spare, never a look-alike; nothing may be pressed
+    const r = await ev(async () => { const M = window.__MEGA, E = M.Engine, S = E.get('Game.S'), D = E.get('Game.DEX'), out = {}, clr = () => { M.SheetBreed.clear(); M.GuideTrades.clear(); }; clr(); const x = M.GuideTrades.plan().today.find((y) => !y.o), m = x.g.m, cp = M.CopyId?.sig(m) || `cp:${+m.id}.1.${+m.rank || 0}.${+m.level}`, base = { want: x.s.id, uid: m.uid, sh: 1, fee: x.g.fee, cp };
+      const kind = async (n, set, undo, d = base) => { set(); clr(); out[n] = [await M.Trade5Act.post(d), (S.worldOuts || []).length]; undo(); }; const twin = (o) => ({ ...JSON.parse(JSON.stringify(m)), uid: 'twin', ...o }), rm = () => { S.mons = S.mons.filter((q) => q.uid !== 'twin'); };
+      await kind('look-alike with a taste', () => S.mons.unshift(twin({ taste: { h: 'spa', up: { atk: 25 }, sw: {}, n: 25 } })), rm); await kind('look-alike marked favorite', () => S.mons.unshift(twin({ fav: !m.fav })), rm);
+      await kind('look-alike in Trainee Override', () => { S.mons.unshift(twin({})); M.TraineePins.set(0, 'twin'); }, () => { rm(); M.TraineePins.set(0, null); });
+      const lv = m.level; await kind('old card, no copy named', () => {}, () => {}, { ...base, cp: undefined }); await kind('not shiny any more', () => { m.shiny = false; }, () => { m.shiny = true; });
+      const g0 = M.GuideTrades.spare(m.uid); await kind('a guide needs it now', () => { S.team.push(m.uid); }, () => { S.team = S.team.filter((u) => u !== m.uid); }, { ...base, gt: 1 });
+      await new Promise((z) => setTimeout(z, 9000)); m.level = lv - 1; const cp1 = `cp:${+m.id}.1.${+m.rank || 0}.${lv - 1}`; m.level = lv; out.up = await M.Trade5Act.post({ ...base, cp: cp1, gt: 1 }); out.outs = (S.worldOuts || []).map((o) => o.mon.uid); out.uid = m.uid; out.g0 = g0; return out; });
+    for (const [k, v] of Object.entries(r)) if (Array.isArray(v) && v.length === 2 && typeof v[1] === 'number') ok(k + ': nothing posted', /^not posted/.test(v[0]) && !v[1], v);
+    ok('one level up since the card: still posted, that copy', /^posted/.test(r.up) && r.outs.length === 1 && r.outs[0] === r.uid, [r.up, r.outs]); end(); }
   if (PART === 'post') {
     const P = await plan(), top = P.today.slice(0, 3); await ev(() => window.__MEGA.UI.openTab('tplan')); await sleep(2000);
     let said = ''; await ev(() => { window.__said = ''; window.confirm = (t) => { window.__said += t; return true; }; });
@@ -47,6 +57,12 @@ const PART = process.argv[2] || 'list', O = process.env.OUT; let bad = 0; const 
   const P = B.phone; await P.setViewportSize({ width: 390, height: 844 }); await B.phoneGo('tplan'); await P.waitForFunction(() => !!document.querySelector('#main .g5'), null, { timeout: 40000 }).catch(() => {});
   const p = await P.evaluate(wide); ok('phone shows the tile', /Guide Trades Today/i.test(p.t || ''), p.t); ok('nothing runs off the phone', !p.wide.length, p.wide);
   if (O) { await P.evaluate(() => { document.querySelector('#main .g5').scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); }); await sleep(500); await P.screenshot({ path: `${O}/513-phone.png` }); await P.evaluate(() => window.scrollBy(0, 700)); await sleep(400); await P.screenshot({ path: `${O}/513-phone2.png` }); end(); }
+  if (PART === 'phonepost') { // Cancel changes nothing; one Post; an old card after the shiny left; then Post the First N
+    const outs = () => ev(() => (window.__MEGA.Engine.get('Game.S').worldOuts || []).map((x) => [x.mon.uid, +x.want])), idle = async (n) => { for (let i = 0; i < 60; i++) { await sleep(1000); if (i > 2 && !await ev(() => window.__mega5TradeBusy) && (await outs()).length >= n) return; } };
+    const c = await B.tap('[data-act="tr5-postall"]', { confirm: false }); await sleep(3000); ok('Cancel posts nothing', c.asked && !(await outs()).length, c.asked);
+    const T = await plan(), one = await B.tap('.g5 [data-act="tr5-post"]', { confirm: true }); await idle(1); const o1 = await outs(); ok('Post: the named shiny, only that', o1.length === 1 && o1[0][0] === T.today[0].give && o1[0][1] === T.today[0].ask && one.asked.includes(T.today[0].gn), [o1, one.asked]);
+    await B.phoneGo('tplan'); await sleep(6000); const L = await P.evaluate(() => { const b = document.querySelector('#main [data-act="tr5-postall"]'); return b && JSON.parse(b.dataset.list); }); const r = await B.tap('[data-act="tr5-postall"]', { confirm: true }); await idle(3); const o2 = await outs(); ok('Post All: exactly the listed ones', L?.length === 2 && JSON.stringify(o2.slice(1)) === JSON.stringify(L.map((x) => [x.uid, x.want])), [r.asked, o2]);
+    const g = await ev(async (uid) => { const M = window.__MEGA, S = M.Engine.get('Game.S'); S.worldOuts = S.worldOuts.slice(0, 1); return M.Trade5Act.post({ want: 280, uid, sh: 1, fee: 1 }); }, 'gone'); ok('a shiny that left: nothing posted', /^not posted/.test(g), g); end(); }
   // the phone: choose another give, then swap the Wish on its own sheet
   const s0 = await P.evaluate(() => { const s = document.querySelector('#main .g5sel'); const v = [...s.options].map((o) => o.value); s.value = v[1]; s.dispatchEvent(new Event('change', { bubbles: true })); return { want: s.dataset.k, v: v[1] }; }); await sleep(4000);
   const g = await ev((k) => window.__MEGA.GuideTrades.plan().today.find((x) => +x.s.id === +k)?.g.m.uid, s0.want); ok('phone: another give is used', g === s0.v, [g, s0]);

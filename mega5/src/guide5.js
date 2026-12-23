@@ -44,17 +44,23 @@ const GuideTrades = (() => {
   const later = (id, d = 0) => [id, ...(d > 4 ? [] : (E.get('EVOLUTIONS') || {})[id] || []).flatMap((e) => later(+e.to, d + 1))];
   // the shinies he can give: never an Elite Prep member, a Trainee Override pick, a team member, a ranked one, or the only copy of
   // one a sheet needs or that evolves into a missing one. grade 0 = he keeps another copy of it, 1 = his last copy, on no list
+  // how many of a species the sheets still need: the regular one, one for each Mega he lacks, one for each missing form it evolves into
+  function reserve(id, needs, W0, have) {
+    const B = (x) => +sf(() => E.get('FORMS').baseOf(+x), x) || +x;
+    return (W0.has(+id) ? 1 : 0) + [...W0.keys()].filter((x) => +x !== +id && CopyId.isMega(x) && B(x) === +id && !have.has(+x)).length + needs.filter((r) => +r.base !== +id && SheetBreed.path(id, r.base)?.length).length;
+  }
   function gives(needs) {
     const kept = keptMons(), W0 = SheetBreed.wants(), last = sf(() => G().roadLastUid(), null), team = new Set(S().team || []), n = new Map(), out = [];
-    const sh = (S().mons || []).filter((m) => m?.shiny); for (const m of everyMon().filter((x) => x.shiny)) n.set(+m.id, (n.get(+m.id) || 0) + 1);
+    const sh = (S().mons || []).filter((m) => m?.shiny); const out0 = new Set((sf(() => E.call('Game.tradingMons'), []) || []).map((x) => x?.uid)); for (const m of everyMon().filter((x) => x.shiny && !out0.has(x.uid))) n.set(+m.id, (n.get(+m.id) || 0) + 1);
     const breed = new Map(); for (const r of sf(() => dcShinyRows()?.rows, []) || []) for (const m of r.sh) breed.set(m.uid, r.sh.length + r.eggs);
     for (const m of sh) {
       if (kept.has(m.uid) || team.has(m.uid) || +m.rank > 0 || sf(() => G().tradeBlock(m, { last }), 'x')) continue;
-      const copies = n.get(+m.id) || 1, dup = copies > 1;
-      if (!dup && (W0.has(+m.id) || needs.some((r) => SheetBreed.path(m.id, r.base)) || [...W0.keys()].some((id) => +sf(() => E.get('FORMS').baseOf(id), id) === +m.id))) continue;
+      const copies = n.get(+m.id) || 1, res = reserve(m.id, needs, W0, n), dup = copies > Math.max(1, res);
+      if (res && !dup) continue;
       if (breed.has(m.uid) && breed.get(m.uid) <= 2) continue; // Shiny Breeding Priorities wants two of this family
       if (!dup && later(+m.id).some((id) => sf(() => TierList.of(id), null))) continue; // it, or what it evolves into, is on a tier list
-      out.push({ m, grade: dup ? 0 : 1, copies, fee: Trade5.fee(m), t: tier(m.id) });
+      if (Trade5Act.lookalike(m)) continue; // the game's list could not tell them apart
+      out.push({ m, grade: dup ? 0 : 1, copies, spare: dup ? copies - Math.max(1, res) : 0, fee: Trade5.fee(m), t: tier(m.id) });
     }
     return out;
   }
@@ -74,7 +80,7 @@ const GuideTrades = (() => {
       needs.push({ ...r, stages });
     }
     const left = Trade5.left(), slots = Math.max(0, (+C().OFFERS || 3) - (S().worldOuts || []).length), GV = gives(N), used = new Set(), spent = new Map(), room = left.slice(), today = [], wait = [];
-    const free = (x) => !used.has(x.m.uid) && (x.grade || (spent.get(+x.m.id) || 0) < x.copies - 1);
+    const free = (x) => !used.has(x.m.uid) && (x.grade || (spent.get(+x.m.id) || 0) < x.spare);
     const board = (sf(() => Trade5.board().list, []) || []).filter((o) => o.give_shiny && o.give_id);
     for (const r of needs) {
       let best = null; const opts = [];
@@ -113,15 +119,15 @@ const GuideTrades = (() => {
     const goal = (r, id) => (r.miss.length === 1 && +r.miss[0] === +id ? '' : chip(`For ${r.miss.map(nm).join(' + ')}`, 'ok'));
     let b = ''; const rows = [];
     const post = P.today.filter((x) => !x.o), can = post.filter((x) => wallet(x.g.m) >= x.g.fee).slice(0, P.slots);
-    for (const x of P.today) { const g = x.g, okM = wallet(g.m) >= g.fee, lab = (y) => `${nm(y.g.m.id)} ✨ Lv ${y.g.m.level} · ${pct(y.c.p)}`, keep = chip(g.grade ? 'Last Copy' : `Spare ×${g.copies - 1}`, g.grade ? 'warn' : 'ok');
+    for (const x of P.today) { const g = x.g, okM = wallet(g.m) >= g.fee, lab = (y) => `${nm(y.g.m.id)} ✨ Lv ${y.g.m.level} · ${pct(y.c.p)}`, keep = chip(g.grade ? 'Last Copy' : `Spare ×${g.spare}`, g.grade ? 'warn' : 'ok');
       const give = x.o || x.opts.length < 2 ? chip(`Give ${nm(g.m.id)} ✨ Lv ${g.m.level}`) + keep : `<select class="sel g5sel" data-act="tr5-gg" data-k="${x.s.id}">${x.opts.map((y) => `<option value="${esc(y.g.m.uid)}"${y.g.m.uid === g.m.uid ? ' selected' : ''}>Give ${lab(y)}</option>`).join('')}</select>${keep}`;
       const odds = x.o ? chip('On the Board Now', 'live') : chip(`${pct(x.c.p)} Taken${x.c.mid ? ` · ~${x.c.mid} min` : ''}`, x.c.dem === 3 ? 'ok' : 'acc');
-      const btn = x.o ? `<button class="btn sm${okM ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(g.m.uid)}" data-fee="${g.fee}" data-ask="${esc(`Trade your ${askOf(x)} Lv ${x.o.give_lv}? Fee ${money(g.fee)}.`)}"${okM ? '' : ' disabled'}>Trade</button>`
-        : `<button class="btn sm" data-act="tr5-post" data-want="${x.s.id}" data-uid="${esc(g.m.uid)}" data-sh="1" data-fee="${g.fee}" data-ask="${esc(`Post an offer: your ${askOf(x)}? Fee ${money(g.fee)}.${g.grade ? ` It is your last shiny ${clean(g.m.id)}.` : ''}`)}"${okM && P.slots ? '' : ' disabled'}>Post</button>`;
+      const btn = x.o ? `<button class="btn sm${okM ? ' gold' : ''}" data-act="tr5-accept" data-oid="${esc(x.o.id)}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="1" data-fee="${g.fee}" data-ask="${esc(`Trade your ${askOf(x)} Lv ${x.o.give_lv}? Fee ${money(g.fee)}.`)}"${okM ? '' : ' disabled'}>Trade</button>`
+        : `<button class="btn sm" data-act="tr5-post" data-want="${x.s.id}" data-uid="${esc(g.m.uid)}" data-cp="${esc(CopyId.sig(g.m))}" data-gt="1" data-sh="1" data-fee="${g.fee}" data-ask="${esc(`Post an offer: your ${askOf(x)}? Fee ${money(g.fee)}.${g.grade ? ` It is your last shiny ${clean(g.m.id)}.` : ''}`)}"${okM && P.slots ? '' : ' disabled'}>Post</button>`;
       rows.push(`<div class="t5mon tr5row g5row">${sp(x.s.id)}<div class="t5mb"><div class="t5mt"><b>${nm(x.s.id)} ✨</b>${chip(TS[x.s.t], x.s.t === 2 ? 'gold' : x.s.t === 1 ? 'acc' : '')}${goal(x, x.s.id)}${forOf(x)}</div><div class="t5mt tr5sub">${give}${odds}${chip(`Fee ${money(g.fee)}`, okM ? 'mute' : 'warn')}</div></div>${btn}</div>`); }
     b += rows.slice(0, 3).join('');
     if (!P.today.length) b += `<div class="n5r"><span class="k">Today</span><span class="v">${chip(!P.needs ? 'Nothing Missing' : !P.left.some(Boolean) ? "Today's Trades Used" : !P.wait.length ? 'Nothing Left to Ask For' : 'No Spare Shiny to Give', P.needs && P.wait.length ? 'warn' : 'ok')}</span></div>`;
-    if (can.length > 1) { const list = can.map((x) => ({ want: x.s.id, uid: x.g.m.uid, sh: 1, fee: x.g.fee }));
+    if (can.length > 1) { const list = can.map((x) => ({ want: x.s.id, uid: x.g.m.uid, cp: CopyId.sig(x.g.m), gt: 1, sh: 1, fee: x.g.fee }));
       b += `<div class="t5act"><button class="btn gold" data-act="tr5-postall" data-list="${esc(JSON.stringify(list))}" data-ask="${esc(`Post ${can.length} offers?\n\n${can.map((x) => `Your ${askOf(x)} · ${money(x.g.fee)}${x.g.grade ? ' · last copy' : ''}`).join('\n')}\n\nFees in all: ${money(can.reduce((n, x) => n + x.g.fee, 0))}.`)}">Post ${can.length === post.length ? 'All' : 'the First'} ${can.length}</button>${chip('Not Taken in 3 h · Shiny and Fee Come Back', 'mute')}</div>`; }
     if (rows.length > 3) b += `<details class="c5fold" data-k="g5more"><summary class="n5l">Later Today · ${rows.length - 3}</summary>${rows.slice(3).join('')}</details>`;
     const row = (k, v) => `<div class="n5r"><span class="k">${k}</span><span class="v t5chips">${v}</span></div>`;
@@ -150,5 +156,5 @@ const GuideTrades = (() => {
     sf(() => Notify.send('ready', `Guide Trades: ${P.today.length} Today`, `${P.today.slice(0, 4).map((x) => `${clean(x.s.id)} ✨ for ${clean(x.g.m.id)} ✨`).join(' · ')}. Open Trades to post them.`));
   }
   setInterval(() => sf(tell), 5 * 60_000);
-  return { plan, tile, chance, gives, swapWish, tell, choose(want, uid) { pick[+want] = uid; memo = null; }, clear() { memo = null; } };
+  return { plan, tile, chance, gives, spare: (uid) => gives(SheetBreed.needs()).some((g) => g.m.uid === uid), swapWish, tell, choose(want, uid) { pick[+want] = uid; memo = null; }, clear() { memo = null; } };
 })();

@@ -53,13 +53,30 @@ const Trade5Act = (() => {
   function cellFor(d, m) {
     const lvOf = (x) => +(/Lv\.?\s*(\d+)/.exec(x.querySelector('.ot-cell-l')?.textContent || x.textContent)?.[1] || 0);
     const c = [...d.querySelectorAll('button.ot-cell')].filter((x) => +x.querySelector('img[data-id]')?.dataset.id === +m.id && lvOf(x) === +m.level && !!x.querySelector('.shiny-ico') === !!m.shiny);
-    if (c.length <= 1) return c[0] || null;
     const rk = m.rank ? (['', 'I', 'II', 'III', 'IV', 'V'][m.rank] || '') : '';
     const rkOf = (x) => { const b = [...x.querySelectorAll('b, span')].map((e) => e.textContent.trim()).find((t) => /^(I|II|III|IV|V)$/.test(t)); return b || ''; };
     return c.find((x) => rkOf(x) === rk) || null;
   }
+  // 5.0.10: the game's list shows only species, shiny, level and rank. When another copy looks the same but is not (kept for a team, a taste, a
+  // favorite), Mega can't prove which one it would press, so that Pokémon is not offered and never traded.
+  function lookalike(m) {
+    const kept = keptMons(), team = new Set(S().team || []), tst = (x) => JSON.stringify(x.taste ?? null), care = new Set((S().pension?.mons || []).map((x) => (x?.mon || x)?.uid));
+    const o = everyMon().filter((x) => x.uid !== m.uid && +x.id === +m.id && !!x.shiny === !!m.shiny && +x.level === +m.level && (+x.rank || 0) === (+m.rank || 0));
+    for (const x of o) { const why = (kept.has(x.uid) && 'is ' + kept.get(x.uid)) || (team.has(x.uid) && !team.has(m.uid) ? 'is on your team' : '') || (care.has(x.uid) && !care.has(m.uid) ? 'is in the Day Care' : '') || (!!x.fav !== !!m.fav ? 'has a different favorite mark' : '') || (tst(x) !== tst(m) ? 'has a different taste' : ''); if (why) return why; }
+    return '';
+  }
+  // the copy the card showed (same form, shiny and rank; it may have levelled up since) and free to go; '' = fine. Run on the tap and again right before the game's list is pressed
+  function wrong({ uid, cp, gt }) {
+    const why = CopyId.changed(uid, cp); if (why) return why.replace(' · Nothing Spent', '');
+    const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'that Pokémon is not in your PC any more';
+    const k = keptMons().get(uid); if (k) return `your ${nm(m.id)} is ${k}`;
+    const l = lookalike(m); if (l) return `another ${nm(m.id)} Lv ${m.level} looks the same in the game's list, and that one ${l}`;
+    if (gt) { GuideTrades.clear(); SheetBreed.clear(); if (!GuideTrades.spare(uid)) return `your ${nm(m.id)} is not spare any more`; }
+    return '';
+  }
   const feeIn = (t) => +((t.match(/Trade fee\s*([\d,]+)\s*₽/i) || [])[1] || '').replace(/,/g, '');
-  async function accept({ oid, uid, fee }) {
+  async function accept({ oid, uid, fee, cp, gt }) {
+    const bad = wrong({ uid, cp, gt }); if (bad) return `not traded - ${bad}`;
     const o = (Trade5.board().list || []).find((x) => x.id === oid); if (!o) return 'not traded - the offer is gone';
     const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'not traded - that Pokémon is not in your PC any more';
     if (S().tradeIn) return 'not traded - a trade is already waiting in the game';
@@ -79,7 +96,7 @@ const Trade5Act = (() => {
       tile.click();
       for (let step = 0; step < 4; step++) {
         const d = await until(() => modal(), 8000); if (!d) return 'not traded - the game did not show its trade window';
-        if (d.classList.contains('ot-pickdlg')) { const c = cellFor(d, m); if (!c) return `not traded - the game did not offer your ${nm(m.id)} Lv ${m.level}`; c.click(); await sleep(700); continue; }
+        if (d.classList.contains('ot-pickdlg')) { const bad2 = wrong({ uid, cp }), c = cellFor(d, m); if (bad2) return `not traded - ${bad2}`; if (!c) return `not traded - the game did not offer your ${nm(m.id)} Lv ${m.level}`; c.click(); await sleep(700); continue; }
         if (!d.classList.contains('ot-dlg')) return 'not traded - the game showed an unexpected window: ' + txt(d).slice(0, 80);
         const t = txt(d);
         if (!new RegExp(`you give your ${rx(nm(m.id))} Lv\\. ${m.level}(?!\\d)`, 'i').test(t)) return `not traded - the game wanted a different Pokémon (${(t.match(/you give your ([^.]+Lv\. \d+)/i) || [])[1] || '?'})`;
@@ -95,7 +112,8 @@ const Trade5Act = (() => {
       return `traded: your ${nm(m.id)} Lv ${m.level} for ${nm(o.give_id)}${o.give_shiny ? ' ✨' : ''}`;
     });
   }
-  async function post({ want, uid, sh, fee }) {
+  async function post({ want, uid, sh, fee, cp, gt }) {
+    const bad = wrong({ uid, cp, gt }); if (bad) return `not posted - ${bad}`;
     const m = (S().mons || []).find((x) => x.uid === uid); if (!m) return 'not posted - that Pokémon is not in your PC any more';
     if ((S().worldOuts || []).length >= 3) return 'not posted - you already have 3 offers out';
     const f = Trade5.fee(m); if (f !== +fee) return `not posted - the fee is now ₽${money(f)}, not ₽${money(fee)}`;
@@ -112,7 +130,7 @@ const Trade5Act = (() => {
       if (!sp) return `not posted - ${nm(want)} can't be asked for`;
       const d1 = d; sp.click(); await sleep(800);
       d = await until(() => { const x = modal(); return x && x !== d1 ? x : null; }, 6000);
-      if (d?.classList.contains('ot-pickdlg')) { const i2 = d.querySelector('input'); if (i2) { setInput(i2, nm(m.id)); await sleep(500); } const c = cellFor(d, m); if (!c) return `not posted - the game did not offer your ${nm(m.id)} Lv ${m.level} (same rarity as ${nm(want)})`; c.click(); await sleep(800); }
+      if (d?.classList.contains('ot-pickdlg')) { const i2 = d.querySelector('input'); if (i2) { setInput(i2, nm(m.id)); await sleep(500); } const bad2 = wrong({ uid, cp }), c = cellFor(d, m); if (bad2) return `not posted - ${bad2}`; if (!c) return `not posted - the game did not offer your ${nm(m.id)} Lv ${m.level} (same rarity as ${nm(want)})`; c.click(); await sleep(800); }
       d = await until(() => { const x = modal(); return x && !x.classList.contains('ot-pickdlg') && x.classList.contains('ot-dlg') ? x : null; }, 6000);
       if (!d) return 'not posted - the game did not show its confirmation';
       const t = txt(d);
@@ -147,5 +165,5 @@ const Trade5Act = (() => {
     const p = act === 'tr5-accept' ? accept(data) : act === 'tr5-post' ? post(data) : act === 'tr5-withdraw' ? withdraw(data) : Promise.resolve('unknown');
     return p.then((r) => { Log.add(`Trades: ${r}`); try { UI.refresh(); } catch (__e) { __h('tr5:redraw', __e); } return r; });
   }
-  return { run, accept, post, withdraw, blocked, get busy() { return busy; } };
+  return { run, accept, post, withdraw, blocked, lookalike, get busy() { return busy; } };
 })();
