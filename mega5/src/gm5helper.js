@@ -1,7 +1,7 @@
 // 5.1.2: a tap comes back with the new picture (one trip, not two), and only the parts that changed are sent.
 // Mega names the price of anything that spends; it is pressed after your Yes. Mega took control back: watching again until you tap.
 function gmBar(ms) {
-  const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'Watching · Mega Is Playing' : 'You Control · Mega Waits'}${ms == null ? '' : ` · ${(ms / 1000).toFixed(1)} s`}`;
+  const st = $('#gmst'); if (st) st.textContent = `${GM.watch ? 'Watching' : 'You Control'}${ms == null ? '' : ` · ${(ms / 1000).toFixed(1)} s`}`;
   const cb = $('#gmctl'); if (cb) cb.textContent = GM.watch ? 'Take Control' : 'Give Back';
 }
 function gmLost() { if (GM.watch) return; GM.watch = true; GM.mine = false; $('#gmsheet') && ($('#gmsheet').innerHTML = ''); gmBar(); toast('Mega took control back. Tap Take Control to play'); }

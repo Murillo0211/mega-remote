@@ -88,6 +88,21 @@ i = h.index("cmd('gm.use', { k: t.dataset.k }"); j = h.index(" return; }", i); h
 i = h.index("  if (x === 'gmctl') {"); j = h.index("\n", i); h = h[:i] + "  if (x === 'gmctl') { GM.watch = !GM.watch; GM.mine = false; GM.at = Date.now(); if (GM.watch) cmd('gm.off', {}, 'Give back to Mega', null, true); toast(GM.watch ? 'Mega is back in charge - you\\'re watching' : 'You control the game - Mega waits'); GM.fast = Date.now() + 3000; gmBar(); gmPull(true); return; }" + h[j:]
 h = rep(h, "id=\"gmctl\">Take control</button>", "id=\"gmctl\">Take Control</button>")
 h = rep(h, "tap \"Take control\"", "tap \"Take Control\"", h.count("tap \"Take control\""))
+# rev 2 (Helper Reviewer): one tap used two candies. The game's candy and berry buttons work on pointerdown, and again on a click
+# with detail 0 (= the keyboard); a finger's click has detail 1
+m = rep(m, "    if (typeof el.click === 'function') el.click(); else el.dispatchEvent(new MouseEvent('click', o));", "    el.dispatchEvent(new MouseEvent('click', { ...o, detail: 1 }));")
+# the question names the exact copy (Mega or Regular, shiny or not), and the slot lever its price
+m = rep(m, "    const name = flat(it?.querySelector('h4,h3,b')?.textContent) || flat(m?.querySelector('h2,h3,h4,.dc-name,.rk-name,b')?.textContent);", "    const name = flat(it?.querySelector('h4,h3,b')?.textContent) || monOf(m) || flat(m?.querySelector('h2,h3,h4,.dc-name,.rk-name,b')?.textContent);")
+m = rep(m, "    const b = box(el), it = b.closest('.sh-item,.ug-shop-item,.mk-row,[data-id]'), m = b.closest('.modal,[role=dialog]');\n    const name", "    if (box(el).closest('.cs-lever')) return `Pull the lever · ${betOf(document.querySelector('.cs-slots .cs-controls') || document.querySelector('.cs-slots')) || 'the price shown'}`;\n    const b = box(el), it = b.closest('.sh-item,.ug-shop-item,.mk-row,[data-id]'), m = b.closest('.modal,[role=dialog]');\n    const name")
+m = rep(m, "  const sfGem = (k) => { try { return GemFocus.label(k) || k; } catch { return k; } };\n", """  const sfGem = (k) => { try { return GemFocus.label(k) || k; } catch { return k; } };
+  // the Pokemon of the open window: its title only says "Altaria", the line under it says Mega
+  const monOf = (m) => {
+    const h = m?.querySelector('.mon-card .dc-head h2,.rk-q b'); if (!h) return ''; let n = flat(h.textContent);
+    const f = /·\\s*(Mega|Primal)\\b/i.exec(flat(m.querySelector('.mon-card .genus')?.textContent))?.[1]; if (f && !/^(Mega|Primal)\\s/i.test(n)) n = f + ' ' + n;
+    const D = E.get('Game.DEX') || {}, id = Object.keys(D).find((k) => D[k]?.name === n); let w = n; try { if (id) w = CopyId.who(+id); } catch (__e) { __h('83-live:mon', __e); }
+    return w + (h.querySelector('.shiny-mk') ? ' ✨' : '');
+  };
+""")
 # the self-check after an update (one freeze of about 6 s) goes in small steps, and waits while he plays from the phone
 m = rep(m, "    const run = async (name, f, warn) => { try {", "    const run = async (name, f, warn) => { await gmBreath(); try {")
 m = rep(m, "let h = ''; try { h = await UI.mvHtml(t); }", "let h = ''; await gmBreath(); try { h = await UI.mvHtml(t); }")
@@ -97,4 +112,10 @@ m = rep(m, "  function renderTest() {", "  async function renderTest() {")
 m = rep(m, "    for (const [k, f] of Object.entries(tabs)) { try { const h = f(); if (typeof h", "    for (const [k, f] of Object.entries(tabs)) { await gmBreath(); try { const h = f(); if (typeof h")
 m = rep(m, "    for (const t of Object.keys(MV)) { try { for (const k of Casing", "    for (const t of Object.keys(MV)) { await gmBreath(); try { for (const k of Casing")
 m = rep(m, "function gmCalm() {", "const gmBreath = () => (gmCalm() ? GameMode.rest() : new Promise((r) => setTimeout(r, 0)));\nfunction gmCalm() {")
+# a quick second tap: the same question is asked once, and the tap that closes it never reaches the game behind it
+h = rep(h, "    else if (d?.ask) { GM.at = Date.now(); askConfirm(d.ask).then((yes) => {", "    else if (d?.ask) { GM.at = Date.now(); if (GM.asking) return; GM.asking = 1; askConfirm(d.ask).then((yes) => { GM.asking = 0; GM.shut = Date.now();")
+# the Day Care's berries look like the ones in Consumables, but have no hint to show: their tap goes to the game
+h = rep(h, "const bc = el.closest('.bag-cell');", "const bc = el.closest('.bag-cell[data-k]');")
+h = rep(h, "function gmOpen() { GM.on = true;", "function gmOpen() { GM.on = true; GM.asking = 0;")
+h = rep(h, "function gmSend(name, args, done) {\n", "function gmSend(name, args, done) {\n  if (name === 'gm.tap' && (GM.asking || Date.now() - (GM.shut || 0) < 500)) return;\n")
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p516 game mode ok')
