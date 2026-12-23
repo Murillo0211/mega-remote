@@ -1,0 +1,37 @@
+// bench: Helper's bottom bar stays at the bottom on every screen, whatever scrolls, opens or closes (Mega 5.1.1).
+// MEGA=.. HELPER=.. GAME=.. [SHOTS=dir] node tests/t-515.js [width height]
+const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const W = +process.argv[2] || 390, HH = +process.argv[3] || 800, TOP = 47, BOT = 34;
+(async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: process.env.GAME }); await sleep(15000);
+  const P = B.phone, bad = []; let n = 0; const ck = (ok, t) => { n++; if (!ok) bad.push(t); };
+  const cdp = await P.context().newCDPSession(P); await P.setViewportSize({ width: W, height: HH });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: TOP, bottom: BOT, left: 0, right: 0 } }).catch((e) => console.log('no insets', e.message));
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] }).catch((e) => console.log('no standalone', e.message));
+  const look = () => P.evaluate(() => { const r = document.querySelector('#bnav').getBoundingClientRect(), p = document.querySelector('#page'), q = p.getBoundingClientRect(), last = document.querySelector('#main').lastElementChild?.getBoundingClientRect(); return { top: r.top, bot: r.bottom, h: r.height, w: r.width, vh: innerHeight, vw: innerWidth, sy: scrollY, pt: q.top, pb: q.bottom, y: p.scrollTop, max: p.scrollHeight - p.clientHeight, last: last ? last.bottom : 0, wide: p.scrollWidth - p.clientWidth, dh: document.documentElement.scrollHeight }; });
+  const at = async (name) => { const s = await look(); ck(Math.abs(s.bot - s.vh) < 1 && s.h > 40 && Math.abs(s.w - s.vw) < 1 && s.sy === 0 && Math.abs(s.pb - s.top) < 1 && s.pt >= TOP - 1, name + ' ' + JSON.stringify(s)); return s; };
+  const keys = await B.phoneScreens(); console.log('screens', keys.length, keys.join(' '));
+  for (const k of keys) { await B.phoneGo(k); await P.evaluate(() => { document.querySelector('#page').scrollTop = 0; }); const a = await at(k + ' top');
+    if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/${W}-${k}.png` });
+    await P.evaluate(() => { document.querySelector('#page').scrollTop = 1e6; window.scrollTo(0, 150); }); await sleep(120); const e = await at(k + ' end');
+    ck(e.last <= e.top + 1, k + ' last card under the bar ' + JSON.stringify(e)); ck(a.wide <= 1, k + ' sideways ' + a.wide); }
+  // a redraw keeps your place
+  await B.phoneGo('trades').catch(() => {}); const keep = await P.evaluate(async () => { const p = document.querySelector('#page'); p.scrollTop = 400; await new Promise((r) => setTimeout(r, 1200)); const y = p.scrollTop; render(); await new Promise((r) => setTimeout(r, 900)); return [y, p.scrollTop, tab]; });
+  ck(keep[0] === keep[1] && keep[0] > 100, 'place after a redraw ' + keep); console.log('place', JSON.stringify(keep));
+  if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/${W}-trades-mid.png` });
+  // real finger scroll moves the page, not the bar
+  const y0 = (await look()).y; { const tp = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: W / 2, y }] }); await tp('touchStart', HH * 0.75); for (let i = 1; i <= 20; i++) { await tp('touchMove', HH * 0.75 - i * 18); await sleep(16); } await tp('touchEnd'); } await sleep(500); const f = await at('finger'); ck(f.y > y0 + 150, `finger scroll ${y0} ${f.y}`);
+  // text size
+  for (const z of [0, 5]) { await P.evaluate((z) => { document.body.style.zoom = ZOOMS[z]; document.body.style.setProperty('--z', ZOOMS[z]); }, z); await sleep(200); await at('zoom ' + z); } await P.evaluate(() => applyZoom());
+  // toast sits just above the bar
+  const t = await P.evaluate(async () => { toast('Test'); await new Promise((r) => setTimeout(r, 400)); const a = document.querySelector('#toast').getBoundingClientRect(), b = document.querySelector('#bnav').getBoundingClientRect(); return [a.bottom, b.top]; }); ck(t[0] <= t[1] && t[0] > t[1] - 40, 'toast ' + t);
+  // smaller screen and back (keyboard, turning the phone)
+  await P.setViewportSize({ width: W, height: 420 }); await sleep(500); await at('short'); await P.setViewportSize({ width: HH, height: W }); await sleep(500); await at('turned'); await P.setViewportSize({ width: W, height: HH }); await sleep(500); await at('back');
+  // Game Mode and Live Screen
+  await P.evaluate(() => gmOpen()); await sleep(9000); const g = await P.evaluate(() => [getComputedStyle(document.querySelector('#bnav')).display, document.querySelector('#gmwrap').getBoundingClientRect().bottom, document.querySelector('#gmwrap').getBoundingClientRect().top, innerHeight, document.querySelector('#gmwrap').getBoundingClientRect().width]); ck(g[0] === 'none' && Math.abs(g[1] - g[3]) < 1.5 && g[2] === TOP && g[4] === W, 'game mode ' + g);
+  await P.evaluate(() => gmClose()); await sleep(1500); await at('after Game Mode');
+  await P.evaluate(() => lsOpen()); await sleep(2500); if (await P.evaluate(() => LS.on)) { const l = await P.evaluate(() => { const r = document.querySelector('#lsbox').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; }); ck(l[0] === 0 && Math.abs(l[1] - l[2]) < 1, 'live ' + l); await P.evaluate(() => lsClose()); } await sleep(1500); await P.evaluate(() => { if (GM.on) gmClose(); }); await sleep(1500); await at('after Live Screen');
+  // the note to the Log: only when the bar really is off
+  const note = await P.evaluate(async () => { const o = cmd, got = []; cmd = (...a) => { if (a[0] === 'k.note') got.push(a[1].t); }; keepBar(); const none = got.length; document.querySelector('#bnav').style.transform = 'translateY(-150px)'; keepBar(); keepBar(); document.querySelector('#bnav').style.transform = ''; cmd = o; return [none, got]; }).catch((e) => ['err', String(e)]);
+  console.log('note', JSON.stringify(note)); ck(note[0] === 0 && note[1].length === 1 && /150 px off/.test(note[1][0]), 'note');
+  console.log(bad.length ? 'FAIL ' + bad.length + ' of ' + n + '\n' + bad.join('\n') : `PASS ${n} checks at ${W}x${HH}`); console.log('errors', JSON.stringify(B.errors).slice(0, 500));
+  await B.stop(); process.exit(bad.length ? 1 : 0); })().catch((e) => { console.error(e); process.exit(1); });
