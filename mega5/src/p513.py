@@ -26,7 +26,11 @@ m = rep(m, "  function run(act, data) {\n    const p = act === 'tr5-accept'", ""
   }
   function run(act, data) {
     const p = act === 'tr5-postall' ? postAll(data) : act === 'tr5-accept'""")
-m = rep(m, "return p.then((r) => { Log.add(`Trades: ${r}`);", "return p.then((r) => { GuideTrades.clear(); SheetBreed.clear(); Log.add(`Trades: ${r}`);")
+m = rep(m, "return p.then((r) => { Log.add(`Trades: ${r}`);", "return p.then((r) => { GuideTrades.clear(); SheetBreed.clear(); Log.add(`Trades: ${r}`); if (/^not /.test(r)) CopyId.fail('trade', r);")
+# Helper Reviewer, rev 3: a trade or Wish swap stopped at the tap said "ok" on the phone. It says why now; only a stop from that same tap counts.
+m = rep(m, "Log.add(`Trades: ${GuideTrades.swapWish(t.dataset.id, t.dataset.out)}`);", "{ const r = GuideTrades.swapWish(t.dataset.id, t.dataset.out); Log.add(`Trades: ${r}`); if (!/^Wish: /.test(r)) CopyId.fail('trade', r); }")
+m = rep(m, "    asPhone(() => { if (d.kind === 'change' && changeH)", "    const at0 = Date.now();\n    asPhone(() => { if (d.kind === 'change' && changeH)")
+m = rep(m, "if (/^(taste-|candy-feed)/.test(act || '') && CopyId.last(1500)) return 'error: ' + CopyId.last(1500);", "const why = /^(taste-|candy-feed|tr5-)/.test(act || '') ? CopyId.last(Date.now() - at0 + 1) : ''; if (why) return 'error: ' + why;")
 # Day Care Auto-Cycle: the shiny copy to board is one nothing else needs
 m = rep(m, "    return X.need.map((r) => { const m = r.sh[0], inC", "    const kept = keptMons(); // 5.0.10: Elite Prep members and Trainee Override picks stay out\n    return X.need.map((r) => { const m = r.sh.find((x) => !kept.has(x.uid)) || r.sh[0], inC")
 m = rep(m, "inC ? '' : team.has(m.uid) ? 'in your team'", "inC ? '' : kept.has(m.uid) ? kept.get(m.uid) : team.has(m.uid) ? 'in your team'")

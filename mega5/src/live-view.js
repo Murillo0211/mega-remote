@@ -2,7 +2,7 @@
 // Shows the Mac's game tab live, zoomed to the part you want, and sends your taps back.
 (() => {
   const CSS = `
-.lsv{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg,#0f1218);color:var(--ink,#eef1f6);font:13px/1.4 var(--font,Inter,system-ui,sans-serif);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lsv{container-type:inline-size;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg,#0f1218);color:var(--ink,#eef1f6);font:13px/1.4 var(--font,Inter,system-ui,sans-serif);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lsv *{box-sizing:border-box}.lsv button{font:600 14px/1.2 var(--font,Inter,system-ui,sans-serif);color:inherit;cursor:pointer;touch-action:manipulation;margin:0}
 .lsv-bar{flex:none;display:flex;align-items:center;gap:7px;padding:6px 58px 6px 12px;min-height:52px;border-bottom:1px solid var(--line,#262c3a)}
 .lsv-z{border:1px solid var(--line-2,#364055);background:var(--well,#1d2230);border-radius:9px;padding:0 11px;min-height:38px;white-space:nowrap}
@@ -21,7 +21,9 @@
 .lsv-chip.on{background:var(--acc-bg,#16384a);border-color:var(--acc-bd,#1f5470);color:var(--acc-2,#8fdcff)!important}
 .lsv-gm{margin-left:auto;border-radius:9px;color:var(--ink,#eef1f6)!important;white-space:nowrap}
 .lsv-type{flex:none;display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--line,#262c3a);background:var(--card,#181c26)}.lsv-type[hidden]{display:none}
-.lsv-type input{flex:1;min-width:0;font:16px var(--font,Inter,system-ui,sans-serif);color:inherit;background:var(--well,#1d2230);border:1px solid var(--line-2,#364055);border-radius:9px;padding:0 11px;min-height:40px;-webkit-user-select:text;user-select:text}`;
+.lsv-type input{flex:1;min-width:0;font:16px var(--font,Inter,system-ui,sans-serif);color:inherit;background:var(--well,#1d2230);border:1px solid var(--line-2,#364055);border-radius:9px;padding:0 11px;min-height:40px;-webkit-user-select:text;user-select:text}
+@container (max-width:450px){.lsv-bar{padding:6px 10px;gap:5px}.lsv button.lsv-z{padding:0 8px;font-size:13px}.lsv-st{font-size:12px}.lsv-bot{padding:6px 8px;gap:4px}.lsv button.lsv-chip{padding:0 8px;font-size:12px!important}}
+@container (max-width:365px){.lsv-bar{gap:4px}.lsv button.lsv-z{padding:0 6px;font-size:12px}.lsv-st{font-size:11px}.lsv-bot{padding:6px 5px;gap:3px}.lsv button.lsv-chip{padding:0 6px;font-size:11px!important}}`;
   const VIEWS = ['All', 'Battle', 'Menu', 'Items', 'Page'];
   const LATE = 1200, GAP = 6; // a tap older than 1.2 s is never pressed
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), rnd = () => Math.random().toString(36).slice(2, 10);

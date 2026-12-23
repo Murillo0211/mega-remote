@@ -57,6 +57,11 @@ const PART = process.argv[2] || 'list', O = process.env.OUT; let bad = 0; const 
   const P = B.phone; await P.setViewportSize({ width: 390, height: 844 }); await B.phoneGo('tplan'); await P.waitForFunction(() => !!document.querySelector('#main .g5'), null, { timeout: 40000 }).catch(() => {});
   const p = await P.evaluate(wide); ok('phone shows the tile', /Guide Trades Today/i.test(p.t || ''), p.t); ok('nothing runs off the phone', !p.wide.length, p.wide);
   if (O) { await P.evaluate(() => { document.querySelector('#main .g5').scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); }); await sleep(500); await P.screenshot({ path: `${O}/513-phone.png` }); await P.evaluate(() => window.scrollBy(0, 700)); await sleep(400); await P.screenshot({ path: `${O}/513-phone2.png` }); end(); }
+  if (PART === 'phonestop') { // Helper Reviewer, rev 3: an old card is stopped, and the phone says why (not ok); a good Post still says ok
+    const T = await plan(), uid = T.today[0].give, say = async () => { const seen = new Set(); for (let i = 0; i < 40; i++) { const t = await P.evaluate(() => (document.querySelector('#toast')?.innerText || '').trim()); if (t) seen.add(t); await sleep(150); } return [...seen].join(' | '); };
+    await ev((u) => { const S = window.__MEGA.Engine.get('Game.S'); const m = S.mons.find((x) => x.uid === u); m.rank = (+m.rank || 0) + 1; }, uid);
+    const r = await B.tap(`.g5 [data-act="tr5-post"][data-uid="${uid}"]`, { confirm: true }), t = await say(); const n = await ev(() => (window.__MEGA.Engine.get('Game.S').worldOuts || []).length);
+    ok('an old card: nothing posted, the phone says not posted', r.asked && n === 0 && /not posted/.test(t) && !/: ok/.test(t), [t, n]); end(); }
   if (PART === 'phonepost') { // Cancel changes nothing; one Post; an old card after the shiny left; then Post the First N
     const outs = () => ev(() => (window.__MEGA.Engine.get('Game.S').worldOuts || []).map((x) => [x.mon.uid, +x.want])), idle = async (n) => { for (let i = 0; i < 60; i++) { await sleep(1000); if (i > 2 && !await ev(() => window.__mega5TradeBusy) && (await outs()).length >= n) return; } };
     const c = await B.tap('[data-act="tr5-postall"]', { confirm: false }); await sleep(3000); ok('Cancel posts nothing', c.asked && !(await outs()).length, c.asked);
