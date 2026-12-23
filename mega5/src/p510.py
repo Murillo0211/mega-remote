@@ -37,9 +37,14 @@ m = rep(m, "    let b = '';\n    if (need.length) b += `<div class=\"n5l\">Board
     if (need.length) b += `<div class="n5l">Board These""")
 m = rep(m, "right: `<span class=\"c5chips\">${chip(`Board ${need.length}`, 'gold')}", "right: `<span class=\"c5chips\">${sheet.length ? chip(`Elite Sheets ${sheet.length}`, 'acc') : ''}${chip(`Board ${need.length}`, 'gold')}")
 m = rep(m, "SheetMaker, CandyUp,", "SheetMaker, SheetBreed, CandyUp,")
+# --- Elite Prep: Set Taste and Rank Up open under their own card (Helper Reviewer: on the phone the box opened under all six)
+m = rep(m, "after.push(`<div class=\"r5box e5open\">", "h += (`<div class=\"r5box e5open\">", 2)
+m = rep(m, "      h += `</div>` + after.join('');\n", "      h += `</div>`;\n"); m = rep(m, "      const after = [];\n      for (let i = 0; i < r.length; i++) {\n        const y = r[i], rk", "      for (let i = 0; i < r.length; i++) {\n        const y = r[i], rk")
+OPEN = ".e5open{margin:0 0 8px}"; m = rep(m, OPEN, OPEN + " .e5grid{grid-auto-flow:row dense} .e5grid > .e5open{grid-column:1/-1;margin:0}")
 CSS = ".c5fold{margin-top:8px}"
 NEW = ".c5pri > .n5l{margin-top:10px} .c5pa{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:12.5px;color:#c3cad6;margin:4px 0} .c5st{white-space:normal} .c5ar{font-style:normal;color:#58c4f0} "
 m = rep(m, CSS, NEW + CSS); h = open(hel).read()
+if h.count(OPEN): h = rep(h, OPEN, OPEN + " .e5grid{grid-auto-flow:row dense} .e5grid > .e5open{grid-column:1/-1;margin:0}"); open(hel, 'w').write(h)
 if h.count(CSS): h = rep(h, CSS, NEW + CSS); open(hel, 'w').write(h)
 print('p510 breed ok', 'helper css' if NEW in h else 'helper css comes from Mega')
 open(mega, 'w').write(m)

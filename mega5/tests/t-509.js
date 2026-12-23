@@ -1,10 +1,18 @@
-// bench (game v0.6.311), Mega 5.0.9: node t-509.js list|phone [OUT=dir]
+// bench (game v0.6.311), Mega 5.0.9: node t-509.js list|open [OUT=dir]
 const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PART = process.argv[2] || 'list', O = process.env.OUT; let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'} [${PART}] ${n} · ${(typeof x === 'string' ? x : JSON.stringify(x) || '').slice(0, 900)}`); };
 (async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: process.env.GAME }); await sleep(5000);
   await B.mac.setViewportSize({ width: 1440, height: 900 }); const ev = (f, a) => B.mac.evaluate(f, a);
   // Jimmy's plan: Primal Groudon Team A in Elite Prep
   await ev(() => { const P = window.__MEGA.SheetMaker.pre(), k = Object.keys(P).find((x) => P[x].boss === 'Primal Groudon'); localStorage.setItem('mega-elite-prep', JSON.stringify([{ boss: k, team: 'A', at: Date.now() + 5000 }])); }); await B.mac.reload(); await B.mac.waitForFunction(() => window.__MEGA?.Engine?.ready(), null, { timeout: 60000 }); await sleep(3000);
+  if (PART === 'open') { // Elite Prep: the box opens under its own card
+    await ev((o) => { const M = window.__MEGA, E = M.Engine, G = E.get('Game'), S = E.get('Game.S'), b = M.ElitePrep.list[0], T = M.SheetMaker.pre()[b.boss].teams.A.team; for (const [i, x] of T.entries()) { S.mons = S.mons.filter((m) => +m.id !== +x.id || S.team.includes(m.uid)); const m = G.makeMon(x.id, 100, { shiny: !x.normalLegend }); m.shiny = !x.normalLegend; m.rank = 5; m.level = 100; m.uid = 'op' + i; delete m.taste; S.mons.push(m); } M.ElitePrep.show(); }); await sleep(1500);
+    const look = (root) => { const g = root.querySelector('.e5grid'), k = [...g.children], i = k.findIndex((x) => x.matches('.e5open')), b = k[i]?.getBoundingClientRect(), c = k[i - 1]?.getBoundingClientRect(); return { n: k.filter((x) => x.matches('.e5open')).length, title: k[i]?.querySelector('.n5l')?.textContent, card: k[i - 1]?.querySelector('b')?.textContent, gap: b && Math.round(b.top - c.bottom), wide: b && Math.round(b.width - g.getBoundingClientRect().width) }; };
+    await ev(() => { const r = document.querySelector('#mega-eprep').shadowRoot; [...r.querySelectorAll('[data-act="ep-open"]')].find((b) => /Set Taste/.test(b.textContent)).click(); }); await sleep(900);
+    const a = await B.mac.evaluate(`(${look})(document.querySelector('#mega-eprep').shadowRoot)`); ok('Mac: under its own card, full width', a.n === 1 && a.title.startsWith(a.card) && a.gap >= 0 && a.gap < 20 && Math.abs(a.wide) < 3, a); if (O) await B.mac.screenshot({ path: `${O}/509-open-mac.png` });
+    const P = B.phone; await P.setViewportSize({ width: 390, height: 844 }); await B.phoneGo('eprep'); await P.waitForFunction(() => !!document.querySelector('#main .e5grid .e5open'), null, { timeout: 40000 }).catch(() => {});
+    const p = await P.evaluate(`(${look})(document.querySelector('#main'))`); ok('phone: under its own card', p.n === 1 && p.title.startsWith(p.card) && p.gap >= 0 && p.gap < 20, p); if (O) { await P.evaluate(() => document.querySelector('#main .e5open').scrollIntoView({ block: 'center' })); await sleep(300); await P.screenshot({ path: `${O}/509-open-phone.png` }); }
+    process.exit(bad ? 1 : 0); }
   const L = await ev(() => { const M = window.__MEGA, D = M.Engine.get('Game.DEX'), n = (i) => D[i]?.name; M.SheetBreed.clear(); return M.SheetBreed.rows().map((r) => ({ want: r.miss.map(n), kind: r.kind, from: n(r.m.id), egg: r.egg && n(r.egg), steps: r.steps.map((s) => [n(s.to), s.level, s.item, s.party && n(s.party)].filter(Boolean).join(' ')), stones: r.stones, uses: r.uses.length, prep: r.prep, second: r.second, inPrep: r.inPrep })); });
   for (const r of L) console.log(JSON.stringify(r));
   const f = (w) => L.find((r) => r.want.includes(w));
