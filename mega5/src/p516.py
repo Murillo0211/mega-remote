@@ -88,4 +88,13 @@ i = h.index("cmd('gm.use', { k: t.dataset.k }"); j = h.index(" return; }", i); h
 i = h.index("  if (x === 'gmctl') {"); j = h.index("\n", i); h = h[:i] + "  if (x === 'gmctl') { GM.watch = !GM.watch; GM.mine = false; GM.at = Date.now(); if (GM.watch) cmd('gm.off', {}, 'Give back to Mega', null, true); toast(GM.watch ? 'Mega is back in charge - you\\'re watching' : 'You control the game - Mega waits'); GM.fast = Date.now() + 3000; gmBar(); gmPull(true); return; }" + h[j:]
 h = rep(h, "id=\"gmctl\">Take control</button>", "id=\"gmctl\">Take Control</button>")
 h = rep(h, "tap \"Take control\"", "tap \"Take Control\"", h.count("tap \"Take control\""))
+# the self-check after an update (one freeze of about 6 s) goes in small steps, and waits while he plays from the phone
+m = rep(m, "    const run = async (name, f, warn) => { try {", "    const run = async (name, f, warn) => { await gmBreath(); try {")
+m = rep(m, "let h = ''; try { h = await UI.mvHtml(t); }", "let h = ''; await gmBreath(); try { h = await UI.mvHtml(t); }")
+m = rep(m, "        const box = document.createElement('div'); box.className = 'body'; box.style.cssText = 'position:fixed;left:0;top:0;width:370px", "        await gmBreath(); const box = document.createElement('div'); box.className = 'body'; box.style.cssText = 'position:fixed;left:0;top:0;width:370px")
+m = rep(m, "await run('every screen draws', () => { const bad = UI.renderTest();", "await run('every screen draws', async () => { const bad = await UI.renderTest();")
+m = rep(m, "  function renderTest() {", "  async function renderTest() {")
+m = rep(m, "    for (const [k, f] of Object.entries(tabs)) { try { const h = f(); if (typeof h", "    for (const [k, f] of Object.entries(tabs)) { await gmBreath(); try { const h = f(); if (typeof h")
+m = rep(m, "    for (const t of Object.keys(MV)) { try { for (const k of Casing", "    for (const t of Object.keys(MV)) { await gmBreath(); try { for (const k of Casing")
+m = rep(m, "function gmCalm() {", "const gmBreath = () => (gmCalm() ? GameMode.rest() : new Promise((r) => setTimeout(r, 0)));\nfunction gmCalm() {")
 open(mega, 'w').write(m); open(hel, 'w').write(h); print('p516 game mode ok')
