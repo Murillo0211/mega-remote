@@ -26,7 +26,7 @@ const LiveScreen = (() => {
     return w ? opts.some((o) => o && f(o) === w) : !opts.some(Boolean);
   }
   /* game v0.6.311: every button that spends (money, coins, Tower points, Shards, gems, candies, Pokéblocks, stones, plates) */
-  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],.sell,.cs-start,.cs-lever,.cs-auto,.cs-reels,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give';
+  const SPEND_AT = '.buy,.mk-go,[data-buy],[data-tw-buy],[data-ug-buyslot],[data-ug-reroll],[data-raid-reroll],.sell,.cs-start,.cs-lever,.cs-auto,.cs-reels,.dc-candy,.evo-btn,.mega-btn,.rk-btn,.gt-give,[data-price],.cs-shop button,[data-ug-geode],[data-ug-all]';
   const SPEND_SAY = /₽|^(buy|sell|purchase|fuse|re-?roll|unlock|spin|feed|spend|exchange|evolve|mega evolve|rank up|rank [ivx\d]+|give|offer|trade|post|confirm|put (up|on))\b|^(×|x)?\s*[\d,. ]+\s*(gems?|coins?|shards?|points?)$|^(acheter|vendre|fusionner|relancer|débloquer|lancer|donner|échanger|proposer|évoluer|confirmer)/i;
   const TABS = '#tabs,#side,[class*=tabs],[role=tab],[role=tablist]'; /* pages and tabs only open something, whatever they are called (Gems, Trades, Buy) */
   const COSTS = /₽|\b(gems?|cand(y|ies)|coins?|shards?|points?|stones?|plates?|pokéblocks?|tickets?|cost|spend)\b|gemmes?|bonbons?|jetons?|éclats?|plaques?|pierres?|pokéblocs?/i;
@@ -48,7 +48,7 @@ const LiveScreen = (() => {
     const qty = flat(it?.querySelector('.seg .on')?.textContent), cost = flat(it?.querySelector('.sh-price .total,.total')?.textContent);
     const gems = m ? [...m.querySelectorAll('.rk-g')].map((g) => ({ n: +flat(g.querySelector('.rk-cnt')?.textContent) || 0, k: g.dataset.k || '' })).filter((g) => g.n > 0).map((g) => `${g.n} ${sfGem(g.k)}`).join(', ') : '';
     let gem = ''; try { gem = b.matches('.dc-candy') || /^\d/.test(label(b)) ? flat(b.title || b.getAttribute('aria-label')) : ''; } catch { gem = ''; }
-    const unit = b.matches('[data-buy],[data-ug-buyslot]') && /^[\d,. ]+$/.test(label(b)) ? ' Shards' : '', L = [(b.matches('.dc-candy-max') ? 'Max Candies' : gem || label(b)) + unit || flat(b.closest('[aria-label]')?.getAttribute('aria-label')) || 'This button', name, qty, cost, gems].filter(Boolean);
+    const unit = b.matches('[data-buy],[data-ug-buyslot]') && /^[\d,. ]+$/.test(label(b)) ? ' Shards' : b.matches('[data-price]') ? ' Coins' : '', L = [(b.matches('.dc-candy-max') ? 'Max Candies' : gem || label(b)) + unit || flat(b.closest('[aria-label]')?.getAttribute('aria-label')) || 'This button', name, qty, cost, gems].filter(Boolean);
     return [...new Set(L)].filter((x, i, a) => !a.some((y, j) => j < i && y.includes(x))).join(' · ').slice(0, 160);
   }
   const sfGem = (k) => { try { return GemFocus.label(k) || k; } catch { return k; } };
