@@ -48,6 +48,11 @@ m = rep(m, "loaded: !!sf(() => E.get('Cloud')?.friends?.loaded, false) };", "loa
 m = rep(m, "g.sent ? chip('Sent Today', 'ok') : g.can ? `<button", "g.sent ? chip('Sent Today', 'ok') : g.can || (g.loaded && g.old && g.friends) ? `<button")
 m = rep(m, "'') : `${g.can} of ${n(g.friends)}`;", "'') : g.old && !g.can ? n(g.friends) : `${g.can} of ${n(g.friends)}`;")
 
+# a phone tap answers with what really happened (it said "ok" while the server was silent)
+m = rep(m, "(act === 'fg-send' ? Gifts.send('your tap') : Gifts.open('your tap', ph)).finally(() => renderBody(true));", "(Gifts.tap = act === 'fg-send' ? Gifts.send('your tap') : Gifts.open('your tap', ph)).finally(() => renderBody(true));")
+m = rep(m, "    const at0 = Date.now(), tr0 = Trade5Act.last;\n", "    const at0 = Date.now(), tr0 = Trade5Act.last; Gifts.tap = null;\n")
+m = rep(m, "    if (/^tr5-(accept|post|postall|withdraw)$/.test(act || '') && Trade5Act.last", "    if ((act === 'fg-send' || act === 'fg-open') && Gifts.tap) { const r = String(await Promise.race([Gifts.tap, new Promise((x) => setTimeout(() => x('still working · look at Friend Gifts on Now'), 100_000))])); return (/^(Sent to|Opened) /.test(r) ? 'done: ' : 'error: ') + r; }\n    if (/^tr5-(accept|post|postall|withdraw)$/.test(act || '') && Trade5Act.last")
+
 # ---- 2. Candy Factory runs of today ----
 m = rep(m, "      { const runsNow = +safe0(() => S().candy.runs) || 0, l = ", "      { const runsNow = +safe0(() => c.runsToday()) || 0, l = ")
 m = rep(m, "done0: +safe0(() => S().candy.runs) || 0,", "done0: +safe0(() => CR().runsToday()) || 0,", 2)
@@ -55,7 +60,7 @@ m = rep(m, "done0: +safe0(() => S().candy.runs) || 0,", "done0: +safe0(() => CR(
 # ---- 3. Now's Team card in a tower run ----
 m = rep(m, "    // 5.0.8 (Helper Reviewer): a Shiny Raid fights with its own team,", """    // 5.1.6: a Candy Factory or Battle Tower run fights with its own copies of six (their HP carries over between floors)
     if (a.tower && !a.event) sf(() => {
-      const cf = a.tower.kind === 'candy', L = (E.get(cf ? 'CandyRun' : 'Tower').run()?.mons || []).filter((m) => m && m.id != null); if (!L.length) return;
+      const cf = a.tower.kind === 'candy', X = E.get(cf ? 'CandyRun' : 'Tower'), L = (cf ? X.run()?.mons || [] : X.team().map((u) => X.runMon(u))).filter((m) => m && m.id != null); if (!L.length) return;
       const r5 = (m) => { const mx = +E.read('Game.maxHp', 0, m) || 0, f = mx ? Math.max(0, Math.min(1, (+E.read('Game.curHp', 0, m) || 0) / mx)) : null; return `<div class="n5r n5tr"><span class="k">${mon(m)}</span>${f == null ? '' : bar(f, f > 0.5 ? 'ok' : f > 0.2 ? 'warn' : 'bad') + `<span class="v mute">${Math.round(f * 100)}%</span>`}</div>`; };
       team = (foes.length ? `<div class="n5l">Opponents</div>${foes.map(r5).join('')}<div class="n5l">Team</div>` : '') + L.map(r5).join(''); teamTitle = `${cf ? 'Candy Factory' : 'Battle Tower'} Team · ${L.length}`; teamRight = '';
     });
