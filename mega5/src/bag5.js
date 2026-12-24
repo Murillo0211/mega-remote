@@ -29,7 +29,9 @@ const Bag5 = (() => {
     const T = E.get('TASTES'), blocks = ['mystery-candy', ...(T?.ORDER || []).map((k) => T.ITEM[k])].map((k) => [k, take(k)]);
     const evo = new Set(Object.values(E.get('EVOLUTIONS') || {}).flat().map((e) => e?.item).filter(Boolean));
     const rest = Object.keys(B).filter((k) => !used.has(k) && !/^(gem-|egg:)/.test(k) && +B[k] > 0).map((k) => [k, +B[k]]);
-    return { cur, cand, boost, care, blocks, evo: rest.filter(([k]) => evo.has(k)), other: rest.filter(([k]) => !evo.has(k)), geodes: GEODES.map((g, i) => [g, +S.under?.geodes?.[i] || 0]), gems: Object.values(S.under?.gems || {}).reduce((a, x) => a + (+x || 0), 0) };
+    // rank gems (type:rarity), the rarest first
+    const gems = Object.entries(S.under?.gems || {}).filter(([, v]) => +v > 0).map(([k, v]) => { const [t, r] = k.split(':'); return [`${GEODES[+r] || ''} ${t[0].toUpperCase()}${t.slice(1)}`.trim(), +v, +r]; }).sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0]));
+    return { cur, cand, boost, care, blocks, evo: rest.filter(([k]) => evo.has(k)), other: rest.filter(([k]) => !evo.has(k)), geodes: GEODES.map((g, i) => [g, +S.under?.geodes?.[i] || 0]), gems };
   }
   const name = (k) => String(sf(() => DexInfo.itemName(k), k));
   function view(esc) {
@@ -38,15 +40,16 @@ const Bag5 = (() => {
     const cell = ([k, v], l = name(k)) => `<div class="bg5c${v ? '' : ' no'}">${pic(k)}<span>${esc(l)}</span><b>${n(v)}</b></div>`;
     const tile = (t, body, r = '') => `<section class="n5t bg5t"><div class="n5h"><h3>${t}</h3>${r ? `<span class="n5c mute">${r}</span>` : ''}</div>${body}</section>`;
     const grid = (h) => `<div class="bg5g">${h}</div>`, bn = (k) => name(k).replace(/ Berry$/, '');
-    let h = `<div class="bg5w"><div class="bg5m">${I.cur.map(([k, l, v, at]) => `<div class="n5t">${pic(k)}<div><b>${k === 'money' ? '₽' : ''}${n(v)}</b><span>${l}</span>${at ? `<i>${esc(at)}</i>` : ''}</div></div>`).join('')}</div></div>`;
+    let h = `<div class="bg5w"><div class="bg5m">${I.cur.map(([k, l, v, at]) => `<div class="n5t">${pic(k)}<div><b>${k === 'money' ? '₽' : ''}${n(v)}</b><span>${l}</span>${at ? `<i>${esc(at)}</i>` : ''}</div></div>`).join('')}</div>`;
     h += tile('Candy', grid(I.cand.map((x) => cell(x)).join('')));
     h += tile('Berries', grid(I.boost.map((x) => cell(x, bn(x[0]))).join('')) + (I.care.length ? `<div class="n5l">Day Care Berries</div>${grid(I.care.map((x) => cell(x, bn(x[0]))).join(''))}` : ''));
     const more = (t, L, f = (x) => cell(x)) => { const c = L.reduce((a, x) => a + x[1], 0); return L.length && c ? `<details class="n5t bg5d"><summary data-k="bag-${t}"><b>${t}</b><span>${n(c)}</span></summary>${grid(L.map(f).join(''))}</details>` : ''; };
     h += more('Pokéblocks', I.blocks, (x) => cell(x, name(x[0]).replace(/ Pokéblock$/, '')));
     h += more('Evolution Items', by(I.evo));
     h += more('Geodes', I.geodes, ([k, v]) => `<div class="bg5c${v ? '' : ' no'}"><span>${k}</span><b>${n(v)}</b></div>`);
+    h += more('Gems', I.gems, ([k, v]) => `<div class="bg5c"><span>${esc(k)}</span><b>${n(v)}</b></div>`);
     h += more('Other Items', by(I.other));
-    return h;
+    return h + '</div>';
   }
   /*STRIP*/
   return { info, view, short, pic };
