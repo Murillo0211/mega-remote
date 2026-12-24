@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1798100000">
+<meta name="kbuild" content="1798210000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -444,6 +444,15 @@ html.th-b .n5t .btn.n5go{display:block;width:100%;margin:10px 0 2px;min-height:3
 .n5mets b{display:block;font:700 15px/1.25 'Space Grotesk',Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .n5mets span{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3}
 .n5chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.bg5m{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.bg5w{container-type:inline-size} @container (min-width:560px){.bg5m{grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr));gap:8px} .bg5m .n5t{gap:7px!important;padding:10px 9px!important} .bg5m .n5t img,.bg5m .bg5y{width:22px;height:22px} .bg5m .bg5y{line-height:22px!important} .bg5m b{font-size:16px!important}}
+.bg5m .n5t{display:flex;align-items:center;gap:9px;padding:10px 11px} .bg5m .n5t > div{min-width:0} .bg5m b{display:block;font:700 18px/1.2 'Space Grotesk',Inter,sans-serif;white-space:nowrap} .bg5m span{display:block;font-size:12px;color:#c3cad6;white-space:nowrap} .bg5m i{display:block;font:400 11px/1.3 Inter,sans-serif;color:#98a2b3;white-space:nowrap}
+.bg5m img,.bg5c img{width:26px;height:26px;object-fit:contain;flex:none;image-rendering:pixelated} .bg5y{flex:none;width:26px;height:26px;border-radius:50%;background:#4a3a10;color:#f6c744!important;font:700 15px/26px Inter,sans-serif!important;text-align:center}
+.bg5t{margin:0 0 12px} .bg5g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px} @container (max-width:559px){.bg5g{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px} .bg5m{gap:8px} .bg5m b{font-size:16.5px!important}} @container (max-width:360px){.bg5m .n5t,.bg5t,.bg5d{padding-left:10px;padding-right:10px} .bg5c{gap:6px!important} .bg5c img{width:20px;height:20px}} @container (max-width:349px){.bg5m b{font-size:15.5px!important} .bg5g{grid-template-columns:minmax(0,1fr)}} @container (max-width:279px){.bg5m{grid-template-columns:minmax(0,1fr)}} @container (max-width:219px){.bg5c img{display:none} .bg5c span{white-space:normal!important}}
+.bg5c{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #222836;min-width:0} .bg5c span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .bg5c b{font-variant-numeric:tabular-nums} .bg5c.no{opacity:.45}
+.bg5d{margin:0 0 8px;padding:0 14px} .bg5d > summary{display:flex;align-items:center;gap:8px;padding:10px 0;cursor:pointer;list-style:none} .bg5d > summary::-webkit-details-marker{display:none} .bg5d > summary::before{content:'▸';color:#98a2b3} .bg5d[open] > summary::before{content:'▾'} .bg5d > summary span{margin-left:auto;color:#98a2b3} .bg5d .bg5g{padding-bottom:8px}
+@container (max-width:330px){.bg5m .bg5y,.bg5m img{display:none!important}}
+.bg5s{display:flex;align-items:center;gap:6px 14px;width:100%;box-sizing:border-box;margin:0 0 12px;padding:7px 12px;border:1px solid #262c3a;border-radius:10px;background:#181c26;color:#eef1f6;font:600 12.5px Inter,sans-serif;cursor:pointer;justify-content:space-between;white-space:nowrap} .bg5s span{display:flex;align-items:center;gap:4px} .bg5s img{width:18px;height:18px;object-fit:contain;image-rendering:pixelated} .bg5s .bg5y{width:18px;height:18px;font:700 11px/18px Inter,sans-serif!important}
 .n5l{font:600 10.5px/1.2 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3;margin:10px 0 2px}
 .n5h + .n5l{margin-top:2px}
 .n5more{font-size:12px;padding:6px 0 0;border-top:1px solid #222836;cursor:pointer}
@@ -1187,7 +1196,7 @@ function onSnap() {
   // replies that arrive later (a sim finishing)
   for (const [id, w] of watch) { const r = snap.re?.[id]; if (r && w(r.data)) watch.delete(id); }
   if (LS.on) return; /* the live picture stays as it is */
-  if (GM.on || !['now', 'tasks', 'plan', 'care', 'berries', 'tplan', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act', 'eprep'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
+  if (GM.on || !['now', 'tasks', 'plan', 'care', 'berries', 'tplan', 'dex', 'box', 'sim', 'gems', 'blocs', 'fights', 'act', 'eprep', 'bag'].includes(view())) render(); else mvRedraw(); // Mega's own screens: wait for the scroll to settle
 }
 const watch = new Map();
 // live ticks (every 2 s while this app is open): just the numbers that move, merged into the last full update
@@ -1224,7 +1233,7 @@ function goTab(k) { k = MEGA_TAB[k] || k; const g = groupOf(k); if (g) { tab = g
 const view = () => (GROUPS[tab] ? (GROUPS[tab].some(([x]) => x === grp[tab]) ? grp[tab] : GROUPS[tab][0][0]) : tab);
 let tab = store.get('mr-tab', 'home');
 const ui = { sub: store.get('mr-sub', {}), simMode: store.get('mr-sm', 'legendary'), elite: null, league: null, eliteRes: {}, items: null, dex: null, dexInfo: null, dexQ: '', dexHits: null, sims: null, simPick: null, simRes: {}, asMax: false, addType: 'legend', addVal: '' };
-if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'eprep') goTab(tab); // Mega 4.0.0: the Underground Lab is gone - a phone that was left on it goes home
+if (!TABS.some(([x]) => x === tab) && tab !== 'team' && tab !== 'eprep' && tab !== 'bag') goTab(tab); // Mega 4.0.0: the Underground Lab is gone - a phone that was left on it goes home
 let offBy = store.get('mr-offby', null); // you switched Helper / Mega Relay off from this phone: say so until an update comes in again
 function setSub() {
   const el = $('#sub'); if (!pair) { el.textContent = 'not paired'; return; }
@@ -1438,7 +1447,7 @@ function mvFolds() { { const seen = new Set(JSON.parse(localStorage.getItem('mr-
   for (const h of document.querySelectorAll('.mv .card > h3')) { if (noFold(h)) { h.classList.add('nofold'); continue; } if (MV_FOLD.has(foldKey(h.closest('.mv').dataset.mvtab, h))) h.parentElement.classList.add('folded'); } }
 function mvTab(tab) { return mvBox(tab); } // 2.14.1: exactly Mega's screen (refreshes by itself)
 // keep the open screen fresh: every 20 s, and every 3 s for a minute after a tap (sim progress, a run starting)
-setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', eprep: 'eprep' }[view()] || null; if (!t || document.hidden) return;
+setInterval(() => { const t = { now: 'now', trades: 'trades', box: 'box', dex: 'dex', sim: 'legends', gems: 'gems', blocs: 'blocs', fights: 'fights', set: 'engine', tasks: 'tasks', plan: 'queue', act: 'act', care: 'care', berries: 'berries', tplan: 'tplan', eprep: 'eprep', bag: 'bag' }[view()] || null; if (!t || document.hidden) return;
   const fast = Date.now() < (MV.fastUntil || 0) || t === 'now'; if (Date.now() - (MV.at[t] || 0) > (fast ? (t === 'now' ? 5000 : 3000) : 20000)) mvLoad(t); }, 1000);
 let mvTyping = null;
 document.addEventListener('input', (e) => { const el = e.target.closest('.mv input'); if (!el || el.type === 'checkbox') return; if (el.dataset.act === 'tpin') return; /* Trainee Override boxes: sent once you pick a name (change), not on every letter - each send redrew the screen (Jimmy 2026-12-17: "it keeps selecting the first field") */ clearTimeout(mvTyping); mvTyping = setTimeout(() => mvSend(el, 'input'), 450); }, true);
@@ -1820,11 +1829,11 @@ function render() {
   setSub();
   if (GM.on) { gmShow(); return; }
   // 5.0 (look B): the bottom bar picks the group (Play, Collect, Pokémon, Setup); the chips under the name pick the tab
-  { const G5 = [['Play', ['home', 'plan', 'sim']], ['Collect', ['care', 'berries', 'tplan']], ['Pokémon', ['dexg', 'rank']], ['Setup', ['set']]], TN = Object.fromEntries(TABS), cur = G5.find(([, ks]) => ks.includes(tab)) || G5[0];
-    const ic = { Play: '<polygon points="7 4 20 12 7 20 7 4"/>', Collect: '<ellipse cx="12" cy="13" rx="7" ry="8"/>', 'Pokémon': '<circle cx="12" cy="12" r="8"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="12" cy="12" r="2.5"/>', Setup: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>' };
-    const hb = document.querySelector('header .t b'); if (hb) hb.textContent = tab === 'eprep' ? 'Elite Prep' : tab === 'team' ? 'Team' : pair ? cur[0] : 'Helper';
-    $('#tabs').innerHTML = pair && cur[1].length > 1 && tab !== 'eprep' && tab !== 'team' ? cur[1].map((k) => `<button data-tab="${k === 'home' ? 'now' : k}" class="${tab === k ? 'on' : ''}">${TN[k]}${k === 'rank' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : '';
-    $('#bnav').innerHTML = pair ? G5.map(([g, ks]) => `<button data-tab="${ks[0] === 'home' ? 'now' : ks[0]}" class="${ks.includes(tab) ? 'on' : ''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ic[g]}</svg>${g}${g === 'Pokémon' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : ''; }
+  { const G5 = [['Play', ['home', 'plan', 'sim']], ['Collect', ['care', 'berries', 'tplan']], ['Pokémon', ['dexg', 'rank']], ['Bag', ['bag']], ['Setup', ['set']]], TN = Object.fromEntries(TABS), cur = G5.find(([, ks]) => ks.includes(tab)) || G5[0];
+    const ic = { Play: '<polygon points="7 4 20 12 7 20 7 4"/>', Collect: '<ellipse cx="12" cy="13" rx="7" ry="8"/>', 'Pokémon': '<circle cx="12" cy="12" r="8"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="12" cy="12" r="2.5"/>', Bag: '<path d="M5 9h14v11H5zM9 9V6a3 3 0 0 1 6 0v3M9 14h6"/>', Setup: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>' };
+    const hb = document.querySelector('header .t b'); if (hb) hb.textContent = tab === 'eprep' ? 'Elite Prep' : tab === 'bag' ? 'Bag' : tab === 'team' ? 'Team' : pair ? cur[0] : 'Helper';
+    $('#tabs').innerHTML = pair && cur[1].length > 1 && tab !== 'eprep' && tab !== 'bag' && tab !== 'team' ? cur[1].map((k) => `<button data-tab="${k === 'home' ? 'now' : k}" class="${tab === k ? 'on' : ''}">${TN[k]}${k === 'rank' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : '';
+    $('#bnav').innerHTML = pair ? G5.map(([g, ks]) => `<button ${g === 'Bag' ? 'data-x="bag"' : `data-tab="${ks[0] === 'home' ? 'now' : ks[0]}"`} class="${ks.includes(tab) ? 'on' : ''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ic[g]}</svg>${g}${g === 'Pokémon' && +snap?.gemReady ? `<span class="tcount">${+snap.gemReady}</span>` : ''}</button>`).join('') : ''; }
   if (!pair && RELAY) { $('#main').innerHTML = `<div class="card"><h3>Waiting for Mega</h3><div>On your Mac, open Mega Alakazam › <b>Settings</b> › <b>Phone</b> › <b>Helper</b> and tick <b>Use Mega Relay on this Mac</b>. This page pairs itself a few seconds later.</div></div>`; return; }
   if (!pair) { $('#main').innerHTML = `<div class="card"><h3>Pair This Phone</h3><div>On your Mac, open Mega Alakazam › <b>Settings</b> › <b>Phone</b> › <b>Helper</b> and press <b>Send Setup Link to My Phone</b>. Tap the alert in the ntfy app - it opens this page already paired.</div>
     <div class="dim" style="margin-top:10px">Or long-press the alert, copy its link and paste it here:</div><input type="text" id="pastePair" placeholder="https://murillo0211.github.io/mega-remote/#pair-…"><button class="btn gold" data-x="pastePair">Pair</button>
@@ -1833,9 +1842,9 @@ function render() {
   // 1.0: Pokédex, PC, Simulate, Gems and Activity are Mega's own screens (Now, Plan and Trades keep their phone shape)
   // 2.14: Tasks, Queue and Day Care are Mega's own screens too; Now keeps its phone shape (live numbers), overview only
   const vt = view();
-  const V0 = { eprep: () => mvTab('eprep'), box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), tplan: () => mvTab('tplan'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
+  const V0 = { eprep: () => mvTab('eprep'), bag: () => mvTab('bag'), box: () => mvTab('box'), team: vTeam, now: () => mvTab('now'), tasks: () => mvTab('tasks'), plan: () => mvTab('queue'), care: () => mvTab('care'), berries: () => mvTab('berries'), tplan: () => mvTab('tplan'), dex: () => mvTab('dex'), sim: () => mvTab('legends'), fights: vFights, trades: () => (tr.sel || tr.mode ? vTrades() : mvTab('trades')), gems: () => mvTab('gems'), blocs: () => mvTab('blocs'), act: () => mvTab('act'), set: vSet }[vt] || (() => mvTab('now'));
   // the status card (Mega's own, from the snapshot) and the section row, like Mega's panel
-  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'team' || vt === 'eprep' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].filter(([k]) => !(tab === 'home' && k === 'now')).map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
+  const V = () => ((vt === 'plan' || vt === 'care' || vt === 'berries' || vt === 'tplan' || vt === 'team' || vt === 'eprep' || vt === 'bag' ? '' : (snap.stat || '')) + (GROUPS[tab] ? `<div class="snav">${GROUPS[tab].filter(([k]) => !(tab === 'home' && k === 'now')).map(([k, l]) => `<button class="${vt === k ? 'on' : ''}" data-x="grp" data-v="${k}">${l}</button>`).join('')}</div>` : '') + V0());
   const banner = RELAY ? '' : `<div class="card" style="border-color:var(--gold-lo)"><b>⚡ Slow mode</b><div>This page uses ntfy (slow, limited per day). For live numbers, open your Mac's Tailscale address (with Tailscale on) and use that Home Screen icon instead.</div></div>`;
   const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
   // the box you're typing in comes back focused after a redraw: the SAME box (by its data-act / data-i, else its place on the
@@ -1955,6 +1964,7 @@ document.addEventListener('click', async (e) => {
     if ((ty === 'legend' || ty === 'region' || ty === 'story' || ty === 'league') && !v) { toast('Choose one first'); return; }
     cmd('goal.add', args, 'Add goal', () => { ui.addVal = ''; if (ty === 'legend') loadSims(); });
   }
+  if (x === 'bag') { if (tab === 'bag') tab = store.get('mr-bagback', 'home'); else { store.set('mr-bagback', tab); tab = 'bag'; MV.at.bag = 0; } store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; pageTo(0); render(); return; } // 5.1.7: a second tap goes back to the tab he was on
   if (x === 'eprep') { tab = tab === 'eprep' ? 'home' : 'eprep'; store.set('mr-tab', tab); MV.fastUntil = Date.now() + 60_000; pageTo(0); render(); return; } // Mega 4.0.0-beta.104: Elite Prep, Mega's own screen
   if (x === 'unpair') { if (await askConfirm('Unpair this phone? You can pair again from Mega\'s Settings.')) { localStorage.clear(); pair = null; snap = null; history.replaceState(null, '', location.pathname); try { es?.close(); } catch {} render(); } }
 });
