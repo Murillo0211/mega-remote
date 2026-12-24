@@ -19,18 +19,21 @@ m = rep(m, """        <button class="ep" data-act="ep-show" title="The Elite tea
 if STRIP: m = rep(m, """        <button class="ep bg${bagOn ? ' on' : ''}" data-act="bag" title="Your money, candy, berries and items">Bag</button>\n""", "")
 m = rep(m, """<div class="body"></div><div class="foot"></div></div></div>`;""", """${bagOn ? '<div class="bagw"><div class="mhd"><h1>Bag</h1><div class="subs"><button data-act="bag">Close</button></div></div><div class="bagb"></div></div>' : ''}<div class="body"></div><div class="foot"></div></div></div>`;""")
 m = rep(m, "    .mhd{display:flex;align-items:center;gap:10px;padding:16px 20px 12px}\n", "    .main{position:relative} .bagw{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;background:#0f1218} .bagb{flex:1;min-height:0;overflow:auto;padding:4px 20px 20px} .side .ep.bg + .ep{margin-top:4px} .side .ep.bg.on{background:var(--acc-bg);color:var(--acc-2);border-color:var(--acc-bd)}\n    .mhd{display:flex;align-items:center;gap:10px;padding:16px 20px 12px}\n")
-m = rep(m, "  function renderBody(force, w = World.build()) {\n    if (phoneSwap) return;\n", """  let bagOn = false; // 5.1.7: the Bag is open over the tab
+m = rep(m, "  function renderBody(force, w = World.build()) {\n    if (phoneSwap) return;\n", """  let bagOn = false, bagAt = { y: 0, open: new Set() }; // 5.1.7: the Bag is open over the tab; its place and opened sections survive every redraw of the panel
   function bagDraw() {
     const b = root?.querySelector('.bagb'); if (!b) return;
     let h = ''; try { h = Bag5.view(esc); } catch (e) { __h('60-ui:bag', e); h = '<div class="note">Mega could not read your bag.</div>'; }
-    if (b.dataset.html === h) return; const y = b.scrollTop, open = [...b.querySelectorAll('details[open] > summary')].map((s) => s.dataset.k);
-    b.innerHTML = h; b.dataset.html = h; for (const s of b.querySelectorAll('details > summary')) if (open.includes(s.dataset.k)) s.parentElement.open = true; b.scrollTop = y;
+    if (b.dataset.html === h) return; 
+    if (!b.dataset.html) { b.addEventListener('scroll', () => { bagAt.y = b.scrollTop; }); b.addEventListener('toggle', (e) => { const k = e.target.querySelector?.('summary')?.dataset.k; if (k && b.contains(e.target)) bagAt.open[e.target.open ? 'add' : 'delete'](k); }, true); }
+    const y = bagAt.y;
+    for (const d of b.querySelectorAll('details')) bagAt.open[d.open ? 'add' : 'delete'](d.querySelector('summary').dataset.k); // a section opened a moment ago
+    b.innerHTML = h; b.dataset.html = h; try { Casing.apply(b); } catch (__e) { __h('60-ui:bagcase', __e); } for (const s of b.querySelectorAll('details > summary')) if (bagAt.open.has(s.dataset.k)) s.parentElement.open = true; b.scrollTop = y;
   }
   function renderBody(force, w = World.build()) {
     if (phoneSwap) return;
     if (bagOn) bagDraw();
 """)
-m = rep(m, "    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); }", "    if (act === 'bag') { bagOn = !bagOn; render(); return; }\n    if (act === 'tab') { bagOn = false; goTab(t.dataset.tab); savePrefs(); render(); }")
+m = rep(m, "    if (act === 'tab') { goTab(t.dataset.tab); savePrefs(); render(); }", "    if (act === 'bag') { bagOn = !bagOn; bagAt = { y: 0, open: new Set() }; render(); return; }\n    if (act === 'tab') { bagOn = false; goTab(t.dataset.tab); savePrefs(); render(); }")
 m = rep(m, "act === 'smaller' || act === 'tab') return 'ok';", "act === 'smaller' || act === 'tab' || act === 'bag') return 'ok';")
 m = rep(m, "  function openTab(tab) { prefs.open = true;", "  function openTab(tab) { bagOn = false; prefs.open = true;")
 m = rep(m, "eprep: () => ElitePrep.view(esc) };", "eprep: () => ElitePrep.view(esc), bag: () => Bag5.view(esc) };")
@@ -38,6 +41,10 @@ if STRIP: m = rep(m, "    const key = top + html + '|sub:'", "    top = Bag5.str
 # ---- Now without Priorities (Jimmy, Dec 24: "not really used"): it only showed lines; nothing else read them ----
 i = m.index("    // Priorities: the head of each, numbered\n"); j = m.index("</span>`).join(''))); });\n", i) if False else m.index("\n", m.index("low.push(tile('Priorities'", i)) + 1; m = m[:i] + m[j:]
 m = rep(m, "  try { h += Priorities.card(esc); } catch (__e) { __h('62-nowview:prio', __e); }\n", "")
+# Your Offers: for an "Anything" offer the game may still change the Pokémon it picked (v0.6.313), so the chip says so
+m = rep(m, "${chip(`For ${want(x)}`)}${x.dem", "${chip(`For ${want(x)}${x.want === 0 && x.anyId ? ' · Current Pick' : ''}`)}${x.dem")
+# "Plume" is a French badge name: the item Plume Fossil was shown as Feather Fossil (the only one of the game's 1,047 item and Pokémon names)
+m = rep(m, r"(?![\\p{L}])`, 'gu'), map]);", r"(?![\\p{L}]| Fossil)`, 'gu'), map]);")
 open(mega, 'w').write(m)
 # ---- the phone: a button on top, Mega's own screen, back to the tab he was on ----
 h = open(hel).read()

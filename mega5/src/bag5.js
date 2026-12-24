@@ -18,7 +18,7 @@ const Bag5 = (() => {
     const take = (k) => { used.add(k); return +B[k] || 0; };
     // a currency is there once the game has opened its place (the same test as the game's top bar)
     const open = (s) => { const X = sf(() => E.get('Screens')[s], null); return !X?.lockWhy || !sf(() => X.lockWhy(), ''); };
-    const cur = [['money', 'Money', +sf(() => History.homeMoney(), S.money) || 0, side ? `${side.name} ₽${n(side.money)}` : '']];
+    const cur = [['money', 'Money', +sf(() => History.homeMoney(), S.money) || 0, side ? `${String(side.name).replace(/^\w/, (c) => c.toUpperCase())} ₽${n(side.money)}` : '']];
     const add = (ok, k, l, v, at) => { if (ok || v) cur.push([k, l, v, at]); };
     add(open('underground'), 'event-shard', 'Shards', +sf(() => E.get('Underground').shards(), B['event-shard']) || 0, 'Underground');
     add(!!sf(() => E.get('Tower').unlocked(), false), 'point-card', 'Battle Points', +S.tower?.bp || 0, 'Battle Tower');
@@ -38,7 +38,7 @@ const Bag5 = (() => {
     const cell = ([k, v], l = name(k)) => `<div class="bg5c${v ? '' : ' no'}">${pic(k)}<span>${esc(l)}</span><b>${n(v)}</b></div>`;
     const tile = (t, body, r = '') => `<section class="n5t bg5t"><div class="n5h"><h3>${t}</h3>${r ? `<span class="n5c mute">${r}</span>` : ''}</div>${body}</section>`;
     const grid = (h) => `<div class="bg5g">${h}</div>`, bn = (k) => name(k).replace(/ Berry$/, '');
-    let h = `<div class="bg5m">${I.cur.map(([k, l, v, at]) => `<div class="n5t">${pic(k)}<div><b>${k === 'money' ? '₽' : ''}${n(v)}</b><span>${l}</span>${at ? `<i>${esc(at)}</i>` : ''}</div></div>`).join('')}</div>`;
+    let h = `<div class="bg5w"><div class="bg5m">${I.cur.map(([k, l, v, at]) => `<div class="n5t">${pic(k)}<div><b>${k === 'money' ? '₽' : ''}${n(v)}</b><span>${l}</span>${at ? `<i>${esc(at)}</i>` : ''}</div></div>`).join('')}</div></div>`;
     h += tile('Candy', grid(I.cand.map((x) => cell(x)).join('')));
     h += tile('Berries', grid(I.boost.map((x) => cell(x, bn(x[0]))).join('')) + (I.care.length ? `<div class="n5l">Day Care Berries</div>${grid(I.care.map((x) => cell(x, bn(x[0]))).join(''))}` : ''));
     const more = (t, L, f = (x) => cell(x)) => { const c = L.reduce((a, x) => a + x[1], 0); return L.length && c ? `<details class="n5t bg5d"><summary data-k="bag-${t}"><b>${t}</b><span>${n(c)}</span></summary>${grid(L.map(f).join(''))}</details>` : ''; };
