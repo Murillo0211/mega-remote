@@ -42,7 +42,7 @@ m = rep(m, "  let lastTick = 0, soon = false; // once a minute; while Elite", ""
   let lastTick = 0, soon = false; // once a minute; while Elite""")
 m = rep(m, "    if (!((!G.sentToday() && sf(() => G.sendable().length, 0)) || sf(() => G.waiting().length, 0))) return;\n    const w = busy();",
            "    if (due()) { const w0 = busy(); if ((w0 && w0 !== IN_FIGHT) || !(await read())) return; }\n    if (!((!G.sentToday() && sf(() => G.sendable().length, 0)) || sf(() => G.waiting().length, 0))) return;\n    const w = busy();")
-m = rep(m, "if (G.sentToday() && !G.sendable().length) return 'already sent today';\n", "if (G.sentToday() && !G.sendable().length) return 'already sent today';\n    if (none() && !fresh() && !(await read())) return 'could not read the friend list'; if (running) return 'busy';\n")
+m = rep(m, "if (G.sentToday() && !G.sendable().length) return 'already sent today';\n", "if (G.sentToday() && !G.sendable().length) return 'already sent today';\n    if (none() && !fresh() && !(await read())) return 'could not read the friend list'; if (running) return 'busy';\n    { const w1 = busy(why === 'your tap'); if (w1) return w1; } // the read can take seconds: a fight or trade window may have opened\n")
 # the Now tile: before the list was read today the button is there, so a tap can read it
 m = rep(m, "loaded: !!sf(() => E.get('Cloud')?.friends?.loaded, false) };", "loaded: !!sf(() => E.get('Cloud')?.friends?.loaded, false), old: !fresh() };")
 m = rep(m, "g.sent ? chip('Sent Today', 'ok') : g.can ? `<button", "g.sent ? chip('Sent Today', 'ok') : g.can || (g.loaded && g.old && g.friends) ? `<button")
@@ -84,6 +84,8 @@ m = rep(m, "timer = setInterval(() => { if (prefs.open) renderBody(); }, 2000);"
 m = rep(m, "    if (act === 'toggle') { prefs.open = !prefs.open;", "    if (act === 'toggle' && prefs.open && corner() && innerWidth - CORNER < W_MIN) { cornerOpen = !cornerOpen; if (!cornerOpen) Mirror.markAway(); render(); return; }\n    if (act === 'toggle') { prefs.open = !prefs.open;")
 m = rep(m, "    if (!prefs.open) { wrap.innerHTML = `<div class=\"rail\"", "    if (!isOpen()) { wrap.innerHTML = `<div class=\"rail\"")
 m = rep(m, "  function openTab(tab) { prefs.open = true;", "  function openTab(tab) { prefs.open = true; cornerOpen = corner();")
+
+m = rep(m, "panel.style.width = Math.round(prefs.w5 / scale()) + 'px'; layout();", "panel.style.width = Math.round(width() / scale()) + 'px'; layout();")
 
 # ---- 6. Auto-Cycle's Now line ----
 m = rep(m, "const lay5 = !st.boarded.length && !!laying().length && !pk.some((p) => p.m && !p.why && !p.inCare);", "const lay5 = !st.boarded.length && !!laying().length && (care.length >= sl || !pk.some((p) => p.m && !p.why && !p.inCare));")
