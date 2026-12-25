@@ -5,6 +5,14 @@
 #     Mega presses nothing in that card. What counts as an info card: one single gold button and nothing to fill in. One button alone is
 #     not enough: "Two saves found" (Keep this save), "Open in another tab" (Play here), Reload and Black Market buys have one too, but blue.
 #  2. Christmas gifts: the names of the kinds "poke" (Pikachu, Lv 30; was "90125"), "item" (was "20 item") and "bloc".
+#  3. Rev 2 (coordinator, Dec 24 4:22 PM PT): the first real automatic send failed at 4:16:43 PM ("could not reach the game server").
+#     Mega calls the same FriendGifts.send() as the game's own button. It fails on no answer, on a server error, or when the server says
+#     no ({ok: false, error}); the game shows one message for all three. Now the Log and the Problem line say which one it was (the
+#     game's error is a message or an HTML page: tags, addresses and long codes are cut out).
+#     Next try after 1, 2, 5, then 10 min. Exception: "busy" is the game's own brake (it refuses reads of friends_list for 2 to 20 min
+#     when its server is slow), so that waits 10 min. A send whose answer got lost comes back as "0 sent": said as already sent today.
+#     A saved Problem goes away once it is solved by any way: list read or sent today, nothing left to open.
+#  4. Game Mode ends 45 s after the phone stops asking (locked, other app). That was never written; now the Log says it.
 import sys
 mega = sys.argv[1]
 def rep(s, a, b, n=1):
@@ -28,4 +36,34 @@ m = rep(m, "if (due()) { const w0 = busy();", "if (due()) { const w0 = busy(fals
 m = rep(m, "    const w = busy(); soon = w === IN_FIGHT; if (w) return;\n    if (!G.sentToday() && sf(() => G.sendable().length, 0)) {", "    const toSend = !G.sentToday() && sf(() => G.sendable().length, 0) > 0, w = busy(false, toSend); soon = w === IN_FIGHT; if (w) return;\n    if (toSend) {")
 m = rep(m, "// Never while an Elite or League fight is on, a trade window or a game window is open, or Game Mode is on.", "// Never while an Elite or League fight is on, a trade window or a game window is open, or Game Mode is on (sending goes on behind a finished info card).")
 m = rep(m, "(winter shiny egg)`; const n = b.n ?? b.qty ?? b.amount; const id = String(b.id || b.k || 'gift');", "(winter shiny egg)`; if (b.k === 'poke') return `${name(b.id)}${b.level ? ` Lv ${b.level}` : ''}`; const n = b.n ?? b.qty ?? b.amount; const id = b.k === 'bloc' ? 'Pokéblocks' : String(b.item || b.id || b.k || 'gift');")
+m = rep(m, "  const fail = (what) => { backoff = Date.now() + 10 * 60_000; put({ err: { at: Date.now(), what } }); Log.add(`Friend Gifts: ${what} - tries again in 10 min`); return what; };", """  // why it failed, in short: no tags, addresses, keys or long codes in the Log
+  const why1 = (r) => {
+    let x = r == null ? 'no answer' : r.error ?? (r.data == null ? 'empty answer' : r.data.error ?? r.data.message ?? r.data.reason ?? 'refused, no reason given');
+    if (x && typeof x === 'object') x = x.message || x.code || 'unknown error';
+    x = String(x).replace(/<(style|script)[^]*?<\\/\\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/https?:\\/\\/\\S+/gi, '').replace(/[\\w.+-]+@[\\w-]+\\.\\S+/g, '').replace(/[A-Za-z0-9_\\-.=+\\/]{24,}/g, '…').replace(/\\s+/g, ' ').trim();
+    return x === 'busy' ? 'the game says its server is busy' : (x || 'unknown error').slice(0, 90);
+  };
+  let fails = 0; // in a row
+  const fail = (what, r, kind) => {
+    const w = r === undefined ? '' : why1(r), min = /server is busy/.test(w) ? 10 : [1, 2, 5, 10][Math.min(fails++, 3)];
+    if (w) what += ` (${w})`; backoff = Date.now() + min * 60_000; put({ err: { at: Date.now(), what, kind } }); Log.add(`Friend Gifts: ${what} - tries again in ${min} min`); return what;
+  };
+  // a Problem that is solved by now, also when he did it himself in the game
+  const errNow = () => { const e = st().err, G = FG(); if (!e || !G) return e || null; const k = e.kind || (/\\bopen/.test(e.what) ? 'open' : 'send'); return (k === 'open' ? !sf(() => G.waiting().length, 1) : sf(() => G.sentToday(), false) || (k === 'read' && fresh() && readAt > e.at)) ? null : e; };""")
+m = rep(m, "err: st().err || null, loaded:", "err: errNow(), loaded:")
+m = rep(m, "if (r?.error || !r?.data?.ok) return fail('could not reach the game server to send');\n      const n = r.data.sent | 0; put({", "if (r?.error || !r?.data?.ok) return fail('sending failed', r ?? null, 'send');\n      const n = r.data.sent | 0; fails = 0; if (!n) { put({ err: null }); Log.add(`Friend Gifts: the game says today's gifts were already sent (${why})`); return 'already sent today'; }\n      put({")
+m = rep(m, "return fail('send failed: ' + String(e?.message || e).slice(0, 60)); }", "return fail('sending failed', { error: e }, 'send'); }")
+m = rep(m, "return fail('the game server did not answer'); }", "return fail('opening failed', null, 'open'); }")
+m = rep(m, "if (bad) return fail('open failed: ' + String(bad?.message || bad).slice(0, 60)); if (res && (res.error || !res.data?.ok)) return fail('could not reach the game server to open');", "if (bad) return fail('opening failed', { error: bad }, 'open'); if (res && (res.error || !res.data?.ok)) return fail('opening failed', res, 'open');")
+m = rep(m, "return fail('open failed: ' + String(e?.message || e).slice(0, 60)); }", "return fail('opening failed', { error: e }, 'open'); }")
+m = rep(m, "      put({ last: { ...(st().last || {}), openAt:", "      fails = 0; put({ last: { ...(st().last || {}), openAt:")
+m = rep(m, "if (!r || r.error) { fail('could not read the friend list'); return false; }", "if (!r || r.error) { fail('could not read the friend list', r ?? null, 'read'); return false; }")
+m = rep(m, "fail('could not read the friend list: ' + String(e?.message || e).slice(0, 60)); return false;", "fail('could not read the friend list', { error: e }, 'read'); return false;")
+m = rep(m, "readN = fresh() ? readN + 1 : 1; readAt = Date.now(); return true;", "readN = fresh() ? readN + 1 : 1; readAt = Date.now(); if (st().err?.kind === 'read') fails = 0; return true;")
+m = rep(m, "    soon = false;\n    if (!auto()", "    soon = false; if (st().err && sf(() => E.ready(), false) && !errNow()) { put({ err: null }); backoff = 0; fails = 0; }\n    if (!auto()")
+# Game Mode that ends because the phone went quiet; its on / off lines are never skipped as repeats (on Dec 24 a second "steps aside"
+# within 10 min was left out of the Log, so nobody could tell whether he had come back)
+m = rep(m, "if (!/^plan (started|paused)/.test(text)) for", "if (!/^plan (started|paused)|^Game Mode (on the phone|closed)|^Game Mode: the phone went quiet/.test(text)) for")
+m = rep(m, "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); };", "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); if (!idleT) idleT = setInterval(() => { if (on()) return; clearInterval(idleT); idleT = 0; if (until) { until = 0; Log.add('Game Mode: the phone went quiet for 45 s - Mega picks up again'); } }, 1000); };")
+m = rep(m, "  let until = 0, frame = 0;\n  const on = () => Date.now() < until;\n  const hold", "  let until = 0, frame = 0, idleT = 0;\n  const on = () => Date.now() < until;\n  const hold")
 open(mega, 'w').write(m); print('p523 gift3 ok')
