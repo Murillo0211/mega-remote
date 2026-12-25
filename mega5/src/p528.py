@@ -42,4 +42,15 @@ t = rep(t, "      let ok = false; try { ok = E.call('Adventure.startTower', fals
 t = rep(t, "if (S().adv?.tower?.kind === 'tower' || ", "if (onScreen() || ")
 m = m[:i] + t + m[j:]
 m = rep(m, "    const r = await labRaw('tower', 0, 1, [], n, { ...snapLab() });", "    const r = await labRaw('tower', 0, 1, [], n, { ...snapLab(), autoSwitch: true }); // 5.1.11: Mega plays the run with Auto Switch on")
+# Now's Dailies row (Helper Reviewer, Dec 25): Tower.left() = the Pokemon still standing in the run, not runs left, so before the week's run
+# it said "done". The game lets him start more than one a week, Mega does one: open run = ready, a best of this week = done, else ready.
+i = m.index("    { key: 'tower', icon: '🗼', name: 'Battle Tower', week: true, read() {"); j = m.index("    } },\n", i)
+m = m[:i] + """    { key: 'tower', icon: '🗼', name: 'Battle Tower', week: true, read() {
+      const T = E.get('Tower'); if (!T || !t(() => T.unlocked(), false)) return { state: 'off' };
+      const S0 = E.get('Game.S') || {}, a = S0.adv?.tower, run = t(() => T.run(), null), wk = t(() => T.weekKey(), null);
+      if (a && (a.kind || 'tower') === 'tower') return { state: 'run' };
+      if (run) return { state: 'ready', line: `run open · floor ${run.floor}` };
+      return S0.tower?.best && S0.tower.best.week === wk ? { state: 'done', line: `floor ${S0.tower.best.floor}` } : { state: 'ready', line: 'no run yet this week' };
+""" + m[j:]
+m = rep(m, 'window.__MEGA = { VERSION,', 'window.__MEGA = { VERSION, Dailies,')
 open(mega, 'w').write(m); print('p528 tower ok')
