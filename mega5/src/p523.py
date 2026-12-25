@@ -13,6 +13,9 @@
 #     when its server is slow), so that waits 10 min. A send whose answer got lost comes back as "0 sent": said as already sent today.
 #     A saved Problem goes away once it is solved by any way: list read or sent today, nothing left to open.
 #  4. Game Mode ends 45 s after the phone stops asking (locked, other app). That was never written; now the Log says it.
+#  5. Rev 4 (Helper Reviewer): a task that was still simulating when he took control in Game Mode started its fight anyway (Shiny Raid,
+#     260 s after Take Control), because the queue looked at Game Mode only before a task's step. Now every step that waits for
+#     something looks again before it sets a team, starts, sends, attacks or opens. What it worked out is kept for afterwards.
 import sys
 mega = sys.argv[1]
 def rep(s, a, b, n=1):
@@ -72,4 +75,22 @@ m = rep(m, "    soon = false;\n    if (!auto()", "    soon = false; if (st().err
 m = rep(m, "if (!/^plan (started|paused)/.test(text)) for", "if (!/^plan (started|paused)|^Game Mode (on the phone|closed)|^Game Mode: the phone went quiet/.test(text)) for")
 m = rep(m, "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); };", "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); if (!idleT) idleT = setInterval(() => { if (on()) return; clearInterval(idleT); idleT = 0; if (until) { until = 0; Log.add('Game Mode: the phone went quiet for 45 s - Mega picks up again'); } }, 1000); };")
 m = rep(m, "  let until = 0, frame = 0;\n  const on = () => Date.now() < until;\n  const hold", "  let until = 0, frame = 0, idleT = 0;\n  const on = () => Date.now() < until;\n  const hold")
+# ---- Game Mode came on while a task was still preparing: nothing is started under his thumb ----
+G = "if (gmHeld()) return GM_SAY;"
+m = rep(m, "function gmCalm() { try", "const GM_SAY = 'waiting: Game Mode is open on your phone';\nfunction gmHeld() { try { return GameMode.on(); } catch { return false; } } // he is in control: asked again after every wait inside a task's step\nfunction gmCalm() { try")
+m = rep(m, "undefined, name(id)); if (mt) return mt; } // which", "undefined, name(id)); if (mt) return mt; } " + G + " // which")
+m = rep(m, "${whatOf(next).replace(/^its /, '')}`); if (mt) return mt; } // which", "${whatOf(next).replace(/^its /, '')}`); if (mt) return mt; } " + G + " // which")
+m = rep(m, "`Elite League ${regName(g.reg)} tier ${next}`); if (mt) return mt; }", "`Elite League ${regName(g.reg)} tier ${next}`); if (mt) return mt; } " + G)
+m = rep(m, "if (!Plan.running || Plan.oldOn() || !Plan.hasType('under')) return; // paused or removed while picking", "if (!Plan.running || Plan.oldOn() || !Plan.hasType('under') || gmHeld()) return; // paused, removed or Game Mode while picking")
+m = rep(m, "        candyWant = uids; candyNeed", "        " + G + "\n        candyWant = uids; candyNeed")
+m = rep(m, "      let ok = false; try { ok = E.call('Adventure.startTower', false, 'tower'); }", "      " + G + "\n      let ok = false; try { ok = E.call('Adventure.startTower', false, 'tower'); }")
+m = rep(m, "      const mine = g.pick.mine.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);\n      const s0 = S();", "      " + G + "\n      const mine = g.pick.mine.map((u) => E.read('Game.getMon', null, u)).filter(Boolean);\n      const s0 = S();")
+m = rep(m, "    if (a.event?.raid) { // running now: swap the team for the next fight\n", "    if (a.event?.raid) { // running now: swap the team for the next fight\n      if (by === 'automatically' && gmHeld()) return GM_SAY;\n")
+m = rep(m, "        const r = await W.attack(team);", "        " + G + "\n        const r = await W.attack(team);")
+m = rep(m, "      const r = search(day);\n      if (!r || !r.team.length) return 'no Pokémon free to send';", "      " + G + "\n      const r = search(day);\n      if (!r || !r.team.length) return 'no Pokémon free to send';")
+m = rep(m, "      const pk = g.pick[reg];\n      { const why = Guard.team(pk.mine", "      const pk = g.pick[reg]; " + G + "\n      { const why = Guard.team(pk.mine")
+m = rep(m, "(t(() => n.pending(), []) || []).length; i++) {\n        let r = null;", "(t(() => n.pending(), []) || []).length; i++) {\n        if (gmHeld()) break;\n        let r = null;")
+m = rep(m, "return got.length ? 'opened' : 'nothing to open';", "return got.length ? 'opened' : gmHeld() ? GM_SAY : 'nothing to open';")
+m = rep(m, "      for (const g of runs) {\n        // a goal that waited", "      for (const g of runs) {\n        if (gmHeld()) { top = 'Game Mode is open on your phone - Mega is stepping aside'; return; } // the task before this one can take minutes\n        // a goal that waited")
+m = rep(m, "      // idle only after 2 min with no screen goal", "      if (gmHeld()) { top = 'Game Mode is open on your phone - Mega is stepping aside'; return; }\n      // idle only after 2 min with no screen goal")
 open(mega, 'w').write(m); print('p523 gift3 ok')
