@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1798310000">
+<meta name="kbuild" content="1798340000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -395,7 +395,7 @@ details.how5[open] > summary::before{transform:rotate(90deg)} details.how5 > :no
 .dcr5{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;font-size:13px} .dcr5:first-of-type{border-top:0}
 html.th-b .btn.gold[disabled],html.th-b .btn.gold:disabled{background:var(--well);border-color:var(--line-2);color:var(--mute);opacity:1}
 .pri5{padding:6px 0;border-top:1px solid #222836;font-size:13px} details.pri5 > summary{cursor:pointer;list-style:none} details.pri5 > summary::-webkit-details-marker{display:none} details.pri5 > div{margin-top:4px;font-size:12px}
-.ms5{padding:7px 0;border-top:1px solid #222836;font-size:13px} .ms5 .btn.sm{display:inline-block;width:auto;margin:6px 6px 0 0}
+.ms5{padding:7px 0;border-top:1px solid #222836;font-size:13px} .ms5 .btn.sm{display:inline-block;width:auto;max-width:100%;white-space:normal;margin:6px 6px 0 0}
 html.th-b .btn.gold.sm{background:#12301f;border-color:#2f7a4e;color:#7be3a4;font-weight:700}
 .rr5{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #222836;flex-wrap:wrap} .rr5t{flex:1;min-width:180px;font-size:13px} .rr5t > div{font-size:12px}
 .rr5b{display:flex;gap:6px;flex:none} .rr5b .btn{width:auto!important;margin:0!important}
@@ -640,7 +640,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .d5c b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;min-height:2.5em}
 @media (max-width:560px){.p5list{grid-template-columns:minmax(0,1fr)}}
 /* ---- 5.0 Rank Up + Pokéblocks ---- */
-.r5grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 4px}
+.r5grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(270px,50% - 4px)),1fr));gap:8px;margin:8px 0 4px}
 .r5grid.one{grid-template-columns:minmax(0,1fr);gap:0}
 .r5m{display:flex;gap:9px;align-items:flex-start;padding:9px 10px;border:1px solid #222836;border-radius:10px;background:#141925;min-width:0}
 .r5grid.one .r5m{border:0;border-top:1px solid #222836;border-radius:0;background:none;padding:7px 0;align-items:center}
@@ -663,10 +663,13 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .r5grid:not(.one) .r5m{flex-wrap:wrap}
 .e5v,.e5mv .n5r .v,.n5needs > .n5r .v{min-width:0;max-width:100%}
 .e5v .n5c,.e5mv .n5c,.n5needs .n5r .n5c{white-space:normal;max-width:100%;text-align:right}
+.n5r:has(> .v > .n5wr){flex-wrap:wrap} .n5r > .v:has(> .n5wr){flex:0 1 auto;min-width:0;display:block;white-space:normal;text-align:right;margin-left:auto}
+.t5full > .n5h .n5c{white-space:normal;max-width:60%;text-align:center}
+@media (max-width:370px){.n5c,.btn{white-space:normal!important;max-width:100%} .n5h > *{min-width:0}}
 .e5pin{flex:1 1 100%;margin-top:4px;padding-top:4px;border-top:1px solid #262c3a} .e5pin .btn{width:auto!important;margin:0!important}
 .r5grid:not(.one) .r5a{flex-basis:100%;min-width:0;max-width:100%;flex-wrap:wrap;flex-direction:row;justify-content:flex-end;padding-top:2px}
 .r5grid:not(.one) .r5a .btn{flex:0 1 auto}
-.r5n{white-space:nowrap}
+.r5n{min-width:0}
 .r5card .n5c{display:inline-block;white-space:normal;line-height:15px;max-width:100%}
 .r5card .n5c span[style*="inline-block"]{margin-right:4px}
 .r5grid.one .r5m{flex-wrap:wrap} .r5grid.one .r5b{flex:1 1 260px} .r5grid.one .r5a{margin-left:auto}
