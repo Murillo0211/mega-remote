@@ -76,7 +76,7 @@ m = rep(m, "  async function raidPick(reg, boss, C, opts = {}) {\n", r"""  // 5.
       const need = () => Math.max(0.03, 2 * Math.sqrt((a.ko * (1 - a.ko) + b.ko * (1 - b.ko)) / N)), odds = () => b.ko - a.ko >= need(); // more than chance can explain
       const mix = (x, y) => ({ ko: (x.ko + y.ko) / 2, sec: x.ko + y.ko ? ((x.ko && x.sec * x.ko) + (y.ko && y.sec * y.ko)) / (x.ko + y.ko) : Infinity });
       if (!few && !odds() && b.ko - a.ko >= 0.03) { a = mix(a, await GameSim.raid(reg, base.mine, [], 100)); b = mix(b, await GameSim.raid(reg, w.mine, [], 100, null, w.lend)); N = 200; }
-      const fast = SPEED && b.ko >= a.ko - 0.02 && b.sec <= a.sec / 1.1;
+      const fast = SPEED && a.ko >= 0.9 && b.ko >= a.ko - 0.02 && b.sec <= a.sec / 1.1; // with fewer wins the seconds a win takes swing with luck: there only the odds decide
       const D = E.get('Game.DEX'), pc = (v) => Math.round(v * 100) + '%', say = lend.map((x) => `${name(x.id)}${x.shiny ? ' ✨' : ''} Lv ${x.level}${x.rank ? ' Rank ' + (['', 'I', 'II', 'III', 'IV', 'V'][x.rank] || x.rank) : ''} from ${(String(x.lent.name || '').split('#')[0].replace(/[<>&"]/g, '').trim() || 'a friend')}`).join(', ');
       const sc = (v) => (isFinite(v) ? `${Math.round(v)} s` : 'no win'), vs = `${pc(a.ko)} wins, ${sc(a.sec)} a win without · ${pc(b.ko)}, ${sc(b.sec)} with`;
       if (odds() || fast) return { ...w, ko: b.ko, sec: b.sec, tested: base.tested + w.tested + tested, borrow: `borrowing ${say} · ${vs} (${few ? '100 and 40 tries' : N + ' tries each'} in the game's engine)` };
@@ -106,7 +106,7 @@ m = rep(m, "      let ok = false; try { ok = E.call('Adventure.startRaid', reg);
       if (!ok && lend.length) { S().eventTeams[tk] = S().eventTeams[tk].filter((u) => !lend.includes(u)); try { E.call('Game.save'); } catch (__e) { __h('70-plan-13-raid:unlend', __e); } }
 """)
 m = rep(m, "` : ''}`);\n      }\n      if (g.pick.lend?.length) {", "` : ''}`);\n        if (g.pick.borrow) Log.add('Shiny Raid: ' + g.pick.borrow);\n      }\n      if (g.pick.lend?.length) {")
-m = rep(m, "for the 4 helpers the game adds: Pokémon you borrowed, then its trainers.", "and 4 helpers: Pokémon you borrowed, friends' Pokémon when they clearly raise the win odds, then the game's trainers.")
+m = rep(m, "for the 4 helpers the game adds: Pokémon you borrowed, then its trainers.", "and 4 helpers: Pokémon you borrowed, friends' Pokémon when they raise the win odds or win at least 10% faster, then the game's trainers.")
 
 # --- the friend list has to be from today (the lent ones change at the reset)
 m = rep(m, "  let lastTick = 0, soon = false; // once a minute; while Elite", "  // 5.1.9: for the Shiny Raid's borrowing\n  const lent = async () => { const C = sf(() => E.get('Cloud'), null); if (!C?.user || (fresh() && C.friends?.loaded)) return; await read(); };\n  let lastTick = 0, soon = false; // once a minute; while Elite")
