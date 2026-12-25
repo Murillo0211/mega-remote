@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1798295000">
+<meta name="kbuild" content="1798310000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -661,6 +661,8 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .r5keep{margin:6px 0}
 @media (max-width:560px){.r5grid{grid-template-columns:minmax(0,1fr)}}
 .r5grid:not(.one) .r5m{flex-wrap:wrap}
+.e5v,.e5mv .n5r .v,.n5needs > .n5r .v{min-width:0;max-width:100%}
+.e5v .n5c,.e5mv .n5c,.n5needs .n5r .n5c{white-space:normal;max-width:100%;text-align:right}
 .e5pin{flex:1 1 100%;margin-top:4px;padding-top:4px;border-top:1px solid #262c3a} .e5pin .btn{width:auto!important;margin:0!important}
 .r5grid:not(.one) .r5a{flex-basis:100%;min-width:0;max-width:100%;flex-wrap:wrap;flex-direction:row;justify-content:flex-end;padding-top:2px}
 .r5grid:not(.one) .r5a .btn{flex:0 1 auto}
@@ -686,7 +688,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 /* Elite Prep (5.0): team tiles, a cell per Pokémon */
 .e5team{margin:0 0 12px} .e5bar{margin:2px 0 6px}
 .e5v{flex-wrap:wrap;justify-content:flex-end;white-space:normal!important}
-.e5team > .n5r,.n5needs > .n5r{flex-wrap:wrap} .e5team > .n5r .k,.n5needs > .n5r .k{flex:1 0 auto;overflow:visible} .e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
+.e5team > .n5r,.n5needs > .n5r{flex-wrap:wrap} .e5team > .n5r .k,.n5needs > .n5r .k{flex:1 0 auto;overflow:visible} .e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
 .e5grid .r5n .rkn{margin-left:2px} .e5cap{color:#6b7488;font-size:11px}
 .e5m.e5-ready{border-color:#2f7a4e33} .e5m.e5-rank,.e5m.e5-taste{border-color:#8a6d1c66}
 .e5open{margin:0 0 8px} .e5grid{grid-auto-flow:row dense} .e5grid > .e5open{grid-column:1/-1;margin:0}
@@ -1242,7 +1244,7 @@ function setSub() {
   relayWhy = relayErr && Date.now() - relayErr < 20000 ? relayWhy : '';
   if (!snap) { el.textContent = 'waiting for your Mac…'; return; }
   const s = Math.round((Date.now() - Math.max(snap.at, snap.live?.at || 0)) / 1000);
-  el.innerHTML = s < (fast() ? 60 : 150) ? `<span class="ok">● live${RELAY ? ' from your Mac' + (mode === 'poll' ? ' · every 1 s' : '') : ' (slow relay)'}</span> · updated ${s < 10 ? 'just now' : s + ' s ago'}` : `<span class="warn">● last update ${s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'} ago</span> · tap ⟳`;
+  el.innerHTML = s < (fast() ? 60 : 150) ? `<span class="ok">● live${RELAY ? '' : ' (slow)'}</span> · ${s < 10 ? 'just now' : s + ' s ago'}` : `<span class="warn">● last update ${s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'} ago</span> · tap ⟳`;
 }
 setInterval(setSub, 5000);
 const row = (k, v) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
