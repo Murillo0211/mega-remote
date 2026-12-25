@@ -108,6 +108,10 @@ m = rep(m, "      let ok = false; try { ok = E.call('Adventure.startRaid', reg);
 m = rep(m, "` : ''}`);\n      }\n      if (g.pick.lend?.length) {", "` : ''}`);\n        if (g.pick.borrow) Log.add('Shiny Raid: ' + g.pick.borrow);\n      }\n      if (g.pick.lend?.length) {")
 m = rep(m, "for the 4 helpers the game adds: Pokémon you borrowed, then its trainers.", "and 4 helpers: Pokémon you borrowed, friends' Pokémon when they raise the win odds or win at least 10% faster, then the game's trainers.")
 
+# --- Re-pick Team: the Log says who would be borrowed here too, and how long it really takes
+m = rep(m, "    return `picked ${names} + ${pick.allyNames.join(' & ')} for when the raid starts", "    if (pick.borrow) Log.add('Shiny Raid: ' + pick.borrow);\n    return `picked ${names} + ${pick.allyNames.join(' & ')} for when the raid starts")
+m = rep(m, "re-picking the team (about 10 s)…", "re-picking the team (can take a few minutes)…")
+
 # --- the friend list has to be from today (the lent ones change at the reset)
 m = rep(m, "  let lastTick = 0, soon = false; // once a minute; while Elite", "  // 5.1.9: for the Shiny Raid's borrowing\n  const lent = async () => { const C = sf(() => E.get('Cloud'), null); if (!C?.user || (fresh() && C.friends?.loaded)) return; await read(); };\n  let lastTick = 0, soon = false; // once a minute; while Elite")
 m = rep(m, "  return { info, send, open, auto, setAuto, busy, tick };\n})();\n\nconst Dailies", "  return { info, send, open, auto, setAuto, busy, tick, lent };\n})();\n\nconst Dailies")
