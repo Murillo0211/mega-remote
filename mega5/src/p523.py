@@ -7,8 +7,8 @@
 #  2. Christmas gifts: the names of the kinds "poke" (Pikachu, Lv 30; was "90125"), "item" (was "20 item") and "bloc".
 #  3. Rev 2 (coordinator, Dec 24 4:22 PM PT): the first real automatic send failed at 4:16:43 PM ("could not reach the game server").
 #     Mega calls the same FriendGifts.send() as the game's own button. It fails on no answer, on a server error, or when the server says
-#     no ({ok: false, error}); the game shows one message for all three. Now the Log and the Problem line say which one it was (the
-#     game's error is a message or an HTML page: tags, addresses and long codes are cut out).
+#     no ({ok: false, error}); the game shows one message for all three. Now the Log and the Problem line say which one it was (only
+#     from a list of known reasons, else "other error": the server's own words could hold a name, a mail or a key).
 #     Next try after 1, 2, 5, then 10 min. Exception: "busy" is the game's own brake (it refuses reads of friends_list for 2 to 20 min
 #     when its server is slow), so that waits 10 min. A send whose answer got lost comes back as "0 sent": said as already sent today.
 #     A saved Problem goes away once it is solved by any way: list read or sent today, nothing left to open.
@@ -36,12 +36,18 @@ m = rep(m, "if (due()) { const w0 = busy();", "if (due()) { const w0 = busy(fals
 m = rep(m, "    const w = busy(); soon = w === IN_FIGHT; if (w) return;\n    if (!G.sentToday() && sf(() => G.sendable().length, 0)) {", "    const toSend = !G.sentToday() && sf(() => G.sendable().length, 0) > 0, w = busy(false, toSend); soon = w === IN_FIGHT; if (w) return;\n    if (toSend) {")
 m = rep(m, "// Never while an Elite or League fight is on, a trade window or a game window is open, or Game Mode is on.", "// Never while an Elite or League fight is on, a trade window or a game window is open, or Game Mode is on (sending goes on behind a finished info card).")
 m = rep(m, "(winter shiny egg)`; const n = b.n ?? b.qty ?? b.amount; const id = String(b.id || b.k || 'gift');", "(winter shiny egg)`; if (b.k === 'poke') return `${name(b.id)}${b.level ? ` Lv ${b.level}` : ''}`; const n = b.n ?? b.qty ?? b.amount; const id = b.k === 'bloc' ? 'Pokéblocks' : String(b.item || b.id || b.k || 'gift');")
-m = rep(m, "  const fail = (what) => { backoff = Date.now() + 10 * 60_000; put({ err: { at: Date.now(), what } }); Log.add(`Friend Gifts: ${what} - tries again in 10 min`); return what; };", """  // why it failed, in short: no tags, addresses, keys or long codes in the Log
+m = rep(m, "  const fail = (what) => { backoff = Date.now() + 10 * 60_000; put({ err: { at: Date.now(), what } }); Log.add(`Friend Gifts: ${what} - tries again in 10 min`); return what; };", """  // why it failed: only from this list, never the server's own words (they could hold a name, a mail or a key)
+  const KNOWN = [[/failed to fetch/i, 'Failed to fetch'], [/load failed/i, 'Load failed'], [/networkerror|network request failed/i, 'network error'], [/statement timeout|timed? ?out/i, 'timeout'], [/jwt|token (?:is )?expired/i, 'sign-in expired'],
+    [/permission denied/i, 'permission denied'], [/row-level security/i, 'refused by the database'], [/could not find the function/i, 'the server does not know this call'], [/too many requests|rate limit/i, 'too many requests'], [/abort/i, 'stopped']];
+  const HTTP = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 408: 'Request Timeout', 409: 'Conflict', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout', 520: 'Unknown Error', 521: 'Web Server Is Down', 522: 'Connection Timed Out', 524: 'A Timeout Occurred' };
+  const CODES = new Set(['not_signed_in', 'network', 'server', 'closed', 'not_found', 'too_fast', 'too_soon', 'too_many', 'already_sent', 'already', 'banned', 'held', 'region', 'no_friends', 'rate_limited', 'forbidden', 'offline']);
   const why1 = (r) => {
-    let x = r == null ? 'no answer' : r.error ?? (r.data == null ? 'empty answer' : r.data.error ?? r.data.message ?? r.data.reason ?? 'refused, no reason given');
-    if (x && typeof x === 'object') x = x.message || x.code || 'unknown error';
-    x = String(x).replace(/<(style|script)[^]*?<\\/\\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/https?:\\/\\/\\S+/gi, '').replace(/[\\w.+-]+@[\\w-]+\\.\\S+/g, '').replace(/[A-Za-z0-9_\\-.=+\\/]{24,}/g, '…').replace(/\\s+/g, ' ').trim();
-    return x === 'busy' ? 'the game says its server is busy' : (x || 'unknown error').slice(0, 90);
+    let x = r == null ? 'no answer' : r.error ?? (r.data == null ? 'empty answer' : r.data.error ?? r.data.reason ?? 'refused, no reason given');
+    if (x === 'no answer' || x === 'empty answer' || x === 'refused, no reason given') return x;
+    if (typeof x === 'object') x = [x.code, x.message].filter((v) => typeof v === 'string').join(' ');
+    x = String(x).slice(0, 20_000).trim(); if (x === 'busy') return 'the game says its server is busy'; if (CODES.has(x)) return x;
+    for (const [n, w] of Object.entries(HTTP)) if (new RegExp(`\\\\b${n}\\\\b[^a-z0-9]{0,12}${w}`, 'i').test(x)) return `${n} ${w}`;
+    return KNOWN.find(([re]) => re.test(x))?.[1] || 'other error';
   };
   let fails = 0; // in a row
   const fail = (what, r, kind) => {
