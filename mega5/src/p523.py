@@ -16,6 +16,7 @@
 #  5. Rev 4 (Helper Reviewer): a task that was still simulating when he took control in Game Mode started its fight anyway (Shiny Raid,
 #     260 s after Take Control), because the queue looked at Game Mode only before a task's step. Now every step that waits for
 #     something looks again before it sets a team, starts, sends, attacks or opens. What it worked out is kept for afterwards.
+#     It also stops when he took control and gave it back meanwhile: he may have begun a fight of his own. Long Problem texts wrap.
 import sys
 mega = sys.argv[1]
 def rep(s, a, b, n=1):
@@ -75,9 +76,14 @@ m = rep(m, "    soon = false;\n    if (!auto()", "    soon = false; if (st().err
 m = rep(m, "if (!/^plan (started|paused)/.test(text)) for", "if (!/^plan (started|paused)|^Game Mode (on the phone|closed)|^Game Mode: the phone went quiet/.test(text)) for")
 m = rep(m, "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); };", "if (!was) Log.add('Game Mode on the phone - Mega steps aside'); if (!idleT) idleT = setInterval(() => { if (on()) return; clearInterval(idleT); idleT = 0; if (until) { until = 0; Log.add('Game Mode: the phone went quiet for 45 s - Mega picks up again'); } }, 1000); };")
 m = rep(m, "  let until = 0, frame = 0;\n  const on = () => Date.now() < until;\n  const hold", "  let until = 0, frame = 0, idleT = 0;\n  const on = () => Date.now() < until;\n  const hold")
+m = rep(m, "  const hold = () => { const was = on(); until = Date.now() + 45_000; if (!was) Log.add('Game Mode on", "  let times = 0; const hold = () => { const was = on(); if (!was) times++; until = Date.now() + 45_000; if (!was) Log.add('Game Mode on")
+m = rep(m, "  return { on, hold, off,", "  return { on, times: () => times, hold, off,")
+m = rep(m, "      if (GameMode.on()) { top = 'Game Mode is open on your phone - Mega is stepping aside'; return; }\n      const h = ", "      if (GameMode.on()) { top = 'Game Mode is open on your phone - Mega is stepping aside'; return; }\n      gmStep = GameMode.times();\n      const h = ")
+m = rep(m, "      top = `running: ${runs.map(name).join(', ')}`;\n    } finally { busy = false; }", "      top = `running: ${runs.map(name).join(', ')}`;\n    } finally { busy = false; gmStep = null; }")
+m = rep(m, "b += row('Problem', `<span class=\"warn\">${esc(words(g.err.what))}</span>`);", "b += `<div class=\"n5r\"><span class=\"k\" style=\"flex:none\">Problem</span><span class=\"v\" style=\"flex:1;min-width:0;white-space:normal;text-align:right;justify-content:flex-end\"><span class=\"warn\">${esc(words(g.err.what))}</span></span></div>`;")
 # ---- Game Mode came on while a task was still preparing: nothing is started under his thumb ----
 G = "if (gmHeld()) return GM_SAY;"
-m = rep(m, "function gmCalm() { try", "const GM_SAY = 'waiting: Game Mode is open on your phone';\nfunction gmHeld() { try { return GameMode.on(); } catch { return false; } } // he is in control: asked again after every wait inside a task's step\nfunction gmCalm() { try")
+m = rep(m, "function gmCalm() { try", "const GM_SAY = 'waiting: Game Mode is open on your phone';\nlet gmStep = null; // how often he had taken control when the queue began this round\nfunction gmHeld() { try { return GameMode.on() || (gmStep !== null && gmStep !== GameMode.times()); } catch { return false; } } // he is in control, or was since then (he may have begun a fight himself): asked again after every wait inside a task's step\nfunction gmCalm() { try")
 m = rep(m, "undefined, name(id)); if (mt) return mt; } // which", "undefined, name(id)); if (mt) return mt; } " + G + " // which")
 m = rep(m, "${whatOf(next).replace(/^its /, '')}`); if (mt) return mt; } // which", "${whatOf(next).replace(/^its /, '')}`); if (mt) return mt; } " + G + " // which")
 m = rep(m, "`Elite League ${regName(g.reg)} tier ${next}`); if (mt) return mt; }", "`Elite League ${regName(g.reg)} tier ${next}`); if (mt) return mt; } " + G)
