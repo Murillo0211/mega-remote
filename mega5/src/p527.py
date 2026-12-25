@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-# 5.1.10 "fit" (Jimmy, Dec 25: "the format is off"): pills never run off their card, the phone's live line is one line,
-# and raid plan odds are only called today's while the team is still as it was tested.
+# 5.1.11 "narrow": raid plan odds are only called today's while the team is still as it was tested, and the Mac panel's narrow
+# layout follows the panel's own width.
 import sys
 mega, hel = sys.argv[1], sys.argv[2]; m = open(mega).read(); h = open(hel).read()
 def rep(s, a, b, n=1):
     assert s.count(a) == n, (s.count(a), a[:120]); return s.replace(a, b)
-# ---- pills: a row's pills wrap to the next line, and a long pill wraps inside itself ----
-A = ".e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;margin-left:auto;"
-FIT = """.e5v,.e5mv .n5r .v,.n5needs > .n5r .v{min-width:0;max-width:100%}
-.n5r:has(> .v > .n5wr){flex-wrap:wrap} .n5r > .v:has(> .n5wr){flex:0 1 auto;min-width:0;display:block;white-space:normal;text-align:right;margin-left:auto}
+# ---- things that still ran off a card in a narrow panel or on a small phone ----
+FIT = """.n5r:has(> .v > .n5wr){flex-wrap:wrap} .n5r > .v:has(> .n5wr){flex:0 1 auto;min-width:0;display:block;white-space:normal;text-align:right;margin-left:auto}
 .t5full > .n5h .n5c{white-space:normal;max-width:60%;text-align:center}
-.e5v .n5c,.e5mv .n5c,.n5needs .n5r .n5c{white-space:normal;max-width:100%;text-align:right}
 """
+SMALL = ".n5c,.btn{white-space:normal!important;max-width:100%} .n5h > *{min-width:0}"
 def css(s):
-    s = rep(s, A, ".e5team > .n5r .v,.n5needs > .n5r .v{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;")
     # two cells side by side only where a name and its level fit in one (the panel's own width, not the window's)
     s = rep(s, ".r5grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));", ".r5grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(270px,50% - 4px)),1fr));")
     s = rep(s, "\n.r5n{white-space:nowrap}", "\n.r5n{min-width:0}")
     s = rep(s, ".ms5 .btn.sm{display:inline-block;width:auto;", ".ms5 .btn.sm{display:inline-block;width:auto;max-width:100%;white-space:normal;")
-    return rep(s, ".e5pin{flex:1 1 100%;", FIT + ".e5pin{flex:1 1 100%;")
-m = css(m); h = css(h)
+    return rep(s, ".e5pin{flex:1 1 100%;", FIT + "%SMALL%{" + SMALL + "}\n.e5pin{flex:1 1 100%;")
+m = css(m).replace("%SMALL%", "@container pan (max-width:340px)"); h = css(h).replace("%SMALL%", "@media (max-width:370px)")
 # ---- the Mac panel: the narrow layout follows the panel's own width, not the window's (the phone keeps its rules) ----
 a, z = m.index("5.0 Mac frame"), 0
 a = m.index(".b5tiles{display:none"); z = m.index("const W_MIN = 340", a); c = m[a:z]; n = c.count("@media (max-width:560px){"); assert 9 <= n <= 14, n
@@ -28,8 +25,6 @@ c = rep(c, "@container pan (max-width:520px){.n5g{grid-template-columns:minmax(0
 c = rep(c, "    .th-b .body{padding:0 20px 16px}", "    .th-b .body{padding:0 20px 16px;container:pan/inline-size}")
 m = m[:a] + c + m[z:]
 m = rep(m, ".ep-win{position:fixed;", ".ep-win{container:pan/inline-size;position:fixed;")
-# ---- the phone's header: one short line ----
-h = rep(h, """● live${RELAY ? ' from your Mac' + (mode === 'poll' ? ' · every 1 s' : '') : ' (slow relay)'}</span> · updated ${s < 10 ? 'just now' : s + ' s ago'}`""", """● live${RELAY ? '' : ' (slow)'}</span> · ${s < 10 ? 'just now' : s + ' s ago'}`""")
 # ---- a played result keeps how its Pokémon were (level, rank, taste, moves switched off) ----
 m = rep(m, "const AxMoves = (() => {\n", """// 5.1.10: what a played result depends on. Two results compare equal only when the same copies play the same way.
 const PlayedAs = {
@@ -69,8 +64,7 @@ m = rep(m, "stage, fit, todayLine, test,", "stage, fit, today, test,")
 i = m.index("      { let tl = ''; try { tl = RaidGoal.todayLine(b, esc); }"); j = m.index("      const t = res[key];\n", i)
 m = m[:i] + """      { let T = null; try { T = RaidGoal.today(b); } catch (__e) { __h('eprep:today', __e); }
         if (T) { const when = new Date(T.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-          h += row(T.old ? 'Last Test' : 'Today', (T.old ? C('Team Changed Since', 'warn') : '') + T.odds.map((t) => C(t, T.old ? 'mute' : 'acc')).join('') + (T.busy ? C(`Testing ${T.now}…`, 'live') : T.old ? C('New Test Soon', 'mute') : '') + C(`Engine · ${T.n} Fights · ${T.played} of ${T.six} Played · ${esc(when)}`, 'mute'));
-          if (T.ax && T.ax.off + T.ax.on) h += row("Axsiom's Moves Off", C(`${T.ax.off} of ${T.ax.off + T.ax.on}`, T.ax.on ? 'warn' : 'ok')); } }
+          h += row(T.old ? 'Last Test' : 'Today', (T.old ? C('Team Changed Since', 'warn') : '') + T.odds.map((t) => C(t, T.old ? 'mute' : 'acc')).join('') + (T.busy ? C(`Testing ${T.now}…`, 'live') : T.old ? C('New Test Soon', 'mute') : '') + C(`Engine · ${T.n} Fights · ${T.played} of ${T.six} Played · ${esc(when)}`, 'mute')); } }
 """ + m[j:]
 # Test My Version: the same rule
 m = rep(m, "by: {}, uids, n: RUNS, at: Date.now(),", "by: {}, uids, sg: PlayedAs.sig(use.map((r) => r.m || r.plain)), n: RUNS, at: Date.now(),")
