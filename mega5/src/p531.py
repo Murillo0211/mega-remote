@@ -14,6 +14,6 @@ rep('data-floor="${x.floor ?? \'\'}"', 'data-floor="${x.floor ?? \'\'}" data-cle
 rep("you keep the loot and XP of the ${f} floors it cleared, and give up", "you keep the loot and XP of the ${t.dataset.cleared || f} floors it cleared, and give up")
 # the Queue's line is about one team: say which one, first
 rep("g.lastSend = { at: Date.now(), from: pl.from,", "g.lastSend = { at: Date.now(), bay: bay + 1, from: pl.from,")
-rep("      return `Expected floor ${p.floors} (bad run ${p.low ?? p.floors})${p.risky", "      return `${p === g.lastSend ? `Last team sent${p.bay ? ` (Bay ${p.bay})` : ''}` : 'Next team'}: expected floor ${p.floors} (bad run ${p.low ?? p.floors})${p.risky")
+rep("      return `Expected floor ${p.floors} (bad run ${p.low ?? p.floors})${p.risky", "      return `${p === g.lastSend ? (p.bay ? `Bay ${p.bay} sent` : 'Last sent') : 'Next team'}: expected floor ${p.floors} (bad run ${p.low ?? p.floors})${p.risky")
 rep("${p === g.lastSend ? ' · the team sent last' : ' · preview'}`;", "`;")
 open(mega, 'w').write(m)
