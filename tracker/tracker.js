@@ -14,6 +14,8 @@ const TABS = [
   ['guides', 'Guides', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'],
   ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
+// Farming plans: one strong carrier, everyone else on the team levels up.
+const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Giant Chasm', title: 'Giant Chasm Farming', sub: 'Unova Chapter 18', carriers: ['White Kyurem', 'Dialga', 'Slaking'], src: 'Axsiom, Chat, Nov 23' }];
 const ERRORS = {
   empty: 'No Saved Game Found in Safari',
   format: 'The Save Has a New Format',
@@ -37,13 +39,16 @@ let shownRows = 60;
 let picked = null;
 let allGuides = false;
 
-// Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team.
-const mine = { track: {}, bans: {}, guide: null, team: {} };
+// Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team,
+// the plan shown in the game, your farming carriers, and Underground borders on or off.
+// marks is that plan worked out per Pokemon; the script in the game tab draws it.
+const mine = { track: {}, bans: {}, guide: null, team: {}, show: null, carrier: {}, ugOff: false, marks: null };
 const readMine = () => {
   const kept = load('mega-tracker-mine');
   if (kept) Object.assign(mine, kept);
 };
 const saveMine = () => {
+  mine.marks = marksNow();
   localStorage.setItem('mega-tracker-mine', JSON.stringify(mine));
   dispatchEvent(new Event('mega-tracker-save'));
 };
@@ -71,7 +76,7 @@ function readList() {
       added = true;
     }
   }
-  if (added) saveMine();
+  if (added || JSON.stringify(marksNow()) !== JSON.stringify(mine.marks)) saveMine();
 }
 
 const copies = (n, s) => mons.filter((m) => m.n === n && m.s === !!s).sort(better);
@@ -85,6 +90,34 @@ const trackedMons = () => Object.keys(mine.track).filter((k) => mine.track[k] ==
 const forSlot = (p) => copies(p.n, p.s)[0] || (p.s ? undefined : copies(p.n, 1)[0]);
 // Another Arceus you own, when a guide wants one with a certain plate.
 const otherPlate = (p) => (p.n.startsWith('Arceus (') ? mons.filter((m) => /^Arceus\b/.test(m.n) && m.s === !!p.s).sort(better)[0] : undefined);
+// The Underground takes any copy, so a normal one stands in for a shiny you don't own.
+const slotOf = (g, p) => forSlot(p) || (g.ug ? copies(p.n, 0)[0] : undefined);
+const guideNow = () => [...FARMS, ...GUIDES].find((x) => x.id === mine.guide) || GUIDES[0];
+const teamNow = () => mons.filter((m) => m.at === 'Team').sort(better);
+const carrierOf = (f) => teamNow().find((m) => keyOf(m) === mine.carrier[f.id])
+  || teamNow().find((m) => built(m) && f.carriers.includes(m.n)) || teamNow()[0];
+const ugTeam = (g) => {
+  const owned = (t) => t.mons.filter((p) => slotOf(g, p)).length;
+  return [...g.teams].sort((a, b) => owned(b) - owned(a) || b.floor - a.floor)[0];
+};
+
+// What the game tab should draw: a border per Pokemon, by name and shiny.
+function marksNow() {
+  if (!mons.length) return mine.marks;
+  const out = { mons: [], rest: '', ug: {} };
+  const as = (m, role) => ({ n: m.n, s: m.s ? 1 : 0, as: role });
+  const farm = FARMS.find((f) => f.id === mine.show?.guide);
+  const g = GUIDES.find((x) => x.id === mine.show?.guide);
+  if (farm && carrierOf(farm)) {
+    out.mons = [as(carrierOf(farm), 'carrier')];
+    out.rest = 'trainee';
+  } else if (g) out.mons = (g.teams[mine.show.team] || g.teams[0]).mons.map((p) => slotOf(g, p)).filter(Boolean).map((m) => as(m, 'prep'));
+  if (!mine.ugOff) {
+    for (const u of GUIDES.filter((x) => x.ug)) out.ug[u.chip] = ugTeam(u).mons.map((p) => slotOf(u, p)).filter(Boolean).map((m) => as(m, 'prep'));
+  }
+  return out;
+}
+
 const built = (m) => !!m && m.r >= 5 && m.l >= 100;
 const usedIn = (m) => GUIDES.filter((g) => g.teams.some((t) => t.mons.some((p) => p.n === m.n && !!p.s === m.s))).map((g) => g.chip);
 
@@ -125,6 +158,20 @@ const nextAlert = (m) => {
 };
 const noList = () => `<div class="card"><div class="big">No Pokémon Yet</div><div class="row first"><span class="k m">Finish the setup, then play in Safari for a minute.</span></div><button class="btn" data-tab="game">Open Game Link</button></div>`;
 
+const ARROW = {
+  level: ['#fff', 'Keep Leveling', '<path d="M12 4l7 8h-4v8H9v-8H5z" fill="none" stroke="currentColor" stroke-width="2.5"/>'],
+  candy: ['#5df08f', 'Candy Now', '<path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/>'],
+  rank: ['#ffd23e', 'Rank Up', '<path d="M5 12l7-7 7 7M5 20l7-7 7 7" fill="none" stroke="currentColor" stroke-width="4"/>'],
+};
+const arrow = (k) => `<svg class="ar" viewBox="0 0 24 24" style="color:${ARROW[k][0]}" aria-hidden="true">${ARROW[k][2]}</svg>`;
+const stepOf = (m) => (m.l >= 100 ? (m.r < 5 ? 'rank' : '') : m.l >= CANDY_AT[m.r] ? 'candy' : 'level');
+const step = (m) => {
+  const k = stepOf(m);
+  return k ? `<span class="c">${arrow(k)}${k === 'level' ? `Level to ${CANDY_AT[m.r]}` : ARROW[k][1]}</span>` : '<span class="c o">Built</span>';
+};
+const frame = (role, text) => `<span class="fr ${role}">${text}</span>`;
+const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.team === at);
+
 // ---------- Screens ----------
 
 const screens = {
@@ -141,7 +188,9 @@ const screens = {
     };
     const need = (title, list, right) => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
       list.map((m) => `<div class="row"><span class="k">${who(m, m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}</div>`;
-    return head
+    const on = [...FARMS, ...GUIDES].find((x) => x.id === mine.show?.guide);
+    const plan = on ? `<div class="card sel"><div class="hd"><h2>Showing in Game</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div></div>` : '';
+    return head + plan
       + need('Rank Up Now', up, (m) => `To Rank ${RANKS[m.r + 1]}`)
       + need('Candy Now', candy, () => 'To Lv 100')
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
@@ -166,10 +215,11 @@ const screens = {
   },
 
   guides() {
-    const g = GUIDES.find((x) => x.id === mine.guide) || GUIDES[0];
+    const g = guideNow();
     if (allGuides) {
       const groups = [...new Set(GUIDES.map((x) => x.group))];
-      return `<div class="top"><h1>All Guides</h1><button class="btn sm" data-all>Close</button></div>${groups.map((name) => `<div class="card"><div class="hd"><h2>${esc(name)}</h2></div>${
+      return `<div class="top"><h1>All Guides</h1><button class="btn sm" data-all>Close</button></div><div class="card"><div class="hd"><h2>Farming</h2></div>${
+        FARMS.map((f) => `<div class="row"><span class="k nm">${esc(f.chip)}</span><button class="btn sm" data-guide="${f.id}">View</button></div>`).join('')}</div>${groups.map((name) => `<div class="card"><div class="hd"><h2>${esc(name)}</h2></div>${
         GUIDES.filter((x) => x.group === name).map((x) => {
           const n = Math.max(...x.teams.map((t) => t.mons.filter((p) => built(forSlot(p))).length));
           const size = x.teams[0].mons.length;
@@ -177,30 +227,36 @@ const screens = {
           return `<div class="row"><span class="k nm">${esc(x.chip)}</span><span class="v">${have ? '<span class="c o">Caught</span>' : ''}<span class="c ${n === size ? 'o' : ''}">${n} of ${size} Built</span><button class="btn sm" data-guide="${x.id}">View</button></span></div>`;
         }).join('')}</div>`).join('')}`;
     }
-    const at = Math.min(mine.team[g.id] || 0, g.teams.length - 1);
+    const first = [...FARMS, ...GUIDES.slice(0, 6)];
+    const quick = first.includes(g) ? first : [g, ...first];
+    const strip = `<div class="top"><h1>Team Guides</h1></div>
+      <div class="chips scroll">${quick.map((x) => chip(x.chip, x === g, `data-guide="${x.id}"`)).join('')}${chip(`All ${GUIDES.length + FARMS.length}`, false, 'data-all')}</div>`;
+    if (g.farm) return strip + farmScreen(g);
+    const best = g.ug ? g.teams.indexOf(ugTeam(g)) : 0;
+    const at = Math.min(mine.team[g.id] ?? best, g.teams.length - 1);
     const t = g.teams[at];
-    const slots = t.mons.map((p) => ({ p, m: forSlot(p) }));
+    const slots = t.mons.map((p) => ({ p, m: slotOf(g, p) }));
     const done = slots.filter((s) => built(s.m)).length;
     const banned = t.mons.filter((p) => p.ban || p.only);
     const banKey = (p, move) => [g.id, at, p.n, move].join('|');
     const left = t.mons.flatMap((p) => (p.ban || []).map((b) => banKey(p, b))).filter((k) => !mine.bans[k]).length;
     const ax = g.id.startsWith('ax-');
-    const first = GUIDES.slice(0, 6);
-    const quick = first.includes(g) ? first : [g, ...first];
-    const allTracked = slots.every((s) => !s.m || built(s.m) || tracked(s.m));
     const rules = ax
       ? ['Taste lowers Sp. Atk: ban the special attacks.', 'Attack and Sp. Atk about even: ban nothing.', 'Only there to poison or burn: keep the status move and one damaging move.', 'Always leave one damaging move on.']
       : g.ug ? ['Don\'t ban moves in the Underground (early results, Dec 4).'] : null;
-    return `<div class="top"><h1>Team Guides</h1></div>
-      <div class="chips scroll">${quick.map((x) => chip(x.chip, x === g, `data-guide="${x.id}"`)).join('')}${chip(`All ${GUIDES.length}`, false, 'data-all')}</div>
+    const on = showing(g, at);
+    return `${strip}
       <div class="top"><span class="big">${esc(g.title)}</span>${opens(g)}${g.sub ? `<span class="c">${esc(g.sub)}</span>` : ''}</div>
       <div class="card"><div class="hd"><h2>Use This Team</h2><span class="c ${done === slots.length ? 'o' : 'a'}">${done} of ${slots.length} Built</span></div>${
         slots.map(({ p, m }) => {
           const alt = !m && otherPlate(p);
-          return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<div class="m">Taste +${STATS[p.up]}</div>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? place(m) : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
+          return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<div class="m">Taste +${STATS[p.up]}</div>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? `${p.s && !m.s ? '<span class="c">Not Shiny</span>' : ''}${on ? step(m) : ''}${place(m)}` : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
         }).join('')}
         ${g.teams.length > 1 ? `<div class="chips" style="margin-top:10px">${g.teams.map((x, i) => chip(x.name, i === at, `data-team="${i}"`)).join('')}</div>` : ''}
-        ${mons.length && !allTracked ? '<button class="btn wide" data-trackteam>Track This Team</button>' : ''}</div>
+        ${!mons.length ? '' : g.ug
+    ? `<div class="row" style="margin-top:8px"><span class="k">Borders in the Underground<div class="m">Uses the Team You Own Most Of</div></span><button class="btn sm" data-ug>${mine.ugOff ? 'Turn On' : 'Turn Off'}</button></div>`
+    : on ? `<div class="row" style="margin-top:8px">${frame('prep', 'Blue Border')}<span class="k m">On This Team in Game</span><button class="btn sm" data-hide>Stop</button></div>`
+      : '<button class="btn wide go" data-show>Prep This Team</button>'}</div>
       <div class="card"><div class="hd ${banned.length || rules ? '' : 'only'}"><h2>Moves to Ban</h2>${banned.length ? (left ? `<span class="c w">${left} Left</span>` : '<span class="c o">Done</span>') : `<span class="c">${ax ? 'None in Guide' : 'Not in Guide'}</span>`}</div>${
         banned.map((p) => `<div class="bans"><div>${who(p)}</div>${p.only ? `<div class="m" style="padding-top:6px">Ban All Except ${esc(p.only.join(', '))}</div>` : ''}${(p.ban || []).map((b) => `<label class="ban"><input type="checkbox" data-ban="${esc(banKey(p, b))}" ${mine.bans[banKey(p, b)] ? 'checked' : ''}><span>${esc(b)}</span></label>`).join('')}</div>`).join('')}
         ${rules ? `<details><summary>General Rules · Axsiom</summary><ul>${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}</div>
@@ -228,6 +284,19 @@ const screens = {
       <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>`;
   },
 };
+
+function farmScreen(f) {
+  const head = `<div class="top"><span class="big">${esc(f.title)}</span><span class="c">${esc(f.sub)}</span></div>`;
+  if (!mons.length) return head + noList();
+  const lead = carrierOf(f);
+  const on = showing(f);
+  return `${head}
+    <div class="card"><div class="hd"><h2>Your Team Now</h2><span class="c">1 Carrier · ${teamNow().length - 1} Trainees</span></div>${
+      teamNow().map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${m === lead ? frame('carrier', 'Carrier') : `${stepOf(m) === 'level' ? '' : step(m)}${frame('trainee', 'Trainee')}<button class="btn sm" data-carrier="${esc(keyOf(m))}">Make Carrier</button>`}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
+      ${on ? '<div class="row" style="margin-top:8px"><span class="k">Borders in Game</span><button class="btn sm" data-hide>Stop</button></div>' : '<button class="btn wide go" data-show>Show in Game</button>'}</div>
+    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>The Other 5</b></div><div class="row"><span class="k">Good Carriers</span><b>${esc(f.carriers.join(', '))}</b></div></div>
+    <div class="card"><div class="hd only"><h2>Source</h2><span class="m">${esc(f.src)}</span></div></div>`;
+}
 
 function rows() {
   const q = query.trim().toLowerCase();
@@ -286,14 +355,26 @@ document.addEventListener('click', (e) => {
     allGuides = !allGuides;
     toTop = true;
   } else if (d.team) {
-    mine.team[mine.guide || GUIDES[0].id] = +d.team;
+    mine.team[guideNow().id] = +d.team;
     saveMine();
-  } else if ('trackteam' in d) {
-    const g = GUIDES.find((x) => x.id === mine.guide) || GUIDES[0];
-    for (const p of g.teams[mine.team[g.id] || 0].mons) {
+  } else if ('show' in d) {
+    const g = guideNow();
+    const at = mine.team[g.id] || 0;
+    mine.show = { guide: g.id, team: at };
+    // A prepped team is also tracked, so its alerts come up by themselves.
+    for (const p of g.farm ? [] : g.teams[at].mons) {
       const m = forSlot(p);
       if (m && !built(m)) mine.track[keyOf(m)] = 1;
     }
+    saveMine();
+  } else if ('hide' in d) {
+    mine.show = null;
+    saveMine();
+  } else if (d.carrier) {
+    mine.carrier[guideNow().id] = d.carrier;
+    saveMine();
+  } else if ('ug' in d) {
+    mine.ugOff = !mine.ugOff;
     saveMine();
   }
   draw(toTop);
