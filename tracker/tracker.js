@@ -15,6 +15,9 @@ const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduc
 const SCRIPT_URL = 'mega-tracker.user.js';
 const SCRIPT_NEEDED = '1.1.2'; // the version that Userscripts can update by itself
 const asNumber = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
+// Opened from a Home Screen icon as its own app, where Safari's add-ons don't run. iOS does this by default.
+const asApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const appNote = () => (asApp() ? '<div class="card need"><div class="hd"><h2>Not Linked to the Game</h2></div><div class="row first"><span class="k">Delete this icon. Add it again from Safari with "Open as Web App" off.</span></div></div>' : '');
 // Says so when the script on this phone is older than this page needs. From 1.1.2 on, Userscripts finds the update.
 const outdated = () => {
   const on = document.documentElement.dataset.trackerScript;
@@ -220,7 +223,7 @@ const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.tea
 
 const screens = {
   alerts() {
-    const head = `<div class="top"><h1>Today</h1>${fresh()}</div>${outdated()}`;
+    const head = `<div class="top"><h1>Today</h1>${fresh()}</div>${appNote()}${outdated()}`;
     if (!mons.length) return head + noList();
     const all = trackedMons();
     const up = all.filter((m) => m.l >= 100 && m.r < 5).sort(better);
@@ -262,7 +265,7 @@ const screens = {
     return head + `<div class="mts">${tile(up.length, 'Rank Up', 'gold')}${tile(candy.length, 'Candy Now', 'gold')}${tile(level.length, 'Leveling', 'blue', level[0] ? `Next: ${esc(level[0].n)}` : '')}</div>`
       + needs + plan + raids
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
-        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><div class="m">Or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</div></div>`).join('') || '<div class="row m">None</div>'
+        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at ${CANDY_AT[m.r]}</span></span></div><div class="b"><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><span class="m">Or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</span></div></div>`).join('') || '<div class="row m">None</div>'
       }<div class="note">Candy Levels · destryyy, Dec 18 · Counts · Game v0.6.331</div></div>`
       + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? `<div class="row"><span class="k">${d.name}<div class="m">${d.autoSrc}</div></span><span class="c a">Auto Switch ${d.auto}</span></div>`
         : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Optimize in Game</span></div>`)).join('')}</div>`;
@@ -300,7 +303,7 @@ const screens = {
       `Add the <a href="${SCRIPT_URL}">Mega Tracker script</a>`,
       'Open the game in Safari, then come back here',
     ];
-    return `<div class="top"><h1>Setup</h1></div>
+    return `<div class="top"><h1>Setup</h1></div>${appNote()}
       ${old}
       <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
@@ -308,7 +311,8 @@ const screens = {
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
       <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
       <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
-      <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>`;
+      <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>
+      <div class="card"><div class="hd"><h2>Home Screen Icon</h2></div>${['In Safari, tap Share, then Add to Home Screen', 'Turn off "Open as Web App"', 'Tap Add'].map((t, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${t}</span></div>`).join('')}</div>`;
   },
 };
 
