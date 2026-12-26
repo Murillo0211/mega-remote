@@ -24,10 +24,11 @@ const outdated = () => {
 };
 const APP_URL = 'https://apps.apple.com/us/app/userscripts/id1463298887';
 const TABS = [
-  ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
+  ['alerts', 'Today', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
   ['mons', 'Pokémon', '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'],
-  ['guides', 'Guides', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'],
-  ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
+  ['guides', 'Guides', '<path d="M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4z"/><path d="M9 9h6M9 13h6"/>'],
+  ['tiers', 'Tiers', '<path d="M4 6h4M4 12h4M4 18h4"/><path d="M11 6h9M11 12h6M11 18h3"/>'],
+  ['game', 'Setup', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
 // Farming plans: one strong carrier, everyone else on the team levels up.
 const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'destryyy\'s Guide, Dec 9', link: 'https://discord.com/channels/1558172928649207899/1572678629161443501/1580297900561535218', auto: 'Off', autoSrc: 'Your Choice, So Only the Carrier Fights' }];
@@ -60,7 +61,11 @@ let filter = 'tracked';
 let query = '';
 let shownRows = 60;
 let picked = null;
-let allGuides = false;
+let gSection = 'fights'; // the Guides strip
+let gQuery = '';
+let tierTab = 'legend';
+let tierMine = false;
+let guideOpen = false; // a guide's own page (else the index)
 
 // Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team,
 // the plan shown in the game (leveling until you pick another; null = stopped), your farming carriers, and Underground borders on or off.
@@ -215,7 +220,7 @@ const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.tea
 
 const screens = {
   alerts() {
-    const head = `<div class="top"><h1>Alerts</h1>${fresh()}</div>${outdated()}`;
+    const head = `<div class="top"><h1>Today</h1>${fresh()}</div>${outdated()}`;
     if (!mons.length) return head + noList();
     const all = trackedMons();
     const up = all.filter((m) => m.l >= 100 && m.r < 5).sort(better);
@@ -238,7 +243,7 @@ const screens = {
     const need = (title, list, right, sub = () => '', foot = '') => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
       list.map((m) => `<div class="row"><span class="k">${who(m, m)}${sub(m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}${foot}</div>`;
     const on = [...FARMS, ...GUIDES].find((x) => x.id === mine.show?.guide);
-    const plan = on ? `<div class="card sel"><div class="hd"><h2>Showing in Game</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div>${on.auto ? autoRow(on) : ''}</div>` : '';
+    const plan = on ? `<div class="card sel"><div class="hd"><h2>In Game Now</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div>${on.auto ? autoRow(on) : ''}</div>` : '';
     const raids = GUIDES.filter((g) => g.id in mine.ready).map((g) => {
       const t = g.teams[mine.ready[g.id]];
       const n = t.mons.filter((p) => built(slotOf(g, p))).length;
@@ -247,28 +252,30 @@ const screens = {
         <div class="row"><span class="k">Team</span><span class="c ${n === t.mons.length ? 'o' : 'w'}">${n} of ${t.mons.length} Built</span></div>
         <div class="row"><span class="k">Moves to Ban</span><span class="c ${bans ? 'w' : 'o'}">${bans ? `${bans} Left` : 'Done'}</span></div></div>`;
     }).join('');
-    return head + plan + raids
-      + need('Rank Up Now', up, (m) => `To Rank ${RANKS[m.r + 1]}`)
-      + need('Candy Now', candy, (m) => `Give ${rareFor(m)} Rare`, short,
-        (bag ? `<div class="row"><span class="k">In Your Bag</span><span class="m">${bag.rare} Rare, ${bag.big} Big</span></div>` : '')
-        + (candy.length > 1 ? `<div class="note">Feed From the Top: ${prep.size ? 'Prep Team First, Then ' : ''}Fewest Candies to Lv 100</div>` : ''))
+    const tile = (n, label, cls, sub) => `<div class="mt ${n ? cls : ''}"><b>${n}</b><span>${label}</span>${sub ? `<i>${sub}</i>` : ''}</div>`;
+    const needRows = (list, right, sub = () => '') => list.map((m) => `<div class="row"><span class="k">${who(m, m)}${sub(m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('');
+    const needs = up.length || candy.length ? `<div class="card need"><div class="hd"><h2>Needs You</h2><span class="c w">${up.length + candy.length}</span></div>${
+      up.length ? `<div class="sub">Rank Up</div>${needRows(up, (m) => `To ${RANKS[m.r + 1]}`)}` : ''}${
+      candy.length ? `<div class="sub">Candy · ${prep.size ? 'Prep Team First, Then ' : ''}Fewest First</div>${needRows(candy, (m) => `Give ${rareFor(m)} Rare`, short)}` : ''}${
+      bag ? `<div class="row"><span class="k m">In Your Bag</span><span class="v"><span class="c">${bag.rare} Rare</span><span class="c">${bag.big} Big</span></span></div>` : ''}</div>`
+      : `<div class="card ok1"><div class="hd only"><h2>Needs You</h2><span class="c o">All Caught Up</span></div></div>`;
+    return head + `<div class="mts">${tile(up.length, 'Rank Up', 'gold')}${tile(candy.length, 'Candy Now', 'gold')}${tile(level.length, 'Leveling', 'blue', level[0] ? `Next: ${esc(level[0].n)}` : '')}</div>`
+      + needs + plan + raids
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
-        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><div class="m">Keep Training, or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</div></div>`).join('') || '<div class="row m">None</div>'
-      }<div class="note">Big = Exp. Candy Big, at Most · Rare = Rare Candy<br>Candy Levels · destryyy's Guide, Dec 18<br>Candy Counts · Game v0.6.331</div></div>`
-      + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? `<div class="row"><span class="k">${d.name}<div class="m">${d.autoSrc}</div></span><span class="c a">Auto Switch ${d.auto} First</span></div>`
-        : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Tap Optimize in Game</span></div>`)).join('')}</div>`;
+        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><div class="m">Or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</div></div>`).join('') || '<div class="row m">None</div>'
+      }<div class="note">Candy Levels · destryyy, Dec 18 · Counts · Game v0.6.331</div></div>`
+      + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? `<div class="row"><span class="k">${d.name}<div class="m">${d.autoSrc}</div></span><span class="c a">Auto Switch ${d.auto}</span></div>`
+        : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Optimize in Game</span></div>`)).join('')}</div>`;
   },
 
   mons() {
     if (!mons.length) return `<div class="top"><h1>My Pokémon</h1></div>${noList()}`;
     const m = picked;
-    const card = m ? `<div class="card sel"><div class="hd"><span class="big">${esc(m.n)}${m.s ? STAR : ''}</span>${tracked(m) ? '<span class="c a">Tracked</span>' : ''}</div>
-      <div class="row"><span class="k">Level</span><b>${m.l}</b></div>
-      <div class="row"><span class="k">Rank</span>${rank(m.r) || '<span class="m">None</span>'}</div>
-      <div class="row"><span class="k">Where</span>${place(m)}</div>
+    const card = m ? (() => { const x = tierOf(m); return `<div class="card sel"><div class="hd"><span class="big">${esc(m.n)}${m.s ? STAR : ''}${rank(m.r)}<span class="lv">Lv ${m.l}</span></span><button class="btn sm" data-close>Close</button></div>
+      <div class="chips" style="margin-bottom:6px">${place(m)}${tracked(m) ? '<span class="c a">Tracked</span>' : ''}${built(m) ? '<span class="c o">Built</span>' : ''}${x ? `<button class="c" style="border-color:${TIER_COLOR[x.k[0]] || '#2a3142'}" data-tierof="${x.t.id}">${esc(x.t.chip)} · ${esc(x.label ? x.label + ' ' + x.k : 'Tier ' + x.k)}</button>` : ''}</div>
       <div class="row"><span class="k">Next Alert</span>${tracked(m) ? nextAlert(m) : '<span class="m">Not Tracked</span>'}</div>
-      <div class="row"><span>Used In</span><span class="k" style="text-align:right">${esc(usedIn(m).join(', ')) || '<span class="m">No Guide</span>'}</span></div>
-      <div class="chips" style="margin-top:12px"><button class="btn" data-track="${esc(keyOf(m))}">${tracked(m) ? 'Stop Tracking' : 'Track'}</button><button class="btn" data-close>Close</button></div></div>` : '';
+      <div class="row"><span class="k">Used In</span><span class="v">${usedIn(m).map((u) => `<span class="c">${esc(u)}</span>`).join('') || '<span class="m">No Guide</span>'}</span></div>
+      <button class="btn wide ${tracked(m) ? '' : 'go'}" data-track="${esc(keyOf(m))}">${tracked(m) ? 'Stop Tracking' : 'Track'}</button></div>`; })() : '';
     return `<div class="top"><h1>My Pokémon</h1><span class="chips"><span class="c">${num(mons.length)} Total</span><span class="c">${num(mons.filter((x) => x.s).length)} Shiny</span></span></div>
       <input class="find" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(query)}">
       <div class="chips" style="margin-bottom:14px">${[['tracked', 'Tracked'], ['shiny', 'Shiny'], ['ranked', 'Ranked'], ['all', 'All']].map(([k, t]) => chip(t, filter === k && !query, `data-filter="${k}"`)).join('')}</div>
@@ -276,56 +283,11 @@ const screens = {
   },
 
   guides() {
-    const g = guideNow();
-    if (allGuides) {
-      const groups = [...new Set(GUIDES.map((x) => x.group))];
-      return `<div class="top"><h1>All Guides</h1><button class="btn sm" data-all>Close</button></div><div class="card"><div class="hd"><h2>Farming</h2></div>${
-        FARMS.map((f) => `<div class="row"><span class="k nm">${esc(f.chip)}</span><button class="btn sm" data-guide="${f.id}">View</button></div>`).join('')}</div>${groups.map((name) => `<div class="card"><div class="hd"><h2>${esc(name)}</h2></div>${
-        GUIDES.filter((x) => x.group === name).map((x) => {
-          const n = Math.max(...x.teams.map((t) => t.mons.filter((p) => built(forSlot(p))).length));
-          const size = x.teams[0].mons.length;
-          const have = x.mon && copies(x.mon, 1).length;
-          return `<div class="row"><span class="k nm">${esc(x.chip)}</span><span class="v">${have ? '<span class="c o">Caught</span>' : ''}<span class="c ${n === size ? 'o' : ''}">${n} of ${size} Built</span><button class="btn sm" data-guide="${x.id}">View</button></span></div>`;
-        }).join('')}</div>`).join('')}`;
-    }
-    const first = [...FARMS, ...GUIDES.slice(0, 6)];
-    const quick = first.includes(g) ? first : [g, ...first];
-    const strip = `<div class="top"><h1>Team Guides</h1></div>
-      <div class="chips scroll">${quick.map((x) => chip(x.chip, x === g, `data-guide="${x.id}"`)).join('')}${chip(`All ${GUIDES.length + FARMS.length}`, false, 'data-all')}</div>`;
-    if (g.farm) return strip + farmScreen(g);
-    const best = g.ug ? g.teams.indexOf(ugTeam(g)) : 0;
-    const at = Math.min(mine.team[g.id] ?? best, g.teams.length - 1);
-    const t = g.teams[at];
-    const slots = t.mons.map((p) => ({ p, m: slotOf(g, p) }));
-    const done = slots.filter((s) => built(s.m)).length;
-    const banned = t.mons.filter((p) => p.ban || p.only);
-    const banKey = (p, move) => [g.id, at, p.n, move].join('|');
-    const left = t.mons.flatMap((p) => (p.ban || []).map((b) => banKey(p, b))).filter((k) => !mine.bans[k]).length;
-    const ax = g.id.startsWith('ax-');
-    const rules = ax
-      ? ['Taste lowers Sp. Atk: ban the special attacks.', 'Attack and Sp. Atk about even: ban nothing.', 'Only there to poison or burn: keep the status move and one damaging move.', 'Always leave one damaging move on.']
-      : g.ug ? ['Don\'t ban moves in the Underground (early results, Dec 4).'] : null;
-    const on = showing(g, at);
-    return `${strip}
-      <div class="top"><span class="big">${esc(g.title)}</span>${opens(g)}${g.sub ? `<span class="c">${esc(g.sub)}</span>` : ''}</div>
-      <div class="card"><div class="hd"><h2>Use This Team</h2><span class="c ${done === slots.length ? 'o' : 'a'}">${done} of ${slots.length} Built</span></div>${
-        slots.map(({ p, m }) => {
-          const alt = !m && otherPlate(p);
-          return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<div class="m">Taste +${STATS[p.up]}</div>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? `${p.s && !m.s ? '<span class="c">Not Shiny</span>' : ''}${on ? step(m) : ''}${place(m)}` : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
-        }).join('')}
-        ${g.teams.length > 1 ? `<div class="chips" style="margin-top:10px">${g.teams.map((x, i) => chip(x.name, i === at, `data-team="${i}"`)).join('')}</div>` : ''}
-        ${!mons.length ? '' : g.ug
-    ? `<div class="row" style="margin-top:8px"><span class="k">Borders in the Underground<div class="m">Uses the Team You Own Most Of</div></span><button class="btn sm" data-ug>${mine.ugOff ? 'Turn On' : 'Turn Off'}</button></div>`
-    : on ? `<div class="row" style="margin-top:8px">${frame('prep', 'Blue Border')}<span class="k m">On This Team in Game</span><button class="btn sm" data-hide>Stop</button></div>
-      ${g.mon ? `<div class="row"><span class="k">Ready for Raid<div class="m">Borders When You Pick the Team</div></span><button class="btn sm ${mine.ready[g.id] === at ? 'go' : ''}" data-ready>${mine.ready[g.id] === at ? 'Ready' : 'Mark Ready'}</button></div>` : ''}`
-      : '<button class="btn wide go" data-show>Prep This Team</button>'}</div>
-      <div class="card"><div class="hd ${banned.length || rules ? '' : 'only'}"><h2>Moves to Ban</h2>${banned.length ? (left ? `<span class="c w">${left} Left</span>` : '<span class="c o">Done</span>') : `<span class="c">${ax ? 'None in Guide' : 'Not in Guide'}</span>`}</div>${
-        banned.map((p) => `<div class="bans"><div>${who(p)}</div>${p.only ? `<div class="m" style="padding-top:6px">Ban All Except ${esc(p.only.join(', '))}</div>` : ''}${(p.ban || []).map((b) => `<label class="ban"><input type="checkbox" data-ban="${esc(banKey(p, b))}" ${mine.bans[banKey(p, b)] ? 'checked' : ''}><span>${esc(b)}</span></label>`).join('')}</div>`).join('')}
-        ${rules ? `<details><summary>General Rules · Axsiom</summary><ul>${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}</div>
-      <div class="card"><div class="hd only"><h2>Auto Switch</h2><span class="c">Not in Guide</span></div></div>
-      ${t.floor ? `<div class="card"><div class="hd"><h2>Average Floor</h2><span class="c">${esc(g.by)}</span></div><div class="big">${t.floor}</div></div>`
-        : `<div class="card"><div class="hd"><h2>Win Rate</h2><span class="c">${esc(g.by)}</span></div><div><span class="big">${t.win}%</span> <span class="m">${ax ? 'Wins the Shiny Fight' : `One Win Every ${t.secs} Sec`}</span></div><div class="row" style="margin-top:8px"><span class="k">Catch Chance</span><b>1% per Win</b></div></div>`}
-      <div class="card"><div class="hd only"><h2>Source</h2>${g.link ? `<a href="${esc(g.link)}">${esc(g.src)}</a>` : `<span>${esc(g.src)}</span>`}</div></div>`;
+    return guideOpen ? guidePage(guideNow()) : guideList();
+  },
+
+  tiers() {
+    return tierScreen();
   },
 
   game() {
@@ -338,7 +300,7 @@ const screens = {
       `Add the <a href="${SCRIPT_URL}">Mega Tracker script</a>`,
       'Open the game in Safari, then come back here',
     ];
-    return `<div class="top"><h1>Game Link</h1></div>
+    return `<div class="top"><h1>Setup</h1></div>
       ${old}
       <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
@@ -378,21 +340,158 @@ function rows() {
   else if (filter === 'tracked') list = trackedMons().sort(better);
   else list = mons.filter((m) => filter === 'all' || (filter === 'shiny' ? m.s : m.r > 0)).sort(better);
   if (!list.length) return `<div class="card m">${q ? 'No Match' : 'Nothing Here Yet'}</div>`;
-  return `<div class="card">${list.slice(0, shownRows).map((m, i) => `<div class="row ${i ? '' : 'first'}"><span class="k">${who(m, m)}</span>${place(m)}<button class="btn sm" data-view="${mons.indexOf(m)}">View</button></div>`).join('')}${
+  return `<div class="card list">${list.slice(0, shownRows).map((m) => `<button class="lrow" data-view="${mons.indexOf(m)}"><span class="k"><span>${who(m, m)}</span></span>${(() => { const x = tierOf(m); return x && x.t.tiers && !x.label ? `<span class="tbd" style="background:${TIER_COLOR[x.k]}">${x.k}</span>` : ''; })()}${place(m)}<span class="chev">›</span></button>`).join('')}${
     list.length > shownRows ? `<button class="btn wide" data-more>Show More (${num(list.length - shownRows)})</button>` : ''}</div>`;
+}
+
+// ---------- 2.0 look: guide index, tier lists, Pokémon with tiers ----------
+
+// Guide sections, in the order the strip shows them
+const SECTIONS = [
+  ['fights', 'Fights', (g) => /Shiny Fights/.test(g.group)],
+  ['ug', 'Underground', (g) => !!g.ug],
+  ['level', 'Leveling', (g) => !!g.farm],
+  ['boss', 'Boss', (g) => /World Boss/.test(g.group)],
+];
+const everyGuide = () => [...FARMS, ...GUIDES];
+const sectionOf = (g) => (SECTIONS.find(([, , f]) => f(g)) || SECTIONS[0])[0];
+const builtIn = (g) => Math.max(...(g.farm ? [0] : g.teams.map((t) => t.mons.filter((p) => built(slotOf(g, p))).length)));
+const sizeOf = (g) => (g.farm ? 6 : g.teams[0].mons.length);
+const soon = (g) => g.opens && Date.now() < Date.parse(g.opens) + 864e5;
+const BACK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+const seg = (items, on, key) => `<div class="seg" role="tablist">${items.map(([k, t, n]) => `<button class="${k === on ? 'on' : ''}" data-${key}="${k}">${esc(t)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>`;
+const meter = (n, of) => `<span class="meter"><i style="width:${of ? (n / of) * 100 : 0}%" class="${n === of ? 'full' : ''}"></i></span>`;
+
+// A tile per guide: name, built count, open / caught
+function guideTile(g) {
+  if (g.farm) {
+    const lead = mons.length ? carrierOf(g) : null;
+    return `<button class="tile" data-guide="${g.id}"><span class="tn">${esc(g.title)}</span><span class="ts">${esc(g.sub)}</span><span class="tc">${lead ? `<span class="c o">Carrier ${esc(lead.n)}</span>` : ''}${showing(g) ? '<span class="c a">In Game</span>' : ''}</span></button>`;
+  }
+  const n = builtIn(g), of = sizeOf(g), caught = g.mon && copies(g.mon, 1).length;
+  const area = g.ug ? (TIERS.find((t) => t.id === 'ug').areas.find((a) => a.area === g.chip) || {}).foes : '';
+  return `<button class="tile" data-guide="${g.id}"><span class="tn">${esc(g.chip)}</span>${area ? `<span class="ts">${esc(area)}</span>` : ''}<span class="tb">${meter(n, of)}<span class="tx">${n} of ${of} Built</span></span><span class="tc">${opens(g)}${caught ? '<span class="c o">Caught</span>' : ''}${mine.show?.guide === g.id ? '<span class="c a">In Game</span>' : ''}</span></button>`;
+}
+
+function guideList() {
+  const head = `<div class="top"><h1>Guides</h1><span class="c">${everyGuide().length}</span></div>
+    <div class="findbar"><input class="find gfind" type="search" placeholder="Find a Fight or a Pokémon" aria-label="Find a guide" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(gQuery)}"></div>`;
+  return `${head}<div id="found">${guidesFound()}</div>`;
+}
+
+// What the search box and the section strip show; typing redraws only this, so the keyboard stays up
+function guidesFound() {
+  const q = gQuery.trim().toLowerCase();
+  if (q) {
+    const hits = everyGuide().map((g) => {
+      const name = (g.title + ' ' + g.chip).toLowerCase().includes(q);
+      const has = g.farm ? g.carriers.find((n) => n.toLowerCase().includes(q)) : g.teams.flatMap((t) => t.mons).find((p) => p.n.toLowerCase().includes(q))?.n;
+      return name || has ? { g, has: name ? '' : has } : null;
+    }).filter(Boolean);
+    return `<div class="card list">${hits.map(({ g, has }) => `<button class="lrow" data-guide="${g.id}"><span class="k"><span class="nm">${esc(g.farm ? g.title : g.chip)}</span><span class="m">${esc(SECTIONS.find(([k]) => k === sectionOf(g))[1])}${has ? ` · Uses ${esc(has)}` : ''}</span></span>${g.farm ? '' : `<span class="c ${builtIn(g) === sizeOf(g) ? 'o' : ''}">${builtIn(g)} of ${sizeOf(g)}</span>`}<span class="chev">›</span></button>`).join('') || '<div class="row first m">No Guide Has That</div>'}</div>`;
+  }
+  const counts = Object.fromEntries(SECTIONS.map(([k]) => [k, everyGuide().filter((g) => sectionOf(g) === k).length]));
+  const list = everyGuide().filter((g) => sectionOf(g) === gSection);
+  const top = list.filter(soon).sort((a, b) => Date.parse(a.opens) - Date.parse(b.opens));
+  const rest = list.filter((g) => !top.includes(g)).sort((a, b) => (builtIn(b) / sizeOf(b)) - (builtIn(a) / sizeOf(a)) || a.chip.localeCompare(b.chip));
+  return seg(SECTIONS.map(([k, t]) => [k, t, counts[k]]), gSection, 'section')
+    + (top.length ? `<h2 class="lbl">Opens Soon</h2><div class="tiles">${top.map(guideTile).join('')}</div>` : '')
+    + `<h2 class="lbl">${gSection === 'fights' ? 'Most Built First' : gSection === 'ug' ? 'By Area' : 'Plans'}</h2><div class="tiles">${rest.map(guideTile).join('')}</div>`;
+}
+
+// The guide itself: a back bar, then the team
+function guidePage(g) {
+  const bar = `<div class="back"><button class="bk" data-guides>${BACK}Guides</button><span class="c">${esc(SECTIONS.find(([k]) => k === sectionOf(g))[1])}</span></div>`;
+  if (g.farm) return bar + farmScreen(g);
+  const best = g.ug ? g.teams.indexOf(ugTeam(g)) : 0;
+  const at = Math.min(mine.team[g.id] ?? best, g.teams.length - 1);
+  const t = g.teams[at];
+  const slots = t.mons.map((p) => ({ p, m: slotOf(g, p) }));
+  const done = slots.filter((s) => built(s.m)).length;
+  const banned = t.mons.filter((p) => p.ban || p.only);
+  const banKey = (p, move) => [g.id, at, p.n, move].join('|');
+  const left = t.mons.flatMap((p) => (p.ban || []).map((b) => banKey(p, b))).filter((k) => !mine.bans[k]).length;
+  const ax = g.id.startsWith('ax-');
+  const rules = ax
+    ? [['Taste Lowers Sp. Atk', 'Ban the Special Attacks'], ['Attack ≈ Sp. Atk', 'Ban Nothing'], ['Only Poisons or Burns', 'Keep That Move + One Attack'], ['Always', 'Leave One Damaging Move']]
+    : g.ug ? [['Underground', 'Don\'t Ban Moves (Dec 4)']] : null;
+  const on = showing(g, at);
+  const area = g.ug && TIERS.find((x) => x.id === 'ug').areas.find((a) => a.area === g.chip);
+  const stat = t.floor ? [`${t.floor}`, 'Average Floor'] : [`${t.win}%`, ax ? 'Wins the Shiny Fight' : `One Win Every ${t.secs} Sec`];
+  return `${bar}
+    <div class="hero"><div class="ht"><span class="title">${esc(g.title)}</span>${opens(g)}</div>
+      <div class="hs"><span class="stat">${stat[0]}</span><span class="m">${stat[1]}</span>${area ? `<span class="c">${esc(area.foes)}</span>` : ''}</div>
+      <div class="src">${g.link ? `<a href="${esc(g.link)}">${esc(g.src)}</a>` : esc(g.src)} · ${esc(g.by)}</div></div>
+    ${g.teams.length > 1 ? seg(g.teams.map((x, i) => [String(i), x.name]), String(at), 'team') : ''}
+    <div class="card"><div class="hd"><h2>Team</h2><span class="c ${done === slots.length ? 'o' : 'a'}">${done} of ${slots.length} Built</span></div>${
+      slots.map(({ p, m }) => {
+        const alt = !m && otherPlate(p);
+        return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<span class="taste">+${STATS[p.up]}</span>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? `${p.s && !m.s ? '<span class="c">Not Shiny</span>' : ''}${on ? step(m) : built(m) ? '<span class="c o">Built</span>' : ''}${place(m)}` : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
+      }).join('')}
+      ${!mons.length ? '' : g.ug
+    ? `<div class="row"><span class="k">Borders in the Underground</span><button class="btn sm" data-ug>${mine.ugOff ? 'Turn On' : 'Turn Off'}</button></div>`
+    : on ? `<div class="row">${frame('prep', 'Blue Border')}<span class="k m">On in Game</span><button class="btn sm" data-hide>Stop</button></div>
+      ${g.mon ? `<div class="row"><span class="k">Ready for Raid</span><button class="btn sm ${mine.ready[g.id] === at ? 'go' : ''}" data-ready>${mine.ready[g.id] === at ? 'Ready' : 'Mark Ready'}</button></div>` : ''}`
+      : '<button class="btn wide go" data-show>Prep This Team</button>'}</div>
+    <div class="card"><div class="hd ${banned.length || rules ? '' : 'only'}"><h2>Moves to Ban</h2>${banned.length ? (left ? `<span class="c w">${left} Left</span>` : '<span class="c o">Done</span>') : `<span class="c">${ax ? 'None in Guide' : 'Not in Guide'}</span>`}</div>${
+      banned.map((p) => `<div class="bans"><div>${who(p)}</div>${p.only ? `<div class="m">Ban All Except ${esc(p.only.join(', '))}</div>` : ''}${(p.ban || []).map((b) => `<label class="ban"><input type="checkbox" data-ban="${esc(banKey(p, b))}" ${mine.bans[banKey(p, b)] ? 'checked' : ''}><span>${esc(b)}</span></label>`).join('')}</div>`).join('')}
+      ${rules ? `<details><summary>Axsiom's Rules</summary>${rules.map(([k, v]) => `<div class="row"><span class="k m">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</details>` : ''}</div>
+    <div class="card"><div class="hd only"><h2>Auto Switch</h2><span class="c">Not in Guide</span></div></div>`;
+}
+
+// ---------- Tier lists ----------
+const TIER_COLOR = { S: '#ff7f7f', A: '#ffb36b', B: '#ffdf6b', C: '#a6e37a', D: '#7fbfff', F: '#a9a9c8' };
+const tierName = (n) => TIER_ALIAS[n] || n;
+// Your best copy for a tier list name (Arceus and Genesect: any plate or drive)
+const bestFor = (n) => {
+  const g = tierName(n);
+  const pool = /^(Arceus|Genesect)$/.test(g) ? mons.filter((m) => m.n === g || m.n.startsWith(g + ' (')) : mons.filter((m) => m.n === g);
+  return [...pool].sort((a, b) => b.s - a.s || better(a, b))[0];
+};
+const tierOf = (m) => {
+  for (const t of TIERS) for (const [k, , list] of t.tiers || []) if (list.some((n) => { const g = tierName(n); return m.n === g || (/^(Arceus|Genesect)$/.test(g) && m.n.startsWith(g + ' (')); })) return { t, k };
+  for (const t of TIERS) for (const [label, list] of t.tops || []) { const i = list.findIndex((n) => tierName(n) === m.n); if (i >= 0) return { t, k: `#${i + 1}`, label }; }
+  return null;
+};
+const pill = (n, extra = '') => {
+  const m = bestFor(n);
+  if (tierMine && !m) return '';
+  return `<span class="pill ${m ? (built(m) ? 'built' : 'own') : 'none'}"><span class="pn">${esc(n)}</span>${m ? `${m.s ? STAR : ''}${built(m) ? '<span class="ok">✓</span>' : `${rank(m.r)}<span class="lv">${m.l}</span>`}` : ''}${extra}</span>`;
+};
+const ranked = (list) => `<div class="ranked">${list.map((n, i) => { const p = pill(n); return p ? `<div class="rr"><span class="rn">${i + 1}</span>${p}</div>` : ''; }).join('')}</div>`;
+
+function tierScreen() {
+  const t = TIERS.find((x) => x.id === tierTab) || TIERS[0];
+  const owned = (list) => list.filter((n) => bestFor(n)).length;
+  const all = [...(t.tiers || []).flatMap((x) => x[2]), ...(t.tops || []).flatMap((x) => x[1])];
+  const uniq = [...new Set(all)];
+  const head = `<div class="top"><h1>Tier Lists</h1><span class="c a">destryyy · Dec 25</span></div>`
+    + seg(TIERS.map((x) => [x.id, x.seg || x.chip]), t.id, 'tier')
+    + `<div class="srcbar"><div><span class="nm">${esc(t.title)}</span><div class="m">${esc(t.what)} · ${esc(t.setup)}</div></div><a class="btn sm" href="${esc(t.link)}">Post</a></div>
+    <div class="srcline"><span class="c">${esc(t.by)}</span><span class="c">${esc(t.date)}</span><span class="c">Game ${esc(t.game)}</span><span class="sp"></span>${mons.length ? `<button class="chip sm ${tierMine ? 'on' : ''}" data-mine>${tierMine ? 'Mine Only' : 'All'} · ${owned(uniq)} of ${uniq.length} Owned</button>` : ''}</div>`;
+  let body = '';
+  if (t.tiers) body += `<div class="tl">${t.tiers.map(([k, label, list]) => { const ps = list.map((n) => pill(n)).join(''); return `<div class="tr"><div class="tk" style="background:${TIER_COLOR[k]}"><b>${k}</b><span>${esc(label)}</span></div><div class="tp">${ps || '<span class="m">None Owned</span>'}</div></div>`; }).join('')}</div>`;
+  if (t.areas) body += t.areas.map((a) => {
+    const g = GUIDES.find((x) => x.ug && x.chip === a.area);
+    return `<div class="card"><div class="hd"><h2>${esc(a.area)}</h2><span class="m sm">${esc(a.foes)}</span></div>${a.teams.map((x) => `<div class="ugt"><div class="ugh"><span class="nm">${esc(x.label)}</span>${x.best ? '<span class="c o">His Pick</span>' : ''}<span class="sp"></span><span class="stat sm">${x.floor}</span><span class="m">Floor</span></div><div class="tp">${x.mons.map(([n, up]) => pill(n, up ? `<span class="taste">+${STATS[up]}</span>` : '')).join('')}</div></div>`).join('')}${g ? `<button class="btn wide" data-guide="${g.id}">Open ${esc(a.area)} Guide</button>` : ''}</div>`;
+  }).join('');
+  if (t.tops) body = t.tops.map(([label, list]) => `<div class="card"><div class="hd"><h2>${esc(label)}</h2><span class="c">${owned(list)} of ${list.length} Owned</span></div>${ranked(list)}</div>`).join('') + body;
+  if (t.start) body += `<div class="card"><div class="row first"><span class="k">Start Floor</span><span class="v">${esc(t.start.replace('Start at ', ''))}</span></div></div>`;
+  if (t.notes) body += `<div class="card"><div class="hd"><h2>His Rules</h2></div>${t.notes.map(([k, v]) => `<div class="row"><span class="k m">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>`;
+  return head + body;
 }
 
 // ---------- Drawing and taps ----------
 
 function draw(toTop) {
   const y = main.scrollTop;
-  const strip = main.querySelector('.scroll')?.scrollLeft || 0;
+  const strip = main.querySelector('.scroll, .seg')?.scrollLeft || 0;
   const open = !!main.querySelector('details')?.open;
   main.innerHTML = screens[tab]();
   nav.innerHTML = TABS.map(([k, t, icon]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${t}</button>`).join('');
   main.scrollTop = toTop ? 0 : y;
   if (toTop) return;
-  const s = main.querySelector('.scroll');
+  const s = main.querySelector('.scroll, .seg');
   if (s) s.scrollLeft = strip;
   const d = main.querySelector('details');
   if (d) d.open = open;
@@ -404,8 +503,8 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   let toTop = false;
   if (d.tab) {
+    if (d.tab === 'guides' && tab === 'guides') guideOpen = false;
     tab = d.tab;
-    allGuides = false;
     toTop = true;
   } else if (d.filter) {
     filter = d.filter;
@@ -421,12 +520,24 @@ document.addEventListener('click', (e) => {
     saveMine();
   } else if (d.guide) {
     mine.guide = d.guide;
-    allGuides = false;
+    guideOpen = true;
+    tab = 'guides';
     toTop = true;
     saveMine();
-  } else if ('all' in d) {
-    allGuides = !allGuides;
+  } else if ('guides' in d) {
+    guideOpen = false;
     toTop = true;
+  } else if (d.section) {
+    gSection = d.section;
+  } else if (d.tier) {
+    tierTab = d.tier;
+    toTop = true;
+  } else if (d.tierof) {
+    tierTab = d.tierof;
+    tab = 'tiers';
+    toTop = true;
+  } else if ('mine' in d) {
+    tierMine = !tierMine;
   } else if (d.team) {
     mine.team[guideNow().id] = +d.team;
     saveMine();
@@ -459,6 +570,11 @@ document.addEventListener('click', (e) => {
   draw(toTop);
 });
 document.addEventListener('input', (e) => {
+  if (e.target.matches('.gfind')) {
+    gQuery = e.target.value;
+    document.getElementById('found').innerHTML = guidesFound();
+    return;
+  }
   if (!e.target.matches('.find')) return;
   query = e.target.value;
   shownRows = 60;
