@@ -15,7 +15,7 @@ const TABS = [
   ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
 // Farming plans: one strong carrier, everyone else on the team levels up.
-const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Giant Chasm', title: 'Giant Chasm Farming', sub: 'Unova Chapter 18', carriers: ['White Kyurem', 'Dialga', 'Slaking'], src: 'Axsiom, Chat, Nov 23', auto: 'Off', autoSrc: 'Our Notes' }];
+const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'Axsiom, Based on destryyy\'s Guide', auto: 'Off', autoSrc: 'Our Notes' }];
 // Daily fights where the game picks the team for you.
 const DAILY = [
   { name: 'Shiny Raid', bring: '2 of Yours, Up to 4 From Friends' },
@@ -47,9 +47,9 @@ let picked = null;
 let allGuides = false;
 
 // Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team,
-// the plan shown in the game, your farming carriers, and Underground borders on or off.
+// the plan shown in the game (leveling until you pick another; null = stopped), your farming carriers, and Underground borders on or off.
 // marks is that plan worked out per Pokemon; the script in the game tab draws it.
-const mine = { track: {}, bans: {}, guide: null, team: {}, show: null, carrier: {}, ugOff: false, ready: {}, marks: null };
+const mine = { track: {}, bans: {}, guide: null, team: {}, show: { guide: 'farm-chasm' }, carrier: {}, ugOff: false, ready: {}, marks: null };
 const readMine = () => {
   const kept = load('mega-tracker-mine');
   if (kept) Object.assign(mine, kept);
@@ -102,8 +102,12 @@ const otherPlate = (p) => (p.n.startsWith('Arceus (') ? mons.filter((m) => /^Arc
 const slotOf = (g, p) => forSlot(p) || (g.ug ? copies(p.n, 0)[0] : undefined);
 const guideNow = () => [...FARMS, ...GUIDES].find((x) => x.id === mine.guide) || GUIDES[0];
 const teamNow = () => mons.filter((m) => m.at === 'Team').sort(better);
-const carrierOf = (f) => teamNow().find((m) => keyOf(m) === mine.carrier[f.id])
-  || teamNow().find((m) => built(m) && f.carriers.includes(m.n)) || teamNow()[0];
+// Your pick, or else the plan's first carrier you have at Lv 100 Rank V, even when it's still in the PC.
+const carrierOf = (f) => {
+  const best = (n) => [...copies(n, 1), ...copies(n, 0)].sort(better)[0];
+  const [n, s] = (mine.carrier[f.id] || '').split('|');
+  return copies(n, s)[0] || f.carriers.map(best).find(built) || teamNow()[0];
+};
 const ugTeam = (g) => {
   const owned = (t) => t.mons.filter((p) => slotOf(g, p)).length;
   return [...g.teams].sort((a, b) => owned(b) - owned(a) || b.floor - a.floor)[0];
@@ -318,12 +322,20 @@ function farmScreen(f) {
   const head = `<div class="top"><span class="big">${esc(f.title)}</span><span class="c">${esc(f.sub)}</span></div>`;
   if (!mons.length) return head + noList();
   const lead = carrierOf(f);
+  const same = (m) => lead && keyOf(m) === keyOf(lead);
+  const onTeam = teamNow().some(same);
+  const team = teamNow().filter((m) => !same(m));
+  const spare = f.carriers.map((n) => [...copies(n, 1), ...copies(n, 0)].sort(better)[0]).filter((m) => m && built(m) && !same(m) && m.at !== 'Team');
   const on = showing(f);
+  const make = (m) => `<button class="btn sm" data-carrier="${esc(keyOf(m))}">Make Carrier</button>`;
+  const role = (m) => (built(m) ? '<span class="c o">Built</span>' : `${stepOf(m) === 'level' ? '' : step(m)}${frame('trainee', 'Trainee')}`);
   return `${head}
-    <div class="card"><div class="hd"><h2>Your Team Now</h2><span class="c">1 Carrier · ${teamNow().length - 1} Trainees</span></div>${
-      teamNow().map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${m === lead ? frame('carrier', 'Carrier') : `${stepOf(m) === 'level' ? '' : step(m)}${frame('trainee', 'Trainee')}<button class="btn sm" data-carrier="${esc(keyOf(m))}">Make Carrier</button>`}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
+    <div class="card"><div class="hd"><h2>Your Team Now</h2><span class="c">1 Carrier · ${team.filter((m) => !built(m)).length} Trainees</span></div>${
+      lead ? `<div class="row"><span class="k">${who(lead, lead)}${onTeam ? '' : '<div class="m">Put It on Your Team</div>'}</span><span class="v">${place(lead)}${frame('carrier', 'Carrier')}</span></div>` : ''}${
+      team.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${role(m)}${make(m)}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
       ${on ? '<div class="row" style="margin-top:8px"><span class="k">Borders in Game</span><button class="btn sm" data-hide>Stop</button></div>' : '<button class="btn wide go" data-show>Show in Game</button>'}</div>
-    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>The Other 5</b></div><div class="row"><span class="k">Good Carriers</span><b>${esc(f.carriers.join(', '))}</b></div>${autoRow(f)}</div>
+    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>Everyone Not Maxed</b></div><div class="row"><span class="k">Default Carrier</span><b>${esc(f.carriers[0])}</b></div>${
+      spare.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${place(m)}${make(m)}</span></div>`).join('')}${autoRow(f)}</div>
     <div class="card"><div class="hd only"><h2>Source</h2><span class="m">${esc(f.src)}</span></div></div>`;
 }
 
