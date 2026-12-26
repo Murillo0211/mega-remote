@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         Mega Tracker
-// @description  Reads your own Pokemon list (name, shiny, level, rank, place) the Auto switch setting and two candy counts from this phone's saved game, and draws borders and arrows on portraits for the plan you picked. It never plays. Nothing leaves the phone.
-// @version      1.1.1
+// @description  Reads your own Pokemon list (name, shiny, level, rank, place), the Auto switch setting and two candy counts from this phone's saved game, and draws borders and arrows on portraits for the plan you picked. It never plays. Nothing leaves the phone.
+// @version      1.1.2
+// @updateURL    https://murillo0211.github.io/mega-remote/tracker/mega-tracker.user.js
+// @downloadURL  https://murillo0211.github.io/mega-remote/tracker/mega-tracker.user.js
 // @match        https://pokecatch-online.app/*
 // @match        https://murillo0211.github.io/mega-remote/tracker/*
 // @inject-into  content
@@ -283,7 +285,7 @@
   // ---------- Tracker page: hands the list over, and backs up what you track ----------
 
   function page() {
-    document.documentElement.dataset.trackerScript = '1.1.1';
+    document.documentElement.dataset.trackerScript = '1.1.2';
     let shown = null;
     const hand = async () => {
       try {
