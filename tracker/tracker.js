@@ -15,7 +15,13 @@ const TABS = [
   ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
 // Farming plans: one strong carrier, everyone else on the team levels up.
-const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Giant Chasm', title: 'Giant Chasm Farming', sub: 'Unova Chapter 18', carriers: ['White Kyurem', 'Dialga', 'Slaking'], src: 'Axsiom, Chat, Nov 23' }];
+const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Giant Chasm', title: 'Giant Chasm Farming', sub: 'Unova Chapter 18', carriers: ['White Kyurem', 'Dialga', 'Slaking'], src: 'Axsiom, Chat, Nov 23', auto: 'Off', autoSrc: 'Our Notes' }];
+// Daily fights where the game picks the team for you.
+const DAILY = [
+  { name: 'Shiny Raid', bring: '2 of Yours, Up to 4 From Friends' },
+  { name: 'Pokéblock Boss', bring: '10 of Yours' },
+  { name: 'Battle Tower', auto: 'On', autoSrc: 'Engine Test, Dec 25: Floor 186 On, 162 Off' },
+];
 const ERRORS = {
   empty: 'No Saved Game Found in Safari',
   format: 'The Save Has a New Format',
@@ -31,6 +37,7 @@ const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } ca
 
 let mons = [];      // { n: name, s: shiny, l: level, r: rank, at: place }
 let readAt = 0;     // when the shown list was read in the game tab
+let autoSwitch;     // the game's Auto Switch setting: true, false, or unknown
 let problem = null; // the newest read failed (the last good list stays on screen)
 let tab = 'alerts';
 let filter = 'tracked';
@@ -42,7 +49,7 @@ let allGuides = false;
 // Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team,
 // the plan shown in the game, your farming carriers, and Underground borders on or off.
 // marks is that plan worked out per Pokemon; the script in the game tab draws it.
-const mine = { track: {}, bans: {}, guide: null, team: {}, show: null, carrier: {}, ugOff: false, marks: null };
+const mine = { track: {}, bans: {}, guide: null, team: {}, show: null, carrier: {}, ugOff: false, ready: {}, marks: null };
 const readMine = () => {
   const kept = load('mega-tracker-mine');
   if (kept) Object.assign(mine, kept);
@@ -66,6 +73,7 @@ function readList() {
   const good = raw?.list ? raw : load('mega-tracker-good');
   if (!good) return;
   readAt = good.at;
+  autoSwitch = good.auto;
   mons = good.list.map(([n, s, l, r, at]) => ({ n, s: !!s, l, r, at }));
   picked = picked && mons.find((m) => keyOf(m) === keyOf(picked) && m.at === picked.at);
   // Everything on your team in the game is tracked by itself, and stays tracked after it leaves.
@@ -104,7 +112,7 @@ const ugTeam = (g) => {
 // What the game tab should draw: a border per Pokemon, by name and shiny.
 function marksNow() {
   if (!mons.length) return mine.marks;
-  const out = { mons: [], rest: '', ug: {} };
+  const out = { mons: [], rest: '', ug: {}, raid: {} };
   const as = (m, role) => ({ n: m.n, s: m.s ? 1 : 0, as: role });
   const farm = FARMS.find((f) => f.id === mine.show?.guide);
   const g = GUIDES.find((x) => x.id === mine.show?.guide);
@@ -112,6 +120,10 @@ function marksNow() {
     out.mons = [as(carrierOf(farm), 'carrier')];
     out.rest = 'trainee';
   } else if (g) out.mons = (g.teams[mine.show.team] || g.teams[0]).mons.map((p) => slotOf(g, p)).filter(Boolean).map((m) => as(m, 'prep'));
+  for (const [id, at] of Object.entries(mine.ready)) {
+    const u = GUIDES.find((x) => x.id === id);
+    if (u?.teams[at]) out.raid[u.mon] = u.teams[at].mons.map((p) => slotOf(u, p)).filter(Boolean).map((m) => as(m, 'prep'));
+  }
   if (!mine.ugOff) {
     for (const u of GUIDES.filter((x) => x.ug)) out.ug[u.chip] = ugTeam(u).mons.map((p) => slotOf(u, p)).filter(Boolean).map((m) => as(m, 'prep'));
   }
@@ -170,6 +182,12 @@ const step = (m) => {
   return k ? `<span class="c">${arrow(k)}${k === 'level' ? `Level to ${CANDY_AT[m.r]}` : ARROW[k][1]}</span>` : '<span class="c o">Built</span>';
 };
 const frame = (role, text) => `<span class="fr ${role}">${text}</span>`;
+// Auto Switch is only ever a reminder. Once the game's setting matches, the reminder is done.
+const autoRow = (x) => {
+  const ok = autoSwitch === (x.auto === 'On');
+  return `<div class="row"><span class="k">Auto Switch ${x.auto}<div class="m">${esc(x.autoSrc)}</div></span><span class="c ${ok ? 'o' : 'w'}">${ok ? 'Done' : `Turn ${x.auto} in Settings`}</span></div>`;
+};
+const bansLeft = (g, at) => g.teams[at].mons.flatMap((p) => (p.ban || []).map((b) => [g.id, at, p.n, b].join('|'))).filter((k) => !mine.bans[k]).length;
 const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.team === at);
 
 // ---------- Screens ----------
@@ -189,13 +207,23 @@ const screens = {
     const need = (title, list, right) => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
       list.map((m) => `<div class="row"><span class="k">${who(m, m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}</div>`;
     const on = [...FARMS, ...GUIDES].find((x) => x.id === mine.show?.guide);
-    const plan = on ? `<div class="card sel"><div class="hd"><h2>Showing in Game</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div></div>` : '';
-    return head + plan
+    const plan = on ? `<div class="card sel"><div class="hd"><h2>Showing in Game</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div>${on.auto ? autoRow(on) : ''}</div>` : '';
+    const raids = GUIDES.filter((g) => g.id in mine.ready).map((g) => {
+      const t = g.teams[mine.ready[g.id]];
+      const n = t.mons.filter((p) => built(slotOf(g, p))).length;
+      const bans = bansLeft(g, mine.ready[g.id]);
+      return `<div class="card sel"><div class="hd"><h2>Ready for Raid</h2>${opens(g)}</div><div class="row first"><span class="k big">${esc(`${g.chip} · ${t.name}`)}</span><button class="btn sm" data-guide="${g.id}">View</button></div>
+        <div class="row"><span class="k">Team</span><span class="c ${n === t.mons.length ? 'o' : 'w'}">${n} of ${t.mons.length} Built</span></div>
+        <div class="row"><span class="k">Moves to Ban</span><span class="c ${bans ? 'w' : 'o'}">${bans ? `${bans} Left` : 'Done'}</span></div></div>`;
+    }).join('');
+    return head + plan + raids
       + need('Rank Up Now', up, (m) => `To Rank ${RANKS[m.r + 1]}`)
       + need('Candy Now', candy, () => 'To Lv 100')
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
         level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div></div>`).join('') || '<div class="row m">None</div>'
-      }<div class="note">Candy Levels · destryyy's Guide, Dec 18</div></div>`;
+      }<div class="note">Candy Levels · destryyy's Guide, Dec 18</div></div>`
+      + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? autoRow({ ...d, autoSrc: `${d.name} · ${d.autoSrc}` })
+        : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Tap Optimize in Game</span></div>`)).join('')}</div>`;
   },
 
   mons() {
@@ -255,7 +283,8 @@ const screens = {
         ${g.teams.length > 1 ? `<div class="chips" style="margin-top:10px">${g.teams.map((x, i) => chip(x.name, i === at, `data-team="${i}"`)).join('')}</div>` : ''}
         ${!mons.length ? '' : g.ug
     ? `<div class="row" style="margin-top:8px"><span class="k">Borders in the Underground<div class="m">Uses the Team You Own Most Of</div></span><button class="btn sm" data-ug>${mine.ugOff ? 'Turn On' : 'Turn Off'}</button></div>`
-    : on ? `<div class="row" style="margin-top:8px">${frame('prep', 'Blue Border')}<span class="k m">On This Team in Game</span><button class="btn sm" data-hide>Stop</button></div>`
+    : on ? `<div class="row" style="margin-top:8px">${frame('prep', 'Blue Border')}<span class="k m">On This Team in Game</span><button class="btn sm" data-hide>Stop</button></div>
+      ${g.mon ? `<div class="row"><span class="k">Ready for Raid<div class="m">Borders When You Pick the Team</div></span><button class="btn sm ${mine.ready[g.id] === at ? 'go' : ''}" data-ready>${mine.ready[g.id] === at ? 'Ready' : 'Mark Ready'}</button></div>` : ''}`
       : '<button class="btn wide go" data-show>Prep This Team</button>'}</div>
       <div class="card"><div class="hd ${banned.length || rules ? '' : 'only'}"><h2>Moves to Ban</h2>${banned.length ? (left ? `<span class="c w">${left} Left</span>` : '<span class="c o">Done</span>') : `<span class="c">${ax ? 'None in Guide' : 'Not in Guide'}</span>`}</div>${
         banned.map((p) => `<div class="bans"><div>${who(p)}</div>${p.only ? `<div class="m" style="padding-top:6px">Ban All Except ${esc(p.only.join(', '))}</div>` : ''}${(p.ban || []).map((b) => `<label class="ban"><input type="checkbox" data-ban="${esc(banKey(p, b))}" ${mine.bans[banKey(p, b)] ? 'checked' : ''}><span>${esc(b)}</span></label>`).join('')}</div>`).join('')}
@@ -294,7 +323,7 @@ function farmScreen(f) {
     <div class="card"><div class="hd"><h2>Your Team Now</h2><span class="c">1 Carrier · ${teamNow().length - 1} Trainees</span></div>${
       teamNow().map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${m === lead ? frame('carrier', 'Carrier') : `${stepOf(m) === 'level' ? '' : step(m)}${frame('trainee', 'Trainee')}<button class="btn sm" data-carrier="${esc(keyOf(m))}">Make Carrier</button>`}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
       ${on ? '<div class="row" style="margin-top:8px"><span class="k">Borders in Game</span><button class="btn sm" data-hide>Stop</button></div>' : '<button class="btn wide go" data-show>Show in Game</button>'}</div>
-    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>The Other 5</b></div><div class="row"><span class="k">Good Carriers</span><b>${esc(f.carriers.join(', '))}</b></div></div>
+    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>The Other 5</b></div><div class="row"><span class="k">Good Carriers</span><b>${esc(f.carriers.join(', '))}</b></div>${autoRow(f)}</div>
     <div class="card"><div class="hd only"><h2>Source</h2><span class="m">${esc(f.src)}</span></div></div>`;
 }
 
@@ -369,6 +398,12 @@ document.addEventListener('click', (e) => {
     saveMine();
   } else if ('hide' in d) {
     mine.show = null;
+    saveMine();
+  } else if ('ready' in d) {
+    const g = guideNow();
+    const at = mine.team[g.id] || 0;
+    if (mine.ready[g.id] === at) delete mine.ready[g.id];
+    else mine.ready[g.id] = at;
     saveMine();
   } else if (d.carrier) {
     mine.carrier[guideNow().id] = d.carrier;
