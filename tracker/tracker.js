@@ -13,7 +13,15 @@ const BIG_XP = 810000; // one Exp. Candy Big, same version
 const rareFor = (m) => 100 - Math.max(m.l, CANDY_AT[m.r]);
 const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduce((a, b) => a + b, 0) * 1.5 ** m.r / BIG_XP);
 const SCRIPT_URL = 'mega-tracker.user.js';
-const SCRIPT_NEEDED = '1.1.1'; // the version that draws arrows on the Team screen
+const SCRIPT_NEEDED = '1.1.2'; // the version that Userscripts can update by itself
+const asNumber = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
+// Says so when the script on this phone is older than this page needs. From 1.1.2 on, Userscripts finds the update.
+const outdated = () => {
+  const on = document.documentElement.dataset.trackerScript;
+  if (!on || asNumber(on) >= asNumber(SCRIPT_NEEDED)) return '';
+  const how = asNumber(on) < asNumber('1.1.2') ? `Add the <a href="${SCRIPT_URL}">Mega Tracker script</a> again, then reload the game` : 'Open Userscripts from Safari, tap Updates, then reload the game';
+  return `<div class="card need"><div class="hd"><h2>New Version</h2><span class="c w">${SCRIPT_NEEDED}</span></div><div class="row first"><span class="k">${how}</span></div></div>`;
+};
 const APP_URL = 'https://apps.apple.com/us/app/userscripts/id1463298887';
 const TABS = [
   ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
@@ -207,7 +215,7 @@ const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.tea
 
 const screens = {
   alerts() {
-    const head = `<div class="top"><h1>Alerts</h1>${fresh()}</div>`;
+    const head = `<div class="top"><h1>Alerts</h1>${fresh()}</div>${outdated()}`;
     if (!mons.length) return head + noList();
     const all = trackedMons();
     const up = all.filter((m) => m.l >= 100 && m.r < 5).sort(better);
@@ -322,7 +330,7 @@ const screens = {
 
   game() {
     const on = document.documentElement.dataset.trackerScript;
-    const old = on && on !== SCRIPT_NEEDED;
+    const old = outdated();
     const state = !on ? ['w', 'Script Not On'] : old ? ['w', 'Update the Script'] : problem ? ['w', 'Problem'] : mons.length ? ['o', 'Working'] : ['w', 'Waiting for the Game'];
     const steps = [
       `Get <a href="${APP_URL}">Userscripts</a> from the App Store`,
@@ -331,7 +339,7 @@ const screens = {
       'Open the game in Safari, then come back here',
     ];
     return `<div class="top"><h1>Game Link</h1></div>
-      ${old ? `<div class="card need"><div class="hd"><h2>New Version</h2><span class="c w">${SCRIPT_NEEDED}</span></div><div class="row first"><span class="k">Add the <a href="${SCRIPT_URL}">Mega Tracker script</a> again, then reload the game</span></div></div>` : ''}
+      ${old}
       <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
