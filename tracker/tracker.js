@@ -226,7 +226,7 @@ const screens = {
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
         level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div></div>`).join('') || '<div class="row m">None</div>'
       }<div class="note">Candy Levels · destryyy's Guide, Dec 18</div></div>`
-      + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? autoRow({ ...d, autoSrc: `${d.name} · ${d.autoSrc}` })
+      + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? `<div class="row"><span class="k">${d.name}<div class="m">${d.autoSrc}</div></span><span class="c a">Auto Switch ${d.auto} First</span></div>`
         : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Tap Optimize in Game</span></div>`)).join('')}</div>`;
   },
 
