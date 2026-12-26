@@ -617,3 +617,22 @@ setInterval(() => { if (!document.hidden && !typing()) draw(); }, 30000);
 readMine();
 readList();
 draw(true);
+
+// Zoomed in, the page is larger than the screen and its tabs slide under Safari's address bar. So while
+// it's zoomed, the page is laid out inside the part you can see. Not zoomed, the CSS height (dvh) already
+// ends above that bar.
+const seen = window.visualViewport;
+const fit = () => {
+  const zoomed = seen.scale > 1.01;
+  const box = document.querySelector('.app').style;
+  box.position = zoomed ? 'absolute' : '';
+  box.top = zoomed ? `${seen.pageTop}px` : '';
+  box.left = zoomed ? `${seen.pageLeft}px` : '';
+  box.width = zoomed ? `${seen.width}px` : '';
+  box.height = zoomed ? `${seen.height}px` : '';
+};
+if (seen) {
+  seen.addEventListener('resize', fit);
+  seen.addEventListener('scroll', fit);
+  fit();
+}
