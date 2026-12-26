@@ -15,7 +15,7 @@ const TABS = [
   ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
 // Farming plans: one strong carrier, everyone else on the team levels up.
-const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'Axsiom, Based on destryyy\'s Guide', auto: 'Off', autoSrc: 'Our Notes' }];
+const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'destryyy\'s Guide, Dec 9', link: 'https://discord.com/channels/1558172928649207899/1572678629161443501/1580297900561535218' }];
 // Daily fights where the game picks the team for you.
 const DAILY = [
   { name: 'Shiny Raid', bring: '2 of Yours, Up to 4 From Friends' },
@@ -334,9 +334,9 @@ function farmScreen(f) {
       lead ? `<div class="row"><span class="k">${who(lead, lead)}${onTeam ? '' : '<div class="m">Put It on Your Team</div>'}</span><span class="v">${place(lead)}${frame('carrier', 'Carrier')}</span></div>` : ''}${
       team.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${role(m)}${make(m)}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
       ${on ? '<div class="row" style="margin-top:8px"><span class="k">Borders in Game</span><button class="btn sm" data-hide>Stop</button></div>' : '<button class="btn wide go" data-show>Show in Game</button>'}</div>
-    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>One, Rank V</b></div><div class="row"><span class="k">Trainees</span><b>Everyone Not Maxed</b></div><div class="row"><span class="k">Default Carrier</span><b>${esc(f.carriers[0])}</b></div>${
-      spare.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${place(m)}${make(m)}</span></div>`).join('')}${autoRow(f)}</div>
-    <div class="card"><div class="hd only"><h2>Source</h2><span class="m">${esc(f.src)}</span></div></div>`;
+    <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>Lv 100, Rank V, in Front</b></div><div class="row"><span class="k">Trainees</span><b>5 Behind It, Lv 40 to 70</b></div><div class="row"><span class="k">Default Carrier</span><b>${esc(f.carriers[0])}</b></div>${
+      spare.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${place(m)}${make(m)}</span></div>`).join('')}</div>
+    <div class="card"><div class="hd only"><h2>Source</h2><a href="${esc(f.link)}">${esc(f.src)}</a></div></div>`;
 }
 
 function rows() {
