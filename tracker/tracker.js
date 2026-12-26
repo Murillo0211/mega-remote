@@ -6,8 +6,14 @@ const RANKS = ['', 'I', 'II', 'III', 'IV', 'V'];
 const STATS = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
 // destryyy's candy guide, Dec 18: from this level, use Rare Candies up to Lv 100. Index = rank.
 const CANDY_AT = [97, 90, 84, 78, 72, 66];
+// XP to finish each level at rank 0, from Lv 1 (game v0.6.331). Each rank costs 1.5 times the one before.
+const LEVEL_XP = [40, 56, 85, 129, 194, 275, 384, 514, 672, 850, 1099, 1395, 1743, 2146, 2616, 3156, 3779, 4480, 5277, 6178, 7191, 8324, 9588, 10993, 12555, 14287, 16202, 18313, 20635, 23183, 25982, 29041, 32388, 36053, 40038, 44376, 49092, 54221, 59781, 65825, 72349, 79422, 87068, 95312, 104219, 113834, 124173, 135314, 147306, 160206, 174071, 188943, 204905, 222043, 240411, 260086, 281168, 303722, 327861, 353681, 381260, 410753, 442224, 475844, 511687, 549940, 590716, 634196, 680538, 729841, 782382, 838277, 897793, 961063, 1028342, 1099899, 1175893, 1256664, 1342437, 1433541, 1530228, 1632862, 1741721, 1857207, 1979688, 2109553, 2247210, 2393088, 2547639, 2711337, 2884752, 3068270, 3262663, 3468290, 3685916, 3916189, 4159794];
+const BIG_XP = 810000; // one Exp. Candy Big, same version
+// Rare Candy: one level each. Big: the most it can take, since the XP already earned in this level isn't read.
+const rareFor = (m) => 100 - Math.max(m.l, CANDY_AT[m.r]);
+const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduce((a, b) => a + b, 0) * 1.5 ** m.r / BIG_XP);
 const SCRIPT_URL = 'mega-tracker.user.js';
-const SCRIPT_NEEDED = '1.1.0'; // the version that draws in the game and reads Auto switch
+const SCRIPT_NEEDED = '1.1.1'; // the version that draws arrows on the Team screen
 const APP_URL = 'https://apps.apple.com/us/app/userscripts/id1463298887';
 const TABS = [
   ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
@@ -39,6 +45,7 @@ const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } ca
 let mons = [];      // { n: name, s: shiny, l: level, r: rank, at: place }
 let readAt = 0;     // when the shown list was read in the game tab
 let autoSwitch;     // the game's Auto Switch setting: true, false, or unknown
+let bag = null; // { rare, big }, or null until the script has read the counts
 let problem = null; // the newest read failed (the last good list stays on screen)
 let tab = 'alerts';
 let filter = 'tracked';
@@ -75,6 +82,7 @@ function readList() {
   if (!good) return;
   readAt = good.at;
   autoSwitch = good.auto;
+  bag = good.candy || null;
   mons = good.list.map(([n, s, l, r, at]) => ({ n, s: !!s, l, r, at }));
   picked = picked && mons.find((m) => keyOf(m) === keyOf(picked) && m.at === picked.at);
   // Everything on your team in the game is tracked by itself, and stays tracked after it leaves.
@@ -203,14 +211,24 @@ const screens = {
     if (!mons.length) return head + noList();
     const all = trackedMons();
     const up = all.filter((m) => m.l >= 100 && m.r < 5).sort(better);
-    const candy = all.filter((m) => m.l < 100 && m.l >= CANDY_AT[m.r]).sort(better);
+    const prep = new Set((mine.marks?.mons || []).filter((p) => p.as === 'prep').map((p) => `${p.n}|${!!p.s}`));
+    const inPrep = (m) => prep.has(`${m.n}|${!!m.s}`);
+    const candy = all.filter((m) => m.l < 100 && m.l >= CANDY_AT[m.r]).sort((a, b) => inPrep(b) - inPrep(a) || rareFor(a) - rareFor(b));
+    // Down the list, each one gets what the ones above it left in the bag.
+    const enough = new Map();
+    candy.reduce((left, m) => {
+      const n = Math.min(left, rareFor(m));
+      enough.set(m, rareFor(m) - n);
+      return left - n;
+    }, bag?.rare || 0);
+    const short = (m) => (!bag ? '' : `<div class="m">${enough.get(m) ? `${enough.get(m)} Rare Short` : 'You Have Enough'}</div>`);
     const level = all.filter((m) => m.l < CANDY_AT[m.r]).sort((a, b) => (CANDY_AT[a.r] - a.l) - (CANDY_AT[b.r] - b.l));
     const uses = (m) => {
       const u = usedIn(m);
       return u.length ? `<div class="m">${esc(u.slice(0, 2).join(', '))}${u.length > 2 ? ` +${u.length - 2}` : ''}</div>` : '';
     };
-    const need = (title, list, right) => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
-      list.map((m) => `<div class="row"><span class="k">${who(m, m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}</div>`;
+    const need = (title, list, right, sub = () => '', foot = '') => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
+      list.map((m) => `<div class="row"><span class="k">${who(m, m)}${sub(m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}${foot}</div>`;
     const on = [...FARMS, ...GUIDES].find((x) => x.id === mine.show?.guide);
     const plan = on ? `<div class="card sel"><div class="hd"><h2>Showing in Game</h2><button class="btn sm" data-hide>Stop</button></div><div class="row first"><span class="k big">${esc(on.farm ? on.title : `${on.chip} · ${on.teams[mine.show.team].name}`)}</span><button class="btn sm" data-guide="${on.id}">View</button></div>${on.auto ? autoRow(on) : ''}</div>` : '';
     const raids = GUIDES.filter((g) => g.id in mine.ready).map((g) => {
@@ -223,10 +241,12 @@ const screens = {
     }).join('');
     return head + plan + raids
       + need('Rank Up Now', up, (m) => `To Rank ${RANKS[m.r + 1]}`)
-      + need('Candy Now', candy, () => 'To Lv 100')
+      + need('Candy Now', candy, (m) => `Give ${rareFor(m)} Rare`, short,
+        (bag ? `<div class="row"><span class="k">In Your Bag</span><span class="m">${bag.rare} Rare, ${bag.big} Big</span></div>` : '')
+        + (candy.length > 1 ? `<div class="note">Feed From the Top: ${prep.size ? 'Prep Team First, Then ' : ''}Fewest Candies to Lv 100</div>` : ''))
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
-        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div></div>`).join('') || '<div class="row m">None</div>'
-      }<div class="note">Candy Levels · destryyy's Guide, Dec 18</div></div>`
+        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><div class="m">Keep Training, or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</div></div>`).join('') || '<div class="row m">None</div>'
+      }<div class="note">Big = Exp. Candy Big, at Most · Rare = Rare Candy<br>Candy Levels · destryyy's Guide, Dec 18<br>Candy Counts · Game v0.6.331</div></div>`
       + `<div class="card"><div class="hd"><h2>Daily Fights</h2></div>${DAILY.map((d) => (d.auto ? `<div class="row"><span class="k">${d.name}<div class="m">${d.autoSrc}</div></span><span class="c a">Auto Switch ${d.auto} First</span></div>`
         : `<div class="row"><span class="k">${d.name}<div class="m">${d.bring}</div></span><span class="c a">Tap Optimize in Game</span></div>`)).join('')}</div>`;
   },
@@ -316,7 +336,7 @@ const screens = {
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
-      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
       <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
       <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>`;
   },

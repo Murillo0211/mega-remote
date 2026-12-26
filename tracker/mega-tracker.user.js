@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Tracker
-// @description  Reads your own Pokemon list (name, shiny, level, rank, place) and the Auto switch setting from this phone's saved game, and draws borders and arrows on portraits for the plan you picked. It never plays. Nothing leaves the phone.
-// @version      1.1.0
+// @description  Reads your own Pokemon list (name, shiny, level, rank, place) the Auto switch setting and two candy counts from this phone's saved game, and draws borders and arrows on portraits for the plan you picked. It never plays. Nothing leaves the phone.
+// @version      1.1.1
 // @match        https://pokecatch-online.app/*
 // @match        https://murillo0211.github.io/mega-remote/tracker/*
 // @inject-into  content
@@ -41,7 +41,8 @@
     return null;
   }
 
-  // Keeps five fields only: name, shiny, level, rank, place. Plus one setting: is Auto switch on.
+  // Keeps five fields only: name, shiny, level, rank, place. Plus one setting (is Auto switch on)
+  // and two bag counts: Rare Candy and Exp. Candy Big.
   function readList(text) {
     const save = JSON.parse(text);
     const mons = save && monsOf(save);
@@ -58,7 +59,11 @@
     for (const o of save.pension?.mons || []) add(o?.mon, 'Day Care');
     for (const s of save.under?.slots || []) for (const m of s?.mons || []) add(m, 'Underground');
     for (const m of mons) add(m, team.has(m?.uid) ? 'Team' : 'PC');
-    return { list, auto: save.autoSwitch !== false }; // the game counts a missing setting as on
+    return {
+      list,
+      auto: save.autoSwitch !== false, // the game counts a missing setting as on
+      candy: { rare: save.items?.['rare-candy'] || 0, big: save.items?.['exp-candy-big'] || 0 },
+    };
   }
 
   function game() {
@@ -112,9 +117,9 @@
     const BORDER = { prep: '#4cc3ff', carrier: '#4be38a', trainee: '#ff4d5e' };
     // Portraits that can get a border, and where each one writes its level.
     const SPOTS = [
-      ['.tr-row', '.tr-lv'],               // the team beside the battle; the only one with arrows
+      ['.tr-row', '.tr-lv'],               // the team beside the battle, with arrows
       ['.team-mini .slot.filled', '.lv'],  // the small team row above the PC
-      ['.team-slots .slot.filled', '.lv'], // the Team screen
+      ['.team-slots .slot.filled', '.lv'], // the Team screen, with arrows
       ['.pc-cell', '.lvl'],                // the PC, and the window where you pick a team
     ];
     const NS = 'http://www.w3.org/2000/svg';
@@ -130,7 +135,7 @@
     let plan = null; // { mons: [{ n, s, as }], rest: border for everyone else on the team, ug: { area: mons } }
     let best = new Map(); // your strongest copy of each Pokemon: "name|shiny" -> [level, rank]
 
-    const draw = (kind, top, left) => {
+    const draw = (kind, place, size = 14) => {
       const [label, parts] = ARROWS[kind];
       const s = document.createElementNS(NS, 'svg');
       s.setAttribute('viewBox', '0 0 11 11');
@@ -142,7 +147,7 @@
         p.setAttribute('fill', fill);
         s.append(p);
       }
-      Object.assign(s.style, { position: 'absolute', top: `${top}px`, left: `${left}px`, width: '14px', height: '14px', shapeRendering: 'crispEdges' });
+      Object.assign(s.style, { position: 'absolute', ...place, width: `${size}px`, height: `${size}px`, shapeRendering: 'crispEdges' });
       return s;
     };
 
@@ -159,6 +164,13 @@
 
     // Everyone else on the team, unless already maxed.
     const rest = (m) => (m.l >= 100 && m.r >= 5 ? '' : plan?.rest || '');
+
+    // What a Pokemon is ready for. The carrier gets no arrow.
+    const ready = (as, m) => {
+      if (as === 'carrier' || !m.l) return '';
+      if (m.l < 100) return m.l >= CANDY_AT[m.r] ? 'candy' : as === 'prep' ? 'level' : '';
+      return m.r < 5 ? 'rank' : '';
+    };
 
     const markAll = ([sel, lv]) => {
       const boxes = [...document.querySelectorAll(sel)].map((b) => ({ b, m: read(b, lv) }));
@@ -189,7 +201,33 @@
         Object.assign(el.style, { position: 'absolute', inset: '0', zIndex: '5', pointerEvents: 'none', borderRadius: 'inherit', boxSizing: 'border-box', border: `3px solid ${BORDER[as]}`, boxShadow: `inset 0 0 8px ${BORDER[as]}88` });
         b.append(el);
       }
-      return undefined;
+      return sel.startsWith('.team-slots') ? markSlots(boxes, role) : undefined;
+    };
+
+    // A layer over a group of portraits, redrawn only when something in it changed.
+    const layer = (box, key, fill) => {
+      const old = box.querySelector(':scope > .mega-rail');
+      if ((old?.dataset.mark || '') === key) return;
+      old?.remove();
+      if (!key) return;
+      const el = document.createElement('div');
+      el.className = 'mega-rail mega-mark';
+      el.dataset.mark = key;
+      Object.assign(el.style, { position: 'absolute', top: '0', left: '0', width: '0', height: '0', zIndex: '6', pointerEvents: 'none' });
+      fill(el);
+      box.append(el);
+    };
+
+    // The Team screen: arrows hang over the right edge beside the name, clear of the types, rank, star,
+    // level and any button on the card. They need a layer because a card cuts off what leaves it.
+    const markSlots = (boxes, role) => {
+      const box = boxes[0]?.b.parentElement;
+      if (!box) return;
+      box.style.position = 'relative'; // moves nothing; it lets the layer keep its place while the screen slides in
+      const want = boxes.map(({ b, m }) => [ready(role.get(b) || rest(m), m), b.offsetTop + Math.round(b.offsetHeight * 0.64), b.offsetLeft + b.offsetWidth - 11]);
+      layer(box, want.some(([kind]) => kind) ? want.join() : '', (el) => {
+        for (const [kind, t, l] of want) if (kind) el.append(draw(kind, { top: `${t}px`, left: `${l}px` }, 22));
+      });
     };
 
     // Beside the battle there is little room, so marks go around the portrait, in a layer on the column.
@@ -200,23 +238,10 @@
       if (!rail) return;
       const want = boxes.map(({ b, m }) => {
         const as = role.get(b) || rest(m);
-        let kind = '';
-        if (as !== 'carrier') {
-          if (m.l && m.l < 100) kind = m.l >= CANDY_AT[m.r] ? 'candy' : as === 'prep' ? 'level' : '';
-          else if (m.l >= 100 && m.r < 5) kind = 'rank';
-        }
-        return [as, kind, b.offsetTop, b.offsetLeft, b.offsetWidth, b.offsetHeight];
+        return [as, ready(as, m), b.offsetTop, b.offsetLeft, b.offsetWidth, b.offsetHeight];
       });
       const key = want.some(([as, kind]) => as || kind) ? want.join() : '';
-      const old = rail.querySelector(':scope > .mega-rail');
-      if ((old?.dataset.mark || '') === key) return;
-      old?.remove();
-      if (!key) return;
-      const el = document.createElement('div');
-      el.className = 'mega-rail mega-mark';
-      el.dataset.mark = key;
-      Object.assign(el.style, { position: 'absolute', top: '0', left: '0', width: '0', height: '0', zIndex: '6', pointerEvents: 'none' });
-      want.forEach(([as, kind, t, l, w, h], i) => {
+      layer(rail, key, (el) => want.forEach(([as, kind, t, l, w, h], i) => {
         if (as) {
           const ring = document.createElement('div');
           ring.className = 'mega-ring';
@@ -225,9 +250,8 @@
           Object.assign(ring.style, { position: 'absolute', top: `${t - 2}px`, left: `${l - 2}px`, width: `${w + 4}px`, height: `${h + 4}px`, boxSizing: 'border-box', border: `3px solid ${BORDER[as]}`, borderRadius: corner });
           el.append(ring);
         }
-        if (kind) el.append(draw(kind, t + Math.round(h / 2) - 3, l + w - 7));
-      });
-      rail.append(el);
+        if (kind) el.append(draw(kind, { top: `${t + Math.round(h / 2) - 3}px`, left: `${l + w - 7}px` }));
+      }));
     };
 
     // Runs before the phone paints, and only for the kind of portrait the game just redrew.
@@ -242,6 +266,7 @@
       }
       touched.forEach(markAll);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    addEventListener('resize', () => SPOTS.forEach(markAll));
     SPOTS.forEach(markAll);
     return (next, list) => {
       plan = next;
@@ -258,7 +283,7 @@
   // ---------- Tracker page: hands the list over, and backs up what you track ----------
 
   function page() {
-    document.documentElement.dataset.trackerScript = '1.1.0';
+    document.documentElement.dataset.trackerScript = '1.1.1';
     let shown = null;
     const hand = async () => {
       try {
