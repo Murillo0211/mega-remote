@@ -4,7 +4,7 @@
 #   PIECES="look bundle" ./build.sh out          build only some pieces, to test one on its own
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); S=$H/src; OUT=${1:?out dir}; VER=${2:-5.0.0}; KB=${3:-$(date +%s)}
-PIECES=${PIECES:-"look bundle trades fixes gifts copies raid pins guides breed drafts daily live bar gm keep spiky candy refill day2 bag gift3 borrow fit opens narrow tower g633 lines ugfloor raidko release squeeze"}
+PIECES=${PIECES:-"look bundle trades fixes gifts copies raid pins guides breed drafts daily live bar gm keep spiky candy refill day2 bag gift3 borrow fit opens narrow tower g633 lines ugfloor release squeeze"}
 mkdir -p "$OUT/helper"; B=$H/base
 cp "$B/helper-4.0.19.html" "$OUT/helper/index.html"; cp "$B/mega-4.0.19.user.js" "$OUT/mega-alakazam.user.js"
 cp "$B/manifest.webmanifest" "$B/sw.js" "$OUT/helper/"; cp "$H/helper/icon-192.png" "$H/helper/icon-512.png" "$OUT/helper/"
