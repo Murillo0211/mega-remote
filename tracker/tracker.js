@@ -15,7 +15,7 @@ const TABS = [
   ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
 ];
 // Farming plans: one strong carrier, everyone else on the team levels up.
-const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'destryyy\'s Guide, Dec 9', link: 'https://discord.com/channels/1558172928649207899/1572678629161443501/1580297900561535218' }];
+const FARMS = [{ id: 'farm-chasm', farm: 1, chip: 'Leveling', title: 'Leveling Plan', sub: 'Giant Chasm, Unova Chapter 18', carriers: ['Dialga', 'White Kyurem', 'Slaking'], src: 'destryyy\'s Guide, Dec 9', link: 'https://discord.com/channels/1558172928649207899/1572678629161443501/1580297900561535218', auto: 'Off', autoSrc: 'Your Choice, So Only the Carrier Fights' }];
 // Daily fights where the game picks the team for you.
 const DAILY = [
   { name: 'Shiny Raid', bring: '2 of Yours, Up to 4 From Friends' },
@@ -189,7 +189,7 @@ const frame = (role, text) => `<span class="fr ${role}">${text}</span>`;
 // Auto Switch is only ever a reminder. Once the game's setting matches, the reminder is done.
 const autoRow = (x) => {
   const ok = autoSwitch === (x.auto === 'On');
-  return `<div class="row"><span class="k">Auto Switch ${x.auto}<div class="m">${esc(x.autoSrc)}</div></span><span class="c ${ok ? 'o' : 'w'}">${ok ? 'Done' : `Turn ${x.auto} in Settings`}</span></div>`;
+  return `<div class="row"><span class="k">Auto Switch: ${x.auto}<div class="m">${esc(x.autoSrc)}</div></span><span class="c ${ok ? 'o' : 'w'}">${ok ? 'Done' : `Turn ${x.auto} in Options`}</span></div>`;
 };
 const bansLeft = (g, at) => g.teams[at].mons.flatMap((p) => (p.ban || []).map((b) => [g.id, at, p.n, b].join('|'))).filter((k) => !mine.bans[k]).length;
 const showing = (g, at) => mine.show?.guide === g.id && (g.farm || mine.show.team === at);
@@ -335,7 +335,7 @@ function farmScreen(f) {
       team.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${role(m)}${make(m)}</span></div>`).join('') || '<div class="row m">No Team Yet</div>'}
       ${on ? '<div class="row" style="margin-top:8px"><span class="k">Borders in Game</span><button class="btn sm" data-hide>Stop</button></div>' : '<button class="btn wide go" data-show>Show in Game</button>'}</div>
     <div class="card"><div class="hd"><h2>The Plan</h2></div><div class="row"><span class="k">Carrier</span><b>Lv 100, Rank V, in Front</b></div><div class="row"><span class="k">Trainees</span><b>5 Behind It, Lv 40 to 70</b></div><div class="row"><span class="k">Default Carrier</span><b>${esc(f.carriers[0])}</b></div>${
-      spare.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${place(m)}${make(m)}</span></div>`).join('')}</div>
+      spare.map((m) => `<div class="row"><span class="k">${who(m, m)}</span><span class="v">${place(m)}${make(m)}</span></div>`).join('')}${autoRow(f)}</div>
     <div class="card"><div class="hd only"><h2>Source</h2><a href="${esc(f.link)}">${esc(f.src)}</a></div></div>`;
 }
 
