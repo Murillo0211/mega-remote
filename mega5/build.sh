@@ -42,6 +42,7 @@ for p in $PIECES; do case $p in
   ugfloor) python3 "$S/p531.py" "$M" ;;
   raidko)  python3 "$S/p532.py" "$M" ;;
   wbseal)  python3 "$S/p533.py" "$M" ;;
+  wbcaught) python3 "$S/p534.py" "$M" ;;
   release) python3 "$S/p509.py" "$M" "$OUT/helper" "$VER" "$KB" ;;
   squeeze) node "$S/s5.js" "$M" ;;
 esac; done
