@@ -210,6 +210,19 @@ const step = (m) => {
   const k = stepOf(m);
   return k ? `<span class="c">${arrow(k)}${k === 'level' ? `Level to ${CANDY_AT[m.r]}` : ARROW[k][1]}</span>` : '<span class="c o">Built</span>';
 };
+// The same shapes and colors the script draws in the game
+const MARK = {
+  level: [['M4 0h3v1h1v1h1v1h1v1h1v3H8v4H3V7H0V4h1V3h1V2h1V1h1z', '#0b1a12'], ['M5 1h1v1h1v1h1v1h1v1h1v1H7v4H4V6H1V5h1V4h1V3h1V2h1z', '#fff'], ['M5 3h1v1h1v1H6v4H5V5H4V4h1z', '#0b1a12']],
+  candy: [['M4 0h3v1h1v1h1v1h1v1h1v3H8v4H3V7H0V4h1V3h1V2h1V1h1z', '#0b1a12'], ['M5 1h1v1h1v1h1v1h1v1h1v1H7v4H4V6H1V5h1V4h1V3h1V2h1z', '#5df08f']],
+  rank: [['M4 0h3v1h1v1h1v1h1v1h1v7H7v-1H4v1H0V4h1V3h1V2h1V1h1z', '#241a02'], ['M5 1h1v1h1v1h1v1h1v1h1v1H8V5H7V4H4v1H3v1H1V5h1V4h1V3h1V2h1zM5 5h1v1h1v1h1v1h1v1h1v1H8V9H7V8H4v1H3v1H1V9h1V8h1V7h1V6h1z', '#ffd23e']],
+};
+const mark = (k) => `<svg class="mk" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true">${MARK[k].map(([d, c]) => `<path d="${d}" fill="${c}"/>`).join('')}</svg>`;
+const ring = (role) => `<span class="mk fr ${role}"></span>`;
+const legend = () => `<div class="card"><div class="hd"><h2>What the Marks Mean</h2></div><div class="lg">${[
+  [mark('rank'), 'Rank Up Now', 'Lv 100'], [ring('prep'), 'Prep Team', 'Blue Border'],
+  [mark('candy'), 'Candy Now', 'Give Rare Candies'], [ring('carrier'), 'Carrier', 'Green Border'],
+  [mark('level'), 'Keep Leveling', 'Prep Team Only'], [ring('trainee'), 'Trainee', 'Red Border'],
+].map(([i, t, m]) => `<div>${i}<span><span class="nm">${t}</span><span class="m">${m}</span></span></div>`).join('')}</div></div>`;
 const frame = (role, text) => `<span class="fr ${role}">${text}</span>`;
 // Auto Switch is only ever a reminder. Once the game's setting matches, the reminder is done.
 const autoRow = (x) => {
@@ -263,7 +276,7 @@ const screens = {
       bag ? `<div class="row"><span class="k m">In Your Bag</span><span class="v"><span class="c">${bag.rare} Rare</span><span class="c">${bag.big} Big</span></span></div>` : ''}</div>`
       : `<div class="card ok1"><div class="hd only"><h2>Needs You</h2><span class="c o">All Caught Up</span></div></div>`;
     return head + `<div class="mts">${tile(up.length, 'Rank Up', 'gold')}${tile(candy.length, 'Candy Now', 'gold')}${tile(level.length, 'Leveling', 'blue', level[0] ? `Next: ${esc(level[0].n)}` : '')}</div>`
-      + needs + plan + raids
+      + needs + plan + legend() + raids
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
         level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at ${CANDY_AT[m.r]}</span></span></div><div class="b"><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><span class="m">Or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</span></div></div>`).join('') || '<div class="row m">None</div>'
       }<div class="note">Candy Levels · destryyy, Dec 18 · Counts · Game v0.6.331</div></div>`
