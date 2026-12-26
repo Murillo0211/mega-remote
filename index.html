@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Helper">
-<meta name="kbuild" content="1798360000">
+<meta name="kbuild" content="1798405000">
 <meta name="theme-color" content="#0f1218">
 <title>Helper</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
@@ -415,11 +415,11 @@ html.th-b .n5t .btn.n5go{display:block;width:100%;margin:10px 0 2px;min-height:3
 .n5r{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #222836;min-height:22px}
 .n5h + .n5r,.n5l + .n5r,.n5big + .n5r{border-top:0}
 .n5r[data-act]{cursor:pointer} .n5r[data-act]:hover .k b{color:#8fdcff}
-.n5r .k{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.n5r .v{flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.n5r .k{flex:1 1 30%;min-width:min-content;white-space:normal;overflow-wrap:break-word} .n5r .k b,.q5h .q5name{white-space:normal!important;overflow:visible!important} @container pan (max-width:520px){.n5r .k{flex-basis:38%}} .n5r[data-act=task-open]{flex-wrap:wrap} .n5r[data-act=task-open] > .k{flex:1 1 46%} .n5r[data-act=task-open] > .v{flex:none;max-width:100%;margin-left:auto}
+.n5r .v{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 6px;white-space:normal;text-align:right} .n5r .v .btn{white-space:nowrap} .n5r .v.c5pn{flex:1;justify-content:flex-start;text-align:left} .c5chips .n5c,.t5why .n5c{white-space:normal;max-width:100%}
 .n5tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,20%) max-content} .n5tr .v{justify-content:flex-end}
 .n5q .k{display:flex;flex-direction:column}
-.n5q .k b,.n5pr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n5pr{display:block;width:0;min-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .n5pr{font-size:11.5px;margin-top:1px}
 .mute{color:#98a2b3} .lv{color:#98a2b3;font-size:12px}
 .n5t .ok{color:#7be3a4} .n5t .warn{color:#e0c165} .n5t .bad{color:#ff9a9a}
@@ -567,7 +567,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 .b5row.flat{cursor:default}
 .b5row.open{border-bottom:0}
 .b5open{margin:0 0 6px;padding:4px 10px 8px;border-radius:10px;background:#141925;border:1px solid #222836}
-.b5open .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;text-align:right;min-width:0}
+.b5open .n5r .k{flex:0 1 auto;max-width:45%} .b5open .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;text-align:right;min-width:0}
 .b5src{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end} .b5src .n5c{white-space:normal}
 .b5in{margin:6px 0}
 .b5own{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
@@ -579,7 +579,7 @@ html.th-b .btn.on5{background:#16384a;border-color:#1f5470;color:#8fdcff}
 /* ---- 5.0 Trades ---- */
 .t5top{margin:0 0 12px} .t5m3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .t5chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;align-items:center}
-.t5top .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;min-width:0}
+.t5top .n5r .k{flex:0 1 auto;max-width:45%} .t5top .n5r .v{white-space:normal;flex:1;justify-content:flex-end;flex-wrap:wrap;min-width:0}
 .t5mon{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #222836;min-width:0}
 .n5h + .t5mon,.t5cols > .t5mon:first-child{border-top:0}
 .t5sp{flex:none;display:inline-block;position:relative;overflow:hidden;border-radius:6px;background:#1d2230} .t5sp img{position:absolute;max-width:none;image-rendering:pixelated}
