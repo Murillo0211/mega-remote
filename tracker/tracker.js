@@ -387,7 +387,7 @@ function guideTile(g) {
   }
   const n = builtIn(g), of = sizeOf(g), caught = g.mon && copies(g.mon, 1).length;
   const area = g.ug ? (TIERS.find((t) => t.id === 'ug').areas.find((a) => a.area === g.chip) || {}).foes : '';
-  return `<button class="tile" data-guide="${g.id}"><span class="tn">${esc(g.chip)}</span>${area ? `<span class="ts">${esc(area)}</span>` : ''}<span class="tb">${meter(n, of)}<span class="tx">${n} of ${of} Built</span></span><span class="tc">${opens(g)}${caught ? '<span class="c o">Caught</span>' : ''}${mine.show?.guide === g.id ? '<span class="c a">In Game</span>' : ''}</span></button>`;
+  return `<button class="tile" data-guide="${g.id}"><span class="tn">${esc(g.chip)}</span>${area ? `<span class="ts">${esc(area)}</span>` : ''}<span class="tb">${meter(n, of)}<span class="tx">${n} of ${of} Built</span></span><span class="tc">${opens(g)}${g.draft ? '<span class="c">Draft</span>' : ''}${caught ? '<span class="c o">Caught</span>' : ''}${mine.show?.guide === g.id ? '<span class="c a">In Game</span>' : ''}</span></button>`;
 }
 
 function guideList() {
@@ -404,7 +404,7 @@ function guidesFound() {
       const name = (g.title + ' ' + g.chip).toLowerCase().includes(q);
       const has = g.farm ? g.carriers.find((n) => n.toLowerCase().includes(q)) : g.teams.flatMap((t) => t.mons).find((p) => p.n.toLowerCase().includes(q))?.n;
       return name || has ? { g, has: name ? '' : has } : null;
-    }).filter(Boolean);
+    }).filter(Boolean).sort((a, b) => !!a.has - !!b.has); // guides with that name first
     return `<div class="card list">${hits.map(({ g, has }) => `<button class="lrow" data-guide="${g.id}"><span class="k"><span class="nm">${esc(g.farm ? g.title : g.chip)}</span><span class="m">${esc(SECTIONS.find(([k]) => k === sectionOf(g))[1])}${has ? ` · Uses ${esc(has)}` : ''}</span></span>${g.farm ? '' : `<span class="c ${builtIn(g) === sizeOf(g) ? 'o' : ''}">${builtIn(g)} of ${sizeOf(g)}</span>`}<span class="chev">›</span></button>`).join('') || '<div class="row first m">No Guide Has That</div>'}</div>`;
   }
   const counts = Object.fromEntries(SECTIONS.map(([k]) => [k, everyGuide().filter((g) => sectionOf(g) === k).length]));
@@ -423,6 +423,10 @@ function guidePage(g) {
   const best = g.ug ? g.teams.indexOf(ugTeam(g)) : 0;
   const at = Math.min(mine.team[g.id] ?? best, g.teams.length - 1);
   const t = g.teams[at];
+  // Some sheets also have an optimized version of a team, with better tastes: "of" is the team it belongs to
+  const twin = (i) => { const k = g.teams.findIndex((x) => x.of === i); return k < 0 ? 0 : k; };
+  const base = t.of ?? at;
+  const tastes = twin(base) ? [[base, 'Reference'], [twin(base), 'Optimized']] : [];
   const slots = t.mons.map((p) => ({ p, m: slotOf(g, p) }));
   const done = slots.filter((s) => built(s.m)).length;
   const banned = t.mons.filter((p) => p.ban || p.only);
@@ -436,14 +440,16 @@ function guidePage(g) {
   const area = g.ug && TIERS.find((x) => x.id === 'ug').areas.find((a) => a.area === g.chip);
   const stat = t.floor ? [`${t.floor}`, 'Floor'] : [`${t.win}%`, ax ? 'Wins the Shiny Fight' : `One Win Every ${t.secs} Sec`];
   return `${bar}
-    <div class="hero"><div class="ht"><span class="title">${esc(g.title)}</span>${opens(g)}</div>
+    <div class="hero"><div class="ht"><span class="title">${esc(g.title)}</span>${g.draft ? '<span class="c">Draft</span>' : ''}${opens(g)}</div>
       <div class="hs"><span class="stat">${stat[0]}</span><span class="m">${stat[1]}</span>${area ? `<span class="c">${esc(area.foes)}</span>` : ''}</div>
       <div class="src">${g.link ? `<a href="${esc(g.link)}">${esc(g.src)}</a>` : esc(g.src)} · ${esc(g.by)}</div></div>
-    ${g.teams.length > 1 ? seg(g.teams.map((x, i) => [String(i), x.name]), String(at), 'team') : ''}
+    ${g.teams.length > 1 ? seg(g.teams.flatMap((x, i) => (x.of == null ? [[String((t.of != null && twin(i)) || i), x.name]] : [])), String(at), 'team') : ''}
+    ${tastes.length > 1 ? seg(tastes.map(([i, k]) => [String(i), `${k} ${g.teams[i].win}%`]), String(at), 'team') : ''}
+    ${t.facts ? `<div class="card">${t.facts.map(([k, v], i) => `<div class="row ${i ? '' : 'first'}"><span class="k m">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>` : ''}
     <div class="card"><div class="hd"><h2>Team</h2><span class="c ${done === slots.length ? 'o' : 'a'}">${done} of ${slots.length} Built</span></div>${
       slots.map(({ p, m }) => {
         const alt = !m && otherPlate(p);
-        return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<span class="taste">+${STATS[p.up]}</span>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? `${p.s && !m.s ? '<span class="c">Not Shiny</span>' : ''}${on ? step(m) : built(m) ? '<span class="c o">Built</span>' : ''}${place(m)}` : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
+        return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<span class="taste">+${p.pc ? `${p.pc}% ` : ''}${STATS[p.up]}</span>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? `${p.s && !m.s ? '<span class="c">Not Shiny</span>' : ''}${on ? step(m) : built(m) ? '<span class="c o">Built</span>' : ''}${place(m)}` : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
       }).join('')}
       ${!mons.length ? '' : g.ug
     ? `<div class="row"><span class="k">Borders in the Underground</span><button class="btn sm" data-ug>${mine.ugOff ? 'Turn On' : 'Turn Off'}</button></div>`
