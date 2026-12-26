@@ -7,6 +7,7 @@ const STATS = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', s
 // destryyy's candy guide, Dec 18: from this level, use Rare Candies up to Lv 100. Index = rank.
 const CANDY_AT = [97, 90, 84, 78, 72, 66];
 const SCRIPT_URL = 'mega-tracker.user.js';
+const SCRIPT_NEEDED = '1.1.0'; // the version that draws in the game and reads Auto switch
 const APP_URL = 'https://apps.apple.com/us/app/userscripts/id1463298887';
 const TABS = [
   ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
@@ -300,8 +301,9 @@ const screens = {
   },
 
   game() {
-    const on = !!document.documentElement.dataset.trackerScript;
-    const state = !on ? ['w', 'Script Not On'] : problem ? ['w', 'Problem'] : mons.length ? ['o', 'Working'] : ['w', 'Waiting for the Game'];
+    const on = document.documentElement.dataset.trackerScript;
+    const old = on && on !== SCRIPT_NEEDED;
+    const state = !on ? ['w', 'Script Not On'] : old ? ['w', 'Update the Script'] : problem ? ['w', 'Problem'] : mons.length ? ['o', 'Working'] : ['w', 'Waiting for the Game'];
     const steps = [
       `Get <a href="${APP_URL}">Userscripts</a> from the App Store`,
       'Turn it on in Safari, for the game and this page only',
@@ -309,11 +311,13 @@ const screens = {
       'Open the game in Safari, then come back here',
     ];
     return `<div class="top"><h1>Game Link</h1></div>
+      ${old ? `<div class="card need"><div class="hd"><h2>New Version</h2><span class="c w">${SCRIPT_NEEDED}</span></div><div class="row first"><span class="k">Add the <a href="${SCRIPT_URL}">Mega Tracker script</a> again, then reload the game</span></div></div>` : ''}
       <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
-      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
       <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>`;
   },
 };
