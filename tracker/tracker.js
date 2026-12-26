@@ -1,0 +1,326 @@
+'use strict';
+// Mega Tracker page. It holds no Pokemon data itself: the Mega Tracker script on the phone hands over
+// the list, and everything stays in this browser. The page never contacts the game.
+
+const RANKS = ['', 'I', 'II', 'III', 'IV', 'V'];
+const STATS = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
+// destryyy's candy guide, Dec 18: from this level, use Rare Candies up to Lv 100. Index = rank.
+const CANDY_AT = [97, 90, 84, 78, 72, 66];
+const SCRIPT_URL = 'mega-tracker.user.js';
+const APP_URL = 'https://apps.apple.com/us/app/userscripts/id1463298887';
+const TABS = [
+  ['alerts', 'Alerts', '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>'],
+  ['mons', 'Pokémon', '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'],
+  ['guides', 'Guides', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'],
+  ['game', 'Game', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'],
+];
+const ERRORS = {
+  empty: 'No Saved Game Found in Safari',
+  format: 'The Save Has a New Format',
+  unreadable: 'The Save Could Not Be Read',
+};
+
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+
+// ---------- State ----------
+
+let mons = [];      // { n: name, s: shiny, l: level, r: rank, at: place }
+let readAt = 0;     // when the shown list was read in the game tab
+let problem = null; // the newest read failed (the last good list stays on screen)
+let tab = 'alerts';
+let filter = 'tracked';
+let query = '';
+let shownRows = 60;
+let picked = null;
+let allGuides = false;
+
+// Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team.
+const mine = { track: {}, bans: {}, guide: null, team: {} };
+const readMine = () => {
+  const kept = load('mega-tracker-mine');
+  if (kept) Object.assign(mine, kept);
+};
+const saveMine = () => {
+  localStorage.setItem('mega-tracker-mine', JSON.stringify(mine));
+  dispatchEvent(new Event('mega-tracker-save'));
+};
+
+const keyOf = (m) => m.n + (m.s ? '|shiny' : '');
+const tracked = (m) => mine.track[keyOf(m)] === 1;
+const better = (a, b) => b.r - a.r || b.l - a.l;
+
+function readList() {
+  const raw = load('mega-tracker-list');
+  if (raw?.list) {
+    localStorage.setItem('mega-tracker-good', JSON.stringify(raw));
+    problem = null;
+  } else if (raw?.error) problem = raw.error;
+  const good = raw?.list ? raw : load('mega-tracker-good');
+  if (!good) return;
+  readAt = good.at;
+  mons = good.list.map(([n, s, l, r, at]) => ({ n, s: !!s, l, r, at }));
+  picked = picked && mons.find((m) => keyOf(m) === keyOf(picked) && m.at === picked.at);
+  // Everything on your team in the game is tracked by itself, and stays tracked after it leaves.
+  let added = false;
+  for (const m of mons) {
+    if (m.at === 'Team' && mine.track[keyOf(m)] === undefined) {
+      mine.track[keyOf(m)] = 1;
+      added = true;
+    }
+  }
+  if (added) saveMine();
+}
+
+const copies = (n, s) => mons.filter((m) => m.n === n && m.s === !!s).sort(better);
+// With several copies of the same Pokemon, follow the one on your team, or else the strongest.
+const trackedMons = () => Object.keys(mine.track).filter((k) => mine.track[k] === 1).map((k) => {
+  const [n, s] = k.split('|');
+  const all = copies(n, s);
+  return all.find((m) => m.at === 'Team') || all[0];
+}).filter(Boolean);
+// The copy for a guide's slot. A shiny also fits where the guide only needs a normal one.
+const forSlot = (p) => copies(p.n, p.s)[0] || (p.s ? undefined : copies(p.n, 1)[0]);
+// Another Arceus you own, when a guide wants one with a certain plate.
+const otherPlate = (p) => (p.n.startsWith('Arceus (') ? mons.filter((m) => /^Arceus\b/.test(m.n) && m.s === !!p.s).sort(better)[0] : undefined);
+const built = (m) => !!m && m.r >= 5 && m.l >= 100;
+const usedIn = (m) => GUIDES.filter((g) => g.teams.some((t) => t.mons.some((p) => p.n === m.n && !!p.s === m.s))).map((g) => g.chip);
+
+// ---------- Pieces ----------
+
+const STAR = '<svg class="st" viewBox="0 0 24 24" role="img" aria-label="Shiny"><path d="M12 0l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/></svg>';
+const rank = (r) => (r ? `<span class="rk">${RANKS[r] || r}</span>` : '');
+const who = (p, m) => `<span class="nm">${esc(p.n)}</span>${p.s ? STAR : ''}${m ? `${rank(m.r)}<span class="lv">Lv ${m.l}</span>` : ''}`;
+const place = (m) => `<span class="c">${esc(m.at)}</span>`;
+const chip = (text, on, attrs) => `<button class="chip ${on ? 'on' : ''}" ${attrs}>${esc(text)}</button>`;
+const num = (n) => n.toLocaleString('en-US');
+
+function ago() {
+  if (!readAt) return 'Not Read Yet';
+  const min = Math.floor((Date.now() - readAt) / 60000);
+  if (min < 1) return 'Updated Just Now';
+  if (min < 60) return `Updated ${min} Min Ago`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `Updated ${h} H Ago`;
+  return `Updated ${Math.floor(h / 24)} Days Ago`;
+}
+const fresh = () => {
+  const old = !readAt || problem || Date.now() - readAt > 864e5;
+  return `<span class="c ${old ? 'w' : 'o'}">${ago()}</span>`;
+};
+const opens = (g) => {
+  if (!g.opens) return '';
+  const t = Date.parse(g.opens);
+  const now = Date.now();
+  if (now >= t + 864e5) return '';
+  if (now >= t) return '<span class="c o">Open Now</span>';
+  const d = new Date(t);
+  return `<span class="c w">Opens ${d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${d.toLocaleString('en-US', { hour: 'numeric' })}</span>`;
+};
+const nextAlert = (m) => {
+  if (m.l >= 100) return m.r < 5 ? `<span class="c w">Rank Up to ${RANKS[m.r + 1]}</span>` : '<span class="c o">Maxed</span>';
+  return m.l >= CANDY_AT[m.r] ? '<span class="c w">Candy Now</span>' : `<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span>`;
+};
+const noList = () => `<div class="card"><div class="big">No Pokémon Yet</div><div class="row first"><span class="k m">Finish the setup, then play in Safari for a minute.</span></div><button class="btn" data-tab="game">Open Game Link</button></div>`;
+
+// ---------- Screens ----------
+
+const screens = {
+  alerts() {
+    const head = `<div class="top"><h1>Alerts</h1>${fresh()}</div>`;
+    if (!mons.length) return head + noList();
+    const all = trackedMons();
+    const up = all.filter((m) => m.l >= 100 && m.r < 5).sort(better);
+    const candy = all.filter((m) => m.l < 100 && m.l >= CANDY_AT[m.r]).sort(better);
+    const level = all.filter((m) => m.l < CANDY_AT[m.r]).sort((a, b) => (CANDY_AT[a.r] - a.l) - (CANDY_AT[b.r] - b.l));
+    const uses = (m) => {
+      const u = usedIn(m);
+      return u.length ? `<div class="m">${esc(u.slice(0, 2).join(', '))}${u.length > 2 ? ` +${u.length - 2}` : ''}</div>` : '';
+    };
+    const need = (title, list, right) => `<div class="card need"><div class="hd"><h2>${title}</h2><span class="c ${list.length ? 'w' : ''}">${list.length}</span></div>${
+      list.map((m) => `<div class="row"><span class="k">${who(m, m)}${uses(m)}</span><span class="v">${place(m)}<span class="c w">${right(m)}</span></span></div>`).join('') || '<div class="row m">None Ready</div>'}</div>`;
+    return head
+      + need('Rank Up Now', up, (m) => `To Rank ${RANKS[m.r + 1]}`)
+      + need('Candy Now', candy, () => 'To Lv 100')
+      + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
+        level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at Lv ${CANDY_AT[m.r]}</span></span></div><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div></div>`).join('') || '<div class="row m">None</div>'
+      }<div class="note">Candy Levels · destryyy's Guide, Dec 18</div></div>`;
+  },
+
+  mons() {
+    if (!mons.length) return `<div class="top"><h1>My Pokémon</h1></div>${noList()}`;
+    const m = picked;
+    const card = m ? `<div class="card sel"><div class="hd"><span class="big">${esc(m.n)}${m.s ? STAR : ''}</span>${tracked(m) ? '<span class="c a">Tracked</span>' : ''}</div>
+      <div class="row"><span class="k">Level</span><b>${m.l}</b></div>
+      <div class="row"><span class="k">Rank</span>${rank(m.r) || '<span class="m">None</span>'}</div>
+      <div class="row"><span class="k">Where</span>${place(m)}</div>
+      <div class="row"><span class="k">Next Alert</span>${tracked(m) ? nextAlert(m) : '<span class="m">Not Tracked</span>'}</div>
+      <div class="row"><span>Used In</span><span class="k" style="text-align:right">${esc(usedIn(m).join(', ')) || '<span class="m">No Guide</span>'}</span></div>
+      <div class="chips" style="margin-top:12px"><button class="btn" data-track="${esc(keyOf(m))}">${tracked(m) ? 'Stop Tracking' : 'Track'}</button><button class="btn" data-close>Close</button></div></div>` : '';
+    return `<div class="top"><h1>My Pokémon</h1><span class="chips"><span class="c">${num(mons.length)} Total</span><span class="c">${num(mons.filter((x) => x.s).length)} Shiny</span></span></div>
+      <input class="find" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(query)}">
+      <div class="chips" style="margin-bottom:14px">${[['tracked', 'Tracked'], ['shiny', 'Shiny'], ['ranked', 'Ranked'], ['all', 'All']].map(([k, t]) => chip(t, filter === k && !query, `data-filter="${k}"`)).join('')}</div>
+      ${card}<div id="rows">${rows()}</div>`;
+  },
+
+  guides() {
+    const g = GUIDES.find((x) => x.id === mine.guide) || GUIDES[0];
+    if (allGuides) {
+      const groups = [...new Set(GUIDES.map((x) => x.group))];
+      return `<div class="top"><h1>All Guides</h1><button class="btn sm" data-all>Close</button></div>${groups.map((name) => `<div class="card"><div class="hd"><h2>${esc(name)}</h2></div>${
+        GUIDES.filter((x) => x.group === name).map((x) => {
+          const n = Math.max(...x.teams.map((t) => t.mons.filter((p) => built(forSlot(p))).length));
+          const size = x.teams[0].mons.length;
+          const have = x.mon && copies(x.mon, 1).length;
+          return `<div class="row"><span class="k nm">${esc(x.chip)}</span><span class="v">${have ? '<span class="c o">Caught</span>' : ''}<span class="c ${n === size ? 'o' : ''}">${n} of ${size} Built</span><button class="btn sm" data-guide="${x.id}">View</button></span></div>`;
+        }).join('')}</div>`).join('')}`;
+    }
+    const at = Math.min(mine.team[g.id] || 0, g.teams.length - 1);
+    const t = g.teams[at];
+    const slots = t.mons.map((p) => ({ p, m: forSlot(p) }));
+    const done = slots.filter((s) => built(s.m)).length;
+    const banned = t.mons.filter((p) => p.ban || p.only);
+    const banKey = (p, move) => [g.id, at, p.n, move].join('|');
+    const left = t.mons.flatMap((p) => (p.ban || []).map((b) => banKey(p, b))).filter((k) => !mine.bans[k]).length;
+    const ax = g.id.startsWith('ax-');
+    const first = GUIDES.slice(0, 6);
+    const quick = first.includes(g) ? first : [g, ...first];
+    const allTracked = slots.every((s) => !s.m || built(s.m) || tracked(s.m));
+    const rules = ax
+      ? ['Taste lowers Sp. Atk: ban the special attacks.', 'Attack and Sp. Atk about even: ban nothing.', 'Only there to poison or burn: keep the status move and one damaging move.', 'Always leave one damaging move on.']
+      : g.ug ? ['Don\'t ban moves in the Underground (early results, Dec 4).'] : null;
+    return `<div class="top"><h1>Team Guides</h1></div>
+      <div class="chips scroll">${quick.map((x) => chip(x.chip, x === g, `data-guide="${x.id}"`)).join('')}${chip(`All ${GUIDES.length}`, false, 'data-all')}</div>
+      <div class="top"><span class="big">${esc(g.title)}</span>${opens(g)}${g.sub ? `<span class="c">${esc(g.sub)}</span>` : ''}</div>
+      <div class="card"><div class="hd"><h2>Use This Team</h2><span class="c ${done === slots.length ? 'o' : 'a'}">${done} of ${slots.length} Built</span></div>${
+        slots.map(({ p, m }) => {
+          const alt = !m && otherPlate(p);
+          return `<div class="row"><span class="k">${who(m || p, m)}${p.up ? `<div class="m">Taste +${STATS[p.up]}</div>` : ''}${alt ? `<div class="m">You Have ${esc(alt.n)}</div>` : ''}</span><span class="v">${m ? place(m) : `<span class="c w">${alt ? 'Other Plate' : 'Not Owned'}</span>`}</span></div>`;
+        }).join('')}
+        ${g.teams.length > 1 ? `<div class="chips" style="margin-top:10px">${g.teams.map((x, i) => chip(x.name, i === at, `data-team="${i}"`)).join('')}</div>` : ''}
+        ${mons.length && !allTracked ? '<button class="btn wide" data-trackteam>Track This Team</button>' : ''}</div>
+      <div class="card"><div class="hd ${banned.length || rules ? '' : 'only'}"><h2>Moves to Ban</h2>${banned.length ? (left ? `<span class="c w">${left} Left</span>` : '<span class="c o">Done</span>') : `<span class="c">${ax ? 'None in Guide' : 'Not in Guide'}</span>`}</div>${
+        banned.map((p) => `<div class="bans"><div>${who(p)}</div>${p.only ? `<div class="m" style="padding-top:6px">Ban All Except ${esc(p.only.join(', '))}</div>` : ''}${(p.ban || []).map((b) => `<label class="ban"><input type="checkbox" data-ban="${esc(banKey(p, b))}" ${mine.bans[banKey(p, b)] ? 'checked' : ''}><span>${esc(b)}</span></label>`).join('')}</div>`).join('')}
+        ${rules ? `<details><summary>General Rules · Axsiom</summary><ul>${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}</div>
+      <div class="card"><div class="hd only"><h2>Auto Switch</h2><span class="c">Not in Guide</span></div></div>
+      ${t.floor ? `<div class="card"><div class="hd"><h2>Average Floor</h2><span class="c">${esc(g.by)}</span></div><div class="big">${t.floor}</div></div>`
+        : `<div class="card"><div class="hd"><h2>Win Rate</h2><span class="c">${esc(g.by)}</span></div><div><span class="big">${t.win}%</span> <span class="m">${ax ? 'Wins the Shiny Fight' : `One Win Every ${t.secs} Sec`}</span></div><div class="row" style="margin-top:8px"><span class="k">Catch Chance</span><b>1% per Win</b></div></div>`}
+      <div class="card"><div class="hd only"><h2>Source</h2>${g.link ? `<a href="${esc(g.link)}">${esc(g.src)}</a>` : `<span>${esc(g.src)}</span>`}</div></div>`;
+  },
+
+  game() {
+    const on = !!document.documentElement.dataset.trackerScript;
+    const state = !on ? ['w', 'Script Not On'] : problem ? ['w', 'Problem'] : mons.length ? ['o', 'Working'] : ['w', 'Waiting for the Game'];
+    const steps = [
+      `Get <a href="${APP_URL}">Userscripts</a> from the App Store`,
+      'Turn it on in Safari, for the game and this page only',
+      `Add the <a href="${SCRIPT_URL}">Mega Tracker script</a>`,
+      'Open the game in Safari, then come back here',
+    ];
+    return `<div class="top"><h1>Game Link</h1></div>
+      <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
+      ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
+      <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
+      <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
+      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>`;
+  },
+};
+
+function rows() {
+  const q = query.trim().toLowerCase();
+  let list;
+  if (q) list = mons.filter((m) => m.n.toLowerCase().includes(q)).sort(better);
+  else if (filter === 'tracked') list = trackedMons().sort(better);
+  else list = mons.filter((m) => filter === 'all' || (filter === 'shiny' ? m.s : m.r > 0)).sort(better);
+  if (!list.length) return `<div class="card m">${q ? 'No Match' : 'Nothing Here Yet'}</div>`;
+  return `<div class="card">${list.slice(0, shownRows).map((m, i) => `<div class="row ${i ? '' : 'first'}"><span class="k">${who(m, m)}</span>${place(m)}<button class="btn sm" data-view="${mons.indexOf(m)}">View</button></div>`).join('')}${
+    list.length > shownRows ? `<button class="btn wide" data-more>Show More (${num(list.length - shownRows)})</button>` : ''}</div>`;
+}
+
+// ---------- Drawing and taps ----------
+
+function draw(toTop) {
+  const y = main.scrollTop;
+  const strip = main.querySelector('.scroll')?.scrollLeft || 0;
+  const open = !!main.querySelector('details')?.open;
+  main.innerHTML = screens[tab]();
+  nav.innerHTML = TABS.map(([k, t, icon]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${t}</button>`).join('');
+  main.scrollTop = toTop ? 0 : y;
+  if (toTop) return;
+  const s = main.querySelector('.scroll');
+  if (s) s.scrollLeft = strip;
+  const d = main.querySelector('details');
+  if (d) d.open = open;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  let toTop = false;
+  if (d.tab) {
+    tab = d.tab;
+    allGuides = false;
+    toTop = true;
+  } else if (d.filter) {
+    filter = d.filter;
+    query = '';
+    shownRows = 60;
+  } else if ('more' in d) shownRows += 120;
+  else if (d.view) {
+    picked = mons[+d.view];
+    toTop = true;
+  } else if ('close' in d) picked = null;
+  else if (d.track) {
+    mine.track[d.track] = mine.track[d.track] === 1 ? 0 : 1;
+    saveMine();
+  } else if (d.guide) {
+    mine.guide = d.guide;
+    allGuides = false;
+    toTop = true;
+    saveMine();
+  } else if ('all' in d) {
+    allGuides = !allGuides;
+    toTop = true;
+  } else if (d.team) {
+    mine.team[mine.guide || GUIDES[0].id] = +d.team;
+    saveMine();
+  } else if ('trackteam' in d) {
+    const g = GUIDES.find((x) => x.id === mine.guide) || GUIDES[0];
+    for (const p of g.teams[mine.team[g.id] || 0].mons) {
+      const m = forSlot(p);
+      if (m && !built(m)) mine.track[keyOf(m)] = 1;
+    }
+    saveMine();
+  }
+  draw(toTop);
+});
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('.find')) return;
+  query = e.target.value;
+  shownRows = 60;
+  document.getElementById('rows').innerHTML = rows();
+});
+document.addEventListener('change', (e) => {
+  const k = e.target.dataset?.ban;
+  if (!k) return;
+  if (e.target.checked) mine.bans[k] = 1;
+  else delete mine.bans[k];
+  saveMine();
+  draw();
+});
+
+const typing = () => document.activeElement?.matches('.find');
+const refresh = () => { readList(); if (!typing()) draw(); };
+addEventListener('mega-tracker-list', refresh);
+addEventListener('mega-tracker-script', refresh);
+addEventListener('mega-tracker-mine', () => { readMine(); refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden && !typing()) draw(); }, 30000);
+
+readMine();
+readList();
+draw(true);
