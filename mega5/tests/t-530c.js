@@ -1,0 +1,5 @@
+// Day Care Parents: each name starts right after its number, Mac and phone
+const { start } = require('/home/claude/bench/bench.js'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => { const B = await start({ mega: process.env.MEGA, helper: process.env.HELPER, game: process.env.GAME }); await sleep(5000); const f = (root) => [...root.querySelectorAll('.c5pn')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getClientRects()[0].left - e.closest('.n5r').getBoundingClientRect().left); });
+  await B.phone.setViewportSize({ width: 390, height: 850 }); await B.phoneGo('care'); await sleep(1500); await B.mac.evaluate(() => window.__MEGA.UI.openTab('care')); await sleep(1500);
+  const p = await B.phone.evaluate(`(${f})(document)`), m = await B.mac.evaluate(`(${f})(document.querySelector('#mega-alakazam').shadowRoot)`); const good = p.length && m.length && [...p, ...m].every((x) => x < 45); console.log(good ? 'PASS' : 'FAIL', 'names start by their number (px)', JSON.stringify([p, m])); process.exit(good ? 0 : 1); })();
