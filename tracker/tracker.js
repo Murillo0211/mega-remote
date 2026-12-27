@@ -329,6 +329,7 @@ const screens = {
       <div class="card"><div class="hd"><h2>Your List</h2><span class="c ${state[0]}">${state[1]}</span></div><div class="big">${ago()}</div>
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
+      <div class="row"><span class="k">Add-on</span><span class="c ${!on || old ? 'w' : 'o'}">${!on ? 'Not On' : old ? `${on} · Update to ${SCRIPT_NEEDED}` : `${on} · Up to Date`}</span></div>
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
       <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count', 'Who Went Underground Today', 'Floor of Finished Runs'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
       <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
