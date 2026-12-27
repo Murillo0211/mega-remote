@@ -13,7 +13,7 @@ const BIG_XP = 810000; // one Exp. Candy Big, same version
 const rareFor = (m) => 100 - Math.max(m.l, CANDY_AT[m.r]);
 const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduce((a, b) => a + b, 0) * 1.5 ** m.r / BIG_XP);
 const SCRIPT_URL = 'mega-tracker.user.js';
-const SCRIPT_NEEDED = '1.1.2'; // the version that Userscripts can update by itself
+const SCRIPT_NEEDED = '1.2.0';
 const asNumber = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
 // Opened from a Home Screen icon as its own app, where Safari's add-ons don't run. iOS does this by default.
 const asApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -57,6 +57,7 @@ const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } ca
 let mons = [];      // { n: name, s: shiny, l: level, r: rank, at: place }
 let readAt = 0;     // when the shown list was read in the game tab
 let autoSwitch;     // the game's Auto Switch setting: true, false, or unknown
+let went = {};      // sent to the Underground today, as the script saw it: "name|shiny" -> how many
 let bag = null; // { rare, big }, or null until the script has read the counts
 let problem = null; // the newest read failed (the last good list stays on screen)
 let tab = 'alerts';
@@ -73,7 +74,7 @@ let guideOpen = false; // a guide's own page (else the index)
 // Yours: tracked names (1 = tracked, 0 = you stopped it), ticked bans, the open guide and team,
 // the plan shown in the game (leveling until you pick another; null = stopped), your farming carriers, and Underground borders on or off.
 // marks is that plan worked out per Pokemon; the script in the game tab draws it.
-const mine = { track: {}, bans: {}, guide: null, team: {}, show: { guide: 'farm-chasm' }, carrier: {}, ugOff: false, ready: {}, marks: null };
+const mine = { track: {}, bans: {}, guide: null, team: {}, show: { guide: 'farm-chasm' }, carrier: {}, ugOff: false, ready: {}, ug: {}, marks: null };
 const readMine = () => {
   const kept = load('mega-tracker-mine');
   if (kept) Object.assign(mine, kept);
@@ -99,6 +100,7 @@ function readList() {
   readAt = good.at;
   autoSwitch = good.auto;
   bag = good.candy || null;
+  went = good.used?.day === ugDay() ? good.used.n : {};
   mons = good.list.map(([n, s, l, r, at]) => ({ n, s: !!s, l, r, at }));
   picked = picked && mons.find((m) => keyOf(m) === keyOf(picked) && m.at === picked.at);
   // Everything on your team in the game is tracked by itself, and stays tracked after it leaves.
@@ -109,6 +111,7 @@ function readList() {
       added = true;
     }
   }
+  if (closeSent()) added = true;
   if (added || JSON.stringify(marksNow()) !== JSON.stringify(mine.marks)) saveMine();
 }
 
@@ -154,7 +157,10 @@ function marksNow() {
     if (u?.teams[at]) out.raid[u.mon] = u.teams[at].mons.map((p) => slotOf(u, p)).filter(Boolean).map((m) => as(m, 'prep'));
   }
   if (!mine.ugOff) {
-    for (const u of GUIDES.filter((x) => x.ug)) out.ug[u.chip] = ugTeam(u).mons.map((p) => slotOf(u, p)).filter(Boolean).map((m) => as(m, 'prep'));
+    const plan = ugPlan();
+    const taken = new Set(Object.values(plan).flat());
+    // An area you didn't tap still gets borders: the best team from who is left.
+    for (const { chip } of UG_GUIDES) out.ug[chip] = (plan[chip] || ugPlan([chip], taken)[chip] || []).map((m) => as(m, 'prep'));
   }
   return out;
 }
@@ -276,7 +282,7 @@ const screens = {
       bag ? `<div class="row"><span class="k m">In Your Bag</span><span class="v"><span class="c">${bag.rare} Rare</span><span class="c">${bag.big} Big</span></span></div>` : ''}</div>`
       : `<div class="card ok1"><div class="hd only"><h2>Needs You</h2><span class="c o">All Caught Up</span></div></div>`;
     return head + `<div class="mts">${tile(up.length, 'Rank Up', 'gold')}${tile(candy.length, 'Candy Now', 'gold')}${tile(level.length, 'Leveling', 'blue', level[0] ? `Next: ${esc(level[0].n)}` : '')}</div>`
-      + needs + plan + legend() + raids
+      + needs + ugCard() + plan + legend() + raids
       + `<div class="card"><div class="hd"><h2>Still Leveling</h2><span class="c">${level.length}</span></div>${
         level.map((m) => `<div class="lvl"><div class="l"><span>${who(m, m)}</span><span>${place(m)}<span class="c a">Candy at ${CANDY_AT[m.r]}</span></span></div><div class="b"><div class="bar"><i style="width:${m.l / CANDY_AT[m.r] * 100}%"></i></div><span class="m">Or ${bigFor(m)} Big, Then ${rareFor(m)} Rare</span></div></div>`).join('') || '<div class="row m">None</div>'
       }<div class="note">Candy Levels · destryyy, Dec 18 · Counts · Game v0.6.331</div></div>`
@@ -322,7 +328,7 @@ const screens = {
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
-      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count', 'Who Went Underground Today'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
       <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
       <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>
       <div class="card"><div class="hd"><h2>Home Screen Icon</h2></div>${['In Safari, tap Share, then Add to Home Screen', 'Turn off "Open as Web App"', 'Tap Add'].map((t, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${t}</span></div>`).join('')}</div>`;
@@ -359,6 +365,160 @@ function rows() {
   if (!list.length) return `<div class="card m">${q ? 'No Match' : 'Nothing Here Yet'}</div>`;
   return `<div class="card list">${list.slice(0, shownRows).map((m) => `<button class="lrow" data-view="${mons.indexOf(m)}"><span class="k"><span>${who(m, m)}</span></span>${(() => { const x = tierOf(m); return x && x.t.tiers && !x.label ? `<span class="tbd" style="background:${TIER_COLOR[x.k]}">${x.k}</span>` : ''; })()}${place(m)}<span class="chev">›</span></button>`).join('')}${
     list.length > shownRows ? `<button class="btn wide" data-more>Show More (${num(list.length - shownRows)})</button>` : ''}</div>`;
+}
+
+// ---------- Underground Today ----------
+
+const UG_GUIDES = GUIDES.filter((g) => g.ug);
+const UG_AREAS = Object.keys(UG_SOLO.areas); // the order of the numbers in UG_SOLO.floors
+const UG_START = 150; // destryyy: start here once reached
+const UG_FIRST = ['Ho-Oh', 'White Kyurem', 'Primal Groudon', 'Mega Garchomp', 'Mega Mewtwo X', 'Black Kyurem']; // destryyy: max these first
+// The game's own team rules (v0.6.331): one Mega per team, and these never go together.
+const isMega = (m) => /^(Mega|Primal) /.test(m.n);
+const APART = [['Reshiram', 'White Kyurem'], ['Zekrom', 'Black Kyurem']];
+const canPair = (a, b) => !(isMega(a) && isMega(b)) && a.n !== b.n && !APART.some((p) => p.includes(a.n) && p.includes(b.n));
+// The Underground's day starts at midnight in Paris (3 PM Pacific), like the game's.
+const PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' });
+const ugDay = () => PARIS.format(new Date());
+const ugReset = () => {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+  return new Date(Date.now() + (1440 - h * 60 - m) * 60000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+};
+// Today's taps: open areas and your own corrections. A new day starts empty.
+const ugNow = () => {
+  if (mine.ug?.day !== ugDay()) mine.ug = { day: ugDay(), open: [], fix: {} };
+  return mine.ug;
+};
+// How many copies went today. Your correction holds until the script sees one more leave.
+const wentCount = (key) => {
+  const seen = went[key] || 0;
+  const fix = ugNow().fix[key];
+  return !fix ? seen : seen > fix.seen ? Math.max(seen, fix.n) : fix.n;
+};
+const setWent = (key, n) => { ugNow().fix[key] = { n: Math.max(0, n), seen: went[key] || 0 }; };
+const wentKeys = () => [...new Set([...Object.keys(went), ...Object.keys(ugNow().fix)])].filter((k) => wentCount(k) > 0);
+
+// Everyone who can still go today. The strongest copy counts as the one that went.
+function ugReady() {
+  const groups = new Map();
+  for (const m of mons) if (!['Out on Trade', 'Day Care'].includes(m.at)) groups.set(keyOf(m), [...(groups.get(keyOf(m)) || []), m]);
+  return [...groups].flatMap(([key, all]) => {
+    const home = all.filter((m) => m.at !== 'Underground').sort(better);
+    return home.slice(Math.max(0, wentCount(key) - (all.length - home.length)));
+  });
+}
+// How well one Pokémon does in an area: its floor alone in the game's own engine, scaled for level and rank.
+// In a team at floor 150 a low rank costs about twice what it costs alone (engine runs, 34 teams).
+const soloFloor = (m, area) => (UG_SOLO.floors[m.n]?.[UG_AREAS.indexOf(area)] || 90) * (UG_SOLO.rank[m.r] * (m.l / 100)) ** 2;
+const guideTeams = (area) => UG_GUIDES.find((g) => g.chip === area).teams;
+const isGuideTeam = (team, area) => guideTeams(area).find((t) => t.mons.every((p) => team.some((m) => m.n === p.n && built(m))));
+
+// Teams of three for the open areas, with nobody used twice, so the areas together get the most.
+// The answer is kept until the list, the day's taps or what went changes, since many screens ask for it.
+let plans = { mons: null, key: '', made: new Map() };
+function ugPlan(open = ugNow().open, taken = new Set()) {
+  const now = JSON.stringify([ugNow().day, ugNow().fix, went]);
+  if (plans.mons !== mons || plans.key !== now) plans = { mons, key: now, made: new Map(), ready: ugReady() };
+  const ask = `${open}/${[...taken].map((m) => mons.indexOf(m))}`;
+  if (!plans.made.has(ask)) plans.made.set(ask, makePlan(open, plans.ready.filter((m) => !taken.has(m))));
+  return plans.made.get(ask);
+}
+function makePlan(open, pool) {
+  const areas = open.map((area) => {
+    const guide = new Set(guideTeams(area).flatMap((t) => t.mons.map((p) => p.n)));
+    const worth = new Map(pool.map((m) => [m, soloFloor(m, area) + (guide.has(m.n) && built(m) ? 8 : 0)]));
+    const top = [...pool].sort((a, b) => worth.get(b) - worth.get(a)).slice(0, 3 * open.length + 4);
+    const teams = [];
+    top.forEach((a, i) => top.slice(i + 1).forEach((b, j) => {
+      if (!canPair(a, b)) return;
+      for (const c of top.slice(i + j + 2)) {
+        if (!canPair(a, c) || !canPair(b, c)) continue;
+        const team = [a, b, c];
+        teams.push({ team, worth: team.reduce((n, m) => n + worth.get(m), 0) + (isGuideTeam(team, area) ? 60 : 0) });
+      }
+    }));
+    return { area, teams: teams.sort((x, y) => y.worth - x.worth) };
+  });
+  // Try the best teams first, and drop a branch once it can't beat the best split found.
+  const rest = areas.map((_, i) => areas.slice(i).reduce((n, a) => n + (a.teams[0]?.worth || 0), 0)).concat(0);
+  let best = { worth: -1, picks: [] };
+  let steps = 0;
+  const walk = (i, used, worth, picks) => {
+    if (i === areas.length) {
+      if (worth > best.worth) best = { worth, picks };
+      return;
+    }
+    for (const t of areas[i].teams) {
+      if (worth + t.worth + rest[i + 1] <= best.worth || (steps += 1) > 60000) return;
+      if (!t.team.some((m) => used.has(m))) walk(i + 1, new Set([...used, ...t.team]), worth + t.worth, [...picks, t.team]);
+    }
+  };
+  walk(0, new Set(), 0, []);
+  return Object.fromEntries(best.picks.map((team, i) => [areas[i].area, team]));
+}
+// An area closes by itself once the script has seen its whole planned team leave.
+function closeSent() {
+  const ug = ugNow();
+  const gone = ug.open.filter((a) => ug.plan?.[a]?.length === 3 && ug.plan[a].every(([key, n]) => (went[key] || 0) > n));
+  ug.open = ug.open.filter((a) => !gone.includes(a));
+  ug.plan = Object.fromEntries(Object.entries(ugPlan()).map(([a, team]) => [a, team.map((m) => [keyOf(m), went[keyOf(m)] || 0])]));
+  return gone.length > 0;
+}
+const ugSave = () => { closeSent(); saveMine(); };
+// The guide team closest to a plan, with a reason for each of its Pokémon that isn't in it.
+function ugSwaps(team, area, plan) {
+  const left = (t) => t.mons.filter((p) => !team.some((m) => m.n === p.n));
+  const t = [...guideTeams(area)].sort((a, b) => left(a).length - left(b).length || b.floor - a.floor)[0];
+  const why = (p) => {
+    const all = mons.filter((m) => m.n === p.n).sort(better);
+    if (!all.length) return 'Not Owned';
+    const other = Object.keys(plan).find((a) => a !== area && plan[a].some((m) => m.n === p.n));
+    if (other) return `In ${other}`;
+    if (!ugReady().some((m) => m.n === p.n)) return all.every((m) => ['Out on Trade', 'Day Care'].includes(m.at)) ? all[0].at : 'Went Today';
+    if (!built(all[0])) return all[0].l < 100 ? `Lv ${all[0].l}` : `Rank ${RANKS[all[0].r] || 0}`;
+    return team.some((m) => !canPair(m, all[0])) ? 'Can\'t Pair' : 'Weaker Today';
+  };
+  return { guide: t, out: left(t).map((p) => [p.n, why(p)]) };
+}
+
+// On Today: what's left to send, and a way to the planner.
+function ugCard() {
+  const n = wentKeys().reduce((sum, k) => sum + wentCount(k), 0);
+  const open = ugNow().open;
+  return `<div class="card"><div class="hd"><h2>Underground Today</h2><span class="c">${n} Went</span></div><div class="row first"><span class="k">${open.length ? `<span class="nm">${open.join(', ')}</span><div class="m">Teams Ready to Send</div>` : '<span class="nm">Pick the Open Areas</span><div class="m">Get a Team for Each</div>'}</span><button class="btn sm" data-ugtoday>Open</button></div></div>`;
+}
+
+function ugToday() {
+  if (!mons.length) return noList();
+  const ug = ugNow();
+  const plan = ugPlan();
+  const gone = wentKeys();
+  const areas = `<div class="card sel"><div class="hd"><h2>Tap the Areas Open Now</h2><span class="c">Resets ${ugReset()}</span></div><div class="ugpick">${UG_GUIDES.map((g) => `<button class="chip ${ug.open.includes(g.chip) ? 'on' : ''}" data-ugopen="${g.chip}">${g.chip}</button>`).join('')}</div></div>`;
+  const teams = ug.open.map((area) => {
+    const team = plan[area];
+    if (!team) return `<div class="card"><div class="hd only"><h2>${area}</h2><span class="c w">Not Enough Pokémon Left</span></div></div>`;
+    const exact = isGuideTeam(team, area);
+    const { out } = ugSwaps(team, area, plan);
+    const first = guideTeams(area).flatMap((t) => t.mons);
+    const row = (m) => {
+      const p = first.find((x) => x.n === m.n);
+      return `<div class="row"><span class="k">${who(m, m)}${p?.up ? `<span class="taste">+${STATS[p.up]}</span>` : ''}</span><button class="btn sm" data-ugwent="${esc(keyOf(m))}" aria-label="${esc(m.n)} already went">Went</button></div>`;
+    };
+    return `<div class="card ugteam"><div class="hd"><span class="big">${area}</span>${exact ? `<span class="c o">destryyy's Team · Floor ${exact.floor}</span>` : '<span class="c w">With Swaps · Not Tested</span>'}</div>${team.map(row).join('')}
+      ${exact ? '' : `<div class="note">${out.map(([n, y]) => `${esc(n)}: ${y}`).join(' · ')}</div>`}
+      <div class="row ugsend"><span class="k">Start at Floor <b>${UG_START}</b></span><button class="btn go" data-ugsent="${area}">Sent</button></div></div>`;
+  }).join('');
+  // Guide Pokémon worth raising next: destryyy's Max Out First list, then whoever is on the most teams.
+  const uses = new Map();
+  for (const g of UG_GUIDES) for (const n of new Set(g.teams.flatMap((t) => t.mons.map((p) => p.n)))) uses.set(n, [...(uses.get(n) || []), g.chip]);
+  for (const n of UG_FIRST) if (!uses.has(n)) uses.set(n, []);
+  const order = (n) => (UG_FIRST.includes(n) ? UG_FIRST.indexOf(n) : 50 - uses.get(n).length);
+  const best = (n) => mons.filter((m) => m.n === n).sort(better)[0];
+  const raise = [...uses.keys()].filter((n) => !built(best(n))).sort((a, b) => !best(a) - !best(b) || order(a) - order(b)).slice(0, 4);
+  return `${areas}${teams}
+    <div class="card"><div class="hd"><h2>Already Went Today</h2><span class="c">${gone.reduce((n, k) => n + wentCount(k), 0)}</span></div>${
+      gone.length ? `<div class="chips">${gone.map((k) => { const [n, s] = k.split('|'); return `<button class="pill own" data-ugback="${esc(k)}" aria-label="${esc(n)} did not go">${esc(n)}${s ? STAR : ''}${wentCount(k) > 1 ? ` ×${wentCount(k)}` : ''}<span class="kind">✕</span></button>`; }).join('')}</div><div class="note">Fills In by Itself · Tap ✕ if One Didn't Go</div>` : '<div class="row first m">Nobody Yet · Fills In by Itself</div>'}</div>
+    ${raise.length ? `<div class="card"><div class="hd"><h2>Raise Next</h2></div>${raise.map((n) => { const m = best(n); return `<div class="row"><span class="k">${m ? who(m, m) : who({ n })}<div class="m">${uses.get(n).length ? esc(uses.get(n).join(', ')) : 'Max Out First List'}</div></span>${m ? step(m) : '<span class="c w">Not Owned</span>'}</div>`; }).join('')}</div>` : ''}`;
 }
 
 // ---------- 2.0 look: guide index, tier lists, Pokémon with tiers ----------
@@ -412,8 +572,9 @@ function guidesFound() {
   const top = list.filter(soon).sort((a, b) => Date.parse(a.opens) - Date.parse(b.opens));
   const rest = list.filter((g) => !top.includes(g)).sort((a, b) => (builtIn(b) / sizeOf(b)) - (builtIn(a) / sizeOf(a)) || a.chip.localeCompare(b.chip));
   return seg(SECTIONS.map(([k, t]) => [k, t, counts[k]]), gSection, 'section')
+    + (gSection === 'ug' ? `<h2 class="lbl">Underground Today</h2>${ugToday()}` : '')
     + (top.length ? `<h2 class="lbl">Opens Soon</h2><div class="tiles">${top.map(guideTile).join('')}</div>` : '')
-    + `<h2 class="lbl">${gSection === 'fights' ? 'Most Built First' : gSection === 'ug' ? 'By Area' : 'Plans'}</h2><div class="tiles">${rest.map(guideTile).join('')}</div>`;
+    + `<h2 class="lbl">${gSection === 'fights' ? 'Most Built First' : gSection === 'ug' ? 'destryyy\'s Teams' : 'Plans'}</h2><div class="tiles">${rest.map(guideTile).join('')}</div>`;
 }
 
 // The guide itself: a back bar, then the team
@@ -587,6 +748,27 @@ document.addEventListener('click', (e) => {
   } else if (d.carrier) {
     mine.carrier[guideNow().id] = d.carrier;
     saveMine();
+  } else if (d.ugopen) {
+    const ug = ugNow();
+    ug.open = ug.open.includes(d.ugopen) ? ug.open.filter((a) => a !== d.ugopen) : [...ug.open, d.ugopen];
+    ugSave();
+  } else if (d.ugsent) {
+    const ug = ugNow();
+    for (const m of ugPlan()[d.ugsent] || []) setWent(keyOf(m), wentCount(keyOf(m)) + 1);
+    ug.open = ug.open.filter((a) => a !== d.ugsent);
+    ugSave();
+  } else if (d.ugwent) {
+    setWent(d.ugwent, wentCount(d.ugwent) + 1);
+    ugSave();
+  } else if (d.ugback) {
+    setWent(d.ugback, wentCount(d.ugback) - 1);
+    ugSave();
+  } else if ('ugtoday' in d) {
+    tab = 'guides';
+    guideOpen = false;
+    gSection = 'ug';
+    gQuery = '';
+    toTop = true;
   } else if ('ug' in d) {
     mine.ugOff = !mine.ugOff;
     saveMine();
