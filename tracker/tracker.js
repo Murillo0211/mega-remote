@@ -13,7 +13,7 @@ const BIG_XP = 810000; // one Exp. Candy Big, same version
 const rareFor = (m) => 100 - Math.max(m.l, CANDY_AT[m.r]);
 const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduce((a, b) => a + b, 0) * 1.5 ** m.r / BIG_XP);
 const SCRIPT_URL = 'mega-tracker.user.js';
-const SCRIPT_NEEDED = '1.2.0';
+const SCRIPT_NEEDED = '1.3.0';
 const asNumber = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
 // Opened from a Home Screen icon as its own app, where Safari's add-ons don't run. iOS does this by default.
 const asApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -58,6 +58,7 @@ let mons = [];      // { n: name, s: shiny, l: level, r: rank, at: place }
 let readAt = 0;     // when the shown list was read in the game tab
 let autoSwitch;     // the game's Auto Switch setting: true, false, or unknown
 let went = {};      // sent to the Underground today, as the script saw it: "name|shiny" -> how many
+let runs = [];      // finished Underground runs the script saw: { at, area, floor, from, mons: [[name, shiny, rank]] }
 let bag = null; // { rare, big }, or null until the script has read the counts
 let problem = null; // the newest read failed (the last good list stays on screen)
 let tab = 'alerts';
@@ -100,6 +101,7 @@ function readList() {
   readAt = good.at;
   autoSwitch = good.auto;
   bag = good.candy || null;
+  runs = (good.runs || []).filter((x) => !mine.runsOff?.[x.at]);
   went = good.used?.day === ugDay() ? good.used.n : {};
   mons = good.list.map(([n, s, l, r, at]) => ({ n, s: !!s, l, r, at }));
   picked = picked && mons.find((m) => keyOf(m) === keyOf(picked) && m.at === picked.at);
@@ -328,7 +330,7 @@ const screens = {
       ${problem ? `<div class="row" style="margin-top:8px"><span class="k">Last Try</span><span class="c w">${ERRORS[problem] || 'Something Went Wrong'}</span></div>` : ''}
       <div class="row" ${problem ? '' : 'style="margin-top:8px"'}><span class="k">Updates While You Play</span><span class="c a">In Safari</span></div>
       <div class="row"><span class="k">Your List Stays</span><span class="m">On This Phone</span></div></div>
-      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count', 'Who Went Underground Today'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
+      <div class="card"><div class="hd"><h2>What It Reads</h2><span class="c">Read Only</span></div><div class="chips">${['Name', 'Shiny', 'Level', 'Rank', 'Where It Is', 'Auto Switch', 'Rare Candy Count', 'Exp. Candy Big Count', 'Who Went Underground Today', 'Floor of Finished Runs'].map((x) => `<span class="c o">${x}</span>`).join('')}</div></div>
       <div class="card"><div class="hd"><h2>What It Draws</h2><span class="c">Display Only</span></div><div class="chips"><span class="c o">Borders</span><span class="c o">Arrows</span></div></div>
       <div class="card"><div class="hd"><h2>Set Up Once</h2></div>${steps.map((s, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${s}</span></div>`).join('')}</div>
       <div class="card"><div class="hd"><h2>Home Screen Icon</h2></div>${['In Safari, tap Share, then Add to Home Screen', 'Turn off "Open as Web App"', 'Tap Add'].map((t, i) => `<div class="row"><span class="c a">${i + 1}</span><span class="k">${t}</span></div>`).join('')}</div>`;
@@ -371,7 +373,11 @@ function rows() {
 
 const UG_GUIDES = GUIDES.filter((g) => g.ug);
 const UG_AREAS = Object.keys(UG_SOLO.areas); // the order of the numbers in UG_SOLO.floors
-const UG_START = 150; // destryyy: start here once reached
+// Where to start, by the floor a team falls at (destryyy, Dec 16). Skipped floors give no loot. In the game's
+// own engine, a team that falls near 300 gets about 15% less from 150 than from 100, in half the time.
+const startFor = (fall) => (fall < 175 ? 1 : fall < 225 ? 50 : fall < 325 ? 100 : 150);
+const AREA_FIT = [197, 900]; // from three solo floors to a team's floor: fits 132 engine teams and 68 real runs, off by about 25
+const RUNS_TRUST = 4; // a Pokémon's own runs count half once there are this many
 const UG_FIRST = ['Ho-Oh', 'White Kyurem', 'Primal Groudon', 'Mega Garchomp', 'Mega Mewtwo X', 'Black Kyurem']; // destryyy: max these first
 // The game's own team rules (v0.6.331): one Mega per team, and these never go together.
 const isMega = (m) => /^(Mega|Primal) /.test(m.n);
@@ -410,6 +416,29 @@ function ugReady() {
 // How well one Pokémon does in an area: its floor alone in the game's own engine, scaled for level and rank.
 // In a team at floor 150 a low rank costs about twice what it costs alone (engine runs, 34 teams).
 const soloFloor = (m, area) => (UG_SOLO.floors[m.n]?.[UG_AREAS.indexOf(area)] || 90) * (UG_SOLO.rank[m.r] * (m.l / 100)) ** 2;
+// What your finished runs say: how far each Pokémon's teams in this area landed from the estimate.
+const roughFloor = (solo) => AREA_FIT[0] * Math.log(solo) - AREA_FIT[1];
+let learned = { runs: null, by: new Map() };
+const fromRuns = (m, area) => {
+  if (learned.runs !== runs) {
+    const by = new Map();
+    for (const x of runs) {
+      const team = x.mons.map(([n, , rk]) => ({ n, r: rk, l: 100 }));
+      const off = (x.floor - roughFloor(team.reduce((n, p) => n + soloFloor(p, x.area), 0))) / 3;
+      for (const p of team) {
+        const k = `${p.n}|${x.area}`;
+        const [sum, n] = by.get(k) || [0, 0];
+        by.set(k, [sum + off, n + 1]);
+      }
+    }
+    learned = { runs, by };
+  }
+  const [sum, n] = learned.by.get(`${m.n}|${area}`) || [0, 0];
+  return sum / (n + RUNS_TRUST);
+};
+// The floor a team likely falls at. Above 320 only your runs or destryyy's own team can say so.
+const likelyFloor = (team, area) => Math.min(320, roughFloor(team.reduce((n, m) => n + soloFloor(m, area), 0))) + team.reduce((n, m) => n + fromRuns(m, area), 0);
+const runsOf = (team, area) => runs.filter((x) => x.area === area && x.mons.every(([n]) => team.some((m) => m.n === n)));
 const guideTeams = (area) => UG_GUIDES.find((g) => g.chip === area).teams;
 const isGuideTeam = (team, area) => guideTeams(area).find((t) => t.mons.every((p) => team.some((m) => m.n === p.n && built(m))));
 
@@ -417,7 +446,7 @@ const isGuideTeam = (team, area) => guideTeams(area).find((t) => t.mons.every((p
 // The answer is kept until the list, the day's taps or what went changes, since many screens ask for it.
 let plans = { mons: null, key: '', made: new Map() };
 function ugPlan(open = ugNow().open, taken = new Set()) {
-  const now = JSON.stringify([ugNow().day, ugNow().fix, went]);
+  const now = JSON.stringify([ugNow().day, ugNow().fix, went, runs.length]);
   if (plans.mons !== mons || plans.key !== now) plans = { mons, key: now, made: new Map(), ready: ugReady() };
   const ask = `${open}/${[...taken].map((m) => mons.indexOf(m))}`;
   if (!plans.made.has(ask)) plans.made.set(ask, makePlan(open, plans.ready.filter((m) => !taken.has(m))));
@@ -426,7 +455,7 @@ function ugPlan(open = ugNow().open, taken = new Set()) {
 function makePlan(open, pool) {
   const areas = open.map((area) => {
     const guide = new Set(guideTeams(area).flatMap((t) => t.mons.map((p) => p.n)));
-    const worth = new Map(pool.map((m) => [m, soloFloor(m, area) + (guide.has(m.n) && built(m) ? 8 : 0)]));
+    const worth = new Map(pool.map((m) => [m, soloFloor(m, area) + 2 * fromRuns(m, area) + (guide.has(m.n) && built(m) ? 8 : 0)]));
     const top = [...pool].sort((a, b) => worth.get(b) - worth.get(a)).slice(0, 3 * open.length + 4);
     const teams = [];
     top.forEach((a, i) => top.slice(i + 1).forEach((b, j) => {
@@ -481,6 +510,16 @@ function ugSwaps(team, area, plan) {
   return { guide: t, out: left(t).map((p) => [p.n, why(p)]) };
 }
 
+// Finished runs, newest first, and where swaps and start floors come from.
+let allRuns = false;
+function runLog() {
+  const list = [...runs].reverse();
+  return `<div class="card"><div class="hd"><h2>Your Runs</h2><span class="c">${list.length}</span></div>${
+    list.slice(0, allRuns ? 400 : 3).map((x) => `<div class="row"><span class="k"><span class="nm">${esc(x.area)}</span> <span class="m">From ${x.from}</span><div class="m">${x.mons.map(([n, s]) => esc(n) + (s ? STAR : '')).join(', ')}</div></span><span class="v"><b>Floor ${x.floor}</b><button class="c" data-ugrun="${x.at}" aria-label="Remove this run">✕</button></span></div>`).join('') || '<div class="row first m">Saved When a Finished Run Is on Screen</div>'}${
+    list.length > 3 ? `<button class="btn wide" data-ugruns>${allRuns ? 'Show Less' : `Show All ${list.length}`}</button>` : ''}
+    <details><summary>How Swaps Are Picked</summary><div class="m">Swaps are our own ranking, not destryyy's list: each Pokémon alone in the game's engine, for your level and rank. Your runs then move it up or down, more as they add up. Start floors follow destryyy's table: 100 for a team that falls at 225 to 324, 150 from 325.</div></details></div>`;
+}
+
 // On Today: what's left to send, and a way to the planner.
 function ugCard() {
   const n = wentKeys().reduce((sum, k) => sum + wentCount(k), 0);
@@ -499,14 +538,20 @@ function ugToday() {
     if (!team) return `<div class="card"><div class="hd only"><h2>${area}</h2><span class="c w">Not Enough Pokémon Left</span></div></div>`;
     const exact = isGuideTeam(team, area);
     const { out } = ugSwaps(team, area, plan);
+    const ran = runsOf(team, area);
+    const fall = likelyFloor(team, area);
+    const n = runs.filter((x) => x.area === area && x.mons.some(([k]) => team.some((m) => m.n === k))).length;
+    const start = exact && !ran.length ? 150 : startFor(fall);
+    const why = ran.length ? `You Ran It ${ran.length}×: Floor ${Math.round(ran.reduce((sum, x) => sum + x.floor, 0) / ran.length)} on Average`
+      : exact ? 'destryyy\'s Start for This Team' : `Likely Falls Near ${Math.round(fall / 10) * 10} · Estimate${n ? `, With ${n} of Your Runs` : ''}`;
     const first = guideTeams(area).flatMap((t) => t.mons);
     const row = (m) => {
       const p = first.find((x) => x.n === m.n);
       return `<div class="row"><span class="k">${who(m, m)}${p?.up ? `<span class="taste">+${STATS[p.up]}</span>` : ''}</span><button class="btn sm" data-ugwent="${esc(keyOf(m))}" aria-label="${esc(m.n)} already went">Went</button></div>`;
     };
-    return `<div class="card ugteam"><div class="hd"><span class="big">${area}</span>${exact ? `<span class="c o">destryyy's Team · Floor ${exact.floor}</span>` : '<span class="c w">With Swaps · Not Tested</span>'}</div>${team.map(row).join('')}
+    return `<div class="card ugteam"><div class="hd"><span class="big">${area}</span>${exact ? `<span class="c o">destryyy's Team · Floor ${exact.floor}</span>` : '<span class="c w">With Our Swaps</span>'}</div>${team.map(row).join('')}
       ${exact ? '' : `<div class="note">${out.map(([n, y]) => `${esc(n)}: ${y}`).join(' · ')}</div>`}
-      <div class="row ugsend"><span class="k">Start at Floor <b>${UG_START}</b></span><button class="btn go" data-ugsent="${area}">Sent</button></div></div>`;
+      <div class="row ugsend"><span class="k">Start at Floor <b>${start}</b><div class="m">${why}</div></span><button class="btn go" data-ugsent="${area}">Sent</button></div></div>`;
   }).join('');
   // Guide Pokémon worth raising next: destryyy's Max Out First list, then whoever is on the most teams.
   const uses = new Map();
@@ -518,6 +563,7 @@ function ugToday() {
   return `${areas}${teams}
     <div class="card"><div class="hd"><h2>Already Went Today</h2><span class="c">${gone.reduce((n, k) => n + wentCount(k), 0)}</span></div>${
       gone.length ? `<div class="chips">${gone.map((k) => { const [n, s] = k.split('|'); return `<button class="pill own" data-ugback="${esc(k)}" aria-label="${esc(n)} did not go">${esc(n)}${s ? STAR : ''}${wentCount(k) > 1 ? ` ×${wentCount(k)}` : ''}<span class="kind">✕</span></button>`; }).join('')}</div><div class="note">Fills In by Itself · Tap ✕ if One Didn't Go</div>` : '<div class="row first m">Nobody Yet · Fills In by Itself</div>'}</div>
+    ${runLog()}
     ${raise.length ? `<div class="card"><div class="hd"><h2>Raise Next</h2></div>${raise.map((n) => { const m = best(n); return `<div class="row"><span class="k">${m ? who(m, m) : who({ n })}<div class="m">${uses.get(n).length ? esc(uses.get(n).join(', ')) : 'Max Out First List'}</div></span>${m ? step(m) : '<span class="c w">Not Owned</span>'}</div>`; }).join('')}</div>` : ''}`;
 }
 
@@ -763,6 +809,12 @@ document.addEventListener('click', (e) => {
   } else if (d.ugback) {
     setWent(d.ugback, wentCount(d.ugback) - 1);
     ugSave();
+  } else if (d.ugrun) {
+    (mine.runsOff ||= {})[d.ugrun] = 1;
+    runs = runs.filter((x) => String(x.at) !== d.ugrun);
+    ugSave();
+  } else if ('ugruns' in d) {
+    allRuns = !allRuns;
   } else if ('ugtoday' in d) {
     tab = 'guides';
     guideOpen = false;
