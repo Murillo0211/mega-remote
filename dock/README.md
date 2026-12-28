@@ -1,10 +1,23 @@
-# Mega Dock 0.2.0
+# Mega Dock 0.2.1
 
-Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. No settings or saves are changed.
+Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. Game settings and saves are left unchanged.
 
 On smaller screens, scroll to the top of the page to find the Tools button. The expanded panel takes a row above the game and scrolls internally. Close it with the original X. At 1200 CSS pixels and above, the panel uses a reserved right column. The launcher remains in a narrow rail when closed. Pop-up notifications and game dialogs keep their own behavior.
 
 The add-on only adjusts layout after the existing panel mounts. It does not install SeaL, change its mechanics, or address its account risks. See [SeaL's warning](https://github.com/SeaL773/pokecatch-tools#good-to-know).
+
+## Gear Toolbar Spacing
+
+Open Mega and use the selector next to Refresh. Gear is the default on detected iOS devices, including other iOS browsers. Other devices default to Gear Off. Desktop-width windows at 1200 CSS pixels and above ignore the setting. A manual selection is stored locally under mega-dock-toolbar-v1. The add-on cannot detect or move Gear’s native address bar.
+
+| Setting | Bottom menu clearance on narrow screens | Top clearance in landscape |
+| --- | ---: | ---: |
+| Compact | 72 px | 60 px |
+| Gear | 104 px | 88 px |
+| Extra | 128 px | 112 px |
+| Gear Off | Game default | Game default |
+
+These estimates use CSS pixels. On narrow screens menu pop-ups and end-of-page padding follow the menu. When enabled, portrait adds 24 px at the top. Scroll back to the top to see the dock header. Physical Gear verification is pending.
 
 ## Mega Planner
 

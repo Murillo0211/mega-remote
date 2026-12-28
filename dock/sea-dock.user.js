@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.0
+// @version      0.2.1
 // @description  Dock SeaL773’s panel and show local leveling, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
@@ -141,13 +141,36 @@ function installPlanner(panel){
     i{font:700 14px system-ui;color:#f6c445;min-width:26px}
     .ok{color:#81dfaa}.warn{color:#ffd375}summary{padding:7px 0;cursor:pointer}
     a{color:#98d6ff}b{font-weight:650}.grow{flex:1}
+    #gap{display:none}
+    @media(max-width:1199px){#gap{display:block;font-size:14px;max-width:98px}}
     #more{margin-top:6px;width:100%}
     @media(max-width:355px){nav button{font-size:12px;padding:2px}.row{font-size:13px}}
   </style>
   <nav aria-label="Mega"><button data-tab="candy">Leveling</button><button data-tab="rank">Rank Up</button><button data-tab="shiny">Shiny</button><button data-tab="tiers">Tiers</button></nav>
-  <div class="bar"><div class="grow" id="filters"></div><button id="refresh">Refresh</button></div>
+  <div class="bar"><div class="grow" id="filters"></div><select id="gap" aria-label="Gear Toolbar Spacing">
+    <option value="off">Gear Off</option><option value="compact">Compact</option>
+    <option value="normal">Gear</option><option value="extra">Extra</option>
+  </select><button id="refresh">Refresh</button></div>
   <main></main>`;
   const get=q=>root.querySelector(q),main=get('main'),filters=get('#filters');
+  // A manual override also works when Gear requests a desktop user agent.
+  const gap=get('#gap'),key='mega-dock-toolbar-v1';
+  const ios=/iPhone|iPod|iPad/i.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  gap.value=ios?'normal':'off';
+  try{
+    const saved=localStorage.getItem(key);
+    if(Array.from(gap.options).some(o=>o.value===saved))gap.value=saved;
+  }catch{}
+  function applyGap(){
+    if(gap.value==='off')delete document.body.dataset.gearGap;
+    else document.body.dataset.gearGap=gap.value;
+  }
+  applyGap();
+  gap.onchange=()=>{
+    applyGap();
+    try{localStorage.setItem(key,gap.value)}catch{}
+  };
   const prep=new Set();
   let tab='candy',group=0,filter='all',snapshot,limit=25,rows=[];
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -300,6 +323,26 @@ function installPlanner(panel){
         #mega-dock #cc-panel .cc-tabs button { min-width: 36px; }
         #mega-dock #cc-panel .cc-pop { max-width: calc(100% - 16px); }
       }
+      /* Gear can paint over the viewport without reporting a smaller height.
+         Include the system inset once, keeping the menu, flyouts and content aligned. */
+      @media (max-width:1199px) {
+        body[data-gear-gap="compact"] { --md-bottom:72px; --md-land:60px; }
+        body[data-gear-gap="normal"] { --md-bottom:104px; --md-land:88px; }
+        body[data-gear-gap="extra"] { --md-bottom:128px; --md-land:112px; }
+        body[data-gear-gap] { --md-top:max(24px,env(safe-area-inset-top,0px)); }
+        body[data-gear-gap] #mega-dock { padding-top:calc(8px + var(--md-top)); }
+        body[data-gear-gap] #app > .topbar { top:var(--md-top); }
+        body[data-gear-gap] #app { scroll-margin-top:var(--md-top); }
+      }
+      @media (max-width:1199px) and (orientation:landscape) {
+        body[data-gear-gap] { --md-top:max(var(--md-land),env(safe-area-inset-top,0px)); }
+      }
+      @media (max-width:640px) {
+        body[data-gear-gap] { --md-safe:max(var(--md-bottom),env(safe-area-inset-bottom,0px)); }
+        body[data-gear-gap] #app .side-nav { padding-bottom:calc(4px + var(--md-safe)); }
+        body[data-gear-gap] #app .nav-grp-in { bottom:calc(var(--nav-h,66px) + 6px + var(--md-safe)); }
+        body[data-gear-gap] #app > main { padding-bottom:calc(var(--nav-h,66px) + var(--s4,16px) + var(--md-safe)); }
+      }
       @media (min-width:1200px) {
         body[data-mega-space] {
           --mega-column: clamp(384px,30vw,456px);
@@ -354,6 +397,7 @@ function installPlanner(panel){
       cleanup.disconnect();
       state.disconnect();
       delete document.body.dataset.megaSpace;
+      delete document.body.dataset.gearGap;
       label.remove();
       style.remove();
       if (dock.isConnected) dock.replaceWith(...dock.children);

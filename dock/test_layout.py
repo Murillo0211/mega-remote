@@ -24,6 +24,8 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
     for width, height in [(320,568),(382,580),(430,820),(844,390),(1200,700),(1440,900)]:
         p = browser.new_page(viewport=dict(width=width,height=height),is_mobile=width<1000,has_touch=True)
+        if width in (320,382,430,844):
+            p.add_init_script("Object.defineProperty(navigator,'userAgent',{get:()=> 'iPhone'})")
         p.set_default_timeout(3000)
         p.route('**/*', lambda route: route.abort())
         p.route("https://fixture.test/",lambda r:r.fulfill(content_type="text/html",body=markup))
@@ -55,6 +57,12 @@ with sync_playwright() as pw:
                 assert gamebox['y']>=dock['y']+dock['height'],(gamebox,dock)
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
         check('#cc-btn',width>=1200)
+        if width<=640:
+            assert p.locator('.side-nav button').bounding_box()['y']+p.locator('.side-nav button').bounding_box()['height']<=height-104
+        if width==844:
+            assert p.locator('#cc-btn').bounding_box()['y']>=88
+        if width>=1200:
+            assert p.locator('body').get_attribute('data-gear-gap') is None
         p.locator('#cc-btn').tap()
         p.locator('#mega-dock[data-open]').wait_for()
         check('#cc-panel',width>=1200)
@@ -71,9 +79,20 @@ with sync_playwright() as pw:
         p.locator('#mega-planner [data-tab=shiny]').tap()
         assert 'Ho-Oh' not in p.locator('#mega-planner main').inner_text()
         p.locator('#mega-planner [data-tab=tiers]').tap()
-        p.locator('#mega-planner select').select_option('6')
+        p.locator('#filters select').select_option('6')
         assert 'Ho-Oh' in p.locator('.row').first.inner_text()
         assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
+        if width==382:
+            gap=p.locator('#gap')
+            assert gap.input_value()=='normal'
+            for setting,padding in [('off',4),('compact',76),('extra',132),('normal',108)]:
+                gap.select_option(setting)
+                assert p.locator('.side-nav').evaluate("e=>parseInt(getComputedStyle(e).paddingBottom)")==padding
+            assert p.evaluate("localStorage.getItem('mega-dock-toolbar-v1')")=='normal'
+            p.evaluate("localStorage.removeItem('mega-dock-toolbar-v1')")
+            p.set_viewport_size(dict(width=844,height=390))
+            assert p.locator('.cc-head').bounding_box()['y']>=88
+            p.set_viewport_size(dict(width=382,height=580))
         p.locator('#mega-view').tap()
         assert p.locator('.cc-body').is_visible()
         assert before==p.evaluate("JSON.stringify(localStorage)")

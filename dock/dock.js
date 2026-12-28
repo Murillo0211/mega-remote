@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.0
+// @version      0.2.1
 // @description  Dock SeaL773’s panel and show local leveling, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
@@ -72,6 +72,26 @@
         #mega-dock #cc-panel .cc-tabs button { min-width: 36px; }
         #mega-dock #cc-panel .cc-pop { max-width: calc(100% - 16px); }
       }
+      /* Gear can paint over the viewport without reporting a smaller height.
+         Include the system inset once, keeping the menu, flyouts and content aligned. */
+      @media (max-width:1199px) {
+        body[data-gear-gap="compact"] { --md-bottom:72px; --md-land:60px; }
+        body[data-gear-gap="normal"] { --md-bottom:104px; --md-land:88px; }
+        body[data-gear-gap="extra"] { --md-bottom:128px; --md-land:112px; }
+        body[data-gear-gap] { --md-top:max(24px,env(safe-area-inset-top,0px)); }
+        body[data-gear-gap] #mega-dock { padding-top:calc(8px + var(--md-top)); }
+        body[data-gear-gap] #app > .topbar { top:var(--md-top); }
+        body[data-gear-gap] #app { scroll-margin-top:var(--md-top); }
+      }
+      @media (max-width:1199px) and (orientation:landscape) {
+        body[data-gear-gap] { --md-top:max(var(--md-land),env(safe-area-inset-top,0px)); }
+      }
+      @media (max-width:640px) {
+        body[data-gear-gap] { --md-safe:max(var(--md-bottom),env(safe-area-inset-bottom,0px)); }
+        body[data-gear-gap] #app .side-nav { padding-bottom:calc(4px + var(--md-safe)); }
+        body[data-gear-gap] #app .nav-grp-in { bottom:calc(var(--nav-h,66px) + 6px + var(--md-safe)); }
+        body[data-gear-gap] #app > main { padding-bottom:calc(var(--nav-h,66px) + var(--s4,16px) + var(--md-safe)); }
+      }
       @media (min-width:1200px) {
         body[data-mega-space] {
           --mega-column: clamp(384px,30vw,456px);
@@ -126,6 +146,7 @@
       cleanup.disconnect();
       state.disconnect();
       delete document.body.dataset.megaSpace;
+      delete document.body.dataset.gearGap;
       label.remove();
       style.remove();
       if (dock.isConnected) dock.replaceWith(...dock.children);
