@@ -26,13 +26,31 @@ export async function latest(get=download){
     const version=r.tag_name.slice('mega-remote-v'.length);
     if(!valid(version)||best&&!newer(version,best.version))continue;
     const asset=r.assets.find(a=>a.name==='mega-remote.json');
-    if(!asset)continue;
+    if(!asset){
+      const pin=/^Mega-Remote-Source ([a-f0-9]{40}) (sha256:[a-f0-9]{64})\r?$/m.exec(r.body||'');
+      if(pin)best={version,commit:pin[1],digest:pin[2]};
+      continue;
+    }
     if(!/^sha256:[a-f0-9]{64}$/.test(asset.digest)||asset.size>limit)throw Error('Missing checksum');
     best={version,digest:asset.digest};
   }
   return best;
 }
-async function assetBytes(version){
+export async function assetBytes(version,commit,get=download){
+  if(commit){
+    if(!/^[a-f0-9]{40}$/.test(commit))throw Error('Invalid commit');
+    const files={};
+    let size=0;
+    for(let i=0;i<paths.length;i+=5){
+      const batch=paths.slice(i,i+5);
+      const bodies=await Promise.all(batch.map(p=>get('https://raw.githubusercontent.com/'+repo+'/'+commit+'/'+p)));
+      for(const [index,p] of batch.entries()){
+        if((size+=bodies[index].length)>limit)throw Error('Too large');
+        files[p]=bodies[index].toString('utf8');
+      }
+    }
+    return Buffer.from(JSON.stringify({format:1,version,files}));
+  }
   const url='https://github.com/'+repo+'/releases/download/mega-remote-v'+version+'/mega-remote.json';
   const res=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(res.status!==302)throw Error('Unexpected download');
@@ -89,7 +107,7 @@ export async function updater({dir,host,login,lookup=latest,fetchAsset=assetByte
       let candidate;
       if(action==='install'&&offer&&target===status().available&&clock()-checked<86400000){
         message='Downloading';
-        const bytes=await fetchAsset(target);
+        const bytes=await fetchAsset(target,offer.commit);
         if(bytes.length>limit||'sha256:'+createHash('sha256').update(bytes).digest('hex')!==offer.digest)throw Error('Checksum failed');
         const pkg=validate(JSON.parse(bytes),target);
         staged=mkdtempSync(join(dir,'build-'));

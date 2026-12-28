@@ -80,3 +80,19 @@ test('updates require the owner, same origin and fixed actions, switch live serv
   assert((await bridge()).includes('@version      '+base));
   assert.equal((await call('/'))[0],200);
 });
+test('pinned release sources reconstruct the identical package and reject unsafe references',async()=>{
+  const {assetBytes}=await import('./updates.mjs');
+  const pkg=pack(),commit='a'.repeat(40),bytes=Buffer.from(JSON.stringify(pkg));
+  const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
+  const release={tag_name:'mega-remote-v'+pkg.version,assets:[],body:'Mega-Remote-Source '+commit+' '+digest+'\r\n'};
+  const read=()=>latest(async()=>JSON.stringify([release]));
+  assert.deepEqual(await read(),{version:pkg.version,commit,digest});
+  const rendered=await assetBytes(pkg.version,commit,async url=>{
+    const prefix='https://raw.githubusercontent.com/Murillo0211/mega-remote/'+commit+'/';
+    assert(url.startsWith(prefix));return Buffer.from(pkg.files[url.slice(prefix.length)]);
+  });
+  assert.deepEqual(rendered,bytes);
+  release.body=release.body.replace(commit,'dev/main');
+  assert.equal(await read(),null);
+  await assert.rejects(assetBytes(pkg.version,'../other'));
+});
