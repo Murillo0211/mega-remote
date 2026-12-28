@@ -9,7 +9,7 @@ async function tab(game, api, data = new Map()) {
   const warnings = [];
   const document = Object.assign(new EventTarget(), {
     documentElement: {dataset: {}}, createElement: () => ({}),
-    querySelector: () => ({prepend: el => warnings.push(el.textContent)}),
+    querySelector: () => ({prepend: el => warnings.push(el)}),
   });
   const context = {
     ...api, document, Event, window: events,
@@ -58,7 +58,64 @@ for (const mode of ['modern', 'legacy', 'promise legacy', 'mixed']) {
 }
 test('no API leaves stored data alone and alerts on Tracker only', async () => {
   const page = await tab(false, {});
-  assert.match(page.warnings[0], /Storage Unavailable/);
+  assert.match(page.warnings[0].textContent, /Storage Unavailable/);
   assert.equal(page.data.size,0);
   assert.equal((await tab(true, {})).warnings.length,0);
+});
+
+const sample = JSON.stringify({mons:[{uid:'p',id:25,level:60}],team:['p']});
+function fixture(missing) {
+  const store = new Map();
+  const api = {
+    GM_getValue: k => store.has(k) ? store.get(k) : missing,
+    GM_setValue: (k,v) => store.set(k,v),
+  };
+  return {store, api, data:new Map([['gachamon-save-v1',sample]])};
+}
+for (const missing of [undefined, '', 'undefined']) {
+  test('first use with missing manager values (' + JSON.stringify(missing) + ')', async () => {
+    const {api,data,store} = fixture(missing);
+    await tab(true,api,data);
+    const snapshot = JSON.parse(store.get('pokemon-list'));
+    assert.deepEqual(snapshot.list,[['Pikachu',false,60,0,'Team']]);
+    assert.deepEqual(snapshot.runs,[]);
+    assert.deepEqual(snapshot.used.n,{});
+  });
+}
+
+for (const [key,issue] of [['underground-today','daily'], ['underground-runs','history']]) {
+  test('preserve invalid '+key+' and retry without a game save change', async () => {
+    const {store,data,api} = fixture(null);
+    store.set(key,'broken');
+    const game = await tab(true,api,data);
+    const snapshot = () => JSON.parse(store.get('pokemon-list'));
+    assert.equal(snapshot().issue,issue);
+    assert.equal(snapshot().list[0][0],'Pikachu');
+    assert.equal(store.get(key),'broken');
+    const page = await tab(false,api);
+    assert.match(page.warnings[0].textContent,/Underground/);
+    store.delete(key);
+    game.document.dispatchEvent(new Event('visibilitychange'));
+    await flush();
+    assert.equal(snapshot().issue,undefined);
+    assert.equal(snapshot().list[0][0],'Pikachu');
+  });
+}
+test('diagnostics do not expose save content',async () => {
+  for (const [value,issue] of [['private','parse'],['{}','format'],['{"mons":[],"team":{}}','fields'],[null,'empty']]) {
+    const {store,data,api} = fixture(null);
+    data.set('gachamon-save-v1',value);
+    await tab(true,api,data);
+    assert.equal(JSON.parse(store.get('pokemon-list')).issue,issue);
+    assert.ok(!store.get('pokemon-list').includes('private'));
+  }
+});
+test('compact save and decoded manager history', async () => {
+  const {store,data,api} = fixture(null);
+  data.set('gachamon-save-v1',JSON.stringify({fmt:2,mz:{m:[['p',25,80,0,0,0,0,{rank:3,shiny:true}]]}}));
+  store.set('underground-runs',[]);
+  await tab(true,api,data);
+  const s = JSON.parse(store.get('pokemon-list'));
+  assert.deepEqual(s.list,[['Pikachu',true,80,3,'PC']]);
+  assert.equal(s.issue,undefined);
 });
