@@ -1,0 +1,71 @@
+// Project the local list onto only what the planner needs. A copy key stays
+// in memory for prep selection and is never displayed or persisted.
+const ranks=['Unranked','I','II','III','IV','V'];
+const array=v=>Array.isArray(v)?v:[];
+const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+function collection(save){
+  const list=Array.isArray(save?.mons)?save.mons:save?.fmt===2?save.mz?.m:null;
+  if(!Array.isArray(list))throw Error('Unknown collection format');
+  const team=new Set(array(save.team)),seen=new Set(),mons=[];
+  let skipped=0;
+  function add(item,place){
+    if(!item)return;
+    const m=Array.isArray(item)?{...item[7],uid:item[0],id:item[1],level:item[2]}:item;
+    if(m.lent||m.uid!=null&&seen.has(m.uid))return;
+    const n=NAMES.get(String(m.id)),r=m.rank??0,l=m.level;
+    if(!n||count(r)==null||r>5||count(l)==null||l<1||l>100||
+        (m.shiny!=null&&typeof m.shiny!=='boolean')){skipped++;return}
+    if(m.uid!=null)seen.add(m.uid);
+    const at=place||(team.has(m.uid)?'Team':'PC');
+    mons.push({n,r,l,s:!!m.shiny,at,key:m.uid,home:at==='Team'||at==='PC'});
+  }
+  for(const x of [save.tradeOut,...array(save.worldOuts),...array(save.mktOut)])add(x?.mon,'Trade');
+  for(const x of array(save.pension?.mons))add(x?.mon,'Day Care');
+  for(const slot of array(save.under?.slots))for(const x of array(slot?.mons))add(x,'Underground');
+  for(const x of list)add(x);
+  const bag=save.items;
+  const inventory=k=>bag&&typeof bag==='object'&&!Array.isArray(bag)?count(Object.hasOwn(bag,k)?bag[k]:0):null;
+  return {mons,skipped,rare:inventory('rare-candy'),big:inventory('exp-candy-big')};
+}
+function candyPlan(snapshot,prep){
+  const left={big:snapshot.big,rare:snapshot.rare};
+  const rows=snapshot.mons.filter(m=>m.home&&m.l<100).map(m=>{
+    const threshold=CANDY_AT[m.r],kind=m.l<threshold?'big':'rare';
+    return {m,kind,threshold,need:kind==='big'?bigFor(m):rareFor(m),
+      priority:prep.has(m.key)?0:m.at==='Team'?1:2};
+  }).sort((a,b)=>a.priority-b.priority||a.need-b.need||a.m.n.localeCompare(b.m.n));
+  for(const row of rows){
+    const k=row.kind;
+    row.ready=left[k]===null?null:left[k]>=row.need;
+    // Only allocate whole steps. Keep a shortage visible for the next refresh.
+    if(row.ready)left[k]-=row.need;
+  }
+  return rows;
+}
+const lists=TIERS.flatMap(t=>{
+  const groups=[];
+  if(t.tiers)groups.push({t,title:t.chip,entries:t.tiers.flatMap(([tier,label,names])=>
+    names.map(n=>({n,tier,label})))});
+  for(const [label,names] of t.tops||[])groups.push({t,title:t.chip+' · '+label,
+    entries:names.map((n,i)=>({n,tier:'#'+(i+1),label}))});
+  return groups;
+});
+const qualifies=n=>[TIER_ALIAS[n]||n].flat();
+function compareList(group,mons){
+  return group.entries.map(entry=>{
+    const names=qualifies(entry.n);
+    const copies=mons.filter(m=>names.includes(m.n)).sort((a,b)=>Number(b.s)-Number(a.s)||b.r-a.r||b.l-a.l);
+    const family=names[0].split(' (')[0];
+    const alternate=names[0].includes(' (')&&mons.find(m=>!names.includes(m.n)&&
+      (m.n===family||m.n.startsWith(family+' (')));
+    const best=copies[0];
+    const ready=copies.find(m=>m.home&&m.l===100&&m.r<5);
+    const max=copies.some(m=>m.r===5&&m.l===100&&(!ready?.s||m.s));
+    return {...entry,best,alternate,ready,max};
+  });
+}
+function recommendations(rows,tab){
+  if(tab==='tiers')return rows;
+  return rows.filter(x=>!['D','F'].includes(x.tier)&&
+    (tab==='shiny'?!x.best?.s:x.ready&&!x.max));
+}

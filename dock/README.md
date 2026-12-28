@@ -1,10 +1,19 @@
-# Mega Dock 0.1.0
+# Mega Dock 0.2.0
 
 Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. No settings or saves are changed.
 
 On smaller screens, scroll to the top of the page to find the Tools button. The expanded panel takes a row above the game and scrolls internally. Close it with the original X. At 1200 CSS pixels and above, the panel uses a reserved right column. The launcher remains in a narrow rail when closed. Pop-up notifications and game dialogs keep their own behavior.
 
 The add-on only adjusts layout after the existing panel mounts. It does not install SeaL, change its mechanics, or address its account risks. See [SeaL's warning](https://github.com/SeaL773/pokecatch-tools#good-to-know).
+
+## Mega Planner
+
+Tap Mega in the Tools header. Tap SeaL to go back. The planner reads the local game list and bag when opened or refreshed. It makes no save writes or network requests. Source links open Discord only when tapped. Use Refresh after a change in the game. Prep priorities are held in memory until reload.
+
+- Leveling uses the Tracker candy rules and XP table. Exp. Candy Big counts are upper estimates with partial XP omitted. Whole steps are budgeted separately for each candy type across filters. Marked Prep copies come first, then Team, then PC. A step that cannot be fully funded is marked Short and its candies remain available for smaller steps. Refresh after using candies.
+- Rank Up follows each published list in order. It selects available Lv 100 copies under Rank V, preferring shiny and higher rank. A maxed copy suppresses another recommendation except for upgrading a shiny over a maxed regular. Materials and specific game restrictions still need checking.
+- Shiny lists missing shiny forms across all owned locations. Tiers includes the full lists and ownership. Suggestions omit D and F. The historical community lists reflect maxed builds and do not assert that every form can be caught directly.
+- Each category keeps its own order. There is no combined score or prediction of future spawns. Source data comes from Tracker's names, candy constants and destryyy's Dec 25, 2026 lists. Mega Dock 0.2.0 supersedes the layout-only preview.
 
 ## Verification
 

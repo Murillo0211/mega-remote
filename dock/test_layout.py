@@ -26,7 +26,14 @@ with sync_playwright() as pw:
         p = browser.new_page(viewport=dict(width=width,height=height),is_mobile=width<1000,has_touch=True)
         p.set_default_timeout(3000)
         p.route('**/*', lambda route: route.abort())
-        p.set_content(markup)
+        p.route("https://fixture.test/",lambda r:r.fulfill(content_type="text/html",body=markup))
+        p.goto("https://fixture.test/")
+        p.evaluate("""() => localStorage.setItem('gachamon-save-v1', JSON.stringify({
+          mons:[{uid:'A',id:483,level:98},{uid:'B',id:250,level:100,rank:2,shiny:true},
+                {uid:'C',id:484,level:99},{uid:'D',id:3,level:66,rank:3}],
+          team:['A'], items:{'rare-candy':2,'exp-candy-big':3}
+        }))""")
+        before=p.evaluate("JSON.stringify(localStorage)")
         p.add_style_tag(content=game+'\n'+tool)
         if width == 382:
             p.add_script_tag(content=addon)
@@ -40,7 +47,7 @@ with sync_playwright() as pw:
         assert p.locator('#mega-dock').count()==1
         def check(selector,wide):
             dock=p.locator(selector).bounding_box()
-            gamebox=p.locator('main').bounding_box()
+            gamebox=p.locator('#app > main').bounding_box()
             assert dock and dock['x']>=0 and dock['x']+dock['width']<=p.viewport_size['width']+.1,dock
             if wide:
                 assert gamebox['x']+gamebox['width']<=dock['x'],(gamebox,dock)
@@ -52,6 +59,24 @@ with sync_playwright() as pw:
         p.locator('#mega-dock[data-open]').wait_for()
         check('#cc-panel',width>=1200)
         assert p.locator('.cc-body').evaluate('(el)=>{el.scrollTop=100;return el.scrollTop===100}')
+        p.locator('#mega-view').tap()
+        assert not p.locator('.cc-body').is_visible()
+        assert 'Dialga' in p.locator('.row').first.inner_text()
+        assert 'Short' in p.locator('.row').nth(1).inner_text()
+        p.locator('[data-prep]').nth(1).tap()
+        assert 'Palkia' in p.locator('.row').first.inner_text()
+        assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
+        p.locator('#mega-planner [data-tab=rank]').tap()
+        assert 'Ho-Oh' in p.locator('.row').first.inner_text()
+        p.locator('#mega-planner [data-tab=shiny]').tap()
+        assert 'Ho-Oh' not in p.locator('#mega-planner main').inner_text()
+        p.locator('#mega-planner [data-tab=tiers]').tap()
+        p.locator('#mega-planner select').select_option('6')
+        assert 'Ho-Oh' in p.locator('.row').first.inner_text()
+        assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
+        p.locator('#mega-view').tap()
+        assert p.locator('.cc-body').is_visible()
+        assert before==p.evaluate("JSON.stringify(localStorage)")
         p.locator('#play').tap()
         p.locator('.side-nav button').tap()
         p.evaluate('scrollTo(0,0)')
