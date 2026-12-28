@@ -1,3 +1,35 @@
+# Mega Team Lab 0.1.0
+
+Local preview on dev/offline-sim. Production Tracker and the Gear reader are unchanged.
+
+## Run
+
+From sim/ with Node 24, use the following commands.
+
+```sh
+node build-lab.mjs > Mega-Team-Lab.html
+node build-lab.mjs --userscript > mega-team-lab.user.js
+node sim.test.mjs
+node lab.test.mjs
+node validate.mjs /path/to/225-battle-core.js
+```
+
+The standalone HTML works offline with examples. Browser origin isolation prevents a local file from seeing a game's storage. The optional userscript adds Open Team Lab above Tracker. It also registers a game-page menu command where supported. Inspect script permissions before installation. No auto-update URL. On open or Refresh List only, it reads from the current origin. Close and reopen for a fresh snapshot. No network requests, gameplay actions, persistent edits or export of account information. External guide links require a click.
+
+- Tracker mode reads the working reader's latest list and today's usage corrections. Verify the timestamp and team order. Missing daily data pauses Underground imports. If a returned copy went today, every indistinguishable copy stays out. Daily data depends on the reader seeing those departures. The shared list lacks taste, move bans and regional progress. Shiny examples use 10% in Battle and 20% Underground and can be changed per Pokémon. Ambiguous Pikachu names are skipped.
+- Game menu mode reads eligible Pokémon in the plain or compact local list. It derives team order, active taste levels, move bans and estimated regional bonuses from Pokédex entries. Check daily use yourself in this mode. Unknown formats do not trigger a fallback to private APIs. No live session has been verified.
+- Six eligible Team members populate A. Otherwise both sides start as guide examples. Use My Copies selects the highest rank then Lv among matching forms and shiny states. Remaining slots stay examples. Copy A to B for one-change comparisons. Guide Teams always runs the source presets. Changing target or mode resets lineups.
+- Estimates start at full health. Battle covers 52 boss/form scenarios at Normal, Elite I–V and Shiny. No approach stages, league, raids or player Ditto. Underground supports 12 themes with Lv 100 teams only. Lower levels would require training during runs. These comparisons do not allocate Pokémon across simultaneous runs. Artificial samples are paired and reproducible. The approximate margin is for sampling alone.
+
+## Evidence and limitations
+
+The static numerical snapshot comes from the public v0.6.35 bundle at https://pokecatch-online.app/bundle/app.443c0fff1a.js with Tracker names. To reproduce it, provide the pinned file locally and make Acorn 8.15.0 available to Node, then run `node tools/extract.cjs /path/to/app.443c0fff1a.js`. The extractor parses literals without executing the game. The form, evolution, move unlock, weather, opponent pool, entrance order and combat adapters are interpretations that still need in-game checks. See the vendor headers for SeaL773's license and revision. Tracker guide attribution and source dates stay in tracker/guides.js.
+
+- 17 Node tests passed. Chromium with synthetic data verified both readers, unchanged storage, lineup comparison and mobile horizontal fit at 320, 382 and 430 pixels. Userscript checks used a simulated menu and an open shadow root for inspection. Physical Gear, Safari, actual saves and Mac performance remain unverified.
+- 76 Axsiom shiny lineups at 2,000 trials each. All five outputs and team tallies agreed exactly with the pinned upstream numerical core on identical prepared inputs. Latest cloud run spent 2.81 s in this core and 2.72 s in upstream. This excludes input preparation and does not validate actual game outcomes.
+- Mean absolute difference from the historical win rates was 5.12 percentage points at the 10% shiny assumption. Hoopa Unbound Team A gave 0.45% versus 99.5% in the guide. Keep this case flagged. Check encounter tuning, move eligibility and historical versions before recommending it.
+- 12 destryyy lineups with 128 routes each, floor 150 start through Kalos, Auto Switch on. Mean absolute difference from guide floors was 17.51 at 10% and 0.93 at 20%. The closer scenario was selected after inspecting both, so it is exploratory. Historical guide floors may represent a different statistic. Next validation needs matched settings and independent finished runs.
+
 # Mega • Sim | Offline benchmark
 
 Development branch only. Open the self-contained HTML generated below in a browser or serve this directory locally. The benchmark uses synthetic inputs. It has no game connection, account data, live draws, gameplay controls, or storage access.

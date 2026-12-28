@@ -1,6 +1,6 @@
 /* SeaL773, https://github.com/SeaL773/pokecatch-tools
    bd13f0ccf6ee6c388a6a6b65b0ef5ffb5682344e src/225-battle-core.js lines 1-556.
-   Adapted for ESM and completed stage counts and scoped matchup reuse for fixed rosters.
+   Adapted for ESM and completed stage counts and scoped matchup reuse, lazy stages and a per-stage entry order.
 MIT License
 
 Copyright (c) 2026 SeaL773
@@ -339,9 +339,10 @@ SOFTWARE.
       for (let i = nA; i < nF && foes < S.foeSlots; i++) if (seats[i].hp > 0) there[foes++] = seats[i];
       // The best of yours as they come, as many as there is room for
       for (let i = 0; i < nA; i++) {
-        const x = seats[i];
+        const at = S.entry ? S.entry[i] : i;
+        const x = seats[at];
         if (!(x.hp > 0)) continue;
-        const v = edge[i] = AUTO && foes ? edgeOn(x, foes) + (x.on > 0 ? 0.1 : 0) : 0;
+        const v = edge[at] = AUTO && foes ? edgeOn(x, foes) + (x.on > 0 ? 0.1 : 0) : 0;
         let j = n < S.slots ? n++ : n;
         for (; j > 0 && edge[want[j - 1].i] < v; j--) if (j < n) want[j] = want[j - 1];
         if (j < n) want[j] = x;
@@ -450,7 +451,7 @@ SOFTWARE.
     // ---- A run ----
     // A course as the runs go by it, its foes made ready, each numbered by the weather it is met under
     const trips = new WeakMap();
-    // For our synthetic expeditions only. The scope owns immutable weather,
+    // For offline expeditions only. The scope owns immutable weather,
     // team and opponent objects. No HP, order or status carries between trials.
     const scopes = new WeakMap();
     function lay(x) {
@@ -460,13 +461,13 @@ SOFTWARE.
         if (x.scope) scopes.set(x.scope, pool);
       }
       const seen = pool.seen;
-      let foes = pool.foes;
-      const stages = x.stages.map((s) => {
-        const of = seen[s.sky], foe = (raw) => { let f = of.get(raw); if (!f) of.set(raw, (f = fighter(raw, foes++, x.skies[s.sky], null))); return f; };
+
+      const pack = (s) => {
+        const of = seen[s.sky], foe = (raw) => { let f = of.get(raw); if (!f) of.set(raw, (f = fighter(raw, pool.foes++, x.skies[s.sky], null))); return f; };
         return { ...s, boss: +s.boss, rages: +s.rages, mid: +s.mid, sweeps: +s.sweeps, foes: s.foes.map(foe), way: s.way && { ...s.way, list: s.way.list.map((e) => ({ w: e.w, f: e.f.map(foe) })) } };
-      });
-      pool.foes = foes;
-      const laid = { stages, foes, known: pool.known };
+      };
+      const stages = x.stages.map(pack);
+      const laid = { stages, foes: pool.foes, known: pool.known, pack };
       trips.set(x, laid);
       return laid;
     }
@@ -567,7 +568,7 @@ SOFTWARE.
           let steps = 0, won = 1, far = 0;
           kos = course.ko;
           for (let i = 0; i < trip.stages.length; i++) {
-            const stage = trip.stages[i];
+            const stage = trip.stages[i] ?? (trip.stages[i] = trip.pack(course.materialize(i)));
             if (stage.heal) heal();
             pass(stage.draws);
             begin(stage);

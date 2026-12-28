@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mega · Team Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:860px;background:#0d1016;color:#f2f5fb;font:15px/1.45 system-ui;padding:16px 12px calc(88px + env(safe-area-inset-bottom))}
+header,.line,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:17px}small,label,p{font-size:13px;color:#aab7cc}nav{margin:14px 0}button,select,input{font:inherit;font-size:16px;color:inherit;background:#252e3e;border:1px solid #394559;border-radius:9px;padding:8px;min-width:0;max-width:100%}button,summary{cursor:pointer}button{font-weight:600}nav button,footer button{flex:1}button[aria-pressed=true],footer button{background:#8bd7ff;color:#081821}select{display:block;width:100%;color:white}input[type=number]{width:100%}
+.grid,#teams,#scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+section,article,#results{border:1px solid #293245;background:#171d28;border-radius:14px;padding:12px;margin:10px 0}
+article{margin:0}summary{padding:10px 0}details{border-top:1px solid #303848;margin-top:6px}summary span{float:right;font-size:13px;color:#afc0d5}strong,h2{color:#90ddff}article+article h2,#scores div+div strong{color:#82e4b1}
+strong{display:block;font-size:24px}a{color:#91ceff}#note,#error{color:#ffd581}#results{scroll-margin-top:8px}#scores{margin:8px 0}footer{position:fixed;bottom:0;left:0;right:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0d1016ed;max-width:860px;margin:auto}fieldset{padding:0;margin:0;border:0;min-width:0}article select{margin:5px 0}input[type=checkbox]{accent-color:#8bd7ff;width:18px;height:18px;vertical-align:middle}.move{display:inline-block;margin-right:6px}.edit{border:0;background:none;color:#8bd7ff;font-size:14px}
+@media(max-width:660px){#teams{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header><h1>Team Lab</h1><small>MEGA / SIM · 0.6.35</small></header>
+<fieldset id="inputs">
+<section id="collection" hidden><p id="info"></p><button id="reload">Refresh List</button></section><nav><button id="fight">Battle</button><button id="mine">Underground</button></nav>
+<section><div class="grid" id="settings"></div><p id="note"></p></section>
+<div id="results" role="status" hidden></div>
+<div id="teams"></div>
+<details><summary>How It Works</summary>
+<p>Offline estimates using SeaL773’s battle core. Each comparison reuses the same synthetic samples. Repeating it checks reproducibility. The margin covers sampling noise only. It cannot account for missing mechanics or different game versions.</p>
+<p>Guide lineups start at Lv 100, Rank V. The example shiny bonus is 10% in Battle and 20% Underground. Set each Pokémon’s regional bonus to match yours. A listed taste uses the nearest training level or 25 if unspecified. Guide presets assume no negative taste. Use My Copies matches exact forms and shiny states by rank then Lv. Unmatched slots stay hypothetical. Changing target or refreshing resets edits. Tap a Pokémon to change its form, stats or enabled moves.</p>
+<p>Battle starts at full HP directly against the boss. Elite tiers reduce excess rank gains. Shiny uses Elite V with shiny modifiers. Damage shows the simulated average per Pokémon. This excludes approach fights and raids.</p>
+<p>Underground compares three Lv 100 Pokémon on matching routes. Floors show the last floor cleared and the middle 80% of runs. Choose a region limit, starting floor and Auto Switch. Check availability yourself. The same Pokémon may appear in both alternatives.</p>
+<p>No account connection or saving. Reloading clears edits. Original guides by Axsiom and destryyy. Results are experimental.</p></details>
+</fieldset>
+<footer><button id="all">Guide Teams</button><button id="compare">Compare Teams</button></footer>
+<script src="../tracker/guides.js"></script><script type="module" src="lab.mjs"></script></html>
