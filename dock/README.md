@@ -1,4 +1,4 @@
-# Mega Dock 0.2.1
+# Mega Dock 0.2.2
 
 Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. Game settings and saves are left unchanged.
 
@@ -20,6 +20,8 @@ Open Mega and use the selector next to Refresh. Gear is the default on detected 
 These estimates use CSS pixels. On narrow screens menu pop-ups and end-of-page padding follow the menu. When enabled, portrait adds 24 px at the top. Scroll back to the top to see the dock header. Physical Gear verification is pending.
 
 ## Mega Planner
+
+In Tiers, green Owned checks count any matching copy and gold Shiny checks count matching shiny copies. A dash means no match. A question mark means some records could not be read. Missing collection data hides both columns.
 
 Tap Mega in the Tools header. Tap SeaL to go back. The planner reads the local game list and bag when opened or refreshed. It makes no save writes or network requests. Source links open Discord only when tapped. Use Refresh after a change in the game. Prep priorities are held in memory until reload.
 

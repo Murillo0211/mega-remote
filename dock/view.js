@@ -41,6 +41,10 @@ function installPlanner(panel){
     a{color:#98d6ff}b{font-weight:650}.grow{flex:1}
     #gap{display:none}
     @media(max-width:1199px){#gap{display:block;font-size:14px;max-width:98px}}
+    .checks{display:grid;grid-template-columns:repeat(2,46px);text-align:center;flex:none}
+    .checks span{font:700 18px/24px system-ui;color:#8592a8}
+    .checks .owned{color:#81dfaa}.checks .shiny{color:#ffda70}
+    .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
     #more{margin-top:6px;width:100%}
     @media(max-width:355px){nav button{font-size:12px;padding:2px}.row{font-size:13px}}
   </style>
@@ -86,15 +90,22 @@ function installPlanner(panel){
       <small class="${ready?'ok':'warn'}">${status} · ${result}</small></div>
       ${m.key==null?'':`<button data-prep="${index}" aria-label="Prep ${who(m)}" aria-pressed="${pinned}">Prep</button>`}</div>`;
   }
+  function check(label,has){
+    const status=has?'Yes':snapshot.skipped?'Unknown':'No';
+    const mark=has?'✓':snapshot.skipped?'?':'–';
+    return `<span role="img" aria-label="${label} · ${status}" class="${has?label.toLowerCase():''}">${mark}</span>`;
+  }
   function tierRow(x){
     const m=tab==='rank'?x.ready:x.best;
     const name=m?who(m):esc(qualifies(x.n).join(' / '));
     const extra=m?info(m):x.alternate?'Other Form · '+who(x.alternate):'Missing';
     const action=tab==='rank'?'Rank '+ranks[m.r+1]:tab==='shiny'?'Shiny Target':esc(x.label);
+    const checks=tab==='tiers'&&snapshot;
     const gameNames=qualifies(x.n);
     const alias=gameNames.length>1||gameNames[0]!==x.n;
-    return `<div class="row"><i>${x.tier}</i><div class="grow"><b>${name}</b><small>${extra}</small>
-      ${alias?'<small>Guide · '+esc(x.n)+'</small>':''}</div><div class="value">${action}</div></div>`;
+    return `<div class="row"><i>${x.tier}</i><div class="grow"><b>${name}</b><small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
+      ${alias?'<small>Guide · '+esc(x.n)+'</small>':''}</div>
+      ${checks?'<div class="checks">'+check('Owned',x.owned)+check('Shiny',x.shiny)+'</div>':'<div class="value">'+action+'</div>'}</div>`;
   }
   function draw(reset=true){
     if(reset){main.scrollTop=0;limit=25}
@@ -118,6 +129,10 @@ function installPlanner(panel){
       if(!snapshot)top+='<p>Guide only · Collection unavailable</p>';
     }
     if(snapshot?.skipped)top+='<p class="warn">'+snapshot.skipped+' unreadable. Check missing forms in game.</p>';
+    if(tab==='tiers'&&snapshot){
+      top+='<div class="tierHead"><span>Tier · Pokémon</span><div class="checks"><b>Owned</b><b>Shiny</b></div></div>';
+      notes='Owned includes any matching copy, including shiny. Shiny requires a matching shiny copy. '+notes;
+    }
     const empty=candy?'No Pokémon to level in this filter.':tab==='rank'?'No matching Lv 100 Pokémon to rank up.':'No missing shiny targets in this list.';
     main.innerHTML=top+(rows.slice(0,limit).map(candy?candyRow:tierRow).join('')||'<p>'+empty+'</p>')+
       (limit<rows.length?'<button id="more">Show More · '+limit+' of '+rows.length+'</button>':'')+

@@ -79,7 +79,15 @@ with sync_playwright() as pw:
         p.locator('#mega-planner [data-tab=shiny]').tap()
         assert 'Ho-Oh' not in p.locator('#mega-planner main').inner_text()
         p.locator('#mega-planner [data-tab=tiers]').tap()
+        def marks(name):
+            row=p.locator('#mega-planner .row').filter(has_text=name).first
+            return row.locator('.checks span').all_text_contents()
+        assert marks('Ho-Oh')==['✓','✓']
+        assert marks('Dialga')==['✓','–']
+        assert marks('White Kyurem')==['–','–']
+        assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
         p.locator('#filters select').select_option('6')
+        assert marks('Ho-Oh')==['✓','✓']
         assert 'Ho-Oh' in p.locator('.row').first.inner_text()
         assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
         if width==382:

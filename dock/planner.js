@@ -61,11 +61,11 @@ function compareList(group,mons){
     const best=copies[0];
     const ready=copies.find(m=>m.home&&m.l===100&&m.r<5);
     const max=copies.some(m=>m.r===5&&m.l===100&&(!ready?.s||m.s));
-    return {...entry,best,alternate,ready,max};
+    return {...entry,best,alternate,ready,max,owned:copies.length>0,shiny:copies.some(m=>m.s)};
   });
 }
 function recommendations(rows,tab){
   if(tab==='tiers')return rows;
   return rows.filter(x=>!['D','F'].includes(x.tier)&&
-    (tab==='shiny'?!x.best?.s:x.ready&&!x.max));
+    (tab==='shiny'?!x.shiny:x.ready&&!x.max));
 }

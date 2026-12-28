@@ -58,3 +58,18 @@ test('rank follows source order, excludes max rank and low tiers, allows shiny u
   assert.deepEqual(ranked([m,{...b,shiny:true}]),['Dialga']);
   assert.deepEqual(ranked([mon(99),mon(100,1,490,'c')]),[]);
 });
+test('Tier checks use all qualifying copies, with shiny also counting as owned',()=>{
+  const drive='Genesect (Douse or Chill Drive)';
+  const status=mons=>{
+    const {owned,shiny}=compareList(lists[0],read(mons).mons).find(x=>x.n===drive);
+    return [owned,shiny];
+  };
+  const regular=mon(100,5,64901,'regular');
+  const shiny={...mon(24,0,64904,'shiny'),shiny:true};
+  assert.deepEqual(status([]),[false,false]);
+  assert.deepEqual(status([regular]),[true,false]);
+  assert.deepEqual(status([shiny]),[true,true]);
+  assert.deepEqual(status([regular,shiny]),[true,true]);
+  assert.deepEqual(status([regular,{...shiny,id:64903}]),[true,false]);
+  assert.deepEqual(status([{...shiny,lent:true}]),[false,false]);
+});
