@@ -6,22 +6,11 @@ import {join,dirname} from 'node:path';
 import {paths} from './package.mjs';
 import {updater} from './updates.mjs';
 import {pathToFileURL} from 'node:url';
-const label='io.github.murillo0211.mega-remote';
+import {label,agent,register} from './repair-startup.mjs';
+export {agent};
 const home=homedir(),root=join(home,'Library','Application Support','Mega Remote');
 const plist=join(home,'Library','LaunchAgents',label+'.plist');
-const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function agent(node,script){
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>${label}</string>
-<key>ProgramArguments</key><array><string>${xml(node)}</string><string>${xml(script)}</string></array>
-<key>RunAtLoad</key><true/>
-<key>KeepAlive</key><true/>
-<key>ThrottleInterval</key><integer>30</integer>
-</dict></plist>\n`;
-}
-export const files=[...paths,...['install.mjs','start.mjs','updates.mjs','managed.mjs','package.mjs','updates.html','updates.js'].map(f=>'remote/'+f)];
+export const files=[...paths,...['repair-startup.mjs','install.mjs','start.mjs','updates.mjs','managed.mjs','package.mjs','updates.html','updates.js'].map(f=>'remote/'+f)];
 async function install(){
   if(process.platform!=='darwin'||!process.getuid()||parseInt(process.versions.node)<24)throw Error('Use Node 24 or later as your normal Mac user.');
   const domain='gui/'+process.getuid();
@@ -44,8 +33,7 @@ async function install(){
   }
   mkdirSync(dirname(plist),{recursive:true});
   writeFileSync(plist,agent(process.execPath,join(base,'remote','start.mjs')),{mode:0o600,flag:'wx'});
-  try{launch('bootstrap',domain,plist)}catch{unlinkSync(plist);throw Error('macOS did not load the login item. Check Login Items in System Settings.')}
-  console.log('Login item registered. Check your existing phone bookmark in 30 seconds. Keep Tailscale and Chrome running.');
+  await register();
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
   install().catch(e=>{console.error(e.message);process.exitCode=1});
