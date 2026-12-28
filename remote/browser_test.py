@@ -1,6 +1,6 @@
 """Synthetic test with real server routes and generated userscript. No external traffic."""
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from subprocess import Popen, PIPE
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
@@ -104,6 +104,14 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        assert 'Current' in phone.locator('#bridgeTitle').inner_text()
+        phone.locator('#bridgeTitle').tap()
+        assert 'None' in phone.locator('#metaTime').inner_text()
+        request(local,'/mega-bridge.meta.js?t=123')
+        expect(phone.locator("#metaTime")).not_to_have_text("None")
+        phone.once('dialog',lambda d:d.dismiss())
+        phone.locator('#reloadBridge').tap()
+        phone.locator('#bridgeTitle').tap()
         phone.locator('[data-tab=candy]').tap()
         phone.get_by_text('2 Rare').wait_for()
         phone.locator('[data-tab=away]').tap()
@@ -131,7 +139,7 @@ try:
         phone.get_by_text('Zekrom · Done',exact=True).wait_for()
         phone.get_by_text('405 of 500 · 72 s',exact=True).wait_for()
         assert 'Lv 98 · I' in phone.locator('#panel').inner_text()
-        phone.wait_for_function('document.querySelector(".member img")?.naturalWidth === 64')
+        expect(phone.locator('.member img')).to_have_js_property('naturalWidth',64)
         assert 'data:image' not in dumps(request(web,'/state'))
         assert phone.locator('.member').count()==12
         phone.get_by_text('Expand',exact=True).tap()
@@ -181,6 +189,10 @@ try:
         phone.locator('#install').tap()
         phone.wait_for_url('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for()
+        assert 'Compatible' in phone.locator('#bridgeTitle').inner_text()
+        phone.locator('#bridgeTitle').tap()
+        assert 'No action needed' in phone.locator('#bridgeHint').inner_text()
+        assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
         phone.goto(updates)
         phone.locator('#rollback').wait_for()
         assert phone.locator('#installed').inner_text()!=original

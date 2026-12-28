@@ -1,8 +1,22 @@
-# Mega Remote 0.3.2 · Private Preview
+# Mega Remote 0.3.3 · Private Preview
+
+## Mac Bridge Updates
+
+Use **Updates** on your iPhone to install the server release. Open **Dashboard → Mac Bridge** to check compatibility. The original 0.3.0 launcher’s separate Updates screen compares version numbers only. Its different-versions notice can appear even when all features are available.
+
+- **Compatible** means the game tab can keep running. The minimum for this release is 0.3.2. Team Candy now uses the dashboard’s current rules and team data even if the active tab uses older estimates.
+- **Current** means the active tab has reported the offered version.
+- **Update Needed** means some features need a newer version. **Newer** may appear after rollback.
+- **Waiting** means there is no recent version report.
+
+Tampermonkey on the Mac checks for script updates on its own schedule. In its Dashboard open Settings, check the script update interval and enable automatic checking for Mega Remote · Mac Bridge. Keep Chrome and the Mac service running. Existing 0.3.2 installations check the full local script URL. Starting with 0.3.3 the version check uses a separate local metadata file. Both paths support cache-busting queries. No new browser permissions are requested.
+
+The phone shows when the local server received a version-file or full-script request since startup or a server update. Other local requests can also appear. A request does not confirm installation. Reload Game on Mac when safe after Tampermonkey installs an update. Reloading does not force an extension check. If nothing changes after a full check interval, use Tampermonkey’s Check for userscript updates on the Mac and look for approval prompts. Keep browser security protections enabled.
+
 
 ## Reload and Continue
 
-With both the server and active Mac Bridge on 0.3.2, confirming **Reload Game on Mac** also requests one press of **Continue** or **Continuer** on the title screen. The request expires after 90 seconds and requires the same browser tab to present a one-use reload ID to the server. The bridge leaves New Game, conflicting saves and login prompts to the player. A normal browser reload does not request Continue.
+With both the server and active Mac Bridge on 0.3.2 or later, confirming **Reload Game on Mac** also requests one press of **Continue** or **Continuer** on the title screen. The request expires after 90 seconds and requires the same browser tab to present a one-use reload ID to the server. The bridge leaves New Game, conflicting saves and login prompts to the player. A normal browser reload does not request Continue.
 
 Open Dashboard to see the latest command result. Title Closed means the title screen disappeared after the click. It does not verify offline progress or that the game finished loading. A reload started with the old bridge may leave you on the title screen. After verifying the active version, use Reload Game on Mac again when safe.
 
@@ -17,7 +31,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.3.2. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.3.3. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -29,7 +43,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 
 ## Publishing Updates
 
-Routine releases use the public GitHub repository Murillo0211/mega-remote. A branch push alone never triggers an update. After review and approval, set the server version and bridge metadata and running version together. Run the tests below, then run `node remote/package.mjs` from the project root. Attach the generated mega-remote.json to a published GitHub Release tagged mega-remote-vX.Y.Z. If attachments are unavailable, publish the release with a separate plain text line `Mega-Remote-Source COMMIT sha256:DIGEST` using the full lowercase commit SHA and the generated JSON SHA-256. The updater reconstructs the same package from the fixed list of files at that commit and checks its digest. Use a new version for each release. Keep bridge protocol compatibility across adjacent versions. Do not commit the generated file.
+Routine releases use the public GitHub repository Murillo0211/mega-remote. A branch push alone never triggers an update. After review and approval, set the server version and bridge metadata and running version together. Keep minimumBridge at the lowest tested build supporting all required commands. Run the tests below, then run `node remote/package.mjs` from the project root. Attach the generated mega-remote.json to a published GitHub Release tagged mega-remote-vX.Y.Z. If attachments are unavailable, publish the release with a separate plain text line `Mega-Remote-Source COMMIT sha256:DIGEST` using the full lowercase commit SHA and the generated JSON SHA-256. The updater reconstructs the same package from the fixed list of files at that commit and checks its digest. Use a new version for each release. Keep bridge protocol compatibility across adjacent versions. Do not commit the generated file.
 
 The updater considers the 30 most recent public releases, skips drafts and prereleases and selects the highest eligible version. It accepts only the fixed file list and verifies the SHA-256 digest provided by GitHub before loading the package. This trusts the repository's release publishers to run code as your Mac user. A digest does not protect against a compromised publisher. Protect repository access. Only public metadata and release files are requested. No game data or GitHub credentials are sent. Update controls require the same Tailscale owner, host and origin as the dashboard.
 

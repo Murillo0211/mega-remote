@@ -8,6 +8,15 @@
 <header><h1>Mega Remote</h1><a href="/updates" target="_blank" rel="noopener">Updates</a><span id="live">Connecting</span></header>
 <div class="row"><small id="age" role="status">Waiting for Mac</small><button id="check">Check Now</button></div>
 <section><h2>On Mac</h2><div id="mac">Waiting for Chrome</div>
+<details id="bridgeInfo">
+<summary id="bridgeTitle">Mac Bridge</summary>
+<div class="row">Available Bridge <span id="offer"></span></div>
+<div class="row">Version File Requested <span id="metaTime"></span></div>
+<div class="row">Script Requested <span id="scriptTime"></span></div>
+<p id="bridgeHint"></p>
+<button data-view="reload-game" id="reloadBridge">Reload Game on Mac</button>
+<small>Requests since server start. Only the active tab confirms an update. Reload interrupts play.</small>
+</details>
 <div id="controls">
 <button data-view="mine">Mining</button><button data-view="battle">Battles</button>
 <button data-view="dex">SeaL Dex</button><button data-view="refresh">Refresh</button>

@@ -7,6 +7,22 @@ let current=null,tab='team',offline=false,posting=false,error='',busy=false;
 function node(tag,value){
   const e=document.createElement(tag);e.textContent=value;return e;
 }
+function showBridge(info,fresh){
+  const available=fresh&&info?.active;
+  const stamp=t=>t==null?'None':new Date(t).toLocaleString();
+  el('#bridgeTitle').textContent=available?'Mac Bridge '+info.active+' · '+info.state:'Mac Bridge · Waiting';
+  el('#offer').textContent=info?.offered||'—';
+  el('#metaTime').textContent=stamp(info?.metadataRequest);
+  el('#scriptTime').textContent=stamp(info?.scriptRequest);
+  const tips={
+    Current:'The game tab is running the latest bridge.',
+    Compatible:'All current features work. No action needed. Tampermonkey checks for updates separately.',
+    Newer:'The active bridge is newer than the server. Check for server updates.',
+    'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
+  };
+  el('#bridgeHint').textContent=available?tips[info.state]:'Waiting for a version from the Mac.';
+  el('#reloadBridge').dataset.lock=String(!available);
+}
 function display(force=false){
   const last=current?.last,age=current?.age,r=last?.report;
   const fresh=!offline&&last&&age<=90000;
@@ -14,6 +30,7 @@ function display(force=false){
   el('#live').dataset.up=String(!!fresh);
   el('#age').textContent=offline?'Mac unreachable · Check VPN':age==null?'Waiting for Mac Bridge':'Last report · '+(age<60000?Math.floor(age/1000)+' s':Math.floor(age/60000)+' min')+' ago';
   el('#mac').textContent=last?(views[last.view]||'Unknown View')+' · '+(states[last.state]||'Status Unknown'):'No recent report';
+  showBridge(current?.bridge,fresh);
   const job=fresh&&current.result==='Calculation Requested'&&last.calculation;
   el('#result').textContent=error||(job?job.name+' · '+job.state:current?.result)||'';
   const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,pictureRevision]:null);
@@ -36,7 +53,10 @@ function display(force=false){
   }
   main.append(node('h2',title[tab]));
   if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
-  for(const m of r[tab]){
+  // Use the current dashboard rules even when the game tab still has an older bridge.
+  const rows=tab==='candy'?candyPlan({...r,mons:r.team.map(m=>({...m,home:true}))},new Set())
+    .map(({m,kind,threshold,need})=>({...m,kind,threshold,need})):r[tab];
+  for(const m of rows){
     const row=node('div','');row.className='row';
     const left=node('div',m.n+(m.s?' ✦':''));
     const detail='Lv '+m.l+' · '+ranks[m.r];
@@ -44,7 +64,7 @@ function display(force=false){
     const step=m.kind==='rare'?m.need+' Rare':'≤ '+m.need+' Big → Lv '+m.threshold;
     row.append(left,node('span',tab==='team'?detail:tab==='away'?m.at:step));main.append(row);
   }
-  if(!r[tab].length)main.append(node('p','None listed'));
+  if(!rows.length)main.append(node('p','None listed'));
   if(tab==='candy')main.append(node('p','Team only. Big estimates exclude partial XP. Counts are per Pokémon.'));
 }
 async function check(){
@@ -87,6 +107,7 @@ el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 el('section').onclick=async e=>{
   const target=e.target.closest('[data-view]');
   const view=target?.dataset.view;if(!view||posting)return;
+  if(view==='reload-game'&&!window.confirm('Reload the Mac game and press Continue when available? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
   if(view.startsWith('apply:')&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
   if(['mine','battle'].includes(view))el('#tools').open=true;
   posting=true;error='';display();

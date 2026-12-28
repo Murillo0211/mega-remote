@@ -2,10 +2,15 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.3.2';
+export const version='0.3.3';
+// Raise this only when a release actually needs a new browser capability.
+const minimumBridge='0.3.2';
+const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
+const metadata=bridge.slice(0,bridge.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
+if(!metadata.includes('@version      '+version+'\n'))throw Error('Bridge metadata mismatch');
 import {permitted} from './permissions.mjs';
 const files=new Map([['/',['text/html',file('index.html')]],['/ui.js',['text/javascript',file('ui.js')]],['/style.css',['text/css',file('style.css')]]]);
 files.set('/planner.js',['text/javascript',source+'\n'+file('phone.js')]);
@@ -71,6 +76,13 @@ function app(handler){
 export function services({host,login,now=Date.now}){
   if(!host||!login)throw Error('Tailscale identity required');
   let images={},imageKey="",imageRevision=null;
+  let metadataRequest=null,scriptRequest=null;
+  function bridgeStatus(){
+    const active=last&&age()<=90000?last.build:null;
+    const state=!active?'Waiting':compareBuild(active,version)===0?'Current':
+      compareBuild(active,version)>0?'Newer':compareBuild(active,minimumBridge)>=0?'Compatible':'Update Needed';
+    return {active,minimum:minimumBridge,offered:version,state,metadataRequest,scriptRequest};
+  }
   let reload=null;
   let last=null,client=null,pending=null,result=null;
   let session=null,roster=null,revision=null,encoded=null;
@@ -84,7 +96,16 @@ export function services({host,login,now=Date.now}){
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
-    if(req.method==='GET'&&req.url==='/mega-bridge.user.js')return reply(200,bridge,'text/javascript');
+    // Tampermonkey can append cache-busting queries. Never accept a file path or redirect.
+    const route=req.url.split('?')[0];
+    if((req.method==='GET'||req.method==='HEAD')&&
+       (route==='/mega-bridge.user.js'||route==='/mega-bridge.meta.js')){
+      const meta=route==='/mega-bridge.meta.js';
+      if(req.method==='GET'){
+        if(meta)metadataRequest=now();else scriptRequest=now();
+      }
+      return reply(200,meta?metadata:bridge,'text/javascript');
+    }
     if(req.method!=='POST'||req.url!=='/bridge'||req.headers['x-mega-bridge']!=='1')return reply(403,'Bridge only');
     const x=await input(req);
     if(![1,2].includes(x.v)||!text(x.client))return reply(400,'Update bridge');
@@ -146,7 +167,7 @@ export function services({host,login,now=Date.now}){
       return reply(200,{revision,roster});
     }
     if(req.method==='GET'&&req.url==='/state'){
-      return reply(200,{last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
+      return reply(200,{bridge:bridgeStatus(),last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
     }
     if(req.method==='POST'&&req.url==='/view'){
       if(req.headers.origin!=='https://'+host)return reply(403,'Same origin only');

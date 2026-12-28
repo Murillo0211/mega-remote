@@ -149,3 +149,37 @@ test('only the reload handoff may ask the title screen to continue once',async t
   advance(91000);
   assert.equal((await call('/bridge',local,{...base,resume:expired.id}))[1],null);
 });
+
+test('Tampermonkey metadata and full downloads are local and never count as activation',async t=>{
+  const {call,advance}=await setup(t);
+  const report={v:2,client:'game',build:'0.3.2',report:null};
+  const status=async()=> (await call('/state'))[1].bridge;
+  await call('/bridge',local,report);
+  const initial=await status();
+  assert.equal(initial.state,'Compatible');
+  assert.equal(initial.scriptRequest,null);
+  assert.equal((await call('/mega-bridge.meta.js',auth))[0],403);
+  const [code,meta]=await call('/mega-bridge.meta.js?cache=123',local);
+  assert.equal(code,200);
+  assert(meta.endsWith('// ==/UserScript==\n'));
+  assert(!meta.includes('GM_xmlhttpRequest('));
+  assert(meta.includes('@version      '+initial.offered+'\n'));
+  assert(meta.includes('@updateURL    http://127.0.0.1:47321/mega-bridge.meta.js'));
+  assert(meta.includes('@downloadURL  http://127.0.0.1:47321/mega-bridge.user.js'));
+  assert.equal((await status()).metadataRequest,10000);
+  advance(100);
+  const [,full]=await call('/mega-bridge.user.js?_v=123',local);
+  assert(full.startsWith(meta));
+  assert(full.includes('build:"'+initial.offered+'"'));
+  assert.equal((await status()).scriptRequest,10100);
+  assert.equal((await status()).state,'Compatible');
+  assert.equal((await call('/bridge',local,report))[1],null);
+  await call('/bridge',local,{...report,build:initial.offered});
+  assert.equal((await status()).state,'Current');
+  await call('/bridge',local,{...report,build:'0.3.1'});
+  assert.equal((await status()).state,'Update Needed');
+  await call('/bridge',local,{...report,build:'0.3.10'});
+  assert.equal((await status()).state,'Newer');
+  advance(91000);
+  assert.equal((await status()).state,'Waiting');
+});
