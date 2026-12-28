@@ -152,6 +152,13 @@ function renderPanel(last){
             apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+item.title+' '+item.subtitle+' and save?\n\n'+s.team.join('\n');
             group.append(apply);
           }
+          const step=last.menu.find(m=>m.parent===item.action&&m.row===index&&/^(map|fight):/.test(m.action));
+          if(step){
+            const start=step.action.startsWith('fight:');
+            const b=control(step,start?'Start Fight':step.title);
+            if(start)b.dataset.confirm='Start '+item.title+' '+item.subtitle+' on Mac now?\n\n'+s.team.join('\n');
+            group.append(b);
+          }
           pair.append(group);
         }
         card.append(pair);

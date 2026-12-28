@@ -70,7 +70,12 @@ try:
                 if(t.dataset.try==='find')t.insertAdjacentHTML('afterend','<ol class="cc-tryfinds"><li><span class="cc-btname"><b>Dialga</b></span><span class="cc-btk"><b>+11%</b></span><button data-try="use" data-tv="0">Use</button></li></ol>')
                 if(t.dataset.try==='use')t.setAttribute('aria-pressed','true');
                 if(t.dataset.try==='rank')body.querySelector('.cc-tryfigs b').textContent='92%';
-                if(t.hasAttribute('data-bt-apply'))t.outerHTML='<span class="cc-done">Applied</span>';
+                if(t.hasAttribute('data-bt-apply')){
+                  const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+                  save.eventTeams={'zone:644':['test','private-b','private-c','private-d','private-e','private-f']};
+                  localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+                  t.outerHTML='<span class="cc-done">Applied</span>';
+                }
               };
             }
           };
@@ -232,6 +237,39 @@ try:
         phone.get_by_text('Apply',exact=True).tap()
         phone.locator('#result').get_by_text('Applied',exact=True).wait_for()
         assert mac.locator('.cc-done').count()==1
+        mac.evaluate("""()=>{
+          window.starts=0;
+          document.querySelector('#tabs').insertAdjacentHTML('beforeend','<button data-screen="map">Adventure</button>');
+          document.body.insertAdjacentHTML('beforeend','<div id="screen-map"><button class="rg open" data-rg="unova">Unova</button><button class="mp-row" data-ch="Z644">Zekrom</button><button data-lz-team="644" data-lz-tier="1"></button><button class="mp-go" data-zone="644" data-tier="2">Wrong Tier</button></div>');
+          const root=document.querySelector('#screen-map');
+          root.querySelector('[data-lz-team]').innerHTML=['Dialga','Volcarona','Darmanitan (Zen Mode)','Mega Venusaur','Bronzong','Magcargo'].map(n=>'<span class="lz-mon" title="'+n+'">Mon</span>').join('');
+          document.querySelector('[data-screen=map]').onclick=()=>root.classList.add('active');
+          root.querySelector('.rg').onclick=e=>e.target.classList.add('active');
+          root.querySelector('.mp-row').onclick=e=>e.target.classList.add('sel');
+          root.querySelector('.mp-go').onclick=()=>window.starts++;
+        }""")
+        for name in ['Open Map','Select Region','Select Opponent']:
+            phone.get_by_text(name,exact=True).tap()
+        phone.get_by_text('Check Mac Map',exact=True).wait_for()
+        assert not mac.evaluate('window.starts')
+        mac.locator('.mp-go').evaluate("b=>{b.dataset.tier='1';b.textContent='Fight'}")
+        start=phone.get_by_text('Start Fight',exact=True)
+        start.wait_for()
+        phone.once('dialog',lambda d:d.dismiss())
+        start.tap()
+        assert not mac.evaluate('window.starts')
+        mac.locator('.mp-go').evaluate('b=>b.disabled=true')
+        start.wait_for(state='detached')
+        mac.locator('.mp-go').evaluate('b=>b.disabled=false')
+        start.wait_for()
+        def confirm_fight(d):
+            assert 'Zekrom' in d.message and 'Dialga' in d.message and 'private-trainer' not in d.message
+            d.accept()
+        phone.once('dialog',confirm_fight)
+        start.tap()
+        phone.locator('#result').get_by_text('Fight Requested',exact=True).wait_for()
+        start.wait_for(state='detached')
+        assert mac.evaluate('window.starts')==1
         for w in [320,382,430]:
             phone.set_viewport_size({'width':w,'height':580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')

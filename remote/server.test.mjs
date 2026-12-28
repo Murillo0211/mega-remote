@@ -205,3 +205,23 @@ test('Mining editor requires a recent matching bay offer and copy',async t=>{
   advance(16000);
   assert.equal(await send('pick:'+token+':1'),409);
 });
+test('Fight requests require a fresh enabled offer in Battles and expire after 15 seconds',async t=>{
+  const {call,advance}=await setup(t);
+  const view='fight:12345678-1234-1234-1234-123456789abc';
+  const item={action:view,parent:'calc:elite:644:1',row:1,title:'Start Fight',disabled:false};
+  const base={client:'mac',v:2,view:'battle',report:null,menu:[item]};
+  const send=async()=> (await call('/view',post,{view}))[0];
+  for(const override of [{view:'mine'},{menu:[]},{menu:[{...item,disabled:true}]}]){
+    await call('/bridge',local,{...base,...override});
+    assert.equal(await send(),409);
+  }
+  await call('/bridge',local,base);
+  advance(16000);
+  assert.equal(await send(),409);
+  await call('/bridge',local,base);
+  assert.equal(await send(),202);
+  assert.equal(await send(),409);
+  advance(15000);
+  assert.equal((await call('/bridge',local,base))[1],null);
+  assert.equal((await call('/state'))[1].result,'Timed Out');
+});

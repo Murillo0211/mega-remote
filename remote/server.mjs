@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.4.0';
+export const version='0.4.1';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -33,7 +33,7 @@ function thumbnails(data){
 function readPanel(x){
   const menu=(x.menu||[]).slice(0,240).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
     action:i.action,title:text(i.title),subtitle:text(i.subtitle||''),selected:i.selected===true,disabled:i.disabled!==false,
-    ...(i.action.startsWith('apply:')?{parent:text(i.parent),row:num(i.row,3),borrowed:i.borrowed===true}:{}),
+    ...(/^(apply|map|fight):/.test(i.action)?{parent:text(i.parent),row:num(i.row,3),borrowed:i.borrowed===true}:{}),
     ...(i.action.startsWith('sim:')?{parent:text(i.parent),kind:text(i.kind),icon:icon(i.icon),trainingIndex:Number.isInteger(i.trainingIndex)&&i.trainingIndex>=0&&i.trainingIndex<16?i.trainingIndex:null,
       progress:text(i.progress||''),training:(i.training||[]).slice(0,16).map(t=>text(t,150)),
       stats:labels(i.stats||[]),note:text(i.note||''),running:i.running===true}:{}),
@@ -110,7 +110,7 @@ export function services({host,login,now=Date.now}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((pending.view.startsWith('apply:')||pending.view==='reload-game')?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(apply|map|fight):/.test(pending.view)||pending.view==='reload-game')?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -158,7 +158,7 @@ export function services({host,login,now=Date.now}){
     last={at:now(),mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
-      result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
+      result=x.ack.ok===true?(pending.view.startsWith('fight:')?'Fight Requested':pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
     }
     if(reload?.recipient===client&&x.entry&&!pending){
       const states=['Waiting for Title','Title Closed','Continue Pressed','Check Mac · Entry Timed Out',
@@ -199,6 +199,7 @@ export function services({host,login,now=Date.now}){
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
+      if(/^(fight|map):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
       if(/^(bay|pick):/.test(view)){
         if(age()>15000||!offeredMining(last.mining,view))return reply(409,'Mining changed');
       }else if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');

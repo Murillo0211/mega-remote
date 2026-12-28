@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.4.0
+// @version      0.4.1
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -110,7 +110,7 @@ const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
 const calculable=key=>typeof key==='string'&&/^(?:zone|elite|gym|league):[a-z0-9:_-]{1,60}$/i.test(key);
 const permitted=v=>typeof v==='string'&&(['refresh','dex','mine','battle'].includes(v)||
   /^bay:[a-f0-9-]{36}:(open|close|[1-9]|10)$/.test(v)||/^pick:[a-f0-9-]{36}:[1-9][0-9]{0,8}$/.test(v)||
-  /^apply:[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
+  /^(apply|map|fight):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
   (v.startsWith('calc:')&&calculable(v.slice(5))));
 // Only visible labels and current team summaries. Never copy raw page markup.
 const findAll=(root,q)=>Array.from(root?.querySelectorAll?.(q)||[]);
@@ -161,6 +161,7 @@ function panelData(panel,view){
     for(const b of findAll(panel,'button[data-bt-reg]'))add('region',b,b.dataset.btReg);
     for(const b of findAll(panel,'.cc-bth button[data-bt-calc]'))add('calc',b,b.dataset.btCalc);
   }
+  fightOffer(menu);
   addSimulation(view==="battle"?panel:null,menu);
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
@@ -244,6 +245,68 @@ function portrait(pic){
     portraits[key]=entry.data;portraitSize+=entry.data.length;
     return key;
   }catch{return ''}
+}
+
+// Keep the applied copy IDs in Chrome. Navigation never presses a fight button.
+let applied=null;
+function fightTeam(key){
+  try{
+    const ids=JSON.parse(localStorage.getItem('gachamon-save-v1'))?.eventTeams?.[key];
+    if(Array.isArray(ids)&&ids.length&&ids.length<=6&&new Set(ids).size===ids.length&&
+      ids.every(id=>typeof id==='string'&&id.length||Number.isSafeInteger(id)))return JSON.stringify(ids);
+  }catch{}
+  return null;
+}
+function rememberFight(parent,row,menu){
+  const match=/^calc:(?:elite:(\d+):([1-5])|zone:(\d+)|league:([a-z]+):([1-5]))$/.exec(parent);
+  const card=menu.find(m=>m.action===parent),score=card?.scores[row];
+  if(!match||!score?.team.length)return;
+  const [,elite,t,zone,league,lt]=match,id=elite||zone||league;
+  if(league&&!regions.includes(league))return;
+  const region=league||menu.find(m=>m.selected&&m.action.startsWith('region:'))?.action.slice(7);
+  const key=(league?'league:':'zone:')+id;
+  const ids=fightTeam(key);
+  if(!ids||JSON.parse(ids).length!==score.team.length)return;
+  applied={parent,row,key,ids,region,id,league,tier:t||lt||'',title:card.title,subtitle:card.subtitle,
+    team:score.team,until:Date.now()+180000,stage:null};
+}
+const oneButton=(root,selector)=> {
+  const buttons=findAll(root,selector).filter(b=>visible(b)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true');
+  return buttons.length===1?buttons[0]:null;
+};
+function fightStep(f){
+  if(findAll(document,'dialog[open],.modal.open,#evt-pick.open,[aria-modal="true"]').some(visible))return null;
+  const map=document.querySelector('#screen-map.active');
+  if(!map)return ['Open Map',oneButton(document,'#tabs [data-screen="map"]')];
+  if(f.region&&!map.querySelector('.rg.active[data-rg="'+f.region+'"]'))
+    return ['Select Region',oneButton(map,'.rg.open[data-rg="'+f.region+'"]:not([data-depart])')];
+  const row='button.mp-row[data-ch="'+(f.league?'L':'Z'+f.id)+'"]';
+  if(!map.querySelector(row+'.sel'))return ['Select Opponent',oneButton(map,row)];
+  const team=oneButton(map,f.league?'button[data-lg-team="'+f.id+'"]':'button[data-lz-team="'+f.id+'"]:not([data-lz-chroma])');
+  if(!team||!f.league&&(team.dataset.lzTier||'')!==f.tier||team.querySelector('.lz-away'))return null;
+  const names=findAll(team,'.lz-mon[title]').map(b=>b.title.trim());
+  if(names.length!==f.team.length||names.some((n,i)=>n!==f.team[i].split(' · ')[0].replace(/\s+Lv\.?\s*\d+.*$/i,'')))return null;
+  const btn=oneButton(map,f.league?'button.mp-go[data-league="'+f.id+'"]':'button.mp-go[data-zone="'+f.id+'"]');
+  if(!btn||(btn.dataset.tier||'')!==f.tier)return null;
+  return ['Start Fight',btn];
+}
+function fightOffer(menu){
+  const f=applied;
+  if(!f)return;
+  const card=menu.find(m=>m.action===f.parent);
+  const end=findAll(card?.btn.closest('.cc-bt'),'.cc-btg > .cc-bte')[f.row];
+  if(Date.now()>f.until||fightTeam(f.key)!==f.ids||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
+     JSON.stringify(card.scores[f.row]?.team)!==JSON.stringify(f.team)||!end?.querySelector('.cc-done')||
+     card.btn.closest('.cc-bt').querySelector('.cc-btc.cc-btlo,.cc-btcut,.cc-btout')){
+    applied=null;return;
+  }
+  const [title,btn]=fightStep(f)||[];
+  const stage=btn?title:'Check Mac Map';
+  if(stage!==f.stage){
+    f.stage=stage;
+    f.action=(stage==='Start Fight'?'fight:':'map:')+crypto.randomUUID();
+  }
+  menu.push({action:f.action,parent:f.parent,row:f.row,title:stage,disabled:!btn,btn});
 }
 
 let ack=null,active=false,calculation=null;
@@ -392,7 +455,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,build:"0.4.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,build:"0.4.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -452,16 +515,28 @@ function navigate(view,id){
     return summary().view===view;
   }
   if(summary().view!=='battle')return false;
-  const item=panelData(panel,'battle').menu.find(x=>x.action===view);
+  const menu=panelData(panel,'battle').menu;
+  const item=menu.find(x=>x.action===view);
   if(!item||item.disabled)return false;
+  if(view.startsWith('fight:')||view.startsWith('map:')){
+    if(!applied||!item.btn||!item.btn.isConnected||!visible(item.btn))return false;
+    if(view.startsWith('fight:'))applied=null;
+    else applied.stage=null;
+    item.btn.click();
+    return true;
+  }
   if(view.startsWith('apply:')){
+    applied=null;
     const card=item.btn.closest('.cc-bt'),end=item.btn.parentElement;
     const row=findAll(card,'.cc-btg > .cc-bte').indexOf(end);
     if(row<0)return false;
     offers.clear();
     item.btn.click();
-    const after=findAll(card,'.cc-btg > .cc-bte')[row];
-    return card.isConnected&&!!after?.querySelector('.cc-done,button[data-bt-which="back"]');
+    const live=panelData(panel,'battle').menu.find(x=>x.action===item.parent);
+    const after=findAll(live?.btn.closest('.cc-bt'),'.cc-btg > .cc-bte')[row];
+    if(!after?.querySelector('.cc-done,button[data-bt-which="back"]'))return false;
+    rememberFight(item.parent,item.row,menu);
+    return true;
   }
   if(view.startsWith('calc:'))calculation={name:item.title,action:view,before:scoreKey(item)};
   item.btn.click();

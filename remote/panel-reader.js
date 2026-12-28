@@ -47,6 +47,7 @@ function panelData(panel,view){
     for(const b of findAll(panel,'button[data-bt-reg]'))add('region',b,b.dataset.btReg);
     for(const b of findAll(panel,'.cc-bth button[data-bt-calc]'))add('calc',b,b.dataset.btCalc);
   }
+  fightOffer(menu);
   addSimulation(view==="battle"?panel:null,menu);
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
