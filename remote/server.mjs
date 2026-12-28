@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.5.3';
+export const version='0.5.4';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -184,7 +184,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=4;
+const bridgeLevel=5;
 
 export function services({host,login,now=Date.now,automation={}}){
   const auto=automatic({host,now,...automation});

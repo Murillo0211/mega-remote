@@ -452,6 +452,152 @@ try:
         assert not events.locator('[data-view^="fight:"],[data-view^="map:"]').count()
         print('PASS: Events, raid allies, ten-member boss teams, floors, damage, preview, steps and confirmed Apply')
         # End Events
+        # Event start fixture. Only the local test page has these Pokémon and buttons.
+        mac.evaluate("""()=>{
+          const body=document.querySelector('#cc-panel .cc-body');
+          const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+          window.beforeEvents=localStorage.getItem('gachamon-save-v1');
+          window.fightClicks=0;
+          window.eventFixture=mode=>{
+            const [tab,key,saved,boss,sub,home,go]={
+              candy:['candy','candy:'+day,'candy','Candy Factory','Today Water','data-raid-page="candy"','data-cr-go'],
+              bloc:['bloc','bloc:'+day,'bloc','Snorlax','Pokéblock boss · Sweet','data-raid-page="bloc"','data-bb-go'],
+              raid:['chroma','raid:hoenn:'+day,'raid:hoenn','Kyogre','Hoenn raid · 2 tries today','data-raid-page="chroma"','data-raid-go="hoenn"'],
+              mraid:['mega','mraid:73841:'+day+':3','zone:73841','Mega Rayquaza','Legendary Mega Raid of the week · Elite III','data-raid-drawer="mega"','data-mr-go="73841" data-mr-tier="3"'],
+              wb:['wb','wb:4:2','wb','Arceus','shield day 3/3 · 2 left today','data-wb-go','data-wb-atk'],
+              wbz:['wb','wbz:4','zone:493','Arceus','catchable for 1 h','data-wb-go','data-wbz-go']
+            }[mode];
+            const count=mode==='bloc'?10:6, own=mode==='raid'?2:count;
+            const names=['Dialga','Regice','Reshiram','Dragonite','Garchomp','Groudon','Lugia','Xerneas','Darmanitan (Zen Mode)','Ho-Oh'];
+            const mons=[483,378,643,149,445,383,249,716,55501,250].slice(0,count).map((id,i)=>({
+              uid:'private-fighter-'+i,id,rank:i%6,level:100,shiny:i%2===0
+            }));
+            const ranks=['','I','II','III','IV','V'];
+            const save={mons:mons.slice(0,own),adv:{},team:[mons[0].uid],eventTeams:{}};
+            save.mons.push({...mons[0],uid:'private-duplicate'});
+            localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+            const pics=mons.map((m,i)=>'<span class="cc-pic'+(i===own?' cc-btsep':'')+'" title="'+names[i]+' Lv.100'+(m.shiny?' · Shiny':'')+(m.rank?' · Rank '+ranks[m.rank]:'')+'">P</span>').join('');
+            body.innerHTML='<button data-bt-view="raid" class="cc-sel">Events</button><div class="cc-bt"><div class="cc-bth"><span class="cc-btname"><b>'+boss+'</b><small>'+sub+'</small></span>'+
+              '<button data-bt-calc="'+key+'">Calc</button></div><div class="cc-btg"><span class="cc-btk"><span class="cc-btl">Best</span><b class="cc-btp">90</b></span>'+
+              '<span class="cc-ugsp">'+pics+'</span><span class="cc-bte"><button data-bt-apply="'+key+'">Apply</button></span></div></div>';
+            body.onclick=e=>{
+              if(e.target.dataset.btApply!==key)return;
+              save.eventTeams[saved]=mons.slice(0,own).map(m=>m.uid);
+              if(mode==='wb')save.wb={pick:'4:2'};
+              localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+              e.target.outerHTML='<span class="cc-done">Applied</span>';
+            };
+            document.querySelector('#screen-raid')?.remove();
+            if(!document.querySelector('#tabs'))document.body.insertAdjacentHTML('beforeend','<div id="tabs"></div>');
+            document.querySelector('#tabs [data-screen=raid]')?.remove();
+            document.querySelector('#tabs').insertAdjacentHTML('beforeend','<button data-screen="raid">Event</button>');
+            const screen=document.createElement('div');screen.id='screen-raid';document.body.append(screen);
+            const tag=mode==='mraid'?'div':'button';
+            screen.innerHTML='<div id="raid-root"><div class="rh-home"><'+tag+' class="rh-hb wb mr tap" '+home+'>Open</'+tag+'></div></div>';
+            document.querySelector('#tabs [data-screen=raid]').onclick=()=>screen.classList.add('active');
+            screen.querySelector('.rh-hb').onclick=()=>{
+              const slots=(cls,arr=mons,button=false)=>arr.map(m=>{
+                const tag=button?'button':'span';
+                return '<'+tag+' class="'+cls+'"'+(button?' data-cr-team':'')+'><div class="sprbox"><img width="16" height="16" data-id="'+m.id+'" src="assets/pokemon/'+(m.shiny?'shiny/':'')+m.id+'.png?v=1"></div></'+tag+'>';
+              }).join('');
+              const action='<button class="mp-go" '+go+'>Start</button>';
+              const lineup=attr=>'<button class="lz-mons" '+attr+'>'+slots('lz-mon')+'</button>';
+              const markup={
+                candy:'<div class="cr-slots">'+slots('cr-slot',mons,true)+'</div><div class="cr-act">'+action+'</div>',
+                bloc:'<div class="bb-boss"><img src="assets/pokemon/art/143.gif"></div><div class="bb-tiles">'+slots('bb-tile')+'</div><div class="bb-res">'+action+'</div>',
+                raid:'<div class="rc-det" data-rc="hoenn"><div class="ttl"><h3>Kyogre</h3></div><div class="rc-team">'+
+                  '<button class="rc-grp" data-raid-edit="hoenn">'+slots('rc-mon',mons.slice(0,2))+'</button>'+
+                  '<button class="rc-grp" data-raid-lend="hoenn">'+slots('rc-mon',mons.slice(2))+'</button></div><div class="mp-act">'+action+'</div></div>',
+                mraid:lineup('data-mr-team="73841" data-mr-tier="3"')+'<div class="mp-act">'+action+'</div>',
+                wb:'<div class="wb-res"><div class="wb-atkteam">'+lineup('data-wb-pick')+'</div><div class="wb-atk"><div class="pips"><i class="on"></i><i class="on"></i></div></div>'+action+'</div>',
+                wbz:'<div class="wb-capv">'+lineup('data-wbz-team')+'<div class="mp-act">'+action+'</div></div>'
+              }[mode];
+              screen.querySelector('#raid-root').insertAdjacentHTML('beforeend','<div class="rh-pn" data-pn="'+tab+'"><div role="dialog" aria-modal="true" class="rh-pane"><div id="'+tab+'-root" class="rh-pn-box">'+markup+'</div></div></div>');
+              screen.querySelector('.mp-go').onclick=()=>window.fightClicks++;
+            };
+          };
+        }""")
+        panel=phone.locator('#panel')
+        start=panel.get_by_text('Start Fight',exact=True)
+        for index,(mode,nav) in enumerate([('candy','Open Candy Factory'),('bloc','Open Pokéblock Boss'),
+                ('raid','Open Shiny Raids'),('mraid','Open Mega Raid'),('wb','Open World Boss'),('wbz','Open World Boss')]):
+            mac.evaluate('mode=>eventFixture(mode)',mode)
+            expect(panel.locator('.event')).to_have_count(1)
+            panel.locator('[data-view^="calc:'+mode+':"]').wait_for()
+            assert not start.count()
+            phone.once('dialog',lambda d:d.accept())
+            panel.get_by_text('Apply',exact=True).tap()
+            panel.locator('button[data-view^="map:"]').filter(has_text='Open Events on Mac').tap()
+            expect(panel.get_by_text(nav,exact=True)).to_be_enabled()
+            if mode=='bloc':
+                mac.evaluate("""()=>{
+                  const root=document.querySelector('#raid-root');
+                  root.insertAdjacentHTML('beforeend','<div class="rh-pn" data-pn="chroma"><div role="dialog" class="rh-pane"><div class="rh-pn-box" id="chroma-root"><button class="rh-pn-x" data-raid-close>Close</button></div></div></div>');
+                  root.querySelector('[data-raid-close]').onclick=()=>root.querySelector('.rh-pn').remove()
+                }""")
+                panel.get_by_text('Back to Events',exact=True).tap()
+            panel.get_by_text(nav,exact=True).tap()
+            expect(start).to_be_enabled()
+            assert mac.evaluate('window.fightClicks')==index
+            # Every mismatch must remove the offer before a tap is delivered.
+            guards={
+              'candy':("p.insertAdjacentHTML('beforeend','<button data-cr-stop>Stop</button>')","p.querySelector('[data-cr-stop]').remove()"),
+              'bloc':("p.querySelector('.bb-boss img').src='assets/pokemon/483.png'","p.querySelector('.bb-boss img').src='assets/pokemon/art/143.gif'"),
+              'raid':("p.querySelector('.mp-go').dataset.raidGo='kanto'","p.querySelector('.mp-go').dataset.raidGo='hoenn'"),
+              'mraid':("p.querySelector('.mp-go').dataset.mrTier='2'","p.querySelector('.mp-go').dataset.mrTier='3'"),
+              'wb':("p.querySelector('.pips i').className=''","p.querySelector('.pips i').className='on'"),
+              'wbz':("p.querySelector('.mp-go').disabled=true","p.querySelector('.mp-go').disabled=false")
+            }
+            native=mac.locator('.rh-pn-box')
+            stale=start.get_attribute('data-view')
+            native.evaluate('p=>{'+guards[mode][0]+'}')
+            expect(start).to_have_count(0)
+            native.evaluate('p=>{'+guards[mode][1]+'}')
+            expect(start).to_be_enabled()
+            assert stale!=start.get_attribute('data-view')
+            assert request(web,'/view','POST',dumps({'view':stale}))['status']==409
+            if mode=='candy':
+                mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='good'")
+                expect(panel.get_by_text('Pause SeaL First',exact=True)).to_be_disabled()
+                mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='off'")
+                expect(start).to_be_enabled()
+                for mismatch,restore in [
+                    ("p.insertAdjacentHTML('beforeend','<div role=dialog>Conflict</div>')","p.querySelector('[role=dialog]').remove()"),
+                    ("p.querySelector('.sprbox img').src='assets/pokemon/483.png'","p.querySelector('.sprbox img').src='assets/pokemon/shiny/483.png'"),
+                    ("p.querySelector('.mp-go').after(p.querySelector('.mp-go').cloneNode(true))","p.querySelector('.mp-go:last-child').remove()")]:
+                    native.evaluate('p=>{'+mismatch+'}')
+                    expect(start).to_have_count(0)
+                    native.evaluate('p=>{'+restore+'}')
+                    expect(start).to_be_enabled()
+                phone.once('dialog',lambda d:d.dismiss())
+                start.tap()
+                assert mac.evaluate('window.fightClicks')==0
+            assert 'private-fighter-' not in request(web,'/state')['body']
+            def confirm_start(d):
+                assert 'Dialga' in d.message and 'event attempt' in d.message
+                if mode=='raid':assert 'Allies' in d.message and 'Kyogre' in d.message
+                if mode=='bloc':assert 'Ho-Oh' in d.message
+                d.accept()
+            phone.once('dialog',confirm_start)
+            start.tap()
+            expect(phone.locator('#result')).to_have_text('Fight Requested')
+            expect(start).to_have_count(0)
+            assert mac.evaluate('window.fightClicks')==index+1
+        # A different copy with the very same name and attributes invalidates Apply.
+        mac.evaluate("()=>eventFixture('candy')")
+        panel.locator('[data-view^="calc:candy:"]').wait_for()
+        phone.once('dialog',lambda d:d.accept())
+        panel.get_by_text('Apply',exact=True).tap()
+        expect(panel.locator('button[data-view^="map:"]')).to_have_count(1)
+        mac.evaluate("""()=>{
+          const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));s.eventTeams.candy[0]='private-duplicate';
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(s))
+        }""")
+        expect(panel.locator('button[data-view^="map:"]')).to_have_count(0)
+        assert mac.evaluate('window.fightClicks')==6
+        mac.evaluate("()=>localStorage.setItem('gachamon-save-v1',window.beforeEvents)")
+        print('PASS: six event starts, explicit confirmation, matching teams, stages, attempts and duplicate copies')
+        # End event start fixture
         mac.evaluate("""()=>{
           const panel=document.querySelector('#cc-panel'),nav=panel.querySelector('.cc-tabs');
           const hunt=document.createElement('button');

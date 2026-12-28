@@ -127,9 +127,17 @@ function drawQueue(area,q){
     area.append(row);
   }
 }
+const eventTitles={raid:'Shiny Raid',mraid:'Mega Raid',bloc:'Pokéblock Boss',candy:'Candy Factory',
+  tower:'Battle Tower',wb:'World Boss',wbz:'World Boss · Capture'};
+function teamSummary(item,score){
+  return score.team.map((raw,i)=>{
+    const m=member(raw,score.icons?.[i]);
+    const role=item.event==='raid'?(i===score.own?'Allies\n':i===0?'Yours\n':''):'';
+    return role+m.name+(m.shiny?' ✦':'')+' · '+m.detail;
+  }).join('\n');
+}
 function eventHeading(card,head,item,menu,control){
-  const caption={raid:'Shiny Raid',mraid:'Mega Raid',bloc:'Pokéblock Boss',candy:'Candy Factory',
-    tower:'Battle Tower',wb:'World Boss',wbz:'World Boss · Capture'}[item.event];
+  const caption=eventTitles[item.event];
   const preview=item.preview?' · Preview':'';
   if(item.title!==caption)card.append(node('h2',caption+preview));
   card.append(head);
@@ -178,7 +186,7 @@ function renderPanel(last){
     }
     const fights=last.menu.filter(i=>i.action.startsWith('calc:')||i.kind==='eventStatus');
     const nav=last.menu.find(i=>i.action.startsWith('event:'));
-    if(nav){
+    if(nav&&!last.menu.some(i=>/^(map|fight):/.test(i.action))){
       const bar=node('div','');bar.className='options';bar.append(control(nav,nav.title));area.append(bar);
     }
     for(const item of fights){
@@ -238,19 +246,19 @@ function renderPanel(last){
             if(offer.borrowed){
               const tag=node('small','Borrowed');tag.className='borrowed';group.append(tag);
             }
-            const members=s.team.map((raw,i)=>{
-              const m=member(raw,s.icons?.[i]);
-              const role=item.event==='raid'?(i===s.own?'Allies\n':i===0?'Yours\n':''):'';
-              return role+m.name+(m.shiny?' ✦':'')+' · '+m.detail;
-            });
-            apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+title+' '+item.subtitle+' and save?\n\n'+members.join('\n');
+            apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+title+' '+item.subtitle+' and save?\n\n'+teamSummary(item,s);
             group.append(apply);
           }
           const step=last.menu.find(m=>m.parent===item.action&&m.row===index&&/^(map|fight):/.test(m.action));
           if(step){
             const start=step.action.startsWith('fight:');
             const b=control(step,start?'Start Fight':step.title);
-            if(start)b.dataset.confirm='Start '+item.title+' '+item.subtitle+' on Mac now?\n\n'+s.team.join('\n');
+            if(start){
+              const event=eventTitles[item.event];
+              const target=event&&event!==title?event+' · '+title:title;
+              const cost=event?'\nThis may use an event attempt.':'';
+              b.dataset.confirm='Start '+target+' on Mac now?\n'+item.subtitle+cost+'\n\n'+teamSummary(item,s);
+            }
             group.append(b);
           }
           pair.append(group);

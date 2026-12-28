@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.3
+// @version      0.5.4
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -425,7 +425,7 @@ let applied=null;
 function fightTeam(key){
   try{
     const ids=JSON.parse(localStorage.getItem('gachamon-save-v1'))?.eventTeams?.[key];
-    if(Array.isArray(ids)&&ids.length&&ids.length<=6&&new Set(ids).size===ids.length&&
+    if(Array.isArray(ids)&&ids.length&&ids.length<=(key==='bloc'?10:6)&&new Set(ids).size===ids.length&&
       ids.every(id=>typeof id==='string'&&id.length||Number.isSafeInteger(id)))return JSON.stringify(ids);
   }catch{}
   return null;
@@ -433,7 +433,20 @@ function fightTeam(key){
 function rememberFight(parent,row,menu){
   const match=/^calc:(?:elite:(\d+):([1-5])|zone:(\d+)|league:([a-z]+):([1-5]))$/.exec(parent);
   const card=menu.find(m=>m.action===parent),score=card?.scores[row];
-  if(!match||!score?.team.length)return;
+  if(!score?.team.length)return;
+  const event=eventKind(parent.slice(5));
+  if(event){
+    const [,,id,date,step]=parent.split(':');
+    const key={raid:'raid:'+id,bloc:'bloc',candy:'candy',mraid:'zone:'+id,wb:'wb',wbz:'zone:493'}[event];
+    if(!key||parent.endsWith(':ahead'))return;
+    const ids=fightTeam(key);
+    if(!ids)return;
+    const f={parent,row,key,ids,event,id,date,tier:step==='c2'?'6':step,own:score.own,
+      title:card.title,subtitle:card.subtitle,team:score.team,until:Date.now()+180000,stage:null};
+    if(eventTeamMatches(f))applied=f;
+    return;
+  }
+  if(!match)return;
   const [,elite,t,zone,league,lt]=match,id=elite||zone||league;
   if(league&&!regions.includes(league))return;
   const region=league||menu.find(m=>m.selected&&m.action.startsWith('region:'))?.action.slice(7);
@@ -447,6 +460,114 @@ const oneButton=(root,selector)=> {
   const buttons=findAll(root,selector).filter(b=>visible(b)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true');
   return buttons.length===1?buttons[0]:null;
 };
+// The Applied mark belongs to SeaL. Check the saved copies independently on
+// the Mac, including their order and form, before offering a game control.
+function eventTeamMatches(f){
+  try{
+    const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+    const ids=save.eventTeams[f.key];
+    if(JSON.stringify(ids)!==f.ids||!save.adv||save.adv.zone||save.adv.event||save.adv.raid||
+       save.adv.league||save.adv.tower||save.adv.battle||save.candy?.run||save.candyRun?.run)return false;
+    const day={raid:f.date,bloc:f.id,candy:f.id}[f.event];
+    if(day&&day!==parisDate.format(new Date()))return false;
+    if(f.event==='wb'&&save.wb?.pick!==f.id+':'+f.date)return false;
+    const own=f.event==='raid'?f.own:f.team.length;
+    if(!own||ids.length<own||ids.length>f.team.length)return false;
+    const roster=new Map(collection(save).mons.map(m=>[m.key,m]));
+    return ids.every((id,i)=>{
+      const m=roster.get(id);
+      if(i>=own)return !m; // Borrowed copies are verified against the ally portraits below.
+      if(!m?.home)return false;
+      const label=[m.n+' Lv.'+m.l,m.s&&'Shiny',m.r&&'Rank '+ranks[m.r]].filter(Boolean).join(' · ');
+      return label===f.team[i];
+    });
+  }catch{return false}
+}
+// Each step permits one visible control. A second dialog, a different event,
+// or a second button with the same role makes the current step unavailable.
+function eventButton(root,selector,attrs){
+  const buttons=findAll(root,selector);
+  if(buttons.length!==1)return null;
+  const b=buttons[0];
+  return visible(b)&&!b.matches('.locked,:disabled,[aria-disabled="true"]')&&
+    Object.keys(b.dataset).every(k=>attrs.includes(k))?b:null;
+}
+function eventPortraits(root,selector,team){
+  const slots=findAll(root,selector);
+  return slots.length===team.length&&slots.every((slot,i)=>{
+    const imgs=findAll(slot,'.sprbox img[data-id]');
+    if(imgs.length!==1||!visible(slot))return false;
+    const src=/^(?:\.\/)?assets\/pokemon\/(shiny\/)?(\d+)\.png(?:\?.*)?$/.exec(imgs[0].getAttribute('src')||'');
+    const name=team[i].split(' Lv.')[0];
+    return src&&src[2]===imgs[0].dataset.id&&NAMES.get(src[2])===name&&
+      !!src[1]===team[i].split(' · ').includes('Shiny');
+  });
+}
+function eventStart(f,page){
+  if(f.event==='raid'){
+    const rows=findAll(page,'.rc-det[data-rc="'+f.id+'"]');
+    const row=rows[0];
+    if(rows.length!==1||row.matches('.done,.run')||label(row.querySelector('.ttl h3'))!==f.title)return null;
+    const mine=eventButton(row,'button.rc-grp[data-raid-edit="'+f.id+'"]',['raidEdit']);
+    const slots='.rc-mon:not(.free)';
+    if(!mine||!eventPortraits(mine,slots,f.team.slice(0,f.own))||
+       !eventPortraits(row,'.rc-team .rc-grp[data-raid-lend="'+f.id+'"] '+slots,f.team.slice(f.own))||
+       findAll(row,'.rc-team .lent '+slots).length!==JSON.parse(f.ids).length-f.own)return null;
+    return eventButton(row,'.mp-act button.mp-go[data-raid-go="'+f.id+'"]',['raidGo']);
+  }
+  if(f.event==='bloc'){
+    const src=page.querySelector('.bb-boss img')?.getAttribute('src')||'';
+    const boss=/^assets\/pokemon\/(?:(?:art|anim)\/)?(?:still\/)?(\d+)\.(?:gif|png)(?:\?.*)?$/.exec(src);
+    if(!boss||NAMES.get(boss[1])!==f.title||!eventPortraits(page,'.bb-tiles .bb-tile:not(.free)',f.team))return null;
+    return eventButton(page,'.bb-res button.mp-go[data-bb-go]',['bbGo']);
+  }
+  if(f.event==='candy'){
+    // Resume shares data-cr-go. It also has a Stop button and no editable team.
+    if(page.querySelector('[data-cr-stop],[data-cr-follow],.cr-start .on:not([data-cr-from="1"])')||
+       !eventPortraits(page,'.cr-slots button.cr-slot[data-cr-team]:not(.free)',f.team))return null;
+    return eventButton(page,'.cr-act button.mp-go[data-cr-go]',['crGo']);
+  }
+  if(f.event==='mraid'){
+    const tier='[data-mr-tier="'+f.tier+'"]';
+    const team=eventButton(page,'button.lz-mons[data-mr-team="'+f.id+'"]'+tier,['mrTeam','mrTier']);
+    if(!team||!eventPortraits(team,'.lz-mon:not(.free)',f.team))return null;
+    return eventButton(page,'.mp-act button.mp-go[data-mr-go="'+f.id+'"]'+tier,['mrGo','mrTier']);
+  }
+  if(f.event==='wb'||f.event==='wbz'){
+    const capture=f.event==='wbz';
+    const team=capture?eventButton(page,'.wb-capv button.lz-mons[data-wbz-team]',['wbzTeam']):
+      eventButton(page,'.wb-atkteam button.lz-mons[data-wb-pick]',['wbPick']);
+    if(!team||!eventPortraits(team,'.lz-mon:not(.free)',f.team))return null;
+    if(capture)return eventButton(page,'.wb-capv .mp-act button.mp-go[data-wbz-go]',['wbzGo']);
+    const left=Number(/\b(\d+) left today\b/.exec(f.subtitle)?.[1]);
+    if(!left||findAll(page,'.wb-res .wb-atk .pips .on').length!==left)return null;
+    return eventButton(page,'.wb-res button.mp-go[data-wb-atk]',['wbAtk']);
+  }
+  return null;
+}
+function eventStep(f){
+  const tab={raid:'chroma',bloc:'bloc',candy:'candy',mraid:'mega',wb:'wb',wbz:'wb'}[f.event];
+  const root=document.querySelector('#screen-raid.active #raid-root');
+  const panel=root?.querySelector(':scope > .rh-pn');
+  const dialog=panel?.querySelector('.rh-pane[role="dialog"]');
+  if(document.body.classList.contains('titled')||
+     findAll(document,'dialog[open],.modal.open,.cl-modal,.cl-wiped,#evt-pick.open,[role="dialog"],[aria-modal="true"],input[type="password"]').some(el=>el!==dialog&&visible(el)))return null;
+  if(!['off','paused'].includes(document.querySelector('#cc-panel .cc-statebar')?.dataset.state))return ['Pause SeaL First',null];
+  if(!root)return ['Open Events on Mac',eventButton(document,'#tabs button[data-screen="raid"]',['screen'])];
+  if(!panel){
+    const home=root.querySelector('.rh-home');
+    if(tab==='mega')return ['Open Mega Raid',eventButton(home,'.rh-hb.mr.tap:not(.next)[data-raid-drawer="mega"]',['raidDrawer'])];
+    if(tab==='wb')return ['Open World Boss',eventButton(home,'button.rh-hb.wb[data-wb-go]',['wbGo'])];
+    const title={chroma:'Open Shiny Raids',candy:'Open Candy Factory',bloc:'Open Pokéblock Boss'}[tab];
+    return [title,eventButton(home,'button.rh-hb[data-raid-page="'+tab+'"]',['raidPage','glintFade'])];
+  }
+  const current=panel.dataset.pn;
+  if(!['chroma','bloc','candy','mega','wb'].includes(current))return null;
+  const page=dialog?.querySelector('.rh-pn-box#'+current+'-root');
+  if(!page||!visible(page))return null;
+  if(current!==tab)return ['Back to Events',eventButton(page,'button.rh-pn-x[data-raid-close]',['raidClose'])];
+  return ['Start Fight',eventStart(f,page)];
+}
 function fightStep(f){
   if(findAll(document,'dialog[open],.modal.open,#evt-pick.open,[aria-modal="true"]').some(visible))return null;
   const map=document.querySelector('#screen-map.active');
@@ -468,13 +589,13 @@ function fightOffer(menu){
   if(!f)return;
   const card=menu.find(m=>m.action===f.parent);
   const end=findAll(card?.btn.closest('.cc-bt'),'.cc-btg > .cc-bte')[f.row];
-  if(Date.now()>f.until||fightTeam(f.key)!==f.ids||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
+  if(Date.now()>f.until||(f.event?!eventTeamMatches(f):fightTeam(f.key)!==f.ids)||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
      JSON.stringify(card.scores[f.row]?.team)!==JSON.stringify(f.team)||!end?.querySelector('.cc-done')||
      card.btn.closest('.cc-bt').querySelector('.cc-btc.cc-btlo,.cc-btcut,.cc-btout')){
     applied=null;return;
   }
-  const [title,btn]=fightStep(f)||[];
-  const stage=btn?title:'Check Mac Map';
+  const [title,btn]=(f.event?eventStep(f):fightStep(f))||[];
+  const stage=btn||title==='Pause SeaL First'?title:f.event?'Check Mac Event':'Check Mac Map';
   if(stage!==f.stage){
     f.stage=stage;
     f.action=(stage==='Start Fight'?'fight:':'map:')+crypto.randomUUID();
@@ -647,7 +768,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:4,guard:reloadGuard(),build:"0.5.3",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:5,guard:reloadGuard(),build:"0.5.4",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>

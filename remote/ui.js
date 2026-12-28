@@ -101,7 +101,11 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level===3?'Events needs Bridge 0.5.3. Waiting for Tampermonkey.':info?.level<info?.required?'Hunt Queue needs Bridge 0.5.2. Waiting for Tampermonkey.':'No action needed.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
+      info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===4?'Starting event fights needs Bridge 0.5.4. Waiting for Tampermonkey.':
+      info?.level===3?'Events needs Bridge 0.5.3. Waiting for Tampermonkey.':
+      info?.level<info?.required?'Hunt Queue needs Bridge 0.5.2. Waiting for Tampermonkey.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };

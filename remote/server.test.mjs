@@ -92,7 +92,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,4);
+  assert.equal(state.bridge.required,5);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -279,7 +279,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
     assert.equal(opts.redirect,'error');
     assert.deepEqual(opts.headers,{Origin:'https://'+host,'X-Mega-Update':'1'});
     calls.push(url);
-    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.4',available:'0.5.4'})};
+    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.5',available:'0.5.5'})};
   };
   const a=automatic({host,now:()=>time,request,path:null});
   a.activate();
@@ -287,7 +287,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
   a.configure(prefs);
   await a.tick(()=>false);assert.equal(calls.length,0);
   await a.tick(()=>ready);
-  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.4']);
+  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.5']);
   time+=599999;await a.tick(()=>ready);assert.equal(calls.length,2);
   time++;
   const checking=a.tick(()=>ready);ready=false;await checking;

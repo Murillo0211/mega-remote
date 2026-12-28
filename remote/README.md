@@ -1,18 +1,32 @@
-# Mega Remote 0.5.3 · Development Preview
+# Mega Remote 0.5.4 · Development Preview
+
+## Start an Event Fight
+
+The [0.5.3 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.3) added event calculations and team setup. The updater and both published bridge files were verified against the release commit. Starting individual event fights is new in the 0.5.4 preview.
+
+1. In **Battles → Events**, calculate the fight. If SeaL offers **Apply** on the Best team, confirm the team change. This saves the team without starting the fight.
+2. Keep SeaL Off or Paused. Follow the buttons under the applied team. **Open Events on Mac** opens the game's Event tab. **Back to Events** closes another recognized event panel. Open the named event.
+3. Check the opponent and team before confirming **Start Fight**. This can spend an attempt. **Fight Requested** means Chrome pressed the game's button once. Check the game for the result. The remote never retries a fight.
+
+Supported paths are Shiny Raids, weekly Mega Raids at the game's current stage, Pokéblock Boss, a new Candy Factory run from floor 1, World Boss attacks and World Boss capture. Battle Tower remains a simulation. A preview, a resumed run, an already active fight or a team without a fresh Remote Apply cannot start this way.
+
+The offer lasts up to three minutes and requires the same SeaL result and saved team. Pokémon copy IDs stay on the Mac. **Check Mac Event** means the bridge could not verify the expected event, lineup or controls. A changed team or expired result requires a fresh Apply if SeaL offers one. Pending requests expire after 15 seconds. The Mac rechecks the controls before each tap.
+
+Verification uses synthetic Pokémon and game controls in Chromium. Real Mac and iPhone testing is pending. Check the game's current rules before using any controls.
 
 ## Battles → Events
 
-The dashboard and Mac Bridge both need 0.5.3 for Events. Bridge 0.5.2 can still run Hunt while Tampermonkey checks for updates. Moving Rayquaza above Zekrom in the Hunt queue was verified on iPhone with 0.5.2.
+The dashboard and Mac Bridge both need at least 0.5.3 for Events. Bridge 0.5.2 can still run Hunt while Tampermonkey checks for updates. Moving Rayquaza above Zekrom in the Hunt queue was verified on iPhone with 0.5.2.
 
 - Choose **Battles → Events** in the SeaL panel. **Open Events on Mac** opens the game's Event tab when its button is available. **Open Shiny Raids** opens the raid list when the game offers it. If SeaL still shows a loading message, check the game on Mac. Draws and rerolls are excluded.
 - Tap **Calc** for one fight. The Mac runs SeaL’s simulation. Results are estimates. Shiny Raid tries count attempts made. **Yours** and **Allies** separate the team. The Pokéblock Boss comparison fits up to ten Pokémon on each side.
 - Candy Factory and Battle Tower show average floors. World Boss shows damage per attack and a separate chance during the capture phase. Weekly Mega Raid buttons select the capture, Elite or shiny stage for simulation. A check marks a completed stage. **Preview** identifies an upcoming raid.
-- **Custom Simulation** follows SeaL’s controls for weekly Mega Raids and World Boss capture when available. **Apply** asks before changing the live team on Mac. Upcoming previews, stale results and ambiguous raid teams have no Apply control. Events do not offer **Start Fight** or move bans.
+- **Custom Simulation** follows SeaL’s controls for weekly Mega Raids and World Boss capture when available. **Apply** asks before changing the live team on Mac. Upcoming previews, stale results and ambiguous raid teams have no Apply control. Event move bans are excluded.
 - Development checks used synthetic teams, SeaL 6.16.10 card rendering and Chromium at 320, 382 and 430 px. Live event availability, game navigation, team changes, Safari and the 0.5.3 automatic update still need device verification.
 
 ## Automatic Updates
 
-Once released, install 0.5.3 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
+Once released, install 0.5.4 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
 
 - **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
 - **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available through **Updates & Rollback**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
@@ -55,7 +69,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.3. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.4. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -91,7 +105,7 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 - **Hunt** opens SeaL’s Hunt tab and displays up to 200 pending targets in priority order. Use the arrows while Off or Paused to move one position on the Mac. SeaL may skip unavailable targets. The state and order come from the next report. Commands expire after 15 seconds or when the list or mode changes.
 - **Play Hunt Queue** requests a single press of SeaL’s existing power control after confirmation. It starts automated gameplay, which the game treats as cheating and can lead to a save reset or permanent ban. The Remote leaves SeaL’s own warning untouched. Play is unavailable when that warning is displayed. **Pause Hunt Queue** uses SeaL’s global pause. Resuming can restart other paused SeaL tasks too. Remote never starts or resumes a queue on its own.
 - **+ Hunt** requires Bridge 0.5.1 and SeaL Auto off. On Elite ✦ catch cards, confirm the Pokémon to add it to the Mac Hunt queue. **Hunt Requested** means the button was pressed. **In Hunt** confirms SeaL reports queue membership and prevents toggling the Pokémon back out. The remote never enables Auto or starts a hunt. Turning Auto on separately can cause repeated battles and risks a game account reset or ban.
-- **Start Fight** requires Mac Bridge 0.4.1. After a confirmed Best team Apply, use **Open Map**, **Select Region** and **Select Opponent** as needed. The button changes to **Start Fight** once the game shows the matching opponent, tier, team and enabled fight control. Verify the confirmation before starting. **Fight Requested** means the game button was pressed. It does not verify that the game accepted the fight. Check the game rules before using remote controls.
+- **Start Fight** on the map requires Mac Bridge 0.4.1 or later. For Events, see **Start an Event Fight** above. After a confirmed Best team Apply, use **Open Map**, **Select Region** and **Select Opponent** as needed. The button changes to **Start Fight** once the game shows the matching opponent, tier, team and enabled fight control. Verify the confirmation before starting. **Fight Requested** means the game button was pressed. It does not verify that the game accepted the fight. Check the game rules before using remote controls.
 - Available for standard Legendary Zones, Elite I–V and Elite League I–V. The offer expires in three minutes or on a changed team or closed panel. **Check Mac Map** means the game controls or team could not be verified. Gyms, special tiers and other modes are excluded. There are no retries or automatic battles.
 - **Custom Simulation** opens SeaL’s trial editor where available for Events, Elite and Leagues. Select a slot, swap Pokémon using the paged picker or try rank, Lv 100, shiny and taste changes. SeaL recalculates the trial. Find What to Train searches for upgrades. Stock Only changes the SeaL preference on the Mac. Clear Trial empties only the simulated team. Apply targets the original Best row only. Trial edits do not change the live team.
 - **Mining** opens SeaL. Choose **Set Up Teams** or **Mining Teams**. Select the area shown in the bay. **Suggest Team** fills empty slots using Tracker’s historical solo references, Lv and rank. **Drop** changes the phone draft. **+ Team** starts a separate draft, reserving each copy once. Drafts clear on reload. Battle Draft is separate.
