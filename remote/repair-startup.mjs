@@ -19,6 +19,7 @@ export function agent(node,script){
 <key>ProgramArguments</key><array><string>${xml(node)}</string><string>${xml(script)}</string></array>
 <key>WorkingDirectory</key><string>${xml(dirname(script))}</string>
 <key>EnvironmentVariables</key><dict>
+<key>TAILSCALE_BE_CLI</key><string>1</string>
 <key>PATH</key><string>${xml(path)}</string>
 <key>HOME</key><string>${xml(home)}</string>
 </dict>
@@ -71,13 +72,19 @@ async function repair(){
   const script=join(root,'host','remote','start.mjs');
   if(!existsSync(script)||!existsSync(plist))throw Error('Existing Mega Remote login item or server missing. No changes made.');
   const old=JSON.parse(run('/usr/bin/plutil',['-convert','json','-o','-',plist]));
-  if(old.Label!==label||old.ProgramArguments?.[1]!==script)throw Error('Unexpected login item. No changes made.');
+  const loginScript=join(dirname(script),'start-login.mjs');
+  if(old.Label!==label||![script,loginScript].includes(old.ProgramArguments?.[1]))throw Error('Unexpected login item. No changes made.');
   if(status())throw Error('Login item already loaded. No changes made.');
   if(await check('47321/mega-bridge.user.js',200,'Murillo0211.mega-remote'))throw Error('Stop the manual server with Control-C first.');
   const backup=join(root,'original-login.plist');
   if(!existsSync(backup))copyFileSync(plist,backup,constants.COPYFILE_EXCL);
   const temp=join(root,'login-'+process.pid+'.plist');
-  writeFileSync(temp,agent(process.execPath,script),{mode:0o600,flag:'wx'});
+  // Preserve the original manual launcher for recovery.
+  const source=readFileSync(new URL('./start.mjs',import.meta.url),'utf8');
+  const trial=loginScript+'.'+process.pid;
+  writeFileSync(trial,source,{mode:0o600,flag:'wx'});
+  renameSync(trial,loginScript);
+  writeFileSync(temp,agent(process.execPath,loginScript),{mode:0o600,flag:'wx'});
   run('/usr/bin/plutil',['-lint',temp]);
   renameSync(temp,plist);
   try{await register()}catch(e){
