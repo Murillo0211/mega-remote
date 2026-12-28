@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Tracker
 // @description  Reads your own Pokemon list (name, shiny, level, rank, place), the Auto switch setting and two candy counts from this phone's saved game, notes who went to the Underground today and the floor a finished run reached, and draws borders and arrows on portraits for the plan you picked. It never plays. Nothing leaves the phone.
-// @version      1.3.0
+// @version      1.3.1
 // @updateURL    https://murillo0211.github.io/mega-remote/tracker/mega-tracker.user.js
 // @downloadURL  https://murillo0211.github.io/mega-remote/tracker/mega-tracker.user.js
 // @match        https://pokecatch-online.app/*
@@ -11,6 +11,8 @@
 // @noframes
 // @grant        GM.setValue
 // @grant        GM.getValue
+// @grant        GM_setValue
+// @grant        GM_getValue
 // ==/UserScript==
 
 // What this script never does: press anything, write to the game's save, send anything over the
@@ -18,6 +20,28 @@
 // The only thing it adds to the game page is drawing: borders and arrows that taps go straight through.
 (async () => {
   'use strict';
+  if (window.top !== window.self) return;
+  const trackerPage = location.hostname === 'murillo0211.github.io' && location.pathname.startsWith('/mega-remote/tracker/');
+  if (!trackerPage && location.hostname !== 'pokecatch-online.app') return;
+  if (document.readyState === 'loading') {
+    await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  }
+  // Some iOS managers only expose the original Tampermonkey functions.
+  // Keep reads and writes on one backend, even when both APIs are present.
+  const modern = typeof GM !== 'undefined' && typeof GM?.getValue === 'function' && typeof GM?.setValue === 'function';
+  const legacy = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
+  if (!modern && !legacy) {
+    if (trackerPage) {
+      const warning = document.createElement('div');
+      warning.className = 'card need';
+      warning.textContent = 'Script Storage Unavailable · Check Userscript Permissions';
+      const app = document.querySelector('.app');
+      if (app) app.prepend(warning);
+    }
+    return;
+  }
+  const getShared = async (key, fallback) => modern ? GM.getValue(key, fallback) : GM_getValue(key, fallback);
+  const setShared = async (key, value) => modern ? GM.setValue(key, value) : GM_setValue(key, value);
   const SAVE = 'gachamon-save-v1';
   const LIST = 'pokemon-list';
   const MINE = 'mega-tracker-mine';
@@ -30,8 +54,8 @@
     return [x.slice(0, i), x.slice(i + 1)];
   }));
 
-  if (location.hostname === 'pokecatch-online.app') game();
-  else page();
+  if (trackerPage) page();
+  else game();
 
   // ---------- Game tab: reads the list, draws the marks ----------
 
@@ -93,11 +117,11 @@
     // The game keeps showing a finished run until its loot is taken, so the same one is kept once.
     const finished = async (run) => {
       try {
-        runs ||= JSON.parse(await GM.getValue(RUNS, null)) || [];
+        runs ||= JSON.parse(await getShared(RUNS, null)) || [];
         const same = (r) => JSON.stringify([r.area, r.floor, r.from, r.mons]) === JSON.stringify([run.area, run.floor, run.from, run.mons]);
         if (runs.some((r) => run.at - r.at < 1728e5 && same(r))) return;
         runs = [...runs, run].slice(-400);
-        await GM.setValue(RUNS, JSON.stringify(runs));
+        await setShared(RUNS, JSON.stringify(runs));
         last = null;
         read();
       } catch { /* it is still on screen for the next try */ }
@@ -120,18 +144,18 @@
         last = text;
         out = text === null ? { error: 'empty' } : readList(text);
         if (out.list) {
-          went ||= JSON.parse(await GM.getValue(WENT, null));
+          went ||= JSON.parse(await getShared(WENT, null));
           went = wentNow(went, out.list);
           out.used = { day: went.day, n: went.n };
-          await GM.setValue(WENT, JSON.stringify(went));
-          runs ||= JSON.parse(await GM.getValue(RUNS, null)) || [];
+          await setShared(WENT, JSON.stringify(went));
+          runs ||= JSON.parse(await getShared(RUNS, null)) || [];
           out.runs = runs;
         }
       } catch {
         out = { error: 'unreadable' };
       }
       try {
-        await GM.setValue(LIST, JSON.stringify({ at: Date.now(), ...out }));
+        await setShared(LIST, JSON.stringify({ at: Date.now(), ...out }));
       } catch {
         last = null; // storage was not ready, so try again next time
       }
@@ -141,7 +165,7 @@
     let drawn = null;
     const mark = async () => {
       try {
-        const [mine, list] = await Promise.all([GM.getValue(MINE, null), GM.getValue(LIST, null)]);
+        const [mine, list] = await Promise.all([getShared(MINE, null), getShared(LIST, null)]);
         const plan = (mine && JSON.parse(mine).marks) || null;
         const mons = (list && JSON.parse(list).list) || [];
         const key = JSON.stringify([plan, mons]);
@@ -153,9 +177,10 @@
     };
     const round = () => read().then(mark);
     round();
+    addEventListener('pageshow', (event) => { if (event.persisted) round(); });
     setInterval(round, 30000);
     setInterval(() => { if (!document.hidden) mark(); }, 5000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) read(); else mark(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) read(); else round(); });
   }
 
   // ---------- Marks on the portraits ----------
@@ -363,11 +388,11 @@
   // ---------- Tracker page: hands the list over, and backs up what you track ----------
 
   function page() {
-    document.documentElement.dataset.trackerScript = '1.3.0';
+    document.documentElement.dataset.trackerScript = '1.3.1';
     let shown = null;
     const hand = async () => {
       try {
-        const text = await GM.getValue(LIST, null);
+        const text = await getShared(LIST, null);
         if (!text || text === shown) return;
         localStorage.setItem('mega-tracker-list', text);
         shown = text;
@@ -377,7 +402,7 @@
     // Safari can clear a page's own storage after a week away, so your picks are kept here too.
     const restore = async () => {
       try {
-        const kept = await GM.getValue(MINE, null);
+        const kept = await getShared(MINE, null);
         if (kept && !localStorage.getItem(MINE)) {
           localStorage.setItem(MINE, kept);
           dispatchEvent(new Event('mega-tracker-mine'));
@@ -386,10 +411,11 @@
     };
     addEventListener('mega-tracker-save', () => {
       const text = localStorage.getItem(MINE);
-      if (text) GM.setValue(MINE, text).catch(() => {});
+      if (text) setShared(MINE, text).catch(() => {});
     });
     dispatchEvent(new Event('mega-tracker-script'));
     restore().then(hand);
+    addEventListener('pageshow', (event) => { if (event.persisted) hand(); });
     setInterval(hand, 10000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) hand(); });
   }
