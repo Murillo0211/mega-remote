@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mega • Sim Bench</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1018;color:#eef3fa;font:15px system-ui;font-variant-numeric:tabular-nums}
+main{max-width:510px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+header,section div,h2{display:flex;justify-content:space-between;align-items:center;gap:6px}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 6px}
+header span,strong{color:#74e9c0}section{background:#171e2a;border:1px solid #2c3648;border-radius:14px;padding:12px;margin:10px 0}
+section div{padding:5px 0;border-top:1px solid #293341}p,summary,header span{font-size:13px}p,section div{color:#bdc9dd}p{line-height:1.45;margin:8px 0}
+button{font:inherit;font-weight:700;background:#74e9c0;color:#101927;border:0;width:100%;padding:12px;border-radius:12px}button:disabled{opacity:.6}details{padding:10px 0}summary{cursor:pointer;color:#a7caff}
+</style></head>
+<body><main>
+<header><h1>Mega · Sim</h1><span>Offline Test</span></header>
+<p>Compare speed on this device using synthetic Pokémon. No game connection or save needed.</p>
+<button id="run">Run Benchmark</button>
+<div id="results" aria-live="polite"></div>
+<details open><summary>How It Works</summary>
+<p>Median time per trial across nine batches after two warmups. Lower is faster. Times exclude team preparation and random sample generation.</p>
+<p>Battle compares the adapted SeaL773 core with Mega 5.1.15 on a simplified six-Pokémon boss fight. Underground tests a fixed route, then creates 200 different routes per batch with three Pokémon, extra fights, camps and guards. The tests exclude leveling, team search and loot.</p>
+<p>These are tests of the simulator. They do not predict live results or measure the full Mining tool. Battle core © 2026 SeaL773, MIT.</p></details>
+</main><script type="module">
+import {routeBenchmark} from './routes.mjs';
+import {compare} from './benchmark.mjs';
+import {battle,underground} from './fixtures.mjs';
+const run=document.querySelector('#run'), results=document.querySelector('#results');
+const pause=()=>new Promise(resolve=>setTimeout(resolve,60));
+const row=(name,value)=>'<div>'+name+'<strong>'+value+'</strong></div>';
+run.onclick=async()=>{
+  run.disabled=true;
+  results.replaceChildren();
+  try {
+    for(const [name,label,fixture,n] of [['battle','Battle',battle,10000],['underground','Underground',underground,2000]]) {
+      run.textContent='Testing '+label+'…';
+      await pause();
+      const {medianMicroseconds:t,meanSteps}=compare(name,fixture(),n);
+      results.insertAdjacentHTML('beforeend','<section><h2>'+label+'<strong>'+t.mega.toFixed(2)+' µs</strong></h2>'+
+        row('Trials per Batch',n.toLocaleString())+row('Mean Steps',meanSteps.toFixed(1))+
+        (t.legacy ? row('Mega 5.1.15',t.legacy.toFixed(2)+' µs') + row('Speed Ratio',(t.legacy/t.mega).toFixed(2)+'×') : row('Route','Floors 100–199'))+'</section>');
+    }
+    run.textContent='Testing Routes…';
+    await pause();
+    const fresh=routeBenchmark();
+    results.insertAdjacentHTML('beforeend','<section><h2>New Routes<strong>'+fresh.us.toFixed(1)+' µs</strong></h2>'+
+      row('Trials per Batch',fresh.n)+row('Mean Steps',fresh.meanSteps.toFixed(1))+'</section>');
+  } catch { results.textContent='Benchmark could not finish on this browser.'; }
+  finally { run.disabled=false; run.textContent='Run Again'; }
+};
+</script></body></html>
