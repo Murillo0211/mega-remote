@@ -193,6 +193,38 @@ try:
         assert phone.locator('#installed').inner_text()==original
         print('PASS: phone update, mismatch and rollback')
         print('PASS: live synthetic bridge, dashboard, tab acknowledgement, 320/382/430px')
+        # Real location.reload, real sessionStorage and the packaged bridge.
+        mac.add_init_script("""document.addEventListener('DOMContentLoaded',()=>{
+          window.clicks=0;
+          document.body.classList.add('titled');
+          const kind=localStorage.getItem('screen');
+          if(kind==='conflict')document.body.insertAdjacentHTML('beforeend','<div class="cl-modal">Two games found</div>');
+          setTimeout(()=>{
+            const title=document.createElement('div');title.className='title-fx';
+            title.innerHTML='<div class="ti-menu"><button class="ti-go" disabled></button></div>';
+            document.body.append(title);
+            const b=title.querySelector('button');
+            b.textContent=kind==='new'?'New Game':'Continue';
+            b.onclick=()=>{window.clicks++;document.body.classList.remove('titled')};
+            setTimeout(()=>b.disabled=false,300);
+          },200);
+        })""")
+        script='const GM_xmlhttpRequest=r=>localReport(r.data).then(responseText=>r.onload({status:200,responseText}));'+request(local,'/mega-bridge.user.js')['body']
+        mac.add_init_script("document.addEventListener('DOMContentLoaded',()=>{"+script+"\n})")
+        phone.locator('#reload:enabled').wait_for(timeout=16000)
+        for kind,expected in [('normal',1),('conflict',0),('new',0)]:
+            mac.evaluate("kind=>localStorage.setItem('screen',kind)",kind)
+            phone.once('dialog',lambda d:d.accept())
+            with mac.expect_event('load',timeout=7500):
+                phone.locator('#reload').tap()
+            mac.wait_for_timeout(1700)
+            assert mac.evaluate('window.clicks')==expected,kind
+            assert mac.evaluate("sessionStorage.getItem('mega-remote.reload')") is None
+        mac.evaluate("localStorage.setItem('screen','normal')")
+        mac.reload()
+        mac.wait_for_timeout(1400)
+        assert mac.evaluate('window.clicks')==0
+        print('PASS: one Continue after phone reload, no click on conflicts, New Game or manual reload')
         b.close()
 finally:
     server.terminate()

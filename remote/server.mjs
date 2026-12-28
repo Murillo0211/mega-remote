@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.3.1';
+export const version='0.3.2';
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
@@ -71,10 +71,15 @@ function app(handler){
 export function services({host,login,now=Date.now}){
   if(!host||!login)throw Error('Tailscale identity required');
   let images={},imageKey="",imageRevision=null;
+  let reload=null;
   let last=null,client=null,pending=null,result=null;
   let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
   function expire(){
+    if(reload&&now()-reload.at>=90000){
+      if(reload.recipient===client)result='Check Mac · Entry Timed Out';
+      reload=null;
+    }
     if(pending&&now()-pending.at>=((pending.view.startsWith('apply:')||pending.view==='reload-game')?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
@@ -90,8 +95,14 @@ export function services({host,login,now=Date.now}){
     const nextString=next&&JSON.stringify(next);
     expire();
     if(client!==x.client){
-      if(client&&age()<15000)return reply(409,'Another game tab is active');
+      const resume=reload&&reload.id===x.resume&&reload.owner===client&&
+        (!pending||pending.id===reload.id);
+      if(!resume&&client&&age()<15000)return reply(409,'Another game tab is active');
       session=randomUUID();client=x.client;pending=null;result=null;encoded=null;
+      if(resume){
+        pending={id:reload.id,at:now(),view:'continue-title'};
+        reload={id:reload.id,at:reload.at,recipient:client};
+      }else reload=null;
     }
     if(encoded!==nextString||!next){
       roster=next;encoded=nextString;revision=next?randomUUID():null;
@@ -108,6 +119,14 @@ export function services({host,login,now=Date.now}){
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
+    }
+    if(reload?.recipient===client&&x.entry&&!pending){
+      const states=['Waiting for Title','Title Closed','Continue Pressed','Check Mac · Entry Timed Out',
+        'Check Mac · Prompt Open','Check Mac · Multiple Choices','Check Mac · No Continue'];
+      if(states.includes(x.entry)){
+        result=x.entry;
+        if(!['Waiting for Title','Continue Pressed'].includes(result))reload=null;
+      }
     }
     reply(200,pending);
   });
@@ -134,11 +153,14 @@ export function services({host,login,now=Date.now}){
       const {view}=await input(req);
       if(view==='reload-game'&&last?.build){
         if(!last||age()>15000||pending)return reply(409,'Unavailable');
-        pending={id:randomUUID(),view,at:now()};return reply(202,'Waiting');
+        pending={id:randomUUID(),view,at:now()};
+        reload={id:pending.id,at:pending.at,owner:client};
+        return reply(202,'Waiting');
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
       if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
+      reload=null;
       pending={id:randomUUID(),view,at:now()};
       return reply(202,'Waiting');
     }

@@ -129,3 +129,23 @@ test('portrait requests are private, reject remote links, expire and tolerate th
   await call('/bridge',local,{...x,view:'mine'});
   assert.equal((await call('/portraits'))[0],409);
 });
+test('only the reload handoff may ask the title screen to continue once',async t=>{
+  const {call,advance}=await setup(t);
+  const base={v:2,build:'0.3.2',client:'a',report:null};
+  await call('/bridge',local,base);
+  assert.equal((await call('/view',post,{view:'continue-title'}))[0],400);
+  await call('/view',post,{view:'reload-game'});
+  const {id}=(await call('/bridge',local,base))[1];
+  await call('/bridge',local,{...base,ack:{id,ok:true}});
+  const next={...base,client:'b',resume:id};
+  assert.equal((await call('/bridge',local,{...next,resume:'wrong'}))[0],409);
+  assert.equal((await call('/bridge',local,next))[1].view,'continue-title');
+  assert.equal((await call('/bridge',local,{...next,ack:{id,ok:true},entry:'Title Closed'}))[1],null);
+  assert.equal((await call('/state'))[1].result,'Title Closed');
+  advance(20000);
+  assert.equal((await call('/bridge',local,{...next,client:'c'}))[1],null);
+  await call('/view',post,{view:'reload-game'});
+  const expired=(await call('/bridge',local,{...base,client:'c'}))[1];
+  advance(91000);
+  assert.equal((await call('/bridge',local,{...base,resume:expired.id}))[1],null);
+});

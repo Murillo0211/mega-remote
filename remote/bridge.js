@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.3.1
+// @version      0.3.2
 // @updateURL    http://127.0.0.1:47321/mega-bridge.user.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -21,6 +21,56 @@ let ack=null,active=false,calculation=null;
 function scoreKey(item){
   return JSON.stringify(item.scores.map(({score,wins,team,time})=>[score,wins,team,time]));
 }
+// A one-use handoff between two documents in the same tab. The server must
+// also have an outstanding phone reload before authorizing a title click.
+const reloadKey='mega-remote.reload';
+function takeReload(){
+  try{
+    const raw=sessionStorage.getItem(reloadKey);
+    if(!raw)return null;
+    sessionStorage.removeItem(reloadKey);
+    const ticket=JSON.parse(raw);
+    if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&
+       typeof ticket.id==='string'&&Number.isFinite(ticket.until)&&
+       Date.now()<ticket.until&&ticket.until<=Date.now()+90000)return ticket;
+  }catch{}
+  return null;
+}
+let ticket=takeReload(),entry=null;
+function visible(el){
+  if(!el.getClientRects().length||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+  const css=getComputedStyle(el);
+  return css.visibility==='visible'&&Number(css.opacity)>0;
+}
+function continueTitle(until){
+  let pressed=false;
+  entry='Waiting for Title';
+  function finish(state){entry=state;send()}
+  function inspect(){
+    if(Date.now()>=until)return finish('Check Mac · Entry Timed Out');
+    if(document.querySelector('.cl-wiped,.cl-modal')||
+       Array.from(document.querySelectorAll('.modal,dialog[open],[role="dialog"],[aria-modal="true"],input[type="password"]')).some(visible))
+      return finish('Check Mac · Prompt Open');
+    const titled=document.body?.classList.contains('titled');
+    if(pressed&&!titled)return finish('Title Closed');
+    if(titled&&!pressed){
+      const buttons=Array.from(document.querySelectorAll('.title-fx button.ti-go')).filter(visible);
+      if(buttons.length>1)return finish('Check Mac · Multiple Choices');
+      const b=buttons[0];
+      if(b&&!b.disabled&&!b.matches(':disabled,[aria-disabled="true"]')){
+        if(!/^(continue|continuer)$/i.test(b.textContent.trim()))return finish('Check Mac · No Continue');
+        const r=b.getBoundingClientRect();
+        if(b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))){
+          pressed=true;
+          entry='Continue Pressed';
+          b.click();
+        }
+      }
+    }
+    setTimeout(inspect,500);
+  }
+  setTimeout(inspect,0);
+}
 const keys=new Map();
 function copyKey(m){
   if(!keys.has(m.key))keys.set(m.key,keys.size+1);
@@ -34,7 +84,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,build:"0.3.1",client,ack,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,build:"0.3.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -63,8 +113,22 @@ function summary(){
   return msg;
 }
 // Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.
-function navigate(view){
-  if(view==="reload-game"){setTimeout(()=>location.reload(),500);return true}
+function navigate(view,id){
+  if(view==='reload-game'){
+    const until=Date.now()+90000;
+    setTimeout(()=>{
+      if(Date.now()>=until)return;
+      try{sessionStorage.setItem(reloadKey,JSON.stringify({id,until}))}catch{}
+      location.reload();
+    },500);
+    return true;
+  }
+  if(view==='continue-title'){
+    if(!ticket||ticket.id!==id)return false;
+    const {until}=ticket;ticket=null;
+    continueTitle(until);
+    return true;
+  }
   if(!permitted(view))return false;
   calculation=null;
   if(view==='refresh')return true;
@@ -107,7 +171,7 @@ function send(){
         const cmd=JSON.parse(res.responseText);
         if(cmd&&cmd.id!==ack?.id){
           let ok=false;
-          try{ok=navigate(cmd.view)}catch{}
+          try{ok=navigate(cmd.view,cmd.id)}catch{}
           ack={id:cmd.id,ok};
           send();
         }
