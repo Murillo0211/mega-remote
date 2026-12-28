@@ -4,6 +4,7 @@ const label=el=>(el?.textContent||'').trim().slice(0,70);
 const pics=(root,q)=>findAll(root,q).slice(0,6).map(p=>p.title.split(' · ').filter((s,i)=>!i||/^(Lv\.? ?\d+|Shiny|Rank [IV]+)$/i.test(s)).join(' · ').slice(0,70));
 let offers=new Map();
 function panelData(panel,view){
+  portraits={};portraitSize=0;
   const next=new Map();
   const menu=[];
   const add=(type,btn,value)=>{
@@ -18,6 +19,8 @@ function panelData(panel,view){
       item.subtitle=label(name.querySelector('small'));
       item.scores=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).slice(0,4).map(k=>({
         title:label(k.querySelector('.cc-btl')),score:label(k.querySelector('.cc-btpct')),
+        wins:label(k.querySelector('.cc-btof')),time:label(k.querySelector('.cc-btt')),
+        icons:findAll(k.nextElementSibling,'.cc-pic[title]').slice(0,6).map(portrait),
         team:pics(k.nextElementSibling,'.cc-pic[title]')
       }));
     }
@@ -33,7 +36,7 @@ function panelData(panel,view){
       const row=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).indexOf(team.previousElementSibling);
       if(!item.scores[row]?.team.length)return;
       const borrowed=Array.from(team.querySelectorAll('.cc-pic[title]')).some(p=>/lent|borrow/i.test(p.title)||p.querySelector('.cc-lentb'));
-      const stamp=JSON.stringify([value,item.title,item.subtitle,item.scores,row,borrowed]);
+      const stamp=JSON.stringify([value,item.title,item.subtitle,item.scores.map(s=>[s.team,s.score]),row,borrowed]);
       const token=offers.get(stamp)||'apply:'+crypto.randomUUID();
       next.set(stamp,token);
       menu.push({action:token,title:'Apply',borrowed,parent:action,row,disabled:false,btn:pick});
@@ -88,14 +91,43 @@ function addSimulation(panel,menu){
       if(!caption)continue;
       add(b,kind,caption,b.getAttribute('aria-pressed')==='true');
       const c=controls.at(-1);
+      if(kind==='slot'||kind==='take')c.icon=portrait(b);
       if(kind==='slot'){
         const stats=findAll(root,'.cc-trydoes > div')[Number(b.dataset.tv)];
         c.subtitle=findAll(stats,'b,small').map(label).join(' · ').slice(0,70);
       }
+      if(kind==='use')c.trainingIndex=findAll(root,'.cc-tryfinds li').indexOf(b.closest('li'));
       if(kind==='use')c.subtitle=label(b.closest('li')?.querySelector('.cc-btname b'));
     }
   }
   const sig=JSON.stringify(controls.map(c=>[c.parent,c.kind,c.btn.dataset.tv,c.title,c.selected,c.disabled,c.note,c.kind==='use'?c.subtitle:null,c.training]));
   if(sig!==simSignature){simSignature=sig;simGeneration++}
   controls.forEach((c,i)=>menu.push({...c,action:'sim:'+simGeneration+':'+i}));
+}
+
+// Mirror only already-rendered SeaL Pokémon images. No sprite URLs leave Chrome.
+const thumbs=new WeakMap();
+let portraits={},portraitSize=0;
+function portrait(pic){
+  const img=pic?.querySelector('img[data-spr]');
+  const match=/^assets\/pokemon\/(shiny\/)?(\d{1,8})\.png$/.exec(img?.dataset.spr||'');
+  if(!match||!img.complete||!img.naturalWidth||!img.naturalHeight)return '';
+  const key=(match[1]?'s':'p')+match[2];
+  if(portraits[key])return key;
+  if(portraitSize>230000)return '';
+  try{
+    let entry=thumbs.get(img);
+    if(!entry||entry.key!==key||entry.src!==img.currentSrc){
+      const c=document.createElement('canvas');c.width=c.height=64;
+      const ctx=c.getContext('2d'),scale=60/Math.max(img.naturalWidth,img.naturalHeight);
+      const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale);
+      ctx.imageSmoothingEnabled=scale<1;
+      ctx.drawImage(img,Math.floor((64-w)/2),Math.floor((64-h)/2),w,h);
+      entry={key,src:img.currentSrc,data:c.toDataURL('image/png')};
+      thumbs.set(img,entry);
+    }
+    if(entry.data.length>25000)return '';
+    portraits[key]=entry.data;portraitSize+=entry.data.length;
+    return key;
+  }catch{return ''}
 }

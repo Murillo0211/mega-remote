@@ -60,19 +60,35 @@ try:
             }else{
               body.innerHTML='<button data-bt-view="elite">Elite</button><button data-bt-reg="unova">Unova</button><div class="cc-bt"><div class="cc-bth"><span class="cc-btname"><b>Zekrom</b></span><button data-bt-calc="elite:644:1">Calc</button></div></div>';
               body.querySelector('button[data-bt-reg]').onclick=body.querySelector('button[data-bt-view]').onclick=e=>e.target.classList.add('cc-sel');
-              body.querySelector('button[data-bt-calc]').onclick=()=>body.querySelector('.cc-bt').insertAdjacentHTML('beforeend','<div class="cc-btg"><span class="cc-btk"><span class="cc-btl">Best</span><b class="cc-btpct">81%</b></span><span class="cc-ugsp"><span class="cc-pic" title="Dialga Lv.98 · Shiny · Rank I · private-trainer"><i class="cc-lentb"></i></span></span><span class="cc-bte"><button data-bt-apply="elite:644:1">Apply</button></span></div><div class="cc-try"><button data-try-open="elite:644:1">Custom simulation</button></div>');
+              body.querySelector('button[data-bt-calc]').onclick=()=>body.querySelector('.cc-bt').insertAdjacentHTML('beforeend','<div class="cc-btg"><span class="cc-btk"><span class="cc-btl">Now</span><b class="cc-btpct">11%</b></span><span class="cc-ugsp"><span class="cc-pic" title="Reshiram Lv.100 · Rank V"></span></span><span class="cc-bte"></span><span class="cc-btk"><span class="cc-btl">Best</span><small class="cc-btof">405/500</small><span class="cc-btt">72 s</span><b class="cc-btpct">81%</b></span><span class="cc-ugsp"><span class="cc-pic" title="Dialga Lv.98 · Shiny · Rank I · private-trainer"><i class="cc-lentb"></i></span></span><span class="cc-bte"><button data-bt-apply="elite:644:1">Apply</button></span></div><div class="cc-try"><button data-try-open="elite:644:1">Custom simulation</button></div>');
               body.onclick=e=>{
                 const t=e.target;
                 if(t.hasAttribute('data-try-open')){
                   t.setAttribute('aria-expanded','true');
                   t.insertAdjacentHTML('afterend','<div class="cc-tryfigs"><div><small>Win</small><b>81%</b></div></div><button data-try="slot" data-tv="0" title="Dialga"></button><div class="cc-trydoes"><div><b>Dmg 42%</b><small>Hits 85%</small></div></div><button data-try="have">Stock only</button><button data-try="clear">Clear</button><button data-try="find">Find what to train</button><button data-try="rank" data-tv="5">V</button><button data-try="take" data-tv="secret-copy" title="Kyogre Lv.100"></button>');
                 }
-                if(t.dataset.try==='find')t.insertAdjacentHTML('afterend','<ol class="cc-tryfinds"><li><span class="cc-btname"><b>Dialga</b></span><span class="cc-btk"><b>+11%</b></span></li></ol>')
+                if(t.dataset.try==='find')t.insertAdjacentHTML('afterend','<ol class="cc-tryfinds"><li><span class="cc-btname"><b>Dialga</b></span><span class="cc-btk"><b>+11%</b></span><button data-try="use" data-tv="0">Use</button></li></ol>')
+                if(t.dataset.try==='use')t.setAttribute('aria-pressed','true');
                 if(t.dataset.try==='rank')body.querySelector('.cc-tryfigs b').textContent='92%';
                 if(t.hasAttribute('data-bt-apply'))t.outerHTML='<span class="cc-done">Applied</span>';
               };
             }
           };
+        }""")
+        mac.evaluate("""()=>{
+          const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
+          const ctx=canvas.getContext('2d');ctx.fillStyle='#87caf4';ctx.fillRect(4,4,16,16);
+          const image=new Image();image.src=canvas.toDataURL();image.dataset.spr='assets/pokemon/shiny/483.png';
+          document.querySelector('#cc-panel').addEventListener('click',e=>{
+            if(!e.target.matches('[data-bt-calc]'))return;
+            for(const team of document.querySelectorAll('.cc-ugsp')){
+              const p=team.querySelector('.cc-pic');
+              if(p.title.includes('Dialga'))p.append(image);
+              for(const n of ['Volcarona','Darmanitan (Zen Mode)','Mega Venusaur','Bronzong','Magcargo']){
+                const x=document.createElement('span');x.className='cc-pic';x.title=n+' Lv.100 · Shiny · Rank V';team.append(x);
+              }
+            }
+          });
         }""")
         mac.expose_function('localReport',lambda body:request(local,'/bridge','POST',body)['body'])
         mac.add_script_tag(content='const GM_xmlhttpRequest=r=>localReport(r.data).then(responseText=>r.onload({status:200,responseText}));'+request(local,'/mega-bridge.user.js')['body'])
@@ -87,7 +103,7 @@ try:
         phone.set_default_timeout(7000)
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
-        phone.get_by_text('Dialga ✦').wait_for(timeout=10000)
+        phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
         phone.locator('[data-tab=candy]').tap()
         phone.get_by_text('2 Rare').wait_for()
         phone.locator('[data-tab=away]').tap()
@@ -112,15 +128,34 @@ try:
         phone.get_by_text('Calc',exact=True).tap()
         phone.get_by_text('81%',exact=True).wait_for()
         assert 'private-trainer' not in dumps(request(web,'/state'))
-        assert 'Dialga Lv.98 · Shiny · Rank I' in phone.locator('#panel').inner_text()
+        phone.get_by_text('Zekrom · Done',exact=True).wait_for()
+        phone.get_by_text('405 of 500 · 72 s',exact=True).wait_for()
+        assert 'Lv 98 · I' in phone.locator('#panel').inner_text()
+        phone.wait_for_function('document.querySelector(".member img")?.naturalWidth === 64')
+        assert 'data:image' not in dumps(request(web,'/state'))
+        assert phone.locator('.member').count()==12
+        phone.get_by_text('Expand',exact=True).tap()
+        phone.locator('.fight').evaluate('e=>e.scrollIntoView()')
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert phone.evaluate('document.querySelector("#panel").scrollWidth<=document.querySelector("#panel").clientWidth')
+            assert phone.evaluate('''() => {
+              const rows=[...document.querySelectorAll('.members')].map(m=>[...m.children].map(x=>x.offsetTop));
+              return rows[0].every((v,i)=>v===rows[1][i]);
+            }''')
+        phone.set_viewport_size({'width':382,'height':580})
+        phone.screenshot(path='/tmp/battle-test.png')
         phone.get_by_text('Custom Simulation',exact=True).tap()
         phone.get_by_text('V',exact=True).tap()
         phone.get_by_text('Win · 92%').wait_for()
         phone.get_by_text('Dmg 42% · Hits 85%').wait_for()
         phone.get_by_text('Stock Only',exact=True).wait_for()
         phone.get_by_text('Clear Trial',exact=True).wait_for()
-        phone.get_by_text('Find what to train',exact=True).tap()
+        phone.get_by_text('Find What to Train',exact=True).tap()
         phone.get_by_text('Dialga · +11%').wait_for()
+        phone.locator('.training').get_by_text('Try',exact=True).tap()
+        phone.locator('.training').get_by_text('Selected',exact=True).wait_for()
+        assert mac.locator('[data-bt-apply]').count()==1
         phone.get_by_text('Borrowed',exact=True).wait_for()
         assert 'secret-copy' not in dumps(request(web,'/state'))
         phone.once('dialog',lambda d:d.dismiss())
@@ -145,7 +180,7 @@ try:
         phone.once('dialog',lambda d:d.accept())
         phone.locator('#install').tap()
         phone.wait_for_url('https://mac.test.ts.net:8443/')
-        phone.get_by_text('Dialga ✦').wait_for()
+        phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for()
         phone.goto(updates)
         phone.locator('#rollback').wait_for()
         assert phone.locator('#installed').inner_text()!=original

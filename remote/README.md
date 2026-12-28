@@ -1,11 +1,17 @@
-# Mega Remote 0.3.0 · Private Preview
+# Mega Remote 0.3.1 · Private Preview
+
+## Battles Preview
+
+For an existing 0.3.0 installation use Updates when the release is available. No login item changes are needed. The old bridge provides text results. Bridge 0.3.1 adds portraits, reported run counts, times and calculation status. Expand gives the battle panel more space. Try previews a training suggestion in SeaL. Apply still requires confirmation and changes the live team.
+
+Portraits are small PNGs from already loaded battle sprites. The bridge sends them over Mac loopback and the dashboard retrieves them through its owner-only route when the set changes. The dashboard makes no external image requests. Unavailable images fall back to names. A recalculation that returns identical results between polls may remain Waiting when the bridge cannot verify completion.
 
 ## Upgrade From 0.2.1
 
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.3.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.3.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 

@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.3.0';
+export const version='0.3.1';
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
@@ -14,14 +14,25 @@ function labels(x){
   if(!Array.isArray(x)||x.length>6)throw Error();
   return x.map(t=>text(t));
 }
+const icon=v=>typeof v==='string'&&/^[sp]\d{1,8}$/.test(v)?v:'';
+function thumbnails(data){
+  const out={};let size=0;
+  for(const [key,value] of Object.entries(data||{})){
+    if(!icon(key)||typeof value!=='string'||value.length>25000||
+       !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(value))continue;
+    if((size+=value.length)>260000)break;
+    out[key]=value;
+  }
+  return out;
+}
 function readPanel(x){
   const menu=(x.menu||[]).slice(0,240).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
     action:i.action,title:text(i.title),subtitle:text(i.subtitle||''),selected:i.selected===true,disabled:i.disabled!==false,
     ...(i.action.startsWith('apply:')?{parent:text(i.parent),row:num(i.row,3),borrowed:i.borrowed===true}:{}),
-    ...(i.action.startsWith('sim:')?{parent:text(i.parent),kind:text(i.kind),
+    ...(i.action.startsWith('sim:')?{parent:text(i.parent),kind:text(i.kind),icon:icon(i.icon),trainingIndex:Number.isInteger(i.trainingIndex)&&i.trainingIndex>=0&&i.trainingIndex<16?i.trainingIndex:null,
       progress:text(i.progress||''),training:(i.training||[]).slice(0,16).map(t=>text(t,150)),
       stats:labels(i.stats||[]),note:text(i.note||''),running:i.running===true}:{}),
-    scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team)}))
+    scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team),icons:(r.icons||[]).slice(0,6).map(icon),wins:text(r.wins||""),time:text(r.time||"")}))
   }));
   const bays=(x.bays||[]).slice(0,20).map(i=>({title:text(i.title),state:text(i.state),team:labels(i.team)}));
   return {menu,bays};
@@ -50,7 +61,7 @@ function app(handler){
   return createServer(async(req,res)=>{
     const reply=(status,obj,type='application/json')=>{
       res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-        'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         'Referrer-Policy':'no-referrer'});
       res.end(type==='application/json'?JSON.stringify(obj):obj);
     };
@@ -59,6 +70,7 @@ function app(handler){
 }
 export function services({host,login,now=Date.now}){
   if(!host||!login)throw Error('Tailscale identity required');
+  let images={},imageKey="",imageRevision=null;
   let last=null,client=null,pending=null,result=null;
   let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
@@ -84,7 +96,15 @@ export function services({host,login,now=Date.now}){
     if(encoded!==nextString||!next){
       roster=next;encoded=nextString;revision=next?randomUUID():null;
     }
-    last={at:now(),build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+    const pics=x.view==='battle'?thumbnails(x.portraits):{};
+    const signature=JSON.stringify(pics);
+    if(signature!==imageKey){
+      images=pics;imageKey=signature;imageRevision=Object.keys(pics).length?randomUUID():null;
+    }
+    const calculation=x.view==='battle'&&x.calculation?{
+      name:text(x.calculation.name),state:allowed(x.calculation.state,['Running','Done','Waiting'])
+    }:null;
+    last={at:now(),imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
@@ -98,6 +118,10 @@ export function services({host,login,now=Date.now}){
       const [type,body]=files.get(req.url);return reply(200,body,type);
     }
     expire();
+    if(req.method==='GET'&&req.url==='/portraits'){
+      if(!imageRevision||age()>90000)return reply(409,'No recent portraits');
+      return reply(200,{imageRevision,images});
+    }
     if(req.method==='GET'&&req.url==='/roster'){
       if(!roster||age()>90000)return reply(409,'No recent list');
       return reply(200,{revision,roster});

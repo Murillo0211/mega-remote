@@ -110,3 +110,22 @@ test('game reload requires an active compatible bridge and an owner request',asy
   advance(16000);
   assert.equal((await call('/view',post,action))[0],409);
 });
+test('portrait requests are private, reject remote links, expire and tolerate the previous bridge',async t=>{
+  const {call,advance}=await setup(t);
+  const base={client:'test',v:2,view:'battle',report:null,build:'0.3.0',menu:[
+    {action:'calc:elite:644:1',title:'Zekrom',scores:[{title:'Best',score:'81%',team:['Dialga Lv.98']}]}]};
+  assert.equal((await call('/bridge',local,base))[0],200);
+  assert.deepEqual((await call('/state'))[1].last.menu[0].scores[0].icons,[]);
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const x={...base,build:'0.3.1',portraits:{s483:png,p2:'https://invalid.example',x:png}};
+  await call('/bridge',local,x);
+  assert.equal((await call('/portraits',{host}))[0],403);
+  const [code,data]=await call('/portraits');
+  assert.equal(code,200);assert.deepEqual(data.images,{s483:png});
+  assert(!JSON.stringify((await call('/state'))[1]).includes(png));
+  await call('/bridge',local,x);
+  assert.equal((await call('/state'))[1].last.imageRevision,data.imageRevision);
+  advance(91000);assert.equal((await call('/portraits'))[0],409);
+  await call('/bridge',local,{...x,view:'mine'});
+  assert.equal((await call('/portraits'))[0],409);
+});

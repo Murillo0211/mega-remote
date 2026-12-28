@@ -89,7 +89,9 @@ function more(main,rows){
 }
 function renderPanel(last){
   const area=el('#panel');
+  const scroll=area.scrollTop;
   area.replaceChildren();
+  area.classList.toggle('battles',last?.view==='battle');
   if(!last)return;
   if(last.version===1){area.append(node('p','Update Mac Bridge to 0.2.1.'));return}
   const control=(item,title)=>{
@@ -102,26 +104,58 @@ function renderPanel(last){
     if(!last.bays.length)area.append(node('p','No active teams visible in SeaL.'));
   }
   if(last.view==='battle'){
-    area.append(button('Plan Battle Team',()=>selectTab('battle')));
+    const actions=node('div','');actions.className='battle-actions';
+    const zoom=button(area.classList.contains('expanded')?'Compact':'Expand',()=>{
+      const expanded=area.classList.toggle('expanded');
+      zoom.textContent=expanded?'Compact':'Expand';
+      if(expanded)area.scrollIntoView({block:'start'});
+    });
+    actions.append(button('Plan Battle Team',()=>selectTab('battle')),zoom);area.append(actions);
     for(const type of ['group:','region:']){
       const bar=node('div','');bar.className='options';
       for(const item of last.menu.filter(i=>i.action.startsWith(type)))bar.append(control(item,item.title));
       if(bar.childElementCount)area.append(bar);
     }
     for(const item of last.menu.filter(i=>i.action.startsWith('calc:'))){
-      area.append(line(item.title,item.subtitle,control(item,item.scores.length?'Recalc':'Calc')));
-      for(const [index,score] of item.scores.entries()){
-        const side=node('div','');side.append(node('span',score.score));
-        const offer=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('apply:'));
-        if(offer){
-          const apply=control(offer,'Apply');
-          if(offer.borrowed)side.append(node('small','Borrowed'));
-          apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+item.title+' '+item.subtitle+' and save?\n\n'+score.team.join('\n');
-          side.append(document.createElement('br'),apply);
+      const card=node('article','');card.className='fight';
+      const scores=item.scores;
+      const head=line(item.title,item.subtitle,control(item,scores.length?'Recalc':'Calc'));
+      card.append(head);area.append(card);
+      if(scores.length){
+        const pair=node('div','');pair.className='comparison';
+        for(const [index,s] of scores.entries()){
+          const group=node('div','');group.className='lineup';
+          const odds=node('strong',s.score);
+          const pct=parseFloat(s.score);
+          odds.className=pct>=90?'high':pct>=60?'mid':'low';
+          const heading=node('div','');heading.className='chance';heading.append(node('b',s.title),odds);
+          group.append(heading);
+          const facts=[s.wins.replace(/^(\d+)\/(\d+)$/,'$1 of $2'),s.time].filter(Boolean);
+          if(facts.length)group.append(node('small',facts.join(' · ')));
+          const team=node('div','');team.className='members';
+          for(const [i,raw] of s.team.entries()){
+            const m=member(raw,s.icons?.[i]);
+            const cell=node('div','');cell.className='member';
+            if(m.image)cell.append(m.image);
+            const who=node('div',m.name);
+            if(m.shiny)who.append(node('em',' ✦'));
+            who.append(node('small',m.detail));cell.append(who);team.append(cell);
+          }
+          group.append(team);
+          const offer=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('apply:'));
+          if(offer){
+            const apply=control(offer,'Apply');
+            if(offer.borrowed){
+              const tag=node('small','Borrowed');tag.className='borrowed';group.append(tag);
+            }
+            apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+item.title+' '+item.subtitle+' and save?\n\n'+s.team.join('\n');
+            group.append(apply);
+          }
+          pair.append(group);
         }
-        area.append(line(score.title,score.team.join(' • '),side));
+        card.append(pair);
       }
-      drawSim(area,last.menu,item.action,control);
+      drawSim(card,last.menu,item.action,control);
     }
     for(const entry of last.menu.filter(i=>i.kind==='open'&&!last.menu.some(m=>m.action===i.parent))){
       area.append(node('h2',entry.subtitle));
@@ -129,6 +163,20 @@ function renderPanel(last){
     }
     if(!last.menu.some(i=>i.action.startsWith('calc:')))area.append(node('p','Select a supported battle category or check the Mac panel.'));
   }
+  area.scrollTop=scroll;
+}
+function member(raw,id){
+  const parts=raw.split(' · ');
+  const name=parts[0].replace(/\s+Lv\.?\s*\d+.*$/i,'');
+  const level=raw.match(/\bLv\.?\s*(\d+)/i)?.[1];
+  const rank=raw.match(/\bRank\s+([IV]+)\b/i)?.[1];
+  const shiny=id?.startsWith('s')||parts.includes('Shiny');
+  let image=null;
+  if(id&&pictures[id]){
+    image=node('img','');image.alt='';image.src=pictures[id];
+  }
+  const detail=[level&&'Lv '+level,rank].filter(Boolean).join(' · ');
+  return {name,detail,shiny,image};
 }
 function drawSim(area,menu,parent,control){
   const items=menu.filter(i=>i.parent===parent&&i.action.startsWith('sim:'));
@@ -138,12 +186,13 @@ function drawSim(area,menu,parent,control){
   box.append(control(open,open.title));
   if(!open.selected)return;
   box.append(node('small',open.running?'Running · Simulation Only':'Simulation Only'));
-  for(const stat of open.stats)box.append(node('div',stat));
+  const stats=node('div','');stats.className='trial-stats';box.append(stats);
+  for(const stat of open.stats)stats.append(node('div',stat));
   const headings={slot:'Trial Team',rank:'Rank',up:'Likes',dn:'Dislikes',take:'Choose Pokémon',use:'Try Training Plan'};
   if(open.progress)box.append(node('small',open.progress));
   let group,bar;
   for(const item of items){
-    if(item===open)continue;
+    if(item===open||(item.kind==='use'&&open.training[item.trainingIndex]))continue;
     const key=headings[item.kind]||'';
     if(key!==group){
       group=key;
@@ -151,14 +200,32 @@ function drawSim(area,menu,parent,control){
       bar=node('div','');bar.className='options';box.append(bar);
     }
     const b=control(item,item.kind==='use'?item.title+' · '+item.subtitle:item.title);
-    if(item.kind==='slot'){
+    if(item.kind==='slot'||item.kind==='take'){
       bar.classList.add('slots');
+      const m=member(item.title,item.icon);
+      b.textContent='';
+      if(m.image)b.append(m.image);
+      const desc=node('div',m.name+(m.shiny?' ✦':''));
+      if(m.detail)desc.append(node('small',m.detail));
+      b.append(desc);b.title=item.title;
+      b.setAttribute('aria-label',item.title);
+      if(item.selected&&open.note)box.append(node('small',m.name+' · '+open.note));
       if(item.subtitle)b.append(node('small',item.subtitle));
     }
+    if(item.kind==='rank'&&item.title==='0')b.textContent='—';
+    if(item.kind==='full')b.textContent='Lv 100';
+    if(item.kind==='find')b.textContent='Find What to Train';
+    if(item.kind==='drop')b.textContent='Take Out';
     if(item.kind==='clear')b.textContent='Clear Trial';
     if(item.kind==='have')b.textContent='Stock Only';
     bar.append(b);
   }
-  for(const result of open.training)box.append(line(result));
-  if(open.note)box.append(node('small',open.note));
+  if(open.training.length)box.append(node('h2','Training Suggestions'));
+  for(const [i,result] of open.training.entries()){
+    const option=items.find(x=>x.kind==='use'&&x.trainingIndex===i);
+    const row=line(result,'',option?control(option,option.selected?'Selected':'Try'):null);
+    row.classList.add('training');
+    box.append(row);
+  }
+
 }

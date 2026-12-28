@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.3.0
+// @version      0.3.1
 // @updateURL    http://127.0.0.1:47321/mega-bridge.user.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -17,7 +17,10 @@
 const url='http://127.0.0.1:47321/bridge';
 const client=crypto.randomUUID();
 // INSERT PANEL
-let ack=null,active=false;
+let ack=null,active=false,calculation=null;
+function scoreKey(item){
+  return JSON.stringify(item.scores.map(({score,wins,team,time})=>[score,wins,team,time]));
+}
 const keys=new Map();
 function copyKey(m){
   if(!keys.has(m.key))keys.set(m.key,keys.size+1);
@@ -31,7 +34,16 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,build:"0.3.0",client,ack,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,build:"0.3.1",client,ack,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  if(calculation&&view==='battle'){
+    const entry=menu.find(i=>i.action===calculation.action);
+    const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
+      label(b.closest('.cc-bth').querySelector('.cc-btname b'))===calculation.name);
+    if(running)calculation.started=true;
+    if(entry?.scores.length&&!entry.disabled&&(scoreKey(entry)!==calculation.before||calculation.started))
+      calculation.done=true;
+    msg.calculation={name:calculation.name,state:calculation.done?'Done':running?'Running':'Waiting'};
+  }else calculation=null;
   try{
     const raw=JSON.parse(localStorage.getItem('gachamon-save-v1'));
     const data=collection(raw);
@@ -54,6 +66,7 @@ function summary(){
 function navigate(view){
   if(view==="reload-game"){setTimeout(()=>location.reload(),500);return true}
   if(!permitted(view))return false;
+  calculation=null;
   if(view==='refresh')return true;
   const panel=document.querySelector('#cc-panel');
   if(!panel)return false;
@@ -76,6 +89,7 @@ function navigate(view){
     const after=findAll(card,'.cc-btg > .cc-bte')[row];
     return card.isConnected&&!!after?.querySelector('.cc-done,button[data-bt-which="back"]');
   }
+  if(view.startsWith('calc:'))calculation={name:item.title,action:view,before:scoreKey(item)};
   item.btn.click();
   if(view.startsWith('sim:')||view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
   return panelData(panel,'battle').menu.some(x=>x.action===view&&x.selected);

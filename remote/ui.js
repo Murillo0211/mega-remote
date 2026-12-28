@@ -1,4 +1,5 @@
 const el=q=>document.querySelector(q);
+let pictures={},pictureRevision=null;
 let roster=null,revision=null,session=null,signature='',menuSignature='';
 const views={absent:'Tools Missing',closed:'Panel Closed',battle:'Battles',mine:'Mining',chapter:'Chapter',queue:'Hunt',slots:'Casino',dex:'Pokédex',rank:'Rank Up',shiny:'Shiny',candy:'Leveling',tiers:'Tiers'};
 const states={off:'Off',paused:'Paused',bad:'Check Mac',good:'Running',warn:'Notice'};
@@ -13,8 +14,9 @@ function display(force=false){
   el('#live').dataset.up=String(!!fresh);
   el('#age').textContent=offline?'Mac unreachable · Check VPN':age==null?'Waiting for Mac Bridge':'Last report · '+(age<60000?Math.floor(age/1000)+' s':Math.floor(age/60000)+' min')+' ago';
   el('#mac').textContent=last?(views[last.view]||'Unknown View')+' · '+(states[last.state]||'Status Unknown'):'No recent report';
-  el('#result').textContent=error||current?.result||'';
-  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays]:null);
+  const job=fresh&&current.result==='Calculation Requested'&&last.calculation;
+  el('#result').textContent=error||(job?job.name+' · '+job.state:current?.result)||'';
+  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,pictureRevision]:null);
   if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
   for(const b of document.querySelectorAll('[data-view]')){
     b.disabled=!fresh||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
@@ -52,6 +54,17 @@ async function check(){
     if(!res.ok)throw Error();
     const next=await res.json();
     const id=next.last?.revision;
+    const rev=next.age<=90000?next.last?.imageRevision:null;
+    if(!rev||rev!==pictureRevision){
+      pictures={};pictureRevision=null;
+      if(rev)try{
+        const response=await fetch('/portraits',{signal:AbortSignal.timeout(3500)});
+        if(response.ok){
+          const payload=await response.json();
+          if(payload.imageRevision===rev){pictures=payload.images;pictureRevision=rev}
+        }
+      }catch{} // Text controls remain usable during an image fetch failure.
+    }
     if(session!==next.last?.session){
       prep.clear();drafts.mine.length=0;drafts.battle.length=0;session=next.last?.session;
     }
@@ -72,8 +85,9 @@ async function check(){
 function selectTab(value){tab=value;limit=30;search='';el('#tools').open=false;display(true)}
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 el('section').onclick=async e=>{
-  const view=e.target.dataset.view;if(!view||posting)return;
-  if(view.startsWith('apply:')&&(!e.target.dataset.confirm||!window.confirm(e.target.dataset.confirm)))return;
+  const target=e.target.closest('[data-view]');
+  const view=target?.dataset.view;if(!view||posting)return;
+  if(view.startsWith('apply:')&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
   if(['mine','battle'].includes(view))el('#tools').open=true;
   posting=true;error='';display();
   try{
