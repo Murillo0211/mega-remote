@@ -1,0 +1,70 @@
+"""Offline layout check. Pass the public game stylesheet and SeaL src/290-style.js."""
+from pathlib import Path
+from sys import argv
+from playwright.sync_api import sync_playwright
+
+game = Path(argv[1]).read_text()
+tool = Path(argv[2]).read_text().split('const CSS = `')[1].split('`;')[0]
+tool = tool.replace('${TABS.length}', '7').replace('${PHONE}', '(max-width: 640px)')
+addon = Path(__file__).with_name('sea-dock.user.js').read_text()
+markup = '''<meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="app"><div class="topbar">Game Header</div>
+<aside class="side-panel"><div class="side-nav"><button>Game Menu</button></div></aside>
+<main style="min-height:1500px"><button id="play">Game Control</button></main></div>'''
+controls = '''<button id="cc-btn" style="left:90px;top:180px">+</button>
+<div id="cc-panel" style="left:100px;top:260px;height:800px;z-index:100001">
+<button class="cc-grab"></button><div class="cc-head"><b class="cc-title">PokeCatch Tools</b>
+<span class="cc-gap"></span><button class="cc-iconbtn" data-x>×</button></div>
+<div class="cc-status">Ready</div><nav class="cc-tabs">''' + ''.join(
+    '<button><span>Tab</span></button>' for i in range(7)) + '''</nav>
+<div class="cc-body"><div style="height:900px">Panel Content</div></div>
+<button class="cc-resize"></button></div>'''
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
+    for width, height in [(320,568),(382,580),(430,820),(844,390),(1200,700),(1440,900)]:
+        p = browser.new_page(viewport=dict(width=width,height=height),is_mobile=width<1000,has_touch=True)
+        p.set_default_timeout(3000)
+        p.route('**/*', lambda route: route.abort())
+        p.set_content(markup)
+        p.add_style_tag(content=game+'\n'+tool)
+        if width == 382:
+            p.add_script_tag(content=addon)
+        p.evaluate("""html=>{
+          document.querySelector('#app').insertAdjacentHTML('beforeend',html);
+          const panel=document.querySelector('#cc-panel');
+          document.querySelector('#cc-btn').onclick=()=>panel.classList.add('cc-open');
+          document.querySelector('[data-x]').onclick=()=>panel.classList.remove('cc-open');
+        }""",controls)
+        p.add_script_tag(content=addon)
+        assert p.locator('#mega-dock').count()==1
+        def check(selector,wide):
+            dock=p.locator(selector).bounding_box()
+            gamebox=p.locator('main').bounding_box()
+            assert dock and dock['x']>=0 and dock['x']+dock['width']<=p.viewport_size['width']+.1,dock
+            if wide:
+                assert gamebox['x']+gamebox['width']<=dock['x'],(gamebox,dock)
+            else:
+                assert gamebox['y']>=dock['y']+dock['height'],(gamebox,dock)
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        check('#cc-btn',width>=1200)
+        p.locator('#cc-btn').tap()
+        p.locator('#mega-dock[data-open]').wait_for()
+        check('#cc-panel',width>=1200)
+        assert p.locator('.cc-body').evaluate('(el)=>{el.scrollTop=100;return el.scrollTop===100}')
+        p.locator('#play').tap()
+        p.locator('.side-nav button').tap()
+        p.evaluate('scrollTo(0,0)')
+        if width==382:
+            p.set_viewport_size(dict(width=1350,height=800))
+            check('#cc-panel',True)
+            p.set_viewport_size(dict(width=382,height=580))
+            check('#cc-panel',False)
+        p.locator('[data-x]').tap()
+        p.locator('#cc-btn').wait_for()
+        check('#cc-btn',width>=1200)
+        p.evaluate("document.querySelector('#cc-panel').remove()")
+        p.wait_for_function("!document.body.hasAttribute('data-mega-space')")
+        print('PASS',width,height)
+        p.close()
+    browser.close()
