@@ -1,0 +1,494 @@
+// ==UserScript==
+// @name         Mega Remote · Mac Bridge
+// @namespace    Murillo0211.mega-remote
+// @version      0.4.0
+// @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
+// @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
+// @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
+// @match        https://pokecatch-online.app/*
+// @connect      127.0.0.1
+// @grant        GM_xmlhttpRequest
+// @run-at       document-idle
+// @noframes
+// ==/UserScript==
+(()=>{
+'use strict';
+// destryyy's tier lists, posted Dec 25, 2026 (game v0.6.33), read from his Discord posts on Dec 25 ~11:30 PM PT.
+// Names are his; TIER_ALIAS gives the game's name where it differs. A list there means any of those copies counts.
+// Checked line by line against his 12 pictures on Dec 26 (Megas, Rare & Uncommon, Underground, Legendaries).
+const TIERS = [{"id": "legend", "chip": "Legendaries", "title": "Legendaries to Max", "what": "Elite V + Underground", "setup": "Lv 100 · Rank V · Shiny +20% · Best Taste", "by": "destryyy", "date": "Dec 25, 2026", "game": "v0.6.33", "link": "https://discord.com/channels/1558172928649207899/1572678629161443501/1586270079816048741", "tiers": [["S", "First", ["White Kyurem", "Ho-Oh", "Black Kyurem"]], ["A", "Great", ["Reshiram", "Dialga", "Zekrom", "Palkia", "Groudon", "Kyogre", "Yveltal", "Entei"]], ["B", "Good", ["Landorus Therian", "Giratina Origin", "Hoopa Unbound", "Rayquaza", "Keldeo", "Giratina", "Xerneas", "Regigigas", "Arceus (Pixie Plate)", "Heatran", "Volcanion", "Terrakion", "Genesect (Douse or Chill Drive)", "Moltres", "Landorus", "Kyurem", "Zapdos"]], ["C", "Some Fights", ["Regice", "Latios", "Lugia", "Meloetta Pirouette", "Thundurus Therian", "Jirachi", "Articuno", "Mewtwo", "Hoopa", "Victini", "Regirock"]], ["D", "Low Value", ["Virizion", "Diancie", "Celebi", "Suicune", "Zygarde", "Latias", "Meloetta", "Cobalion", "Shaymin Sky", "Tornadus", "Darkrai", "Deoxys", "Raikou", "Deoxys Attack", "Shaymin", "Thundurus", "Tornadus Therian"]], ["F", "Skip", ["Manaphy", "Mew", "Registeel", "Deoxys Defense", "Cresselia", "Azelf", "Deoxys Speed", "Uxie", "Mesprit", "Phione"]]], "notes": [["Inside a Tier", "Best First"], ["Arceus", "Pixie Plate (Fairy) Overall"], ["Arceus in Underground", "Icicle Plate (Ice)"], ["Elite Team", "One Legendary"], ["Underground", "All 3 Can Be Legendary"], ["Never Together", "White Kyurem + Black Kyurem or Reshiram"], ["Never Together", "Black Kyurem + Zekrom"]]}, {"id": "mega", "chip": "Megas", "title": "Best Megas: Top 20", "what": "Elite V + Underground", "setup": "Lv 100 · Rank V · Shiny +20% · Best Taste", "by": "destryyy", "date": "Dec 25, 2026", "game": "v0.6.33", "link": "https://discord.com/channels/1558172928649207899/1572678629161443501/1586270218039332975", "tiers": [["S", "Best", ["Mega Garchomp", "Mega Heracross", "Mega Gallade", "Mega Tyranitar"]], ["A", "Great", ["Mega Metagross", "Mega Lopunny", "Mega Gyarados", "Mega Scizor", "Mega Steelix", "Mega Venusaur", "Primal Groudon"]], ["B", "Good", ["Mega Charizard X", "Mega Swampert", "Mega Salamence", "Mega Lucario", "Mega Medicham", "Primal Kyogre", "Mega Blaziken", "Mega Slowbro", "Mega Mawile"]]], "tops": [["Best in the Underground", ["Primal Groudon", "Mega Mewtwo X", "Mega Garchomp", "Primal Kyogre", "Mega Gallade"]], ["Best in Elite Fights (Tier V)", ["Mega Heracross", "Mega Tyranitar", "Mega Blaziken", "Mega Garchomp", "Mega Banette"]]], "both": "Best for Both Together", "legend": ["Primal Groudon", "Primal Kyogre", "Mega Mewtwo X"], "notes": [["Inside a Tier", "Best First"], ["★", "Legendary, Takes Your One Elite Spot"], ["★ Mega Stone", "Not Needed"], ["★ Where", "Tuesday Legendary Mega Raid"], ["Mega Mewtwo X, Mega Banette", "Great in Only One of the Two"], ["Each Team", "One Mega, Primals Included"]]}, {"id": "rare", "chip": "Rare & Uncommon", "seg": "Rare", "title": "Rare & Uncommon to Rank Up", "what": "Elite V + Underground", "setup": "Lv 100 · Rank V · Shiny +20% · Best Taste", "by": "destryyy", "date": "Dec 25, 2026", "game": "v0.6.33", "link": "https://discord.com/channels/1558172928649207899/1572678629161443501/1586270377892511784", "tops": [["Top 10 Uncommon", ["Darmanitan Zen Mode", "Rhyperior", "Golurk", "Conkeldurr", "Machamp", "Weavile", "Toxicroak", "Escavalier", "Chandelure", "Hariyama"]], ["Top 10 Rare", ["Slaking", "Tyranitar", "Garchomp", "Emboar", "Torterra", "Tyrantrum", "Heracross", "Rampardos", "Salamence", "Chesnaught"]]], "notes": [["Order", "Best First"], ["Uncommon", "Cheaper Gems"], ["Elite Team", "1 Legendary, 1 Mega, the Rest From Here"]]}, {"id": "ug", "chip": "Underground", "title": "Underground Teams", "what": "Best Teams by Floor", "setup": "Lv 100 · Rank V · Shiny +20% · Best Taste", "by": "destryyy", "date": "Dec 25, 2026", "game": "v0.6.33", "link": "https://discord.com/channels/1558172928649207899/1572678629161443501/1586270585351307335", "tops": [["Max Out First", ["Ho-Oh", "White Kyurem", "Primal Groudon", "Mega Garchomp", "Mega Mewtwo X", "Black Kyurem"]]], "areas": [{"area": "Flooded", "foes": "Water, Grass, Electric", "teams": [{"label": "No Mega", "floor": 375, "best": true, "mons": [["Dialga", "spa"], ["Zekrom", "atk"], ["White Kyurem", "spa"]]}, {"label": "With Mega", "floor": 370, "best": false, "mons": [["Dialga", "spa"], ["Mega Mewtwo X", "atk"], ["White Kyurem", "spa"]]}]}, {"area": "Volcanic", "foes": "Fire, Rock, Ground", "teams": [{"label": "With Mega", "floor": 370, "best": true, "mons": [["Primal Kyogre", "spa"], ["Kyogre", "spa"], ["White Kyurem", "spa"]]}, {"label": "No Mega", "floor": 367, "best": false, "mons": [["Keldeo", "spa"], ["Kyogre", "spa"], ["White Kyurem", "spa"]]}]}, {"area": "Crystal", "foes": "Ice, Psychic, Steel", "teams": [{"label": "With Mega", "floor": 371, "best": false, "mons": [["Primal Groudon", "atk"], ["Reshiram", "spa"], ["Ho-Oh", "atk"]]}, {"label": "No Mega", "floor": 370, "best": false, "mons": [["Arceus (Spooky Plate)", "spa"], ["Reshiram", "spa"], ["Ho-Oh", "atk"]]}]}, {"area": "Shadowy", "foes": "Ghost, Dark, Poison", "teams": [{"label": "With Mega", "floor": 352, "best": false, "mons": [["White Kyurem", "spa"], ["Heatran", "spa"], ["Mega Metagross", "atk"]]}, {"label": "No Mega", "floor": 351, "best": false, "mons": [["Ho-Oh", "atk"], ["Arceus (Toxic Plate)", "spa"], ["White Kyurem", "spa"]]}]}, {"area": "Ancient", "foes": "Dragon, Fighting, Fairy", "teams": [{"label": "With Mega", "floor": 360, "best": true, "mons": [["Ho-Oh", "atk"], ["Mega Metagross", "atk"], ["Arceus (Icicle Plate)", "spa"]]}, {"label": "No Mega", "floor": 355, "best": false, "mons": [["Arceus (Icicle Plate)", "spa"], ["Ho-Oh", "atk"], ["Jirachi", "spa"]]}]}, {"area": "Tunnels", "foes": "Normal, Bug, Flying", "teams": [{"label": "With Mega", "floor": 375, "best": false, "mons": [["White Kyurem", "spa"], ["Mega Mewtwo X", "atk"], ["Dialga", "spa"]]}, {"label": "No Mega", "floor": 373, "best": false, "mons": [["White Kyurem", "spa"], ["Zekrom", "atk"], ["Dialga", "spa"]]}]}], "notes": [["No Best Tag", "Both Teams About Equal"], ["Start Floor", "150 Once Reached"], ["Each Pokémon", "Once a Day"], ["Each Team", "One Mega, Primals Included"], ["Kyogre + Primal Kyogre", "Allowed Together"], ["Primals", "Tuesday Legendary Mega Raid"], ["Arceus", "Keeps Its Plate for Good"], ["Only One Arceus", "Icicle Plate (Ice)"], ["Shiny +20%", "Needs the Region's Shiny Pokédex"]]}];
+const TIER_ALIAS = {"Arceus (Pixie Plate)": "Arceus (Fairy)", "Genesect (Douse or Chill Drive)": ["Genesect (Douse Drive)", "Genesect (Chill Drive)"], "Arceus (Icicle Plate)": "Arceus (Ice)", "Arceus (Spooky Plate)": "Arceus (Ghost)", "Arceus (Toxic Plate)": "Arceus (Poison)", "Giratina Origin": "Giratina (Origin Forme)", "Landorus Therian": "Landorus (Therian Forme)", "Thundurus Therian": "Thundurus (Therian Forme)", "Tornadus Therian": "Tornadus (Therian Forme)", "Meloetta Pirouette": "Meloetta (Pirouette Forme)", "Shaymin Sky": "Shaymin (Sky Forme)", "Deoxys Attack": "Deoxys (Attack Forme)", "Deoxys Defense": "Deoxys (Defense Forme)", "Deoxys Speed": "Deoxys (Speed Forme)", "Darmanitan Zen Mode": "Darmanitan (Zen Mode)"};
+
+const NAMES = new Map("1:Bulbasaur|2:Ivysaur|3:Venusaur|4:Charmander|5:Charmeleon|6:Charizard|7:Squirtle|8:Wartortle|9:Blastoise|10:Caterpie|11:Metapod|12:Butterfree|13:Weedle|14:Kakuna|15:Beedrill|16:Pidgey|17:Pidgeotto|18:Pidgeot|19:Rattata|20:Raticate|21:Spearow|22:Fearow|23:Ekans|24:Arbok|25:Pikachu|26:Raichu|27:Sandshrew|28:Sandslash|29:Nidoran♀|30:Nidorina|31:Nidoqueen|32:Nidoran♂|33:Nidorino|34:Nidoking|35:Clefairy|36:Clefable|37:Vulpix|38:Ninetales|39:Jigglypuff|40:Wigglytuff|41:Zubat|42:Golbat|43:Oddish|44:Gloom|45:Vileplume|46:Paras|47:Parasect|48:Venonat|49:Venomoth|50:Diglett|51:Dugtrio|52:Meowth|53:Persian|54:Psyduck|55:Golduck|56:Mankey|57:Primeape|58:Growlithe|59:Arcanine|60:Poliwag|61:Poliwhirl|62:Poliwrath|63:Abra|64:Kadabra|65:Alakazam|66:Machop|67:Machoke|68:Machamp|69:Bellsprout|70:Weepinbell|71:Victreebel|72:Tentacool|73:Tentacruel|74:Geodude|75:Graveler|76:Golem|77:Ponyta|78:Rapidash|79:Slowpoke|80:Slowbro|81:Magnemite|82:Magneton|83:Farfetch’d|84:Doduo|85:Dodrio|86:Seel|87:Dewgong|88:Grimer|89:Muk|90:Shellder|91:Cloyster|92:Gastly|93:Haunter|94:Gengar|95:Onix|96:Drowzee|97:Hypno|98:Krabby|99:Kingler|100:Voltorb|101:Electrode|102:Exeggcute|103:Exeggutor|104:Cubone|105:Marowak|106:Hitmonlee|107:Hitmonchan|108:Lickitung|109:Koffing|110:Weezing|111:Rhyhorn|112:Rhydon|113:Chansey|114:Tangela|115:Kangaskhan|116:Horsea|117:Seadra|118:Goldeen|119:Seaking|120:Staryu|121:Starmie|122:Mr. Mime|123:Scyther|124:Jynx|125:Electabuzz|126:Magmar|127:Pinsir|128:Tauros|129:Magikarp|130:Gyarados|131:Lapras|132:Ditto|133:Eevee|134:Vaporeon|135:Jolteon|136:Flareon|137:Porygon|138:Omanyte|139:Omastar|140:Kabuto|141:Kabutops|142:Aerodactyl|143:Snorlax|144:Articuno|145:Zapdos|146:Moltres|147:Dratini|148:Dragonair|149:Dragonite|150:Mewtwo|151:Mew|152:Chikorita|153:Bayleef|154:Meganium|155:Cyndaquil|156:Quilava|157:Typhlosion|158:Totodile|159:Croconaw|160:Feraligatr|161:Sentret|162:Furret|163:Hoothoot|164:Noctowl|165:Ledyba|166:Ledian|167:Spinarak|168:Ariados|169:Crobat|170:Chinchou|171:Lanturn|172:Pichu|173:Cleffa|174:Igglybuff|175:Togepi|176:Togetic|177:Natu|178:Xatu|179:Mareep|180:Flaaffy|181:Ampharos|182:Bellossom|183:Marill|184:Azumarill|185:Sudowoodo|186:Politoed|187:Hoppip|188:Skiploom|189:Jumpluff|190:Aipom|191:Sunkern|192:Sunflora|193:Yanma|194:Wooper|195:Quagsire|196:Espeon|197:Umbreon|198:Murkrow|199:Slowking|200:Misdreavus|201:Unown A|202:Wobbuffet|203:Girafarig|204:Pineco|205:Forretress|206:Dunsparce|207:Gligar|208:Steelix|209:Snubbull|210:Granbull|211:Qwilfish|212:Scizor|213:Shuckle|214:Heracross|215:Sneasel|216:Teddiursa|217:Ursaring|218:Slugma|219:Magcargo|220:Swinub|221:Piloswine|222:Corsola|223:Remoraid|224:Octillery|225:Delibird|226:Mantine|227:Skarmory|228:Houndour|229:Houndoom|230:Kingdra|231:Phanpy|232:Donphan|233:Porygon2|234:Stantler|235:Smeargle|236:Tyrogue|237:Hitmontop|238:Smoochum|239:Elekid|240:Magby|241:Miltank|242:Blissey|243:Raikou|244:Entei|245:Suicune|246:Larvitar|247:Pupitar|248:Tyranitar|249:Lugia|250:Ho-Oh|251:Celebi|252:Treecko|253:Grovyle|254:Sceptile|255:Torchic|256:Combusken|257:Blaziken|258:Mudkip|259:Marshtomp|260:Swampert|261:Poochyena|262:Mightyena|263:Zigzagoon|264:Linoone|265:Wurmple|266:Silcoon|267:Beautifly|268:Cascoon|269:Dustox|270:Lotad|271:Lombre|272:Ludicolo|273:Seedot|274:Nuzleaf|275:Shiftry|276:Taillow|277:Swellow|278:Wingull|279:Pelipper|280:Ralts|281:Kirlia|282:Gardevoir|283:Surskit|284:Masquerain|285:Shroomish|286:Breloom|287:Slakoth|288:Vigoroth|289:Slaking|290:Nincada|291:Ninjask|292:Shedinja|293:Whismur|294:Loudred|295:Exploud|296:Makuhita|297:Hariyama|298:Azurill|299:Nosepass|300:Skitty|301:Delcatty|302:Sableye|303:Mawile|304:Aron|305:Lairon|306:Aggron|307:Meditite|308:Medicham|309:Electrike|310:Manectric|311:Plusle|312:Minun|313:Volbeat|314:Illumise|315:Roselia|316:Gulpin|317:Swalot|318:Carvanha|319:Sharpedo|320:Wailmer|321:Wailord|322:Numel|323:Camerupt|324:Torkoal|325:Spoink|326:Grumpig|327:Spinda|328:Trapinch|329:Vibrava|330:Flygon|331:Cacnea|332:Cacturne|333:Swablu|334:Altaria|335:Zangoose|336:Seviper|337:Lunatone|338:Solrock|339:Barboach|340:Whiscash|341:Corphish|342:Crawdaunt|343:Baltoy|344:Claydol|345:Lileep|346:Cradily|347:Anorith|348:Armaldo|349:Feebas|350:Milotic|351:Castform|352:Kecleon|353:Shuppet|354:Banette|355:Duskull|356:Dusclops|357:Tropius|358:Chimecho|359:Absol|360:Wynaut|361:Snorunt|362:Glalie|363:Spheal|364:Sealeo|365:Walrein|366:Clamperl|367:Huntail|368:Gorebyss|369:Relicanth|370:Luvdisc|371:Bagon|372:Shelgon|373:Salamence|374:Beldum|375:Metang|376:Metagross|377:Regirock|378:Regice|379:Registeel|380:Latias|381:Latios|382:Kyogre|383:Groudon|384:Rayquaza|385:Jirachi|386:Deoxys|387:Turtwig|388:Grotle|389:Torterra|390:Chimchar|391:Monferno|392:Infernape|393:Piplup|394:Prinplup|395:Empoleon|396:Starly|397:Staravia|398:Staraptor|399:Bidoof|400:Bibarel|401:Kricketot|402:Kricketune|403:Shinx|404:Luxio|405:Luxray|406:Budew|407:Roserade|408:Cranidos|409:Rampardos|410:Shieldon|411:Bastiodon|412:Burmy|413:Wormadam|414:Mothim|415:Combee|416:Vespiquen|417:Pachirisu|418:Buizel|419:Floatzel|420:Cherubi|421:Cherrim|422:Shellos|423:Gastrodon|424:Ambipom|425:Drifloon|426:Drifblim|427:Buneary|428:Lopunny|429:Mismagius|430:Honchkrow|431:Glameow|432:Purugly|433:Chingling|434:Stunky|435:Skuntank|436:Bronzor|437:Bronzong|438:Bonsly|439:Mime Jr.|440:Happiny|441:Chatot|442:Spiritomb|443:Gible|444:Gabite|445:Garchomp|446:Munchlax|447:Riolu|448:Lucario|449:Hippopotas|450:Hippowdon|451:Skorupi|452:Drapion|453:Croagunk|454:Toxicroak|455:Carnivine|456:Finneon|457:Lumineon|458:Mantyke|459:Snover|460:Abomasnow|461:Weavile|462:Magnezone|463:Lickilicky|464:Rhyperior|465:Tangrowth|466:Electivire|467:Magmortar|468:Togekiss|469:Yanmega|470:Leafeon|471:Glaceon|472:Gliscor|473:Mamoswine|474:Porygon-Z|475:Gallade|476:Probopass|477:Dusknoir|478:Froslass|479:Rotom|480:Uxie|481:Mesprit|482:Azelf|483:Dialga|484:Palkia|485:Heatran|486:Regigigas|487:Giratina|488:Cresselia|489:Phione|490:Manaphy|491:Darkrai|492:Shaymin|493:Arceus|494:Victini|495:Snivy|496:Servine|497:Serperior|498:Tepig|499:Pignite|500:Emboar|501:Oshawott|502:Dewott|503:Samurott|504:Patrat|505:Watchog|506:Lillipup|507:Herdier|508:Stoutland|509:Purrloin|510:Liepard|511:Pansage|512:Simisage|513:Pansear|514:Simisear|515:Panpour|516:Simipour|517:Munna|518:Musharna|519:Pidove|520:Tranquill|521:Unfezant|522:Blitzle|523:Zebstrika|524:Roggenrola|525:Boldore|526:Gigalith|527:Woobat|528:Swoobat|529:Drilbur|530:Excadrill|531:Audino|532:Timburr|533:Gurdurr|534:Conkeldurr|535:Tympole|536:Palpitoad|537:Seismitoad|538:Throh|539:Sawk|540:Sewaddle|541:Swadloon|542:Leavanny|543:Venipede|544:Whirlipede|545:Scolipede|546:Cottonee|547:Whimsicott|548:Petilil|549:Lilligant|550:Basculin|551:Sandile|552:Krokorok|553:Krookodile|554:Darumaka|555:Darmanitan|556:Maractus|557:Dwebble|558:Crustle|559:Scraggy|560:Scrafty|561:Sigilyph|562:Yamask|563:Cofagrigus|564:Tirtouga|565:Carracosta|566:Archen|567:Archeops|568:Trubbish|569:Garbodor|570:Zorua|571:Zoroark|572:Minccino|573:Cinccino|574:Gothita|575:Gothorita|576:Gothitelle|577:Solosis|578:Duosion|579:Reuniclus|580:Ducklett|581:Swanna|582:Vanillite|583:Vanillish|584:Vanilluxe|585:Deerling|586:Sawsbuck|587:Emolga|588:Karrablast|589:Escavalier|590:Foongus|591:Amoonguss|592:Frillish|593:Jellicent|594:Alomomola|595:Joltik|596:Galvantula|597:Ferroseed|598:Ferrothorn|599:Klink|600:Klang|601:Klinklang|602:Tynamo|603:Eelektrik|604:Eelektross|605:Elgyem|606:Beheeyem|607:Litwick|608:Lampent|609:Chandelure|610:Axew|611:Fraxure|612:Haxorus|613:Cubchoo|614:Beartic|615:Cryogonal|616:Shelmet|617:Accelgor|618:Stunfisk|619:Mienfoo|620:Mienshao|621:Druddigon|622:Golett|623:Golurk|624:Pawniard|625:Bisharp|626:Bouffalant|627:Rufflet|628:Braviary|629:Vullaby|630:Mandibuzz|631:Heatmor|632:Durant|633:Deino|634:Zweilous|635:Hydreigon|636:Larvesta|637:Volcarona|638:Cobalion|639:Terrakion|640:Virizion|641:Tornadus|642:Thundurus|643:Reshiram|644:Zekrom|645:Landorus|646:Kyurem|647:Keldeo|648:Meloetta|649:Genesect|650:Chespin|651:Quilladin|652:Chesnaught|653:Fennekin|654:Braixen|655:Delphox|656:Froakie|657:Frogadier|658:Greninja|659:Bunnelby|660:Diggersby|661:Fletchling|662:Fletchinder|663:Talonflame|664:Scatterbug|665:Spewpa|666:Vivillon|667:Litleo|668:Pyroar|669:Flabébé|670:Floette|671:Florges|672:Skiddo|673:Gogoat|674:Pancham|675:Pangoro|676:Furfrou|677:Espurr|678:Meowstic|679:Honedge|680:Doublade|681:Aegislash|682:Spritzee|683:Aromatisse|684:Swirlix|685:Slurpuff|686:Inkay|687:Malamar|688:Binacle|689:Barbaracle|690:Skrelp|691:Dragalge|692:Clauncher|693:Clawitzer|694:Helioptile|695:Heliolisk|696:Tyrunt|697:Tyrantrum|698:Amaura|699:Aurorus|700:Sylveon|701:Hawlucha|702:Dedenne|703:Carbink|704:Goomy|705:Sliggoo|706:Goodra|707:Klefki|708:Phantump|709:Trevenant|710:Pumpkaboo|711:Gourgeist|712:Bergmite|713:Avalugg|714:Noibat|715:Noivern|716:Xerneas|717:Yveltal|718:Zygarde|719:Diancie|720:Hoopa|721:Volcanion|17201:Pichu (Spiky-eared)|20101:Unown B|20102:Unown C|20103:Unown D|20104:Unown E|20105:Unown F|20106:Unown G|20107:Unown H|20108:Unown I|20109:Unown J|20110:Unown K|20111:Unown L|20112:Unown M|20113:Unown N|20114:Unown O|20115:Unown P|20116:Unown Q|20117:Unown R|20118:Unown S|20119:Unown T|20120:Unown U|20121:Unown V|20122:Unown W|20123:Unown X|20124:Unown Y|20125:Unown Z|20126:Unown !|20127:Unown ?|35101:Castform (Sunny Form)|35102:Castform (Rainy Form)|35103:Castform (Snowy Form)|38601:Deoxys (Attack Forme)|38602:Deoxys (Defense Forme)|38603:Deoxys (Speed Forme)|41201:Burmy (Sandy Cloak)|41202:Burmy (Trash Cloak)|41301:Wormadam (Sandy Cloak)|41302:Wormadam (Trash Cloak)|42101:Cherrim (Sunshine Form)|42201:Shellos (East Sea)|42301:Gastrodon (East Sea)|47901:Rotom (Heat Form)|47902:Rotom (Wash Form)|47903:Rotom (Frost Form)|47904:Rotom (Fan Form)|47905:Rotom (Mow Form)|48701:Giratina (Origin Forme)|49201:Shaymin (Sky Forme)|49301:Arceus (Fire)|49302:Arceus (Water)|49303:Arceus (Grass)|49304:Arceus (Electric)|49305:Arceus (Ice)|49306:Arceus (Fighting)|49307:Arceus (Poison)|49308:Arceus (Ground)|49309:Arceus (Flying)|49310:Arceus (Psychic)|49311:Arceus (Bug)|49312:Arceus (Rock)|49313:Arceus (Ghost)|49314:Arceus (Dragon)|49315:Arceus (Dark)|49316:Arceus (Steel)|49317:Arceus (Fairy)|52101:Unfezant (Female)|55001:Basculin (Blue-Striped Form)|55501:Darmanitan (Zen Mode)|58501:Deerling (Summer Form)|58502:Deerling (Autumn Form)|58503:Deerling (Winter Form)|58601:Sawsbuck (Summer Form)|58602:Sawsbuck (Autumn Form)|58603:Sawsbuck (Winter Form)|59201:Frillish (Female)|59301:Jellicent (Female)|64101:Tornadus (Therian Forme)|64201:Thundurus (Therian Forme)|64501:Landorus (Therian Forme)|64601:Black Kyurem|64602:White Kyurem|64801:Meloetta (Pirouette Forme)|64901:Genesect (Douse Drive)|64902:Genesect (Shock Drive)|64903:Genesect (Burn Drive)|64904:Genesect (Chill Drive)|66601:Vivillon (Archipelago Pattern)|66602:Vivillon (Continental Pattern)|66603:Vivillon (Elegant Pattern)|66604:Vivillon (Fancy Pattern)|66605:Vivillon (Garden Pattern)|66606:Vivillon (High Plains Pattern)|66607:Vivillon (Icy Snow Pattern)|66608:Vivillon (Jungle Pattern)|66609:Vivillon (Marine Pattern)|66610:Vivillon (Modern Pattern)|66611:Vivillon (Monsoon Pattern)|66612:Vivillon (Ocean Pattern)|66613:Vivillon (Poké Ball Pattern)|66614:Vivillon (Polar Pattern)|66615:Vivillon (River Pattern)|66616:Vivillon (Sandstorm Pattern)|66617:Vivillon (Savanna Pattern)|66618:Vivillon (Sun Pattern)|66619:Vivillon (Tundra Pattern)|66801:Pyroar (Female)|66901:Flabébé (Yellow Flower)|66902:Flabébé (Orange Flower)|66903:Flabébé (Blue Flower)|66904:Flabébé (White Flower)|67001:Floette (Yellow Flower)|67002:Floette (Orange Flower)|67003:Floette (Blue Flower)|67004:Floette (White Flower)|67101:Florges (Yellow Flower)|67102:Florges (Orange Flower)|67103:Florges (Blue Flower)|67104:Florges (White Flower)|67601:Furfrou (Heart Trim)|67602:Furfrou (Star Trim)|67603:Furfrou (Diamond Trim)|67604:Furfrou (Debutante Trim)|67605:Furfrou (Matron Trim)|67606:Furfrou (Dandy Trim)|67607:Furfrou (La Reine Trim)|67608:Furfrou (Kabuki Trim)|67609:Furfrou (Pharaoh Trim)|67801:Meowstic (Female)|68101:Aegislash (Blade Forme)|70031:Mega Venusaur|70061:Mega Charizard X|70062:Mega Charizard Y|70091:Mega Blastoise|70151:Mega Beedrill|70181:Mega Pidgeot|70651:Mega Alakazam|70801:Mega Slowbro|70941:Mega Gengar|71001:Pumpkaboo (Small Size)|71002:Pumpkaboo (Large Size)|71003:Pumpkaboo (Super Size)|71101:Gourgeist (Small Size)|71102:Gourgeist (Large Size)|71103:Gourgeist (Super Size)|71151:Mega Kangaskhan|71271:Mega Pinsir|71301:Mega Gyarados|71421:Mega Aerodactyl|71501:Mega Mewtwo X|71502:Mega Mewtwo Y|71811:Mega Ampharos|72001:Hoopa Unbound|72081:Mega Steelix|72121:Mega Scizor|72141:Mega Heracross|72291:Mega Houndoom|72481:Mega Tyranitar|72541:Mega Sceptile|72571:Mega Blaziken|72601:Mega Swampert|72821:Mega Gardevoir|73021:Mega Sableye|73031:Mega Mawile|73061:Mega Aggron|73081:Mega Medicham|73101:Mega Manectric|73191:Mega Sharpedo|73231:Mega Camerupt|73341:Mega Altaria|73541:Mega Banette|73591:Mega Absol|73621:Mega Glalie|73731:Mega Salamence|73761:Mega Metagross|73801:Mega Latias|73811:Mega Latios|73821:Primal Kyogre|73831:Primal Groudon|73841:Mega Rayquaza|74281:Mega Lopunny|74451:Mega Garchomp|74481:Mega Lucario|74601:Mega Abomasnow|74751:Mega Gallade|75311:Mega Audino|77191:Mega Diancie|90025:Pikachu|90125:Holiday Pikachu|90225:Pikachu Illustrator".split('|').map((x) => {
+    const i = x.indexOf(':');
+    return [x.slice(0, i), x.slice(i + 1)];
+  }));
+const CANDY_AT = [97, 90, 84, 78, 72, 66];
+// XP to finish each level at rank 0, from Lv 1 (game v0.6.331). Each rank costs 1.5 times the one before.
+const LEVEL_XP = [40, 56, 85, 129, 194, 275, 384, 514, 672, 850, 1099, 1395, 1743, 2146, 2616, 3156, 3779, 4480, 5277, 6178, 7191, 8324, 9588, 10993, 12555, 14287, 16202, 18313, 20635, 23183, 25982, 29041, 32388, 36053, 40038, 44376, 49092, 54221, 59781, 65825, 72349, 79422, 87068, 95312, 104219, 113834, 124173, 135314, 147306, 160206, 174071, 188943, 204905, 222043, 240411, 260086, 281168, 303722, 327861, 353681, 381260, 410753, 442224, 475844, 511687, 549940, 590716, 634196, 680538, 729841, 782382, 838277, 897793, 961063, 1028342, 1099899, 1175893, 1256664, 1342437, 1433541, 1530228, 1632862, 1741721, 1857207, 1979688, 2109553, 2247210, 2393088, 2547639, 2711337, 2884752, 3068270, 3262663, 3468290, 3685916, 3916189, 4159794];
+const BIG_XP = 810000; // one Exp. Candy Big, same version
+// Rare Candy: one level each. Big: the most it can take, since the XP already earned in this level isn't read.
+const rareFor = (m) => 100 - Math.max(m.l, CANDY_AT[m.r]);
+const bigFor = (m) => Math.ceil(LEVEL_XP.slice(m.l - 1, CANDY_AT[m.r] - 1).reduce((a, b) => a + b, 0) * 1.5 ** m.r / BIG_XP);
+// Project the local list onto only what the planner needs. A copy key stays
+// in memory for prep selection and is never displayed or persisted.
+const ranks=['Unranked','I','II','III','IV','V'];
+const array=v=>Array.isArray(v)?v:[];
+const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+function collection(save){
+  const list=Array.isArray(save?.mons)?save.mons:save?.fmt===2?save.mz?.m:null;
+  if(!Array.isArray(list))throw Error('Unknown collection format');
+  const team=new Set(array(save.team)),seen=new Set(),mons=[];
+  let skipped=0;
+  function add(item,place){
+    if(!item)return;
+    const m=Array.isArray(item)?{...item[7],uid:item[0],id:item[1],level:item[2]}:item;
+    if(m.lent||m.uid!=null&&seen.has(m.uid))return;
+    const n=NAMES.get(String(m.id)),r=m.rank??0,l=m.level;
+    if(!n||count(r)==null||r>5||count(l)==null||l<1||l>100||
+        (m.shiny!=null&&typeof m.shiny!=='boolean')){skipped++;return}
+    if(m.uid!=null)seen.add(m.uid);
+    const at=place||(team.has(m.uid)?'Team':'PC');
+    mons.push({n,r,l,s:!!m.shiny,at,key:m.uid,home:at==='Team'||at==='PC'});
+  }
+  for(const x of [save.tradeOut,...array(save.worldOuts),...array(save.mktOut)])add(x?.mon,'Trade');
+  for(const x of array(save.pension?.mons))add(x?.mon,'Day Care');
+  for(const slot of array(save.under?.slots))for(const x of array(slot?.mons))add(x,'Underground');
+  for(const x of list)add(x);
+  const bag=save.items;
+  const inventory=k=>bag&&typeof bag==='object'&&!Array.isArray(bag)?count(Object.hasOwn(bag,k)?bag[k]:0):null;
+  return {mons,skipped,rare:inventory('rare-candy'),big:inventory('exp-candy-big')};
+}
+function candyPlan(snapshot,prep){
+  const left={big:snapshot.big,rare:snapshot.rare};
+  const rows=snapshot.mons.filter(m=>m.home&&m.l<100).map(m=>{
+    const threshold=CANDY_AT[m.r],kind=m.l<threshold?'big':'rare';
+    return {m,kind,threshold,need:kind==='big'?bigFor(m):rareFor(m),
+      priority:prep.has(m.key)?0:m.at==='Team'?1:2};
+  }).sort((a,b)=>a.priority-b.priority||a.need-b.need||a.m.n.localeCompare(b.m.n));
+  for(const row of rows){
+    const k=row.kind;
+    row.ready=left[k]===null?null:left[k]>=row.need;
+    // Only allocate whole steps. Keep a shortage visible for the next refresh.
+    if(row.ready)left[k]-=row.need;
+  }
+  return rows;
+}
+const lists=TIERS.flatMap(t=>{
+  const groups=[];
+  if(t.tiers)groups.push({t,title:t.chip,entries:t.tiers.flatMap(([tier,label,names])=>
+    names.map(n=>({n,tier,label})))});
+  for(const [label,names] of t.tops||[])groups.push({t,title:t.chip+' · '+label,
+    entries:names.map((n,i)=>({n,tier:'#'+(i+1),label}))});
+  return groups;
+});
+const qualifies=n=>[TIER_ALIAS[n]||n].flat();
+function compareList(group,mons){
+  return group.entries.map(entry=>{
+    const names=qualifies(entry.n);
+    const copies=mons.filter(m=>names.includes(m.n)).sort((a,b)=>Number(b.s)-Number(a.s)||b.r-a.r||b.l-a.l);
+    const family=names[0].split(' (')[0];
+    const alternate=names[0].includes(' (')&&mons.find(m=>!names.includes(m.n)&&
+      (m.n===family||m.n.startsWith(family+' (')));
+    const best=copies[0];
+    const ready=copies.find(m=>m.home&&m.l===100&&m.r<5);
+    const max=copies.some(m=>m.r===5&&m.l===100&&(!ready?.s||m.s));
+    return {...entry,best,alternate,ready,max,owned:copies.length>0,shiny:copies.some(m=>m.s)};
+  });
+}
+function recommendations(rows,tab){
+  if(tab==='tiers')return rows;
+  return rows.filter(x=>!['D','F'].includes(x.tier)&&
+    (tab==='shiny'?!x.shiny:x.ready&&!x.max));
+}
+
+const url='http://127.0.0.1:47321/bridge';
+const client=crypto.randomUUID();
+// Shared, closed set of panel navigation and simulator commands.
+const groups=['zone','elite','gym','league'];
+const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
+const calculable=key=>typeof key==='string'&&/^(?:zone|elite|gym|league):[a-z0-9:_-]{1,60}$/i.test(key);
+const permitted=v=>typeof v==='string'&&(['refresh','dex','mine','battle'].includes(v)||
+  /^bay:[a-f0-9-]{36}:(open|close|[1-9]|10)$/.test(v)||/^pick:[a-f0-9-]{36}:[1-9][0-9]{0,8}$/.test(v)||
+  /^apply:[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
+  (v.startsWith('calc:')&&calculable(v.slice(5))));
+// Only visible labels and current team summaries. Never copy raw page markup.
+const findAll=(root,q)=>Array.from(root?.querySelectorAll?.(q)||[]);
+const label=el=>(el?.textContent||'').trim().slice(0,70);
+const pics=(root,q)=>findAll(root,q).slice(0,6).map(p=>p.title.split(' · ').filter((s,i)=>!i||/^(Lv\.? ?\d+|Shiny|Rank [IV]+)$/i.test(s)).join(' · ').slice(0,70));
+let offers=new Map();
+function panelData(panel,view){
+  portraits={};portraitSize=0;
+  const next=new Map();
+  const menu=[];
+  const add=(type,btn,value)=>{
+    const action=type+':'+value;
+    if(!permitted(action))return;
+    const item={action,title:label(btn),selected:btn.classList.contains('cc-sel'),disabled:btn.disabled,btn};
+    if(type==='calc'){
+      const card=btn.closest('.cc-bt');
+      const name=card?.querySelector('.cc-btname');
+      if(!name)return;
+      item.title=label(name.querySelector('b'));
+      item.subtitle=label(name.querySelector('small'));
+      item.scores=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).slice(0,4).map(k=>({
+        title:label(k.querySelector('.cc-btl')),score:label(k.querySelector('.cc-btpct')),
+        wins:label(k.querySelector('.cc-btof')),time:label(k.querySelector('.cc-btt')),
+        icons:findAll(k.nextElementSibling,'.cc-pic[title]').slice(0,6).map(portrait),
+        team:pics(k.nextElementSibling,'.cc-pic[title]')
+      }));
+    }
+    menu.push(item);
+    if(type==='calc'){
+      const card=btn.closest('.cc-bt');
+      if(card.querySelector('.cc-btc.cc-btlo'))return;
+      // Only the ordinary Best row. Exclude move bans, trained teams and restore.
+      const picks=findAll(card,'.cc-btg > .cc-bte > button[data-bt-apply]:not([data-bt-which]):not([data-bt-bans])');
+      const pick=picks[0],team=pick?.parentElement.previousElementSibling;
+      if(picks.length!==1||pick.disabled||btn.disabled||pick.dataset.btApply!==value||
+        !team?.matches('.cc-ugsp')||!team.previousElementSibling?.matches('.cc-btk'))return;
+      const row=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).indexOf(team.previousElementSibling);
+      if(!item.scores[row]?.team.length)return;
+      const borrowed=Array.from(team.querySelectorAll('.cc-pic[title]')).some(p=>/lent|borrow/i.test(p.title)||p.querySelector('.cc-lentb'));
+      const stamp=JSON.stringify([value,item.title,item.subtitle,item.scores.map(s=>[s.team,s.score]),row,borrowed]);
+      const token=offers.get(stamp)||'apply:'+crypto.randomUUID();
+      next.set(stamp,token);
+      menu.push({action:token,title:'Apply',borrowed,parent:action,row,disabled:false,btn:pick});
+    }
+  };
+  if(view==='battle'){
+    for(const b of findAll(panel,'button[data-bt-view]'))add('group',b,b.dataset.btView);
+    for(const b of findAll(panel,'button[data-bt-reg]'))add('region',b,b.dataset.btReg);
+    for(const b of findAll(panel,'.cc-bth button[data-bt-calc]'))add('calc',b,b.dataset.btCalc);
+  }
+  addSimulation(view==="battle"?panel:null,menu);
+  const bays=[];
+  if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
+    const team=pics(bay,'.cc-ugmem[title]');
+    if(team.length||label(bay.querySelector('.cc-ugd'))==='Free')bays.push({title:label(bay.querySelector('.cc-ughd > b:first-child')),
+      state:label(bay.querySelector('.cc-ugd')),team});
+  }
+  offers=next;
+  return {menu,bays};
+}
+
+// Keep SeaL's Pokémon IDs on the Mac. Invalidate all old targets if the
+// selected fight, slot, options, or picker order changes between reports.
+let simSignature='',simGeneration=0;
+function addSimulation(panel,menu){
+  const controls=[];
+  for(const toggle of findAll(panel,'.cc-bt .cc-try button[data-try-open]')){
+    const key=toggle.dataset.tryOpen;
+    if(!calculable(key)||! /^(elite|zone|league):/.test(key))continue;
+    const root=toggle.closest('.cc-try');
+    const expanded=toggle.getAttribute('aria-expanded')==='true';
+    const parent='calc:'+key;
+    const title=label(toggle.closest('.cc-bt').querySelector('.cc-btname b'));
+    const add=(btn,kind,caption,selected)=>controls.push({
+      btn,parent,kind,title:caption.slice(0,70),selected,disabled:btn.disabled,
+      subtitle:kind==='open'?title:''
+    });
+    add(toggle,'open','Custom Simulation',expanded);
+    if(!expanded)continue;
+    const first=controls.at(-1);
+    first.stats=findAll(root,'.cc-tryfigs > div').slice(0,4).map(d=>
+      findAll(d,'small,b').map(label).filter(Boolean).join(' · ').slice(0,70));
+    first.note=label(root.querySelector('.cc-tryed > small'));
+    first.running=!!root.querySelector('.cc-bar:not([hidden])');
+    first.training=findAll(root,'.cc-tryfinds li').slice(0,16).map(li=>
+      findAll(li,'.cc-btname b,.cc-btname small,.cc-btk b,.cc-btt,.cc-tryc').map(label).filter(Boolean).join(' · ').slice(0,150));
+    first.progress=label(root.querySelector('.cc-tryact .cc-btc'));
+    for(const b of findAll(root,'button[data-try]')){
+      const kind=b.dataset.try;
+      if(!['slot','take','pick','drop','undo','back','page','rank','up','dn','full','shiny','reset','box','find','stop','have','clear','use'].includes(kind))continue;
+      const caption=['slot','take'].includes(kind)?b.title:label(b)||b.getAttribute('aria-label');
+      if(!caption)continue;
+      add(b,kind,caption,b.getAttribute('aria-pressed')==='true');
+      const c=controls.at(-1);
+      if(kind==='slot'||kind==='take')c.icon=portrait(b);
+      if(kind==='slot'){
+        const stats=findAll(root,'.cc-trydoes > div')[Number(b.dataset.tv)];
+        c.subtitle=findAll(stats,'b,small').map(label).join(' · ').slice(0,70);
+      }
+      if(kind==='use')c.trainingIndex=findAll(root,'.cc-tryfinds li').indexOf(b.closest('li'));
+      if(kind==='use')c.subtitle=label(b.closest('li')?.querySelector('.cc-btname b'));
+    }
+  }
+  const sig=JSON.stringify(controls.map(c=>[c.parent,c.kind,c.btn.dataset.tv,c.title,c.selected,c.disabled,c.note,c.kind==='use'?c.subtitle:null,c.training]));
+  if(sig!==simSignature){simSignature=sig;simGeneration++}
+  controls.forEach((c,i)=>menu.push({...c,action:'sim:'+simGeneration+':'+i}));
+}
+
+// Mirror only already-rendered SeaL Pokémon images. No sprite URLs leave Chrome.
+const thumbs=new WeakMap();
+let portraits={},portraitSize=0;
+function portrait(pic){
+  const img=pic?.querySelector('img[data-spr]');
+  const match=/^assets\/pokemon\/(shiny\/)?(\d{1,8})\.png$/.exec(img?.dataset.spr||'');
+  if(!match||!img.complete||!img.naturalWidth||!img.naturalHeight)return '';
+  const key=(match[1]?'s':'p')+match[2];
+  if(portraits[key])return key;
+  if(portraitSize>230000)return '';
+  try{
+    let entry=thumbs.get(img);
+    if(!entry||entry.key!==key||entry.src!==img.currentSrc){
+      const c=document.createElement('canvas');c.width=c.height=64;
+      const ctx=c.getContext('2d'),scale=60/Math.max(img.naturalWidth,img.naturalHeight);
+      const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale);
+      ctx.imageSmoothingEnabled=scale<1;
+      ctx.drawImage(img,Math.floor((64-w)/2),Math.floor((64-h)/2),w,h);
+      entry={key,src:img.currentSrc,data:c.toDataURL('image/png')};
+      thumbs.set(img,entry);
+    }
+    if(entry.data.length>25000)return '';
+    portraits[key]=entry.data;portraitSize+=entry.data.length;
+    return key;
+  }catch{return ''}
+}
+
+let ack=null,active=false,calculation=null;
+function scoreKey(item){
+  return JSON.stringify(item.scores.map(({score,wins,team,time})=>[score,wins,team,time]));
+}
+// A one-use handoff between two documents in the same tab. The server must
+// also have an outstanding phone reload before authorizing a title click.
+const reloadKey='mega-remote.reload';
+function takeReload(){
+  try{
+    const raw=sessionStorage.getItem(reloadKey);
+    if(!raw)return null;
+    sessionStorage.removeItem(reloadKey);
+    const ticket=JSON.parse(raw);
+    if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&
+       typeof ticket.id==='string'&&Number.isFinite(ticket.until)&&
+       Date.now()<ticket.until&&ticket.until<=Date.now()+90000)return ticket;
+  }catch{}
+  return null;
+}
+let ticket=takeReload(),entry=null;
+function visible(el){
+  if(!el.getClientRects().length||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+  const css=getComputedStyle(el);
+  return css.visibility==='visible'&&Number(css.opacity)>0;
+}
+function continueTitle(until){
+  let pressed=false;
+  entry='Waiting for Title';
+  function finish(state){entry=state;send()}
+  function inspect(){
+    if(Date.now()>=until)return finish('Check Mac · Entry Timed Out');
+    if(document.querySelector('.cl-wiped,.cl-modal')||
+       Array.from(document.querySelectorAll('.modal,dialog[open],[role="dialog"],[aria-modal="true"],input[type="password"]')).some(visible))
+      return finish('Check Mac · Prompt Open');
+    const titled=document.body?.classList.contains('titled');
+    if(pressed&&!titled)return finish('Title Closed');
+    if(titled&&!pressed){
+      const buttons=Array.from(document.querySelectorAll('.title-fx button.ti-go')).filter(visible);
+      if(buttons.length>1)return finish('Check Mac · Multiple Choices');
+      const b=buttons[0];
+      if(b&&!b.disabled&&!b.matches(':disabled,[aria-disabled="true"]')){
+        if(!/^(continue|continuer)$/i.test(b.textContent.trim()))return finish('Check Mac · No Continue');
+        const r=b.getBoundingClientRect();
+        if(b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))){
+          pressed=true;
+          entry='Continue Pressed';
+          b.click();
+        }
+      }
+    }
+    setTimeout(inspect,500);
+  }
+  setTimeout(inspect,0);
+}
+const keys=new Map();
+function copyKey(m){
+  if(!keys.has(m.key))keys.set(m.key,keys.size+1);
+  return keys.get(m.key);
+}
+// Only offer individual controls from the game's own Underground screen.
+// A picker belongs to us only if we opened it from a specific idle bay.
+let picker=null,ugStamp='',ugToken='',ugTargets=new Map();
+const parisDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+function mining(raw,mons,msg){
+  const u=raw.under;
+  const today=u?.day===parisDate.format(new Date())&&u.used&&typeof u.used==='object'&&!Array.isArray(u.used);
+  const used=today?mons.filter(m=>Object.hasOwn(u.used,m.key)&&u.used[m.key]).map(copyKey):null;
+  const info={used,buttons:[],editor:null};
+  const screen=document.querySelector('#screen-underground.active');
+  const modal=document.querySelector('#evt-pick.open');
+  const targets=new Map();
+  const offer=(id,b)=>{if(b&&!b.disabled&&visible(b))targets.set(id,b)};
+  if(!modal)picker=null;
+  if(msg.view==='mine'&&!modal){
+    if(!screen)offer('open',document.querySelector('#tabs [data-screen="underground"]'));
+    else for(const slot of findAll(screen,'button[data-ug-slot]')){
+      const match=/^([0-9])\.0$/.exec(slot.dataset.ugSlot);
+      if(match)offer(String(+match[1]+1),slot);
+    }
+  }
+  if(msg.view==='mine'&&screen&&modal&&picker?.root===modal&&picker.head===modal.querySelector('.ug-leg + h2')?.textContent){
+    const items=new Map(mons.map(m=>[String(m.key),m]));
+    const team=findAll(modal,'#evt-team .slot[data-uid]');
+    const keys=team.map(b=>items.get(b.dataset.uid)).map(m=>m?copyKey(m):null);
+    offer('close',modal.querySelector('button[data-evt-close]'));
+    if(keys.every(Boolean)&&keys.length<=3&&findAll(modal,'#evt-team .slot').length===3){
+      const options=[];
+      for(const b of [...team,...findAll(modal,'#evt-pc .pc-cell[data-uid]')]){
+        const m=items.get(b.dataset.uid);
+        if(!m||!m.home||!visible(b)||b.matches('.evt-lock,.ug-out'))continue;
+        const k=copyKey(m);
+        if(!team.includes(b)&&(keys.length>=3||keys.includes(k)||used?.includes(k)))continue;
+        targets.set(k,b);options.push(k);
+      }
+      info.editor={bay:picker.bay,team:keys,options};
+    }
+  }
+  const stamp=JSON.stringify([info,[...targets.keys()],picker?.head,
+    info.editor?.options.map(k=>targets.get(k).title)]);
+  if(stamp!==ugStamp){ugStamp=stamp;ugToken=crypto.randomUUID()}
+  ugTargets=new Map();
+  for(const [id,b] of targets){
+    if(typeof id==='number')ugTargets.set('pick:'+ugToken+':'+id,{b,id});
+    else{
+      const action='bay:'+ugToken+':'+id;
+      info.buttons.push({id,action});ugTargets.set(action,{b,id});
+    }
+  }
+  if(info.editor)info.editor.token=ugToken;
+  return info;
+}
+function editMining(action){
+  const state=summary().mining;
+  const target=state&&ugTargets.get(action);
+  if(!target||!visible(target.b)||target.b.disabled)return false;
+  const {b,id}=target;
+  ugStamp='';ugTargets.clear();
+  if(typeof id==='number'){
+    // One phone tap maps to one normal selection or removal. Never press Go.
+    const uid=b.dataset.uid,removed=state.editor.team.includes(id);
+    const root=picker.root;
+    for(const type of ['pointerdown','pointerup'])
+      b.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'mouse',pointerId:7301,button:0}));
+    return findAll(root,'#evt-team .slot[data-uid]').some(x=>x.dataset.uid===uid)!==removed;
+  }
+  b.click();
+  if(id==='open')return !!document.querySelector('#screen-underground.active');
+  if(id==='close'){picker=null;return !document.querySelector('#evt-pick.open')}
+  const root=document.querySelector('#evt-pick.open');
+  const head=root?.querySelector('.ug-leg + h2')?.textContent;
+  if(!head||!head.match(/\d+/g)?.includes(id))return false;
+  picker={root,head,bay:+id};
+  new MutationObserver((_,observer)=>{
+    observer.disconnect();
+    if(picker?.root===root)picker=null;
+  }).observe(root,{attributes:true,attributeFilter:['class']});
+  return true;
+}
+function summary(){
+  const panel=document.querySelector('#cc-panel');
+  const open=!!panel?.classList.contains('cc-open');
+  const mega=panel?.hasAttribute('data-planning');
+  const view=!panel?'absent':!open?'closed':mega?
+    panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
+    panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
+  const {menu,bays}=panelData(panel,view);
+  const msg={v:2,build:"0.4.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  if(calculation&&view==='battle'){
+    const entry=menu.find(i=>i.action===calculation.action);
+    const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
+      label(b.closest('.cc-bth').querySelector('.cc-btname b'))===calculation.name);
+    if(running)calculation.started=true;
+    if(entry?.scores.length&&!entry.disabled&&(scoreKey(entry)!==calculation.before||calculation.started))
+      calculation.done=true;
+    msg.calculation={name:calculation.name,state:calculation.done?'Done':running?'Running':'Waiting'};
+  }else calculation=null;
+  try{
+    const raw=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+    const data=collection(raw);
+    // Unidentifiable copies cannot safely be tracked between polls.
+    data.mons=data.mons.filter(m=>{
+      if(typeof m.key==='string'&&m.key.length||Number.isSafeInteger(m.key))return true;
+      data.skipped++;return false;
+    });
+    try{msg.mining=mining(raw,data.mons,msg)}catch{}
+    const index=m=>array(raw.team).indexOf(m.key);
+    const current=data.mons.filter(m=>m.at==='Team').sort((a,b)=>index(a)-index(b));
+    const away=data.mons.filter(m=>['Day Care','Underground'].includes(m.at));
+    const simple=({n,l,r,s,at})=>({n,l,r,s,at});
+    msg.report={roster:data.mons.map(m=>({...simple(m),key:copyKey(m)})),team:current.map(simple),away:away.map(simple),total:data.mons.length,
+      shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
+      candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
+  }catch{} // Send an unavailable state instead of retaining a stale collection.
+  return msg;
+}
+// Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.
+function navigate(view,id){
+  if(view==='reload-game'){
+    const until=Date.now()+90000;
+    setTimeout(()=>{
+      if(Date.now()>=until)return;
+      try{sessionStorage.setItem(reloadKey,JSON.stringify({id,until}))}catch{}
+      location.reload();
+    },500);
+    return true;
+  }
+  if(view==='continue-title'){
+    if(!ticket||ticket.id!==id)return false;
+    const {until}=ticket;ticket=null;
+    continueTitle(until);
+    return true;
+  }
+  if(!permitted(view))return false;
+  calculation=null;
+  if(/^(bay|pick):/.test(view))return editMining(view);
+  if(view==='refresh')return true;
+  const panel=document.querySelector('#cc-panel');
+  if(!panel)return false;
+  if(['mine','battle','dex'].includes(view)){
+    if(!panel.classList.contains('cc-open'))document.querySelector('#cc-btn')?.click();
+    if(!panel.classList.contains('cc-open'))return false;
+    if(panel.hasAttribute('data-planning'))panel.querySelector('#mega-view')?.click();
+    panel.querySelector('.cc-tabs button[data-tab="'+view+'"]')?.click();
+    return summary().view===view;
+  }
+  if(summary().view!=='battle')return false;
+  const item=panelData(panel,'battle').menu.find(x=>x.action===view);
+  if(!item||item.disabled)return false;
+  if(view.startsWith('apply:')){
+    const card=item.btn.closest('.cc-bt'),end=item.btn.parentElement;
+    const row=findAll(card,'.cc-btg > .cc-bte').indexOf(end);
+    if(row<0)return false;
+    offers.clear();
+    item.btn.click();
+    const after=findAll(card,'.cc-btg > .cc-bte')[row];
+    return card.isConnected&&!!after?.querySelector('.cc-done,button[data-bt-which="back"]');
+  }
+  if(view.startsWith('calc:'))calculation={name:item.title,action:view,before:scoreKey(item)};
+  item.btn.click();
+  if(view.startsWith('sim:')||view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
+  return panelData(panel,'battle').menu.some(x=>x.action===view&&x.selected);
+}
+function send(){
+  if(active)return;
+  active=true;
+  const finish=()=>{active=false};
+  try{
+    GM_xmlhttpRequest({method:'POST',url,timeout:6000,anonymous:true,redirect:'error',
+      headers:{'Content-Type':'application/json','X-Mega-Bridge':'1'},data:JSON.stringify(summary()),
+      onload(res){
+        finish();
+        if(res.status!==200)return;
+        const cmd=JSON.parse(res.responseText);
+        if(cmd&&cmd.id!==ack?.id){
+          let ok=false;
+          try{ok=navigate(cmd.view,cmd.id)}catch{}
+          ack={id:cmd.id,ok};
+          send();
+        }
+      },onerror:finish,ontimeout:finish,onabort:finish});
+  }catch{finish()}
+}
+send();
+setInterval(send,5000);
+document.addEventListener('visibilitychange',send);
+})();
