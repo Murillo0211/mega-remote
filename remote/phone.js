@@ -120,7 +120,17 @@ function renderPanel(last){
     for(const item of last.menu.filter(i=>i.action.startsWith('calc:'))){
       const card=node('article','');card.className='fight';
       const scores=item.scores;
-      const head=line(item.title,item.subtitle,control(item,scores.length?'Recalc':'Calc'));
+      const calc=control(item,scores.length?'Recalc':'Calc');
+      const hunt=last.menu.find(m=>m.parent===item.action&&m.action.startsWith('hunt:'));
+      const head=line(item.title,item.subtitle,calc);
+      if(hunt){
+        const actions=node('div','');actions.className='huntActions';
+        const add=control(hunt,hunt.selected?'In Hunt':'+ Hunt');
+        add.setAttribute('aria-label',(hunt.selected?'In Hunt · ':'Add to Hunt · ')+item.title);
+        add.dataset.confirm='Add '+item.title+' ✦ to the Hunt queue on Mac? This leaves Auto off.';
+        actions.append(add,calc);head.append(actions);
+        if(hunt.disabled&&!hunt.selected&&last.state!=='off')head.firstChild.append(node('small','Turn Auto Off to Add'));
+      }
       card.append(head);area.append(card);
       if(scores.length){
         const pair=node('div','');pair.className='comparison';

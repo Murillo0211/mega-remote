@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.0
+// @version      0.5.1
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -110,7 +110,7 @@ const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
 const calculable=key=>typeof key==='string'&&/^(?:zone|elite|gym|league):[a-z0-9:_-]{1,60}$/i.test(key);
 const permitted=v=>typeof v==='string'&&(['refresh','dex','mine','battle'].includes(v)||
   /^bay:[a-f0-9-]{36}:(open|close|[1-9]|10)$/.test(v)||/^pick:[a-f0-9-]{36}:[1-9][0-9]{0,8}$/.test(v)||
-  /^(apply|map|fight):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
+  /^(apply|map|fight|hunt):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
   (v.startsWith('calc:')&&calculable(v.slice(5))));
 // Only visible labels and current team summaries. Never copy raw page markup.
 const findAll=(root,q)=>Array.from(root?.querySelectorAll?.(q)||[]);
@@ -142,6 +142,24 @@ function panelData(panel,view){
     if(type==='calc'){
       const card=btn.closest('.cc-bt');
       if(card.querySelector('.cc-btc.cc-btlo'))return;
+      // SeaL toggles queue membership. Only expose the add direction for a
+      // matching Elite shiny catch card, never a generic Dex or run control.
+      const catchId=/^elite:([1-9]\d*):c2$/.exec(value)?.[1];
+      if(catchId&&item.title){
+        const header=btn.closest('.cc-bth');
+        const adds=findAll(header,':scope > button.cc-qadd[data-cx-add]');
+        const plus=adds[0],pressed=plus?.getAttribute('aria-pressed');
+        if(adds.length===1&&plus.dataset.cxAdd===catchId&&visible(plus)&&
+           ['true','false'].includes(pressed)&&plus.classList.contains('cc-in')===(pressed==='true')&&
+           findAll(panel,'button[data-cx-add="'+catchId+'"]').length===1){
+          const selected=pressed==='true';
+          const disabled=selected||plus.disabled||panel.querySelector('.cc-statebar')?.dataset.state!=='off';
+          const stamp=JSON.stringify(['hunt',action,item.title,item.subtitle,selected,disabled]);
+          const token=offers.get(stamp)||'hunt:'+crypto.randomUUID();
+          next.set(stamp,token);
+          menu.push({action:token,title:'Hunt',parent:action,selected,disabled,btn:plus});
+        }
+      }
       // Only the ordinary Best row. Exclude move bans, trained teams and restore.
       const picks=findAll(card,'.cc-btg > .cc-bte > button[data-bt-apply]:not([data-bt-which]):not([data-bt-bans])');
       const pick=picks[0],team=pick?.parentElement.previousElementSibling;
@@ -474,7 +492,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,level:1,guard:reloadGuard(),build:"0.5.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,level:2,guard:reloadGuard(),build:"0.5.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -538,6 +556,13 @@ function navigate(view,id){
   const menu=panelData(panel,'battle').menu;
   const item=menu.find(x=>x.action===view);
   if(!item||item.disabled)return false;
+  if(view.startsWith('hunt:')){
+    if(item.selected||!visible(item.btn)||item.btn.getAttribute('aria-pressed')!=='false'||
+       panel.querySelector('.cc-statebar')?.dataset.state!=='off')return false;
+    offers.clear();
+    item.btn.click();
+    return true; // Membership is confirmed only by the next SeaL panel report.
+  }
   if(view.startsWith('fight:')||view.startsWith('map:')){
     if(!applied||!item.btn||!item.btn.isConnected||!visible(item.btn))return false;
     if(view.startsWith('fight:'))applied=null;

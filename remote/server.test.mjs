@@ -318,3 +318,17 @@ test('the packaged bridge checks activity again immediately before a scheduled r
   time+=130000;tick();assert.equal(report({view:'reload-idle',id:'two'}),'Ready');
   scheduled();assert.equal(reloaded,1);
 });
+
+test('Hunt requires a recent add offer, Auto off, and an unqueued Elite catch',async t=>{
+  const {call,advance}=await setup(t);
+  const view='hunt:12345678-1234-1234-1234-123456789abc';
+  const offer={action:view,parent:'calc:elite:384:c2',title:'Hunt',disabled:false,selected:false};
+  const report=(state='off',changes={})=>call('/bridge',local,{client:'game',v:2,report:null,view:'battle',state,menu:[{...offer,...changes}]});
+  const add=async()=> (await call('/view',post,{view}))[0];
+  for(const args of [['good'],['paused'],['off',{selected:true}],['off',{parent:'calc:elite:384:1'}],['off',{disabled:true}]]){
+    await report(...args);assert.equal(await add(),409);
+  }
+  await report();advance(16000);assert.equal(await add(),409);
+  await report();assert.equal(await add(),202);assert.equal(await add(),409);
+  advance(15000);assert.equal((await report())[1],null);
+});

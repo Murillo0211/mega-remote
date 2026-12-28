@@ -283,6 +283,40 @@ try:
         phone.locator('#result').get_by_text('Fight Requested',exact=True).wait_for()
         start.wait_for(state='detached')
         assert mac.evaluate('window.starts')==1
+        # Elite catch is a toggle in SeaL. The phone must never remove a target.
+        mac.evaluate("""()=>{
+          window.huntClicks=0;
+          const panel=document.querySelector('#cc-panel');
+          panel.querySelector('.cc-body').insertAdjacentHTML('beforeend','<div class="cc-bt"><div class="cc-bth"><span class="cc-btname"><b>Rayquaza</b><small>Elite ✦ · 1% catch per win</small></span><button class="cc-radd cc-qadd" data-cx-add="384" aria-pressed="false">+</button><button data-bt-calc="elite:384:c2">Recalc</button></div></div>');
+          panel.querySelector('[data-cx-add]').onclick=e=>{
+            window.huntClicks++;
+            const b=e.currentTarget;
+            b.setAttribute('aria-pressed',String(b.classList.toggle('cc-in')));
+          };
+        }""")
+        add=phone.get_by_role('button',name='Add to Hunt · Rayquaza')
+        expect(add).to_be_enabled()
+        assert phone.locator('.huntActions').count()==1
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert phone.evaluate('document.querySelector("#panel").scrollWidth<=document.querySelector("#panel").clientWidth')
+        phone.once('dialog',lambda d:d.dismiss())
+        add.tap()
+        assert mac.evaluate('window.huntClicks')==0
+        mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='good'")
+        expect(add).to_be_disabled()
+        mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='off'")
+        expect(add).to_be_enabled()
+        mac.locator('[data-cx-add]').evaluate("b=>b.dataset.cxAdd='385'")
+        expect(add).to_have_count(0)
+        mac.locator('[data-cx-add]').evaluate("b=>b.dataset.cxAdd='384'")
+        expect(add).to_be_enabled()
+        phone.once('dialog',lambda d:d.accept())
+        add.tap()
+        expect(phone.get_by_role('button',name='In Hunt · Rayquaza')).to_be_disabled()
+        assert mac.evaluate('window.huntClicks')==1
+        assert mac.locator('.cc-statebar').get_attribute('data-state')=='off'
+        print('PASS: manual Rayquaza catch queue, cancel, Auto guard, target mismatch and membership')
         for w in [320,382,430]:
             phone.set_viewport_size({'width':w,'height':580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')

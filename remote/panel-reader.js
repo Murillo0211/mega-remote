@@ -28,6 +28,24 @@ function panelData(panel,view){
     if(type==='calc'){
       const card=btn.closest('.cc-bt');
       if(card.querySelector('.cc-btc.cc-btlo'))return;
+      // SeaL toggles queue membership. Only expose the add direction for a
+      // matching Elite shiny catch card, never a generic Dex or run control.
+      const catchId=/^elite:([1-9]\d*):c2$/.exec(value)?.[1];
+      if(catchId&&item.title){
+        const header=btn.closest('.cc-bth');
+        const adds=findAll(header,':scope > button.cc-qadd[data-cx-add]');
+        const plus=adds[0],pressed=plus?.getAttribute('aria-pressed');
+        if(adds.length===1&&plus.dataset.cxAdd===catchId&&visible(plus)&&
+           ['true','false'].includes(pressed)&&plus.classList.contains('cc-in')===(pressed==='true')&&
+           findAll(panel,'button[data-cx-add="'+catchId+'"]').length===1){
+          const selected=pressed==='true';
+          const disabled=selected||plus.disabled||panel.querySelector('.cc-statebar')?.dataset.state!=='off';
+          const stamp=JSON.stringify(['hunt',action,item.title,item.subtitle,selected,disabled]);
+          const token=offers.get(stamp)||'hunt:'+crypto.randomUUID();
+          next.set(stamp,token);
+          menu.push({action:token,title:'Hunt',parent:action,selected,disabled,btn:plus});
+        }
+      }
       // Only the ordinary Best row. Exclude move bans, trained teams and restore.
       const picks=findAll(card,'.cc-btg > .cc-bte > button[data-bt-apply]:not([data-bt-which]):not([data-bt-bans])');
       const pick=picks[0],team=pick?.parentElement.previousElementSibling;

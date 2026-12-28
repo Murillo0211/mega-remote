@@ -96,3 +96,7 @@ main .row span{max-width:43%;overflow-wrap:anywhere}
 #automatic button{width:100%;margin-top:6px}
 #notice:not(:empty){color:#ffda70}
 #history small{display:block}
+.huntActions{display:flex;gap:4px;flex:none}
+.huntActions button{padding:6px;font-size:13px}
+.huntActions button[aria-pressed=true]{color:#82e3c4;opacity:1}
+@media(max-width:360px){.huntActions{flex-direction:column}}

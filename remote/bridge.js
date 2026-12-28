@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.0
+// @version      0.5.1
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -244,7 +244,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,level:1,guard:reloadGuard(),build:"0.5.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,level:2,guard:reloadGuard(),build:"0.5.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -308,6 +308,13 @@ function navigate(view,id){
   const menu=panelData(panel,'battle').menu;
   const item=menu.find(x=>x.action===view);
   if(!item||item.disabled)return false;
+  if(view.startsWith('hunt:')){
+    if(item.selected||!visible(item.btn)||item.btn.getAttribute('aria-pressed')!=='false'||
+       panel.querySelector('.cc-statebar')?.dataset.state!=='off')return false;
+    offers.clear();
+    item.btn.click();
+    return true; // Membership is confirmed only by the next SeaL panel report.
+  }
   if(view.startsWith('fight:')||view.startsWith('map:')){
     if(!applied||!item.btn||!item.btn.isConnected||!visible(item.btn))return false;
     if(view.startsWith('fight:'))applied=null;

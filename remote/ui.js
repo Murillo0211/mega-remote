@@ -101,7 +101,7 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Waiting for Tampermonkey to add safe reload support.':'No action needed.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Add to Hunt needs Bridge 0.5.1. Waiting for Tampermonkey.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };
@@ -201,7 +201,7 @@ document.addEventListener('click',async e=>{
   const view=target?.dataset.view;if(!view||posting)return;
   if(target.dataset.mining&&(!window.confirm(target.dataset.confirm)||!current||offline||current.result==='Waiting'))return;
   if(view==='reload-game'&&!window.confirm('Reload the Mac game'+(current?.bridge?.automatic?.enter===false?' and stay at the title screen':' and press Continue when available')+'? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
-  if(/^(apply|fight):/.test(view)&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
+  if(/^(apply|fight|hunt):/.test(view)&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
   if(['mine','battle'].includes(view))el('#tools').open=!!target.closest('section');
   posting=true;error='';display();
   try{
