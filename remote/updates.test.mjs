@@ -96,3 +96,7 @@ test('pinned release sources reconstruct the identical package and reject unsafe
   assert.equal(await read(),null);
   await assert.rejects(assetBytes(pkg.version,'../other'));
 });
+test('Mining reference data stays identical to Tracker in phone-only updates',()=>{
+  const ug=readFileSync(new URL('../tracker/ug.js',import.meta.url),'utf8');
+  assert(pack().files['remote/phone.js'].endsWith(ug));
+});

@@ -51,7 +51,7 @@ function panelData(panel,view){
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
     const team=pics(bay,'.cc-ugmem[title]');
-    if(team.length)bays.push({title:label(bay.querySelector('.cc-ughd > b:first-child')),
+    if(team.length||label(bay.querySelector('.cc-ugd'))==='Free')bays.push({title:label(bay.querySelector('.cc-ughd > b:first-child')),
       state:label(bay.querySelector('.cc-ugd')),team});
   }
   offers=next;

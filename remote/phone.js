@@ -1,5 +1,5 @@
 // Uses the same checked-in tier lists and recommendation functions as Dock.
-const prep=new Set(),drafts={mine:[],battle:[]};
+const prep=new Set(),drafts={battle:[]};
 let listIndex=0,search='',limit=30,filter='all';
 const nameOf=m=>m.n+(m.s?' ✦':'');
 const describe=m=>'Lv '+m.l+' · '+ranks[m.r]+' · '+m.at;
@@ -36,9 +36,10 @@ function drawPhone(main,tab,r,roster){
     }
     more(main,plan);return;
   }
-  if(tab==='mine'||tab==='battle'){
-    const draft=drafts[tab],max=tab==='mine'?3:6;
-    main.append(node('h2',(tab==='mine'?'Mining':'Battle')+' Draft · '+draft.length+' of '+max),
+  if(tab==='mine')return drawMining(main,roster,current.last);
+  if(tab==='battle'){
+    const draft=drafts[tab],max=6;
+    main.append(node('h2','Battle Draft · '+draft.length+' of '+max),
       node('p','Phone plan only. Check daily use and activity rules in game. Apply manually.'));
     for(const key of draft){
       const m=roster.find(x=>x.key===key);
@@ -99,7 +100,7 @@ function renderPanel(last){
     b.setAttribute('aria-pressed',item.selected);return b;
   };
   if(last.view==='mine'){
-    area.append(button('Plan Mining Team',()=>selectTab('mine')));
+    area.append(button('Set Up Teams',()=>{selectTab('mine');el('nav').scrollIntoView()}));
     for(const bay of last.bays)area.append(line(bay.title+' · '+bay.state,bay.team.join(' • ')));
     if(!last.bays.length)area.append(node('p','No active teams visible in SeaL.'));
   }
@@ -229,3 +230,549 @@ function drawSim(area,menu,parent,control){
   }
 
 }
+
+// Mining drafts are scoped to this Mac game tab. Use the exact copy, even
+// when several Pokémon have identical names, levels and shiny status.
+let minePlans,mineIndex;
+function resetMining(){
+  minePlans=[{area:0,keys:[]}];mineIndex=0;
+}
+resetMining();
+function fitsMine(m,others){
+  const mega=x=>/^(Mega|Primal) /.test(x.n);
+  const apart=[['White Kyurem','Reshiram'],['Black Kyurem','Zekrom'],['White Kyurem','Black Kyurem']];
+  return !others.some(o=>o.n===m.n||mega(o)&&mega(m)||apart.some(a=>a.includes(o.n)&&a.includes(m.n)));
+}
+function mineScore(m,area){
+  return (UG_SOLO.floors[m.n]?.[area]||0)*(UG_SOLO.rank[m.r]*m.l/100)**2;
+}
+function drawMining(main,roster,last){
+  const info=last.mining,editor=info?.editor,used=new Set(info?.used);
+  const byKey=new Map(roster.map(m=>[m.key,m]));
+  const plan=minePlans[mineIndex],areas=Object.keys(UG_SOLO.areas);
+  const reserved=new Set(minePlans.filter(p=>p!==plan).flatMap(p=>p.keys));
+  const waiting=posting||current.result==='Waiting';
+  const remote=(title,action,confirm)=>{
+    const b=node('button',title);
+    b.dataset.view=action;b.disabled=waiting||current.age>15000;
+    if(confirm){b.dataset.mining='true';b.dataset.confirm=confirm}
+    return b;
+  };
+  main.append(node('h2','Underground · On Mac'));
+  if(last.view!=='mine')main.append(remote('Open SeaL Mining','mine'));
+  else{
+    for(const bay of last.bays)main.append(line(bay.title,bay.team.join(' • '),node('span',bay.state)));
+    if(!last.bays.length)main.append(node('p','No bays reported by SeaL.'));
+    const controls=node('div','');controls.className='mineControls';
+    for(const {id,action} of info?.buttons||[]){
+      const title=id==='open'?'Open Underground':id==='close'?'Close Picker':'Edit Bay '+id;
+      controls.append(remote(title,action));
+    }
+    if(controls.childElementCount)main.append(controls);
+    else if(info)main.append(node('p','No editable bay visible. Check Underground on Mac.'));
+    if(waiting||error||current.result==='Check Mac Panel')main.append(node('p',error||(waiting?'Waiting for Mac':'Check Mac Panel')));
+  }
+  if(!info)main.append(node('p','Planning Only · Bridge 0.4.0 adds Mac team editing.'));
+  if(info?.used==null)main.append(node('p','Daily use unknown. Check the game picker.'));
+  else main.append(node('p',used.size+' Used Today'));
+  const change=(title,key)=>remote(title,'pick:'+editor.token+':'+key,
+    title+' '+nameOf(byKey.get(key))+' (Lv '+byKey.get(key).l+' · '+ranks[byKey.get(key).r]+')'+(title==='Remove'?' from':' in')+' Bay '+editor.bay+' on Mac? This saves the team without sending it.');
+  if(editor){
+    main.append(node('h2','Bay '+editor.bay+' · '+editor.team.length+' of 3'));
+    for(const k of editor.team){
+      const m=byKey.get(k);
+      main.append(line(nameOf(m),describe(m),editor.options.includes(k)?change('Remove',k):null));
+    }
+    if(!editor.team.length)main.append(node('p','Choose a draft, then tap Set for each Pokémon.'));
+  }
+  const toolbar=node('div','');toolbar.className='mineControls';
+  const pick=choice(minePlans.map((p,i)=>'Team '+(i+1)+' · '+p.keys.length+'/3'),mineIndex,i=>{mineIndex=i;search=''});
+  pick.setAttribute('aria-label','Mining Team');
+  const area=choice(areas,plan.area,i=>plan.area=i);
+  area.setAttribute('aria-label','Mining Area');
+  const create=button('+ Team',()=>{mineIndex=minePlans.push({area:0,keys:[]})-1;search='';display(true)});
+  if(minePlans.length>1&&!plan.keys.length){
+    create.textContent='Delete';
+    create.onclick=()=>{minePlans.splice(mineIndex,1);mineIndex=0;search='';display(true)};
+  }
+  toolbar.append(pick,area,create);
+  main.append(node('h2','Phone Draft · '+plan.keys.length+' of 3'),toolbar);
+  const valid=m=>m?.home&&!used.has(m.key)&&!reserved.has(m.key);
+  for(const key of plan.keys){
+    const m=byKey.get(key);
+    const actions=node('div','');actions.className='mineControls';
+    let detail=m?describe(m):'';
+    if(!valid(m))detail+=used.has(key)?' · Used Today':' · Unavailable';
+    else if(editor){
+      if(editor.team.includes(key))detail+=' · On Mac';
+      else if(editor.options.includes(key)&&fitsMine(m,editor.team.map(k=>byKey.get(k))))actions.append(change('Set',key));
+      else detail+=editor.team.length===3?' · Bay Full':' · Not Selectable';
+    }
+    actions.append(button('Drop',()=>{plan.keys.splice(plan.keys.indexOf(key),1);display(true)}));
+    main.append(line(m?nameOf(m):'Missing',detail,actions));
+  }
+  const ranked=roster.filter(m=>valid(m)&&(!editor||editor.options.includes(m.key)||editor.team.includes(m.key)))
+    .sort((a,b)=>mineScore(b,plan.area)-mineScore(a,plan.area)||b.r-a.r||b.l-a.l||Number(b.s)-Number(a.s));
+  const fits=m=>fitsMine(m,plan.keys.map(k=>byKey.get(k)).filter(Boolean));
+  if(plan.keys.length<3){
+    const fill=button('Suggest Team',()=>{
+      for(const m of ranked){
+        if(plan.keys.length===3)break;
+        if(mineScore(m,plan.area)&&fits(m))plan.keys.push(m.key);
+      }
+      display(true);
+    });
+    fill.disabled=!ranked.some(m=>fits(m)&&mineScore(m,plan.area));
+    main.append(fill);
+    const input=node('input','');input.type='search';input.placeholder='Search Your Pokémon';input.value=search;
+    const list=node('div','');
+    function options(){
+      list.replaceChildren();
+      const shown=ranked.filter(m=>fits(m)&&m.n.toLowerCase().includes(search.trim().toLowerCase()));
+      for(const m of shown.slice(0,limit)){
+        list.append(line(nameOf(m),describe(m)+(mineScore(m,plan.area)?'':' · Unrated'),button('Add',()=>{
+          plan.keys.push(m.key);search='';limit=30;display(true);
+        })));
+      }
+      if(!shown.length)list.append(node('p','No matching Pokémon available.'));
+      if(shown.length>limit)list.append(button('Show More',()=>{limit+=30;options()}));
+    }
+    input.oninput=()=>{search=input.value;limit=30;options()};
+    main.append(input,list);options();
+  }
+  const help=node('details','');
+  help.append(node('summary','How It Works'),node('p','Select the area shown on Mac. Suggest Team fills empty slots using Tracker’s historical solo runs from v0.6.331, scaled by Lv and rank. No floor or loot prediction. Drafts reserve each copy once and reset on reload. Drop edits the draft only. Set and Remove change the open Mac team one Pokémon at a time. The game checks final eligibility.'));
+  main.insertBefore(help,toolbar);
+}
+
+// Embedded Tracker reference for the fixed Mac updater file list.
+// Generated. How far one Pokemon gets alone in each Underground area, from floor 1: the average of 4 runs in the
+// game's own engine (v0.6.331, offline, random fights), at Lv 100, Rank V, not shiny, +20% on its better attack.
+// It only ranks swaps. It is not a floor to expect. "rank" scales a floor for Rank 0 to V.
+"use strict";
+const UG_SOLO = {
+  areas: {"Flooded": 0, "Volcanic": 1, "Crystal": 2, "Shadowy": 3, "Ancient": 4, "Tunnels": 5},
+  rank: [0.78, 0.82, 0.85, 0.89, 0.93, 1],
+  floors: {
+    "Abomasnow": [101, 98, 96, 98, 96, 100],
+    "Absol": [98, 98, 99, 98, 95, 102],
+    "Accelgor": [99, 90, 92, 90, 88, 96],
+    "Aegislash": [94, 97, 111, 98, 100, 105],
+    "Aegislash (Blade Forme)": [99, 95, 104, 99, 99, 105],
+    "Aerodactyl": [100, 97, 95, 114, 110, 112],
+    "Aggron": [102, 98, 97, 102, 93, 104],
+    "Alakazam": [104, 96, 93, 93, 97, 101],
+    "Alomomola": [95, 102, 100, 91, 99, 99],
+    "Altaria": [111, 104, 100, 97, 100, 107],
+    "Ambipom": [99, 94, 98, 96, 98, 98],
+    "Ampharos": [108, 95, 106, 100, 106, 120],
+    "Arbok": [99, 96, 96, 96, 94, 104],
+    "Arcanine": [105, 100, 124, 117, 100, 105],
+    "Arceus": [148, 132, 116, 107, 108, 131],
+    "Arceus (Bug)": [130, 108, 119, 106, 102, 107],
+    "Arceus (Dark)": [124, 116, 118, 113, 108, 123],
+    "Arceus (Dragon)": [122, 146, 126, 120, 106, 126],
+    "Arceus (Electric)": [110, 110, 150, 110, 138, 139],
+    "Arceus (Fairy)": [120, 148, 134, 109, 141, 136],
+    "Arceus (Fighting)": [139, 138, 100, 104, 104, 110],
+    "Arceus (Fire)": [125, 112, 137, 124, 125, 132],
+    "Arceus (Flying)": [120, 126, 133, 110, 134, 123],
+    "Arceus (Ghost)": [122, 134, 146, 110, 133, 139],
+    "Arceus (Grass)": [119, 126, 125, 100, 110, 111],
+    "Arceus (Ground)": [102, 119, 120, 105, 113, 129],
+    "Arceus (Ice)": [116, 136, 131, 114, 106, 164],
+    "Arceus (Poison)": [123, 107, 120, 133, 122, 142],
+    "Arceus (Psychic)": [149, 127, 124, 105, 155, 137],
+    "Arceus (Rock)": [110, 102, 105, 108, 110, 152],
+    "Arceus (Steel)": [142, 117, 134, 138, 106, 145],
+    "Arceus (Water)": [100, 142, 137, 103, 149, 118],
+    "Archeops": [107, 100, 96, 108, 100, 124],
+    "Armaldo": [102, 96, 90, 96, 97, 112],
+    "Aromatisse": [96, 98, 94, 98, 101, 102],
+    "Articuno": [102, 105, 96, 102, 111, 126],
+    "Aurorus": [96, 102, 87, 98, 90, 107],
+    "Avalugg": [96, 100, 93, 97, 96, 106],
+    "Azelf": [100, 104, 99, 91, 108, 107],
+    "Banette": [100, 98, 103, 97, 102, 100],
+    "Barbaracle": [97, 103, 110, 103, 100, 115],
+    "Bastiodon": [91, 93, 92, 96, 89, 104],
+    "Beartic": [104, 108, 104, 102, 103, 120],
+    "Beheeyem": [99, 99, 99, 93, 101, 100],
+    "Bellossom": [107, 102, 98, 93, 102, 102],
+    "Bisharp": [106, 94, 114, 114, 93, 100],
+    "Black Kyurem": [148, 129, 109, 143, 110, 205],
+    "Blastoise": [95, 106, 103, 97, 104, 102],
+    "Blaziken": [108, 105, 116, 112, 101, 109],
+    "Blissey": [92, 88, 88, 89, 84, 90],
+    "Bouffalant": [103, 98, 105, 104, 99, 101],
+    "Braviary": [101, 110, 96, 104, 115, 117],
+    "Breloom": [109, 103, 104, 92, 98, 93],
+    "Bronzong": [104, 93, 100, 98, 104, 108],
+    "Carbink": [92, 96, 91, 90, 96, 108],
+    "Carracosta": [93, 99, 98, 95, 97, 103],
+    "Celebi": [116, 107, 102, 97, 106, 100],
+    "Chandelure": [122, 104, 112, 104, 110, 108],
+    "Charizard": [101, 94, 109, 104, 108, 105],
+    "Chesnaught": [112, 104, 102, 98, 92, 101],
+    "Chimecho": [102, 99, 101, 92, 99, 99],
+    "Cinccino": [100, 99, 101, 94, 96, 99],
+    "Clawitzer": [99, 130, 99, 95, 102, 103],
+    "Claydol": [99, 101, 99, 94, 99, 99],
+    "Clefable": [92, 99, 98, 92, 96, 102],
+    "Cloyster": [92, 104, 98, 97, 95, 96],
+    "Cobalion": [107, 97, 105, 99, 99, 114],
+    "Cofagrigus": [100, 102, 101, 93, 98, 98],
+    "Conkeldurr": [107, 116, 106, 99, 101, 109],
+    "Cradily": [99, 101, 97, 96, 96, 100],
+    "Crawdaunt": [98, 104, 99, 105, 97, 100],
+    "Cresselia": [105, 106, 99, 102, 118, 108],
+    "Crobat": [99, 96, 99, 100, 110, 105],
+    "Crustle": [108, 97, 94, 100, 100, 117],
+    "Cryogonal": [101, 104, 98, 96, 97, 104],
+    "Darkrai": [102, 98, 103, 99, 94, 99],
+    "Darmanitan": [109, 103, 127, 108, 103, 115],
+    "Darmanitan (Zen Mode)": [122, 122, 138, 113, 106, 138],
+    "Delphox": [111, 105, 102, 100, 116, 106],
+    "Deoxys": [100, 102, 101, 97, 101, 102],
+    "Deoxys (Attack Forme)": [98, 98, 92, 98, 101, 99],
+    "Deoxys (Defense Forme)": [102, 102, 100, 98, 105, 106],
+    "Deoxys (Speed Forme)": [98, 100, 98, 102, 102, 102],
+    "Dialga": [146, 131, 132, 168, 106, 163],
+    "Diancie": [93, 104, 92, 108, 101, 128],
+    "Dodrio": [108, 101, 100, 115, 104, 106],
+    "Donphan": [98, 101, 100, 105, 107, 107],
+    "Dragalge": [105, 100, 97, 99, 107, 110],
+    "Dragonite": [106, 103, 100, 116, 106, 122],
+    "Drapion": [107, 92, 99, 112, 98, 106],
+    "Drifblim": [98, 94, 96, 92, 99, 99],
+    "Druddigon": [111, 108, 107, 109, 100, 105],
+    "Durant": [102, 94, 100, 101, 96, 100],
+    "Dusknoir": [110, 103, 112, 100, 104, 108],
+    "Eelektross": [98, 97, 102, 109, 96, 109],
+    "Electivire": [99, 100, 106, 100, 105, 100],
+    "Electrode": [94, 94, 94, 94, 98, 95],
+    "Emboar": [120, 104, 122, 107, 108, 114],
+    "Empoleon": [100, 108, 112, 107, 102, 101],
+    "Entei": [106, 106, 154, 118, 115, 151],
+    "Escavalier": [125, 98, 115, 101, 99, 105],
+    "Espeon": [104, 102, 100, 92, 103, 102],
+    "Excadrill": [112, 102, 119, 101, 99, 111],
+    "Exeggutor": [110, 113, 109, 102, 104, 100],
+    "Exploud": [99, 98, 94, 94, 93, 100],
+    "Feraligatr": [99, 112, 110, 100, 104, 110],
+    "Ferrothorn": [130, 93, 98, 98, 94, 100],
+    "Flareon": [102, 97, 102, 111, 102, 111],
+    "Floatzel": [94, 102, 99, 99, 102, 102],
+    "Florges": [99, 107, 100, 94, 107, 101],
+    "Florges (Blue Flower)": [95, 102, 97, 90, 104, 104],
+    "Florges (Orange Flower)": [97, 102, 100, 93, 100, 100],
+    "Florges (White Flower)": [102, 99, 98, 95, 103, 108],
+    "Florges (Yellow Flower)": [100, 100, 98, 102, 96, 103],
+    "Flygon": [107, 106, 98, 98, 105, 104],
+    "Forretress": [102, 92, 101, 100, 97, 100],
+    "Froslass": [101, 96, 97, 98, 98, 108],
+    "Furfrou": [98, 93, 94, 94, 93, 98],
+    "Furfrou (Dandy Trim)": [98, 89, 92, 92, 94, 98],
+    "Furfrou (Debutante Trim)": [96, 96, 95, 97, 94, 97],
+    "Furfrou (Diamond Trim)": [96, 94, 92, 92, 93, 98],
+    "Furfrou (Heart Trim)": [97, 98, 96, 96, 90, 99],
+    "Furfrou (Kabuki Trim)": [96, 92, 96, 95, 96, 98],
+    "Furfrou (La Reine Trim)": [96, 93, 98, 96, 94, 98],
+    "Furfrou (Matron Trim)": [95, 94, 96, 98, 96, 98],
+    "Furfrou (Pharaoh Trim)": [97, 93, 96, 97, 96, 98],
+    "Furfrou (Star Trim)": [99, 95, 94, 94, 94, 98],
+    "Gallade": [109, 101, 118, 101, 99, 105],
+    "Galvantula": [97, 95, 100, 94, 98, 104],
+    "Garbodor": [108, 92, 92, 99, 98, 110],
+    "Garchomp": [104, 100, 102, 110, 114, 115],
+    "Gardevoir": [100, 101, 98, 101, 106, 106],
+    "Gastrodon": [94, 114, 96, 94, 100, 102],
+    "Gastrodon (East Sea)": [89, 114, 100, 96, 105, 99],
+    "Genesect": [115, 106, 121, 102, 106, 134],
+    "Genesect (Burn Drive)": [133, 99, 119, 116, 101, 124],
+    "Genesect (Chill Drive)": [122, 100, 113, 112, 106, 150],
+    "Genesect (Douse Drive)": [124, 110, 113, 109, 101, 137],
+    "Genesect (Shock Drive)": [112, 99, 112, 117, 110, 121],
+    "Gengar": [104, 99, 98, 106, 99, 104],
+    "Gigalith": [100, 95, 96, 101, 94, 120],
+    "Giratina": [113, 120, 110, 109, 117, 116],
+    "Giratina (Origin Forme)": [138, 140, 140, 120, 107, 162],
+    "Glaceon": [107, 104, 99, 104, 96, 118],
+    "Glalie": [100, 94, 89, 98, 98, 112],
+    "Gliscor": [105, 107, 109, 107, 117, 110],
+    "Gogoat": [108, 102, 102, 94, 99, 98],
+    "Golduck": [94, 109, 107, 98, 100, 102],
+    "Golem": [92, 104, 109, 105, 102, 120],
+    "Golurk": [102, 103, 112, 110, 111, 106],
+    "Goodra": [109, 111, 100, 103, 100, 109],
+    "Gorebyss": [96, 125, 106, 101, 108, 102],
+    "Gothitelle": [101, 95, 96, 89, 102, 104],
+    "Gourgeist": [102, 97, 99, 94, 99, 94],
+    "Gourgeist (Large Size)": [100, 101, 105, 96, 97, 102],
+    "Gourgeist (Small Size)": [98, 102, 94, 98, 96, 96],
+    "Gourgeist (Super Size)": [106, 99, 100, 95, 92, 104],
+    "Granbull": [100, 99, 100, 103, 106, 100],
+    "Greninja": [98, 104, 103, 98, 98, 100],
+    "Groudon": [107, 134, 116, 109, 127, 125],
+    "Grumpig": [98, 98, 98, 96, 100, 100],
+    "Gyarados": [100, 119, 111, 109, 122, 106],
+    "Hariyama": [102, 115, 112, 102, 102, 102],
+    "Hawlucha": [104, 99, 99, 104, 106, 105],
+    "Haxorus": [108, 99, 99, 106, 106, 121],
+    "Heatmor": [102, 98, 104, 102, 98, 100],
+    "Heatran": [113, 102, 130, 148, 101, 135],
+    "Heliolisk": [96, 97, 100, 100, 92, 102],
+    "Heracross": [111, 104, 133, 97, 99, 107],
+    "Hippowdon": [98, 108, 123, 105, 108, 116],
+    "Hitmonchan": [105, 106, 102, 99, 96, 108],
+    "Hitmonlee": [101, 103, 103, 99, 102, 97],
+    "Hitmontop": [102, 98, 105, 98, 102, 100],
+    "Ho-Oh": [124, 105, 159, 156, 114, 170],
+    "Honchkrow": [100, 102, 100, 102, 101, 112],
+    "Hoopa": [103, 102, 111, 91, 119, 101],
+    "Hoopa Unbound": [126, 102, 115, 100, 115, 102],
+    "Houndoom": [99, 99, 100, 104, 93, 107],
+    "Huntail": [91, 102, 97, 98, 102, 102],
+    "Hydreigon": [110, 102, 102, 107, 97, 108],
+    "Hypno": [102, 100, 99, 96, 101, 101],
+    "Infernape": [106, 97, 106, 102, 96, 102],
+    "Jellicent": [96, 125, 102, 99, 98, 107],
+    "Jellicent (Female)": [98, 114, 114, 98, 104, 106],
+    "Jirachi": [111, 101, 104, 111, 114, 122],
+    "Jolteon": [96, 91, 99, 93, 96, 102],
+    "Jynx": [97, 99, 96, 99, 102, 100],
+    "Kabutops": [99, 106, 106, 100, 98, 127],
+    "Kangaskhan": [104, 94, 100, 98, 99, 110],
+    "Keldeo": [103, 136, 118, 98, 106, 103],
+    "Kingdra": [100, 125, 109, 104, 103, 102],
+    "Kingler": [97, 125, 103, 95, 104, 104],
+    "Klinklang": [101, 93, 101, 103, 98, 107],
+    "Krookodile": [100, 102, 104, 102, 103, 99],
+    "Kyogre": [108, 193, 138, 126, 138, 172],
+    "Kyurem": [117, 104, 99, 119, 110, 151],
+    "Landorus": [106, 126, 121, 114, 142, 111],
+    "Landorus (Therian Forme)": [102, 114, 116, 124, 140, 134],
+    "Lapras": [98, 118, 104, 98, 99, 124],
+    "Latias": [110, 104, 97, 104, 104, 111],
+    "Latios": [103, 104, 100, 106, 105, 102],
+    "Leafeon": [102, 98, 102, 96, 100, 104],
+    "Leavanny": [108, 90, 98, 94, 98, 94],
+    "Lickilicky": [99, 99, 98, 102, 99, 106],
+    "Lilligant": [100, 95, 99, 84, 96, 96],
+    "Lopunny": [98, 97, 100, 100, 99, 99],
+    "Lucario": [105, 110, 106, 102, 99, 103],
+    "Ludicolo": [99, 120, 102, 94, 99, 98],
+    "Lugia": [112, 114, 109, 108, 125, 144],
+    "Lunatone": [100, 102, 98, 99, 104, 100],
+    "Luxray": [104, 94, 102, 95, 94, 104],
+    "Machamp": [110, 104, 101, 101, 100, 99],
+    "Magmortar": [101, 97, 108, 101, 98, 107],
+    "Magnezone": [104, 100, 104, 114, 100, 127],
+    "Malamar": [103, 99, 108, 104, 98, 96],
+    "Mamoswine": [109, 109, 116, 106, 108, 108],
+    "Manaphy": [100, 119, 104, 100, 99, 111],
+    "Mandibuzz": [102, 98, 98, 105, 110, 105],
+    "Manectric": [92, 79, 94, 92, 93, 102],
+    "Mantine": [92, 100, 97, 98, 104, 100],
+    "Maractus": [98, 100, 100, 91, 90, 97],
+    "Masquerain": [99, 97, 96, 95, 97, 99],
+    "Mega Abomasnow": [128, 104, 104, 101, 94, 117],
+    "Mega Absol": [108, 99, 102, 105, 98, 106],
+    "Mega Aerodactyl": [107, 102, 99, 112, 108, 154],
+    "Mega Aggron": [104, 104, 115, 118, 103, 142],
+    "Mega Alakazam": [103, 101, 100, 91, 101, 121],
+    "Mega Altaria": [110, 104, 98, 102, 111, 116],
+    "Mega Ampharos": [116, 107, 118, 106, 119, 166],
+    "Mega Audino": [101, 100, 99, 96, 100, 111],
+    "Mega Banette": [109, 103, 104, 101, 105, 108],
+    "Mega Beedrill": [102, 98, 97, 96, 98, 97],
+    "Mega Blastoise": [104, 126, 123, 100, 105, 114],
+    "Mega Blaziken": [120, 106, 134, 113, 119, 110],
+    "Mega Camerupt": [97, 104, 126, 104, 102, 114],
+    "Mega Charizard X": [130, 101, 135, 102, 111, 118],
+    "Mega Charizard Y": [108, 110, 123, 109, 120, 121],
+    "Mega Diancie": [100, 102, 100, 104, 125, 142],
+    "Mega Gallade": [132, 115, 161, 102, 112, 106],
+    "Mega Garchomp": [128, 116, 114, 114, 115, 159],
+    "Mega Gardevoir": [112, 104, 102, 103, 122, 121],
+    "Mega Gengar": [111, 103, 114, 105, 115, 122],
+    "Mega Glalie": [106, 102, 99, 111, 99, 119],
+    "Mega Gyarados": [106, 154, 126, 119, 118, 125],
+    "Mega Heracross": [158, 126, 149, 107, 109, 101],
+    "Mega Houndoom": [124, 102, 102, 117, 98, 128],
+    "Mega Kangaskhan": [108, 105, 111, 106, 104, 132],
+    "Mega Latias": [134, 154, 108, 110, 114, 136],
+    "Mega Latios": [138, 119, 110, 101, 132, 145],
+    "Mega Lopunny": [108, 103, 134, 103, 99, 119],
+    "Mega Lucario": [108, 99, 104, 110, 104, 109],
+    "Mega Manectric": [101, 82, 90, 100, 103, 102],
+    "Mega Mawile": [107, 103, 104, 114, 102, 114],
+    "Mega Medicham": [118, 110, 110, 106, 102, 99],
+    "Mega Metagross": [116, 104, 157, 101, 126, 170],
+    "Mega Mewtwo X": [150, 134, 160, 107, 130, 110],
+    "Mega Mewtwo Y": [136, 116, 138, 106, 142, 152],
+    "Mega Pidgeot": [107, 119, 99, 110, 114, 124],
+    "Mega Pinsir": [116, 102, 102, 106, 109, 122],
+    "Mega Rayquaza": [116, 132, 106, 129, 146, 150],
+    "Mega Sableye": [98, 98, 103, 92, 98, 100],
+    "Mega Salamence": [124, 109, 106, 104, 114, 143],
+    "Mega Sceptile": [112, 112, 99, 104, 100, 102],
+    "Mega Scizor": [124, 100, 114, 140, 103, 119],
+    "Mega Sharpedo": [98, 109, 106, 104, 99, 104],
+    "Mega Slowbro": [99, 124, 111, 102, 107, 115],
+    "Mega Steelix": [108, 111, 119, 121, 106, 169],
+    "Mega Swampert": [96, 131, 147, 113, 114, 126],
+    "Mega Tyranitar": [118, 113, 142, 117, 101, 156],
+    "Mega Venusaur": [124, 106, 105, 112, 106, 102],
+    "Meganium": [103, 100, 96, 85, 97, 97],
+    "Meloetta": [101, 102, 100, 102, 108, 111],
+    "Meloetta (Pirouette Forme)": [106, 98, 108, 102, 96, 104],
+    "Meowstic": [98, 98, 96, 96, 99, 99],
+    "Meowstic (Female)": [96, 98, 94, 94, 99, 98],
+    "Mesprit": [103, 103, 102, 96, 111, 103],
+    "Metagross": [115, 99, 120, 103, 138, 138],
+    "Mew": [111, 104, 115, 103, 116, 112],
+    "Mewtwo": [118, 113, 109, 106, 130, 137],
+    "Mienshao": [101, 103, 105, 99, 101, 96],
+    "Milotic": [99, 132, 109, 95, 101, 104],
+    "Miltank": [99, 102, 100, 100, 99, 102],
+    "Mismagius": [98, 99, 98, 96, 98, 98],
+    "Moltres": [106, 109, 107, 107, 107, 120],
+    "Mr. Mime": [99, 98, 99, 102, 102, 98],
+    "Muk": [118, 96, 102, 99, 111, 123],
+    "Musharna": [98, 103, 100, 98, 102, 107],
+    "Nidoking": [102, 100, 102, 101, 111, 101],
+    "Nidoqueen": [103, 106, 106, 107, 109, 120],
+    "Ninetales": [102, 99, 102, 100, 102, 106],
+    "Ninjask": [99, 90, 94, 94, 96, 91],
+    "Noctowl": [99, 94, 96, 99, 102, 104],
+    "Noivern": [101, 100, 94, 100, 99, 107],
+    "Octillery": [99, 114, 101, 100, 103, 101],
+    "Omastar": [94, 104, 99, 96, 97, 117],
+    "Palkia": [152, 173, 128, 113, 123, 132],
+    "Pangoro": [100, 106, 129, 103, 99, 104],
+    "Pelipper": [90, 110, 99, 97, 106, 102],
+    "Phione": [84, 110, 97, 98, 93, 100],
+    "Pidgeot": [98, 96, 96, 107, 103, 100],
+    "Pinsir": [101, 99, 104, 92, 98, 98],
+    "Politoed": [98, 120, 104, 100, 103, 100],
+    "Poliwrath": [98, 112, 106, 100, 105, 102],
+    "Porygon-Z": [104, 100, 97, 103, 94, 99],
+    "Porygon2": [105, 97, 99, 100, 100, 102],
+    "Primal Groudon": [141, 171, 154, 171, 151, 160],
+    "Primal Kyogre": [122, 246, 160, 129, 128, 200],
+    "Primeape": [98, 102, 107, 98, 97, 101],
+    "Probopass": [97, 92, 94, 100, 91, 109],
+    "Pyroar": [102, 99, 99, 99, 96, 102],
+    "Pyroar (Female)": [105, 100, 102, 104, 102, 105],
+    "Qwilfish": [101, 99, 94, 100, 105, 104],
+    "Raichu": [95, 89, 98, 96, 98, 103],
+    "Raikou": [100, 100, 100, 102, 108, 144],
+    "Rampardos": [105, 98, 100, 100, 104, 125],
+    "Rapidash": [101, 98, 100, 109, 100, 108],
+    "Rayquaza": [109, 102, 104, 113, 129, 123],
+    "Regice": [126, 109, 102, 104, 102, 117],
+    "Regigigas": [154, 120, 147, 118, 110, 170],
+    "Regirock": [105, 100, 106, 104, 98, 139],
+    "Registeel": [112, 100, 109, 109, 101, 120],
+    "Relicanth": [94, 103, 102, 102, 100, 124],
+    "Reshiram": [172, 129, 156, 123, 118, 215],
+    "Reuniclus": [108, 99, 103, 96, 107, 101],
+    "Rhyperior": [98, 105, 105, 112, 104, 115],
+    "Roserade": [113, 102, 100, 99, 100, 102],
+    "Rotom": [97, 91, 99, 97, 97, 106],
+    "Rotom (Fan Form)": [96, 98, 104, 97, 104, 118],
+    "Rotom (Frost Form)": [106, 99, 101, 102, 98, 106],
+    "Rotom (Heat Form)": [116, 95, 104, 101, 99, 104],
+    "Rotom (Mow Form)": [96, 102, 98, 98, 99, 108],
+    "Rotom (Wash Form)": [93, 100, 100, 97, 97, 112],
+    "Salamence": [106, 109, 103, 100, 110, 119],
+    "Samurott": [101, 124, 104, 100, 102, 105],
+    "Sandslash": [90, 100, 100, 98, 104, 99],
+    "Sawk": [102, 99, 108, 95, 96, 104],
+    "Sawsbuck": [104, 99, 103, 98, 99, 99],
+    "Sawsbuck (Autumn Form)": [96, 102, 101, 99, 99, 102],
+    "Sawsbuck (Summer Form)": [101, 99, 98, 97, 99, 102],
+    "Sawsbuck (Winter Form)": [103, 99, 98, 100, 99, 99],
+    "Sceptile": [99, 99, 99, 92, 94, 98],
+    "Scizor": [112, 99, 99, 108, 98, 116],
+    "Scolipede": [108, 96, 96, 96, 97, 99],
+    "Scrafty": [102, 99, 117, 101, 97, 102],
+    "Seismitoad": [98, 105, 111, 99, 97, 99],
+    "Serperior": [100, 102, 98, 92, 93, 94],
+    "Sharpedo": [92, 99, 99, 104, 98, 95],
+    "Shaymin": [109, 104, 105, 88, 97, 97],
+    "Shaymin (Sky Forme)": [108, 106, 100, 102, 101, 100],
+    "Shiftry": [106, 99, 99, 95, 95, 97],
+    "Shuckle": [82, 79, 74, 63, 78, 88],
+    "Sigilyph": [98, 102, 100, 96, 107, 99],
+    "Simipour": [96, 105, 98, 98, 99, 100],
+    "Simisage": [97, 95, 102, 92, 93, 95],
+    "Simisear": [99, 95, 108, 100, 96, 99],
+    "Skarmory": [100, 98, 100, 111, 119, 114],
+    "Skuntank": [105, 96, 103, 101, 102, 103],
+    "Slaking": [114, 126, 128, 115, 110, 154],
+    "Slowbro": [98, 118, 102, 99, 114, 102],
+    "Slowking": [99, 112, 108, 97, 103, 100],
+    "Slurpuff": [94, 92, 96, 93, 101, 99],
+    "Snorlax": [107, 102, 118, 110, 102, 108],
+    "Solrock": [99, 99, 102, 100, 100, 118],
+    "Spiritomb": [99, 99, 101, 95, 96, 99],
+    "Staraptor": [104, 100, 102, 114, 115, 112],
+    "Starmie": [99, 101, 99, 99, 102, 102],
+    "Steelix": [99, 98, 103, 96, 98, 105],
+    "Stoutland": [99, 98, 102, 101, 98, 104],
+    "Stunfisk": [98, 100, 106, 98, 99, 118],
+    "Sudowoodo": [100, 97, 100, 105, 99, 112],
+    "Suicune": [103, 122, 113, 106, 117, 122],
+    "Swampert": [96, 121, 105, 96, 98, 108],
+    "Sylveon": [101, 98, 98, 95, 102, 102],
+    "Talonflame": [102, 100, 103, 98, 107, 101],
+    "Tangrowth": [100, 106, 99, 92, 101, 103],
+    "Tauros": [97, 99, 99, 100, 99, 102],
+    "Tentacruel": [99, 110, 101, 100, 99, 100],
+    "Terrakion": [113, 104, 108, 106, 99, 162],
+    "Throh": [116, 100, 102, 94, 100, 104],
+    "Thundurus": [104, 98, 104, 107, 103, 132],
+    "Thundurus (Therian Forme)": [110, 100, 102, 106, 107, 142],
+    "Togekiss": [108, 99, 102, 102, 104, 103],
+    "Tornadus": [101, 107, 98, 105, 107, 120],
+    "Tornadus (Therian Forme)": [102, 102, 103, 102, 114, 118],
+    "Torterra": [106, 109, 108, 107, 106, 106],
+    "Toxicroak": [108, 96, 100, 101, 99, 100],
+    "Trevenant": [117, 102, 99, 100, 99, 105],
+    "Typhlosion": [100, 99, 107, 102, 103, 121],
+    "Tyranitar": [103, 103, 109, 104, 99, 102],
+    "Tyrantrum": [104, 101, 112, 109, 100, 154],
+    "Umbreon": [98, 98, 101, 92, 98, 99],
+    "Unfezant": [99, 97, 94, 100, 104, 104],
+    "Unfezant (Female)": [96, 94, 98, 101, 101, 112],
+    "Ursaring": [108, 104, 100, 107, 99, 102],
+    "Uxie": [102, 102, 101, 97, 107, 102],
+    "Vanilluxe": [102, 103, 102, 100, 102, 110],
+    "Vaporeon": [100, 132, 104, 102, 100, 106],
+    "Venusaur": [115, 109, 101, 97, 99, 101],
+    "Victini": [106, 99, 105, 102, 158, 113],
+    "Victreebel": [99, 101, 97, 94, 99, 97],
+    "Vileplume": [107, 110, 100, 104, 103, 100],
+    "Virizion": [109, 103, 98, 90, 94, 93],
+    "Volcanion": [125, 138, 125, 129, 104, 126],
+    "Volcarona": [113, 97, 104, 102, 110, 114],
+    "Wailord": [97, 114, 102, 102, 99, 103],
+    "Walrein": [103, 123, 101, 98, 101, 133],
+    "Weavile": [106, 97, 97, 102, 94, 105],
+    "Weezing": [102, 99, 97, 102, 102, 108],
+    "Whimsicott": [95, 99, 95, 88, 95, 96],
+    "White Kyurem": [162, 134, 122, 155, 126, 224],
+    "Xatu": [98, 98, 94, 98, 103, 100],
+    "Xerneas": [122, 109, 110, 106, 134, 116],
+    "Yanmega": [97, 97, 90, 96, 98, 101],
+    "Yveltal": [113, 120, 165, 149, 129, 168],
+    "Zangoose": [100, 99, 102, 98, 99, 102],
+    "Zapdos": [102, 101, 102, 106, 108, 138],
+    "Zebstrika": [99, 87, 99, 95, 100, 102],
+    "Zekrom": [134, 102, 112, 115, 144, 150],
+    "Zoroark": [97, 94, 94, 97, 92, 102],
+    "Zygarde": [107, 115, 106, 112, 104, 109],
+  },
+};

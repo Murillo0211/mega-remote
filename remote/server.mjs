@@ -2,13 +2,13 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.3.3';
+export const version='0.4.0';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const panelSource=file('permissions.mjs').split('export {permitted}')[0];
-const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
+export const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
 const metadata=bridge.slice(0,bridge.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
 if(!metadata.includes('@version      '+version+'\n'))throw Error('Bridge metadata mismatch');
 import {permitted} from './permissions.mjs';
@@ -48,6 +48,24 @@ const text=(v,max=72)=>{if(typeof v!=='string'||v.length>max)throw Error();retur
 function mon(x){
   if(!x.l||typeof x.s!=='boolean')throw Error();
   return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground','PC','Trade'])};
+}
+function miningInfo(x,roster){
+  if(!x.mining||!roster)return null;
+  const keys=new Set(roster.map(m=>m.key));
+  const ids=a=>a.filter(k=>keys.has(k)&&Number.isSafeInteger(k)).slice(0,keys.size);
+  const {used,buttons,editor}=x.mining;
+  const info={used:Array.isArray(used)?ids(used):null,buttons:[],editor:null};
+  if(x.view!=='mine')return info;
+  info.buttons=buttons.filter(b=>permitted(b.action)&&b.action.startsWith('bay:')&&/^(open|close|[1-9]|10)$/.test(b.id))
+    .slice(0,12).map(({action,id})=>({action,id:text(id)}));
+  if(editor&&/^[a-f0-9-]{36}$/.test(editor.token)&&editor.team.length<=3&&ids(editor.team).length===editor.team.length)
+    info.editor={bay:num(editor.bay,10),token:text(editor.token),team:ids(editor.team),options:ids(editor.options)};
+  return info;
+}
+function offeredMining(info,view){
+  if(view.startsWith('bay:'))return info?.buttons.some(b=>b.action===view);
+  const e=info?.editor;
+  return !!e&&view.startsWith('pick:'+e.token+':')&&e.options.includes(Number(view.split(':')[2]));
 }
 function clean(x){
   if(x===null)return null;
@@ -113,6 +131,7 @@ export function services({host,login,now=Date.now}){
     const info=readPanel(x);
     const next=x.v===2&&report?x.report.roster.map(m=>({...mon(m),key:num(m.key)})):null;
     if(next&&next.length!==report.total)throw Error();
+    const mining=miningInfo(x,next);
     const nextString=next&&JSON.stringify(next);
     expire();
     if(client!==x.client){
@@ -136,7 +155,7 @@ export function services({host,login,now=Date.now}){
     const calculation=x.view==='battle'&&x.calculation?{
       name:text(x.calculation.name),state:allowed(x.calculation.state,['Running','Done','Waiting'])
     }:null;
-    last={at:now(),imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+    last={at:now(),mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
@@ -180,7 +199,9 @@ export function services({host,login,now=Date.now}){
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
-      if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
+      if(/^(bay|pick):/.test(view)){
+        if(age()>15000||!offeredMining(last.mining,view))return reply(409,'Mining changed');
+      }else if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
       reload=null;
       pending={id:randomUUID(),view,at:now()};
       return reply(202,'Waiting');

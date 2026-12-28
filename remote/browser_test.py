@@ -124,9 +124,68 @@ try:
         phone.locator('[data-tab=mine]').tap()
         phone.get_by_text('Add',exact=True).tap()
         assert '1 of 3' in phone.locator('main').inner_text()
-        phone.locator('[data-view=mine]').tap()
-        phone.get_by_text('Bay 1 · Flooded').wait_for()
+        phone.locator('section [data-view=mine]').tap()
+        phone.locator('#panel').get_by_text('Bay 1 · Flooded').wait_for()
         assert 'private-future' not in dumps(request(web,'/state'))
+        mac.evaluate("""()=>{
+          const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+          s.under.day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+          s.under.used={'private-used':1};
+          s.mons.push({uid:'private-used',id:250,level:100,rank:5},
+            {uid:'private-free',id:250,level:94,rank:4,shiny:true},
+            {uid:'private-third',id:384,level:99,rank:3});
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(s));
+          document.body.insertAdjacentHTML('beforeend','<div id="tabs"><button data-screen="underground">Underground</button></div><div id="screen-underground"><button data-ug-slot="1.0">+</button></div>');
+          document.querySelector('#tabs button').onclick=()=>document.querySelector('#screen-underground').classList.add('active');
+          document.querySelector('[data-ug-slot]').onclick=()=>{
+            document.body.insertAdjacentHTML('beforeend','<div id="evt-pick" class="open"><span class="ug-leg"></span><h2>Team 2 · Underground</h2><div id="evt-team"></div><div id="evt-pc"></div><button data-evt-close>Close</button><button id="go">Send</button></div>');
+            const root=document.querySelector('#evt-pick'), picks=[];
+            root.querySelector('[data-evt-close]').onclick=()=>root.remove();
+            root.querySelector('#go').onclick=()=>window.dispatched=true;
+            function redraw(){
+              root.querySelector('#evt-team').innerHTML=[0,1,2].map(i=>picks[i]?'<div class="slot filled" data-uid="'+picks[i]+'">Selected</div>':'<div class="slot">+</div>').join('');
+              root.querySelector('#evt-pc').innerHTML=s.mons.map(m=>'<div class="pc-cell" data-uid="'+m.uid+'">PC</div>').join('');
+            }
+            root.onpointerup=e=>{
+              const id=e.target.dataset.uid;
+              if(picks.includes(id))picks.splice(picks.indexOf(id),1);
+              else picks.push(id);
+              redraw();
+            };
+            redraw();
+          };
+        }""")
+        def mine_button(t):
+            return phone.locator('main').get_by_role('button',name=t,exact=True)
+        mine_button('Open Underground').tap()
+        mine_button('Edit Bay 2').tap()
+        phone.get_by_text('Bay 2 · 0 of 3').wait_for()
+        assert 'private-used' not in dumps(request(web,'/state'))
+        assert 'private-free' not in dumps(request(web,'/roster'))
+        mine_button('Suggest Team').tap()
+        assert '3 of 3' in phone.locator('main').inner_text()
+        assert 'Ho-Oh ✦' in phone.locator('main').inner_text()
+        assert 'Lv 100 · V' not in phone.locator('main').inner_text()
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        mine_button('+ Team').tap()
+        assert mine_button('Add').count()==0
+        phone.get_by_label('Mining Team',exact=True).select_option('0')
+        phone.once('dialog',lambda d:d.dismiss())
+        mine_button('Set').first.tap()
+        assert not mac.locator('#evt-team .filled').count()
+        for count in [1,2,3]:
+            phone.once('dialog',lambda d:d.accept())
+            mine_button('Set').first.tap()
+            phone.get_by_text(f'Bay 2 · {count} of 3').wait_for()
+        phone.once('dialog',lambda d:d.accept())
+        mine_button('Remove').first.tap()
+        phone.get_by_text('Bay 2 · 2 of 3').wait_for()
+        mine_button('Close Picker').tap()
+        mac.locator('#evt-pick').wait_for(state='detached')
+        assert not mac.evaluate('!!window.dispatched')
+        phone.locator('[data-tab=team]').tap()
         phone.locator('[data-view=battle]').tap()
         phone.get_by_text('Elite',exact=True).tap()
         phone.locator('[data-view="group:elite"][aria-pressed=true]').wait_for()

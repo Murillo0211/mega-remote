@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.3.3
+// @version      0.4.0
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -76,6 +76,85 @@ function copyKey(m){
   if(!keys.has(m.key))keys.set(m.key,keys.size+1);
   return keys.get(m.key);
 }
+// Only offer individual controls from the game's own Underground screen.
+// A picker belongs to us only if we opened it from a specific idle bay.
+let picker=null,ugStamp='',ugToken='',ugTargets=new Map();
+const parisDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+function mining(raw,mons,msg){
+  const u=raw.under;
+  const today=u?.day===parisDate.format(new Date())&&u.used&&typeof u.used==='object'&&!Array.isArray(u.used);
+  const used=today?mons.filter(m=>Object.hasOwn(u.used,m.key)&&u.used[m.key]).map(copyKey):null;
+  const info={used,buttons:[],editor:null};
+  const screen=document.querySelector('#screen-underground.active');
+  const modal=document.querySelector('#evt-pick.open');
+  const targets=new Map();
+  const offer=(id,b)=>{if(b&&!b.disabled&&visible(b))targets.set(id,b)};
+  if(!modal)picker=null;
+  if(msg.view==='mine'&&!modal){
+    if(!screen)offer('open',document.querySelector('#tabs [data-screen="underground"]'));
+    else for(const slot of findAll(screen,'button[data-ug-slot]')){
+      const match=/^([0-9])\.0$/.exec(slot.dataset.ugSlot);
+      if(match)offer(String(+match[1]+1),slot);
+    }
+  }
+  if(msg.view==='mine'&&screen&&modal&&picker?.root===modal&&picker.head===modal.querySelector('.ug-leg + h2')?.textContent){
+    const items=new Map(mons.map(m=>[String(m.key),m]));
+    const team=findAll(modal,'#evt-team .slot[data-uid]');
+    const keys=team.map(b=>items.get(b.dataset.uid)).map(m=>m?copyKey(m):null);
+    offer('close',modal.querySelector('button[data-evt-close]'));
+    if(keys.every(Boolean)&&keys.length<=3&&findAll(modal,'#evt-team .slot').length===3){
+      const options=[];
+      for(const b of [...team,...findAll(modal,'#evt-pc .pc-cell[data-uid]')]){
+        const m=items.get(b.dataset.uid);
+        if(!m||!m.home||!visible(b)||b.matches('.evt-lock,.ug-out'))continue;
+        const k=copyKey(m);
+        if(!team.includes(b)&&(keys.length>=3||keys.includes(k)||used?.includes(k)))continue;
+        targets.set(k,b);options.push(k);
+      }
+      info.editor={bay:picker.bay,team:keys,options};
+    }
+  }
+  const stamp=JSON.stringify([info,[...targets.keys()],picker?.head,
+    info.editor?.options.map(k=>targets.get(k).title)]);
+  if(stamp!==ugStamp){ugStamp=stamp;ugToken=crypto.randomUUID()}
+  ugTargets=new Map();
+  for(const [id,b] of targets){
+    if(typeof id==='number')ugTargets.set('pick:'+ugToken+':'+id,{b,id});
+    else{
+      const action='bay:'+ugToken+':'+id;
+      info.buttons.push({id,action});ugTargets.set(action,{b,id});
+    }
+  }
+  if(info.editor)info.editor.token=ugToken;
+  return info;
+}
+function editMining(action){
+  const state=summary().mining;
+  const target=state&&ugTargets.get(action);
+  if(!target||!visible(target.b)||target.b.disabled)return false;
+  const {b,id}=target;
+  ugStamp='';ugTargets.clear();
+  if(typeof id==='number'){
+    // One phone tap maps to one normal selection or removal. Never press Go.
+    const uid=b.dataset.uid,removed=state.editor.team.includes(id);
+    const root=picker.root;
+    for(const type of ['pointerdown','pointerup'])
+      b.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'mouse',pointerId:7301,button:0}));
+    return findAll(root,'#evt-team .slot[data-uid]').some(x=>x.dataset.uid===uid)!==removed;
+  }
+  b.click();
+  if(id==='open')return !!document.querySelector('#screen-underground.active');
+  if(id==='close'){picker=null;return !document.querySelector('#evt-pick.open')}
+  const root=document.querySelector('#evt-pick.open');
+  const head=root?.querySelector('.ug-leg + h2')?.textContent;
+  if(!head||!head.match(/\d+/g)?.includes(id))return false;
+  picker={root,head,bay:+id};
+  new MutationObserver((_,observer)=>{
+    observer.disconnect();
+    if(picker?.root===root)picker=null;
+  }).observe(root,{attributes:true,attributeFilter:['class']});
+  return true;
+}
 function summary(){
   const panel=document.querySelector('#cc-panel');
   const open=!!panel?.classList.contains('cc-open');
@@ -84,7 +163,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,build:"0.3.3",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,build:"0.4.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -102,6 +181,7 @@ function summary(){
       if(typeof m.key==='string'&&m.key.length||Number.isSafeInteger(m.key))return true;
       data.skipped++;return false;
     });
+    try{msg.mining=mining(raw,data.mons,msg)}catch{}
     const index=m=>array(raw.team).indexOf(m.key);
     const current=data.mons.filter(m=>m.at==='Team').sort((a,b)=>index(a)-index(b));
     const away=data.mons.filter(m=>['Day Care','Underground'].includes(m.at));
@@ -131,6 +211,7 @@ function navigate(view,id){
   }
   if(!permitted(view))return false;
   calculation=null;
+  if(/^(bay|pick):/.test(view))return editMining(view);
   if(view==='refresh')return true;
   const panel=document.querySelector('#cc-panel');
   if(!panel)return false;

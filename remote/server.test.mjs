@@ -178,8 +178,30 @@ test('Tampermonkey metadata and full downloads are local and never count as acti
   assert.equal((await status()).state,'Current');
   await call('/bridge',local,{...report,build:'0.3.1'});
   assert.equal((await status()).state,'Update Needed');
-  await call('/bridge',local,{...report,build:'0.3.10'});
+  await call('/bridge',local,{...report,build:'0.4.10'});
   assert.equal((await status()).state,'Newer');
   advance(91000);
   assert.equal((await status()).state,'Waiting');
+});
+test('GitHub feed contains a complete bridge and changes only installation URLs',async()=>{
+  const {script,meta}=await import('./build-feed.mjs');
+  const {bridge}=await import('./server.mjs');
+  new vm.Script(script);
+  assert(script.startsWith(meta));
+  assert.equal(script.slice(meta.length),bridge.slice(bridge.indexOf('// ==/UserScript==')+'// ==/UserScript==\n'.length));
+  assert.match(script,/http:\/\/127\.0\.0\.1:47321\/bridge/);
+});
+test('Mining editor requires a recent matching bay offer and copy',async t=>{
+  const {call,advance}=await setup(t);
+  const token='12345678-aaaa-4444-bbbb-123456789abc';
+  const report={total:1,shiny:0,skipped:0,rare:null,big:null,team:[],away:[],candy:[],
+    roster:[{key:1,n:'Dialga',s:false,l:99,r:5,at:'PC'}]};
+  const mining={used:[],buttons:[],editor:{token,team:[],options:[1],bay:2}};
+  const send=view=>call('/view',post,{view}).then(r=>r[0]);
+  await call('/bridge',local,{client:'test',v:2,view:'mine',report,mining});
+  assert.equal(await send('pick:'+token+':2'),409);
+  assert.equal(await send('pick:'+token+':send'),400);
+  assert.equal(await send('bay:'+token+':close'),409);
+  advance(16000);
+  assert.equal(await send('pick:'+token+':1'),409);
 });

@@ -16,7 +16,7 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:'All current features work. No action needed. Tampermonkey checks for updates separately.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need Bridge 0.4.0.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };
@@ -35,21 +35,28 @@ function display(force=false){
   el('#result').textContent=error||(job?job.name+' · '+job.state:current?.result)||'';
   const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,pictureRevision]:null);
   if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
-  for(const b of document.querySelectorAll('[data-view]')){
+  for(const b of document.querySelectorAll('section [data-view]')){
     b.disabled=!fresh||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
     b.setAttribute('aria-pressed',b.dataset.view===last?.view||last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
-  const key=JSON.stringify([!!fresh,tab,revision,r]);
+  const key=JSON.stringify([!!fresh,tab,revision,r,tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
   if(!force&&signature===key)return;
   signature=key;
-  const main=el('main');main.replaceChildren();
+  const main=el('main');
+  const focused=tab==='mine'&&!force&&main.querySelector('input:focus');
+  main.replaceChildren();
   if(!fresh){main.append(node('p','Keep the Mac awake with the game open in Chrome.'));return}
   if(!r){main.append(node('p','Chrome connected. Local Pokémon list unavailable.'));return}
   const title={team:r.total+' Pokémon · '+r.shiny+' shiny',away:'Underground & Day Care',candy:'Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')};
   if(!title[tab]){
     if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
-    drawPhone(main,tab,r,roster);return;
+    drawPhone(main,tab,r,roster);
+    if(focused){
+      const field=main.querySelector('input');
+      field?.focus({preventScroll:true});field?.setSelectionRange(focused.selectionStart,focused.selectionEnd);
+    }
+    return;
   }
   main.append(node('h2',title[tab]));
   if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
@@ -86,7 +93,7 @@ async function check(){
       }catch{} // Text controls remain usable during an image fetch failure.
     }
     if(session!==next.last?.session){
-      prep.clear();drafts.mine.length=0;drafts.battle.length=0;session=next.last?.session;
+      prep.clear();resetMining();drafts.battle.length=0;session=next.last?.session;
     }
     if(!id||next.age>90000){roster=null;revision=null}
     else if(revision!==id){
@@ -104,19 +111,20 @@ async function check(){
 }
 function selectTab(value){tab=value;limit=30;search='';el('#tools').open=false;display(true)}
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
-el('section').onclick=async e=>{
+document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-view]');
   const view=target?.dataset.view;if(!view||posting)return;
+  if(target.dataset.mining&&(!window.confirm(target.dataset.confirm)||!current||offline||current.result==='Waiting'))return;
   if(view==='reload-game'&&!window.confirm('Reload the Mac game and press Continue when available? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
   if(view.startsWith('apply:')&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
-  if(['mine','battle'].includes(view))el('#tools').open=true;
+  if(['mine','battle'].includes(view))el('#tools').open=!!target.closest('section');
   posting=true;error='';display();
   try{
     const res=await fetch('/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(8000)});
     if(!res.ok)throw Error();
   }catch{error='Request failed. Check the Mac.'}
   await check();posting=false;display();
-};
+});
 el('#check').onclick=check;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 setInterval(()=>{if(!document.hidden)check()},5000);
