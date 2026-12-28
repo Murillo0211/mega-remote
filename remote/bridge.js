@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.0
+// @version      0.2.1
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
 // @match        https://pokecatch-online.app/*
 // @connect      127.0.0.1
@@ -64,8 +64,17 @@ function navigate(view){
   if(summary().view!=='battle')return false;
   const item=panelData(panel,'battle').menu.find(x=>x.action===view);
   if(!item||item.disabled)return false;
+  if(view.startsWith('apply:')){
+    const card=item.btn.closest('.cc-bt'),end=item.btn.parentElement;
+    const row=findAll(card,'.cc-btg > .cc-bte').indexOf(end);
+    if(row<0)return false;
+    offers.clear();
+    item.btn.click();
+    const after=findAll(card,'.cc-btg > .cc-bte')[row];
+    return card.isConnected&&!!after?.querySelector('.cc-done,button[data-bt-which="back"]');
+  }
   item.btn.click();
-  if(view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
+  if(view.startsWith('sim:')||view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
   return panelData(panel,'battle').menu.some(x=>x.action===view&&x.selected);
 }
 function send(){

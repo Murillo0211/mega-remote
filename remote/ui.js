@@ -73,6 +73,7 @@ function selectTab(value){tab=value;limit=30;search='';el('#tools').open=false;d
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 el('section').onclick=async e=>{
   const view=e.target.dataset.view;if(!view||posting)return;
+  if(view.startsWith('apply:')&&(!e.target.dataset.confirm||!window.confirm(e.target.dataset.confirm)))return;
   if(['mine','battle'].includes(view))el('#tools').open=true;
   posting=true;error='';display();
   try{

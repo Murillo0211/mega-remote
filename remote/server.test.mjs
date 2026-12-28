@@ -81,3 +81,16 @@ test('v2 only dispatches approved controls currently offered on the Mac',async t
   assert.equal((await call('/view',post,{view:'calc:gym:3'}))[0],409);
   assert.equal((await call('/view',post,{view:item.action}))[0],202);
 });
+test('Apply is restricted to current offers, expires early and cannot be replayed after removal',async t=>{
+  const {call,advance}=await setup(t);
+  const view='apply:12345678-1234-1234-1234-123456789abc';
+  const base={client:'mac',v:2,view:'battle',report:null};
+  const item={action:view,parent:'calc:elite:644:1',row:1,title:'Apply',disabled:false};
+  await call('/bridge',local,{...base,menu:[item]});
+  assert.equal((await call('/view',post,{view}))[0],202);
+  assert.equal((await call('/view',post,{view}))[0],409);
+  advance(15001);
+  assert.equal((await call('/bridge',local,base))[1],null);
+  assert.equal((await call('/view',post,{view}))[0],409);
+  assert.equal((await call('/view',post,{view:'sim:4:0'}))[0],409);
+});

@@ -20,7 +20,7 @@ function choice(labels,value,change){
   return s;
 }
 function drawPhone(main,tab,r,roster){
-  if(!roster){main.append(node('p','Install Mac Bridge 0.2.0 and reload the game to load your list.'));return}
+  if(!roster){main.append(node('p','Install Mac Bridge 0.2.1 and reload the game to load your list.'));return}
   const snap={...r,mons:roster};
   if(tab==='level'){
     main.append(node('h2','Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')));
@@ -91,7 +91,7 @@ function renderPanel(last){
   const area=el('#panel');
   area.replaceChildren();
   if(!last)return;
-  if(last.version===1){area.append(node('p','Update Mac Bridge to 0.2.0.'));return}
+  if(last.version===1){area.append(node('p','Update Mac Bridge to 0.2.1.'));return}
   const control=(item,title)=>{
     const b=node('button',title);b.dataset.view=item.action;b.dataset.lock=String(item.disabled);
     b.setAttribute('aria-pressed',item.selected);return b;
@@ -110,8 +110,55 @@ function renderPanel(last){
     }
     for(const item of last.menu.filter(i=>i.action.startsWith('calc:'))){
       area.append(line(item.title,item.subtitle,control(item,item.scores.length?'Recalc':'Calc')));
-      for(const score of item.scores)area.append(line(score.title,score.team.join(' • '),node('span',score.score)));
+      for(const [index,score] of item.scores.entries()){
+        const side=node('div','');side.append(node('span',score.score));
+        const offer=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('apply:'));
+        if(offer){
+          const apply=control(offer,'Apply');
+          if(offer.borrowed)side.append(node('small','Borrowed'));
+          apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+item.title+' '+item.subtitle+' and save?\n\n'+score.team.join('\n');
+          side.append(document.createElement('br'),apply);
+        }
+        area.append(line(score.title,score.team.join(' • '),side));
+      }
+      drawSim(area,last.menu,item.action,control);
+    }
+    for(const entry of last.menu.filter(i=>i.kind==='open'&&!last.menu.some(m=>m.action===i.parent))){
+      area.append(node('h2',entry.subtitle));
+      drawSim(area,last.menu,entry.parent,control);
     }
     if(!last.menu.some(i=>i.action.startsWith('calc:')))area.append(node('p','Select a supported battle category or check the Mac panel.'));
   }
+}
+function drawSim(area,menu,parent,control){
+  const items=menu.filter(i=>i.parent===parent&&i.action.startsWith('sim:'));
+  const open=items.find(i=>i.kind==='open');
+  if(!open)return;
+  const box=node('div','');box.className='sim';area.append(box);
+  box.append(control(open,open.title));
+  if(!open.selected)return;
+  box.append(node('small',open.running?'Running · Simulation Only':'Simulation Only'));
+  for(const stat of open.stats)box.append(node('div',stat));
+  const headings={slot:'Trial Team',rank:'Rank',up:'Likes',dn:'Dislikes',take:'Choose Pokémon',use:'Try Training Plan'};
+  if(open.progress)box.append(node('small',open.progress));
+  let group,bar;
+  for(const item of items){
+    if(item===open)continue;
+    const key=headings[item.kind]||'';
+    if(key!==group){
+      group=key;
+      if(key)box.append(node('h2',key));
+      bar=node('div','');bar.className='options';box.append(bar);
+    }
+    const b=control(item,item.kind==='use'?item.title+' · '+item.subtitle:item.title);
+    if(item.kind==='slot'){
+      bar.classList.add('slots');
+      if(item.subtitle)b.append(node('small',item.subtitle));
+    }
+    if(item.kind==='clear')b.textContent='Clear Trial';
+    if(item.kind==='have')b.textContent='Stock Only';
+    bar.append(b);
+  }
+  for(const result of open.training)box.append(line(result));
+  if(open.note)box.append(node('small',open.note));
 }

@@ -11,11 +11,15 @@ files.set('/planner.js',['text/javascript',source+'\n'+file('phone.js')]);
 const controls=['refresh','candy','rank','shiny','tiers','dex'];
 function labels(x){
   if(!Array.isArray(x)||x.length>6)throw Error();
-  return x.map(text);
+  return x.map(t=>text(t));
 }
 function readPanel(x){
-  const menu=(x.menu||[]).slice(0,120).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
+  const menu=(x.menu||[]).slice(0,240).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
     action:i.action,title:text(i.title),subtitle:text(i.subtitle||''),selected:i.selected===true,disabled:i.disabled!==false,
+    ...(i.action.startsWith('apply:')?{parent:text(i.parent),row:num(i.row,3),borrowed:i.borrowed===true}:{}),
+    ...(i.action.startsWith('sim:')?{parent:text(i.parent),kind:text(i.kind),
+      progress:text(i.progress||''),training:(i.training||[]).slice(0,16).map(t=>text(t,150)),
+      stats:labels(i.stats||[]),note:text(i.note||''),running:i.running===true}:{}),
     scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team)}))
   }));
   const bays=(x.bays||[]).slice(0,20).map(i=>({title:text(i.title),state:text(i.state),team:labels(i.team)}));
@@ -23,7 +27,7 @@ function readPanel(x){
 }
 const allowed=(v,set)=>set.includes(v)?v:'unknown';
 const num=(v,max=1e9)=>{if(!Number.isSafeInteger(v)||v<0||v>max)throw Error();return v};
-const text=v=>{if(typeof v!=='string'||v.length>72)throw Error();return v};
+const text=(v,max=72)=>{if(typeof v!=='string'||v.length>max)throw Error();return v};
 function mon(x){
   if(!x.l||typeof x.s!=='boolean')throw Error();
   return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground','PC','Trade'])};
@@ -58,7 +62,7 @@ export function services({host,login,now=Date.now}){
   let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
   function expire(){
-    if(pending&&now()-pending.at>=30000){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=(pending.view.startsWith('apply:')?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -82,7 +86,7 @@ export function services({host,login,now=Date.now}){
     last={at:now(),session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
-      result=x.ack.ok===true?(pending.view.startsWith('calc:')?'Calculation Requested':'Confirmed'):'Check Mac Panel';pending=null;
+      result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
     }
     reply(200,pending);
   });

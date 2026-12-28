@@ -1,15 +1,15 @@
-# Mega Remote 0.2.0 · Private Preview
+# Mega Remote 0.2.1 · Private Preview
 
 Keep this folder and its sibling dock and tracker folders together. This is a private dashboard for your own Mac. No public website, router port forwarding, or Tailscale Funnel is required.
 
-## Updating From 0.1.0
+## Updating From 0.1.0 or 0.2.0
 
-Stop the old server with Control-C. Keep the old folder for rollback. Run the new server from the new remote folder, update Mac Bridge at the same local address and reload both tabs. The previous bridge supports Team, Candy and Away. New controls need Bridge 0.2.0.
+Stop the old server with Control-C. Keep the old folder for rollback. Run the new server from the new remote folder, update Mac Bridge at the same local address and reload both tabs. Version 0.2.0 still supports the original battle calculations. New controls need Bridge 0.2.1.
 
 ## One-time Mac setup
 
 1. Use the same personal Tailscale login on the Mac and iPhone. Check MagicDNS, HTTPS certificates and Serve are enabled for your tailnet. Your tailnet access policy must allow your iPhone to reach TCP port 8443 on the Mac. Use an untagged Mac on a trusted single-user account. Tailscale HTTPS certificates make the machine and tailnet DNS name visible in public certificate transparency logs. Choose a non-sensitive device name.
-2. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/) if needed. Use Chrome with Tampermonkey and PokeCatch Tools. Mega Dock is optional and can be disabled on the Mac. SeaL's author warns that automation and reading future draws can cause resets or bans. This preview supplies no gameplay controls.
+2. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/) if needed. Use Chrome with Tampermonkey and PokeCatch Tools. Mega Dock is optional and can be disabled on the Mac. SeaL's author warns that automation and reading future draws can cause resets or bans. SeaL's Apply changes and saves your team. The game has not been verified to permit this feature.
 3. In Terminal type `cd ` followed by a space, drag the extracted **remote** folder onto Terminal and press Return. Run `node start.mjs`. Alternatively open **Start Mega Remote.command** from Finder if allowed by macOS. Review any Tailscale Serve prompt. Stop if you see an unexpected public sharing request.
 4. Once the host starts, open [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Mac Chrome. Install **Mega Remote · Mac Bridge** in Tampermonkey. Only allow the bridge to connect to 127.0.0.1. If the script opens as text, use Tampermonkey's Install from URL with that same local link.
 5. Reload the game and leave a single tab open with SeaL enabled. The bridge can open the SeaL panel on request.
@@ -21,7 +21,9 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 
 - **Check Now** polls the host. **Refresh** requests a report on the next bridge poll. **SeaL Dex** selects the Mac Pokédex.
 - **Battles** opens the Mac panel. Choose a supported category and region, then tap **Calc** for a single fight. SeaL runs its own simulation. Calculation Requested confirms dispatch only. Check the reported scores and teams once the Mac finishes. A recalculation may show the prior result until the panel updates.
-- **Mining** shows active bays with visible Pokémon and status. A day with no remaining expeditions may have no active bays. No future rewards, queue changes, gameplay actions, generic input or save writes are provided.
+- **Apply** appears beside eligible Best results. Confirm the fight and team to request one click on the Mac. This changes the live team through SeaL and invokes the game save. It does not apply bans or start battle. The request expires after 15 seconds if undelivered. Applied reflects SeaL’s visible acknowledgment, not server sync. If uncertain, check the Mac before retrying.
+- **Custom Simulation** opens SeaL’s trial editor where available for Events, Elite and Leagues. Select a slot, swap Pokémon using the paged picker or try rank, Lv 100, shiny and taste changes. SeaL recalculates the trial. Find What to Train searches for upgrades. Stock Only changes the SeaL preference on the Mac. Clear Trial empties only the simulated team. Apply targets the original Best row only. Trial edits do not change the live team.
+- **Mining** shows active bays with visible Pokémon and status. A day with no remaining expeditions may have no active bays. No future rewards or expedition dispatch controls are provided.
 - **Mining Draft** and **Battle Draft** are separate phone scratchpads for up to three and six Pokémon. They do not validate every activity restriction, reserve Pokémon across drafts, feed SeaL calculations or apply teams. Verify availability manually.
 - **Leveling** budgets known inventory across Prep, Team and PC. **Rank Up**, **Shiny** and **Tiers** use the bundled community lists. Prep marks and drafts reset when you reload the dashboard or restart the bridge.
 - **Connected** means the bridge has reported within 90 seconds. It doesn't guarantee that the game is progressing. The status next to the open view reflects SeaL's status indicator. A missing list can indicate an unsupported save format. Reports are normally sent every five seconds. Commands expire after 30 seconds. Chrome throttling can make a request time out. Try once the game tab is active.
