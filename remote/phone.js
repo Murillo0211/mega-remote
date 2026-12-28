@@ -88,6 +88,45 @@ function more(main,rows){
   if(rows.length>limit)main.append(button('Show More · '+limit+' of '+rows.length,()=>{limit+=30;display(true)}));
   if(!rows.length)main.append(node('p','No matches'));
 }
+function drawQueue(area,q){
+  if(!q){area.append(node('p','Hunt Queue needs Mac Bridge 0.5.2.'));return}
+  const command=(op,title)=>{
+    const b=node('button',title);
+    b.dataset.view='queue:'+q.token+':'+op;
+    return b;
+  };
+  const bar=node('div','');bar.className='queueBar';
+  bar.append(node('h2','Hunt Queue · '+q.status));
+  if(q.action==='pause')bar.append(command('pause','Pause Hunt Queue'));
+  if(q.action==='play'){
+    const play=command('play','Play Hunt Queue');
+    play.dataset.confirm=(q.status==='Paused'?'Resume Hunt Queue and other paused SeaL tasks':'Start automated Hunt Queue')+
+      ' on Mac? The game counts automated play as cheating. You risk a save reset or permanent ban.';
+    bar.append(play);
+  }
+  area.append(bar);
+  if(q.warning)area.append(node('p','SeaL’s rules notice is open. Play is unavailable.'));
+  if(q.status==='Running'||q.status==='Paused')area.append(node('p','Pause and resume affect all active SeaL tasks.'));
+  if(q.limited)area.append(node('p','Showing the first 200 targets. Edit on Mac.'));
+  else if(!q.entries.length)area.append(node('p','No targets visible.'));
+  if(q.status==='Running'&&q.entries.length>1)area.append(node('p','Pause to change priority.'));
+  for(const [i,e] of q.entries.entries()){
+    const moves=node('div','');moves.className='queueMoves';
+    if(q.sortable&&q.entries.length>1){
+      for(const op of ['up','down']){
+        const b=command(op+':'+i,op==='up'?'↑':'↓');
+        b.setAttribute('aria-label','Move '+e.name+(op==='up'?' Up':' Down'));
+        b.dataset.lock=String(op==='up'?i===0:i===q.entries.length-1);
+        moves.append(b);
+      }
+    }
+    const row=line((i+1)+'. '+e.name,e.detail,moves);
+    row.classList.add('queueRow');
+    if(e.active)row.classList.add('running');
+    if(e.count)row.firstChild.append(node('small',e.count+' '+e.unit));
+    area.append(row);
+  }
+}
 function renderPanel(last){
   const area=el('#panel');
   const scroll=area.scrollTop;
@@ -99,6 +138,7 @@ function renderPanel(last){
     const b=node('button',title);b.dataset.view=item.action;b.dataset.lock=String(item.disabled);
     b.setAttribute('aria-pressed',item.selected);return b;
   };
+  if(last.view==='queue')drawQueue(area,last.queue);
   if(last.view==='mine'){
     area.append(button('Set Up Teams',()=>{selectTab('mine');el('nav').scrollIntoView()}));
     for(const bay of last.bays)area.append(line(bay.title+' · '+bay.state,bay.team.join(' • ')));

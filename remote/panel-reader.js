@@ -150,3 +150,51 @@ function portrait(pic){
     return key;
   }catch{return ''}
 }
+
+// Mirror only the Hunt list. Never read tooltips, storage or other sortable lists.
+let queueStamp='',queueToken='';
+function huntQueue(panel,view){
+  if(view!=='queue'){queueStamp='';return null}
+  const list=panel.querySelector('.cc-body ol.cc-q');
+  const rows=findAll(list,':scope > li.cc-qi[data-qi]');
+  const entries=rows.map(li=>{
+    const raw=label(li.querySelector('.cc-qn b'));
+    const count=label(li.querySelector('.cc-every b'));
+    return {name:raw.replace(/^shiny\s+(.+)/i,'$1 ✦').slice(0,70),
+      detail:label(li.querySelector('.cc-qn small')),active:li.classList.contains('cc-active'),
+      count:/^[\d., ]+$/.test(count)?count:'',unit:label(li.querySelector('.cc-every small'))};
+  });
+  const mode=panel.querySelector('.cc-autocard .cc-mode');
+  const choice=mode?.querySelector('button.cc-sel[aria-pressed="true"]')?.dataset.mode;
+  const paused=mode?.classList.contains('cc-paused');
+  const power=oneButton(panel,'.cc-statebar button[data-power]');
+  const state=panel.querySelector('.cc-statebar')?.dataset.state;
+  const running=choice==='queue'&&!paused&&power?.dataset.label?.startsWith('true:');
+  const off=choice==='off'&&state==='off';
+  const resume=choice==='queue'&&paused&&state==='paused';
+  const status=running?'Running':resume?'Paused':off?'Off':'Check Mac';
+  const warning=panel.querySelector('[data-risk]')?.hidden!==true;
+  const complete=!!list&&rows.length===list.children.length&&rows.length<=200&&
+    rows.every((li,i)=>entries[i].name&&/^\d+$/.test(li.dataset.qi)&&li.querySelector('button.cc-grip'));
+  const action=running?'pause':!warning&&complete&&entries.length&&power?.dataset.label?.startsWith('false:')&&
+    (off||resume)?'play':'';
+  const sortable=complete&&(off||resume);
+  // Bind each command to the order, mode and action. Counters may change between reports.
+  const stamp=JSON.stringify([status,action,sortable,warning,rows.map((li,i)=>[li.dataset.qi,entries[i].name,entries[i].detail])]);
+  if(stamp!==queueStamp){queueToken=crypto.randomUUID();queueStamp=stamp}
+  return {data:{token:queueToken,status,action,warning,sortable,entries:entries.slice(0,200),limited:rows.length>200},rows,power};
+}
+function editQueue(panel,view){
+  const q=huntQueue(panel,'queue');
+  if(!q||!queuePermitted(q.data,view))return false;
+  const [,,op,index]=view.split(':');
+  queueStamp='';
+  if(op==='play'||op==='pause'){
+    q.power.click();
+    return true; // Only the next status report confirms the change.
+  }
+  const grip=q.rows[+index].querySelector('button.cc-grip');
+  if(!grip||!visible(grip)||grip.disabled)return false;
+  grip.dispatchEvent(new KeyboardEvent('keydown',{key:op==='up'?'ArrowUp':'ArrowDown',bubbles:true,cancelable:true}));
+  return true;
+}

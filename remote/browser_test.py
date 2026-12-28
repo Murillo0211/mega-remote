@@ -317,6 +317,70 @@ try:
         assert mac.evaluate('window.huntClicks')==1
         assert mac.locator('.cc-statebar').get_attribute('data-state')=='off'
         print('PASS: manual Rayquaza catch queue, cancel, Auto guard, target mismatch and membership')
+        mac.evaluate("""()=>{
+          const panel=document.querySelector('#cc-panel'),nav=panel.querySelector('.cc-tabs');
+          const hunt=document.createElement('button');
+          hunt.dataset.tab='queue';hunt.textContent='Hunt';nav.append(hunt);
+          hunt.onclick=e=>{
+            e.stopPropagation();
+            for(const b of nav.children)b.classList.toggle('cc-sel',b===hunt);
+            panel.insertAdjacentHTML('afterbegin','<div data-risk>Rules</div>');
+            const bar=panel.querySelector('.cc-statebar');
+            bar.insertAdjacentHTML('beforeend','<button data-power data-label="false:Hunt queue">Play</button>');
+            const body=panel.querySelector('.cc-body');
+            body.innerHTML='<div class="cc-autocard"><div class="cc-mode"><button data-mode="off" class="cc-sel" aria-pressed="true">Off</button><button data-mode="queue">Queue</button></div></div><ol class="cc-q"></ol>';
+            const list=body.querySelector('ol'),power=bar.querySelector('[data-power]');
+            for (const [i,n] of ['Zekrom','Rayquaza'].entries())
+              list.insertAdjacentHTML('beforeend','<li class="cc-qi" data-qi="'+i+'" title="private-detail"><button class="cc-grip">Move</button><span class="cc-qn"><b>shiny '+n+'</b><small>Elite · 1% catch per win</small></span><span class="cc-every"><span><b>'+(i?0:125)+'</b></span><small>Balls thrown</small></span></li>');
+            list.onkeydown=e=>{
+              const row=e.target.closest('li');
+              if(e.key==='ArrowUp')list.insertBefore(row,row.previousElementSibling);
+              else if(e.key==='ArrowDown')list.insertBefore(row.nextElementSibling,row);
+              [...list.children].forEach((li,i)=>li.dataset.qi=i);
+            };
+            window.powerClicks=0;
+            power.onclick=()=>{
+              window.powerClicks++;
+              const run=bar.dataset.state!=='good';
+              bar.dataset.state=run?'good':'paused';
+              body.querySelector('.cc-mode').classList.toggle('cc-paused',!run);
+              for(const b of body.querySelectorAll('[data-mode]')){
+                b.classList.toggle('cc-sel',b.dataset.mode==='queue');
+                b.setAttribute('aria-pressed',String(b.dataset.mode==='queue'));
+              }
+              power.dataset.label=run?'true:Pause':'false:Resume';
+            };
+          };
+        }""")
+        phone.locator('[data-view=queue]').tap()
+        expect(phone.locator('.queueRow').first).to_contain_text('1. Zekrom ✦')
+        assert 'private-detail' not in dumps(request(web,'/state'))
+        play=phone.get_by_role('button',name='Play Hunt Queue')
+        assert play.count()==0
+        mac.locator('[data-risk]').evaluate('e=>e.hidden=true')
+        expect(play).to_be_enabled()
+        phone.get_by_label('Move Rayquaza ✦ Up').tap()
+        expect(phone.locator('.queueRow').first).to_contain_text('1. Rayquaza ✦')
+        expect(phone.get_by_label('Move Rayquaza ✦ Up')).to_be_disabled()
+        phone.get_by_label('Move Rayquaza ✦ Down').tap()
+        expect(phone.locator('.queueRow').first).to_contain_text('1. Zekrom ✦')
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth && document.querySelector("#panel").scrollWidth<=document.querySelector("#panel").clientWidth')
+        phone.once('dialog',lambda d:d.dismiss())
+        play.tap()
+        assert mac.evaluate('window.powerClicks')==0
+        for turn in range(2):
+            phone.once('dialog',lambda d:d.accept())
+            play.tap()
+            pause=phone.get_by_role('button',name='Pause Hunt Queue')
+            pause.wait_for()
+            assert phone.locator('.queueMoves button').count()==0
+            pause.tap()
+            phone.get_by_text('Hunt Queue · Paused',exact=True).wait_for()
+        assert mac.evaluate('window.powerClicks')==4
+        print('PASS: Hunt queue priority, warning, cancel, play, pause and resume')
+
         for w in [320,382,430]:
             phone.set_viewport_size({'width':w,'height':580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')

@@ -1,8 +1,8 @@
-# Mega Remote 0.5.1 · Development Preview
+# Mega Remote 0.5.2 · Development Preview
 
 ## Automatic Updates
 
-Install 0.5.1 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
+Install 0.5.2 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
 
 - **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
 - **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available through **Updates & Rollback**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
@@ -45,7 +45,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.2. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -78,6 +78,8 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 - **Check Now** polls the host. **Refresh** requests a report on the next bridge poll. **SeaL Dex** selects the Mac Pokédex.
 - **Battles** opens the Mac panel. Choose a supported category and region, then tap **Calc** for a single fight. SeaL runs its own simulation. Calculation Requested confirms dispatch only. Check the reported scores and teams once the Mac finishes. A recalculation may show the prior result until the panel updates.
 - **Apply** appears beside eligible Best results. Confirm the fight and team to request one click on the Mac. This changes the live team through SeaL and invokes the game save. It does not apply bans or start battle. The request expires after 15 seconds if undelivered. Applied reflects SeaL’s visible acknowledgment, not server sync. If uncertain, check the Mac before retrying.
+- **Hunt** opens SeaL’s Hunt tab and displays up to 200 pending targets in priority order. Use the arrows while Off or Paused to move one position on the Mac. SeaL may skip unavailable targets. The state and order come from the next report. Commands expire after 15 seconds or when the list or mode changes.
+- **Play Hunt Queue** requests a single press of SeaL’s existing power control after confirmation. It starts automated gameplay, which the game treats as cheating and can lead to a save reset or permanent ban. The Remote leaves SeaL’s own warning untouched. Play is unavailable when that warning is displayed. **Pause Hunt Queue** uses SeaL’s global pause. Resuming can restart other paused SeaL tasks too. Remote never starts or resumes a queue on its own.
 - **+ Hunt** requires Bridge 0.5.1 and SeaL Auto off. On Elite ✦ catch cards, confirm the Pokémon to add it to the Mac Hunt queue. **Hunt Requested** means the button was pressed. **In Hunt** confirms SeaL reports queue membership and prevents toggling the Pokémon back out. The remote never enables Auto or starts a hunt. Turning Auto on separately can cause repeated battles and risks a game account reset or ban.
 - **Start Fight** requires Mac Bridge 0.4.1. After a confirmed Best team Apply, use **Open Map**, **Select Region** and **Select Opponent** as needed. The button changes to **Start Fight** once the game shows the matching opponent, tier, team and enabled fight control. Verify the confirmation before starting. **Fight Requested** means the game button was pressed. It does not verify that the game accepted the fight. Check the game rules before using remote controls.
 - Available for standard Legendary Zones, Elite I–V and Elite League I–V. The offer expires in three minutes or on a changed team or closed panel. **Check Mac Map** means the game controls or team could not be verified. Gyms, special tiers and other modes are excluded. There are no retries or automatic battles.

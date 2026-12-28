@@ -238,7 +238,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
     assert.equal(opts.redirect,'error');
     assert.deepEqual(opts.headers,{Origin:'https://'+host,'X-Mega-Update':'1'});
     calls.push(url);
-    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.2',available:'0.5.2'})};
+    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.3',available:'0.5.3'})};
   };
   const a=automatic({host,now:()=>time,request,path:null});
   a.activate();
@@ -246,7 +246,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
   a.configure(prefs);
   await a.tick(()=>false);assert.equal(calls.length,0);
   await a.tick(()=>ready);
-  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.2']);
+  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.3']);
   time+=599999;await a.tick(()=>ready);assert.equal(calls.length,2);
   time++;
   const checking=a.tick(()=>ready);ready=false;await checking;
@@ -330,5 +330,27 @@ test('Hunt requires a recent add offer, Auto off, and an unqueued Elite catch',a
   }
   await report();advance(16000);assert.equal(await add(),409);
   await report();assert.equal(await add(),202);assert.equal(await add(),409);
+  advance(15000);assert.equal((await report())[1],null);
+});
+
+test('Queue controls require current order, valid direction, mode and a fresh, unblocked offer',async t=>{
+  const {call,advance}=await setup(t);
+  const token='12345678-1234-1234-1234-123456789abc';
+  const queue={token,status:'Off',action:'play',warning:false,sortable:true,
+    entries:['Zekrom','Rayquaza'].map(name=>({name,detail:'Elite',count:'0',unit:'Balls thrown'}))};
+  const report=(extra={})=>call('/bridge',local,{client:'game',v:2,view:'queue',report:null,queue:{...queue,...extra}});
+  const send=async(op)=>(await call('/view',post,{view:'queue:'+token+':'+op}))[0];
+  await report({warning:true});
+  assert.equal(await send('play'),409);
+  await report({entries:[]});assert.equal(await send('play'),409);
+  await report({token:token.replace('1','2')});assert.equal(await send('up:1'),409);
+  await report({status:'Running',action:'pause'});
+  assert.equal(await send('play'),409);assert.equal(await send('up:1'),409);
+  await report();
+  for(const op of ['pause','up:0','down:1','up:2'])assert.equal(await send(op),409);
+  assert.equal(await send('delete:0'),400);
+  advance(16000);assert.equal(await send('play'),409);
+  await report();assert.equal(await send('up:1'),202);
+  assert.equal(await send('up:1'),409);
   advance(15000);assert.equal((await report())[1],null);
 });

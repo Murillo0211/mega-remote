@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.1
+// @version      0.5.2
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -244,7 +244,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,level:2,guard:reloadGuard(),build:"0.5.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:3,guard:reloadGuard(),build:"0.5.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -297,13 +297,14 @@ function navigate(view,id){
   if(view==='refresh')return true;
   const panel=document.querySelector('#cc-panel');
   if(!panel)return false;
-  if(['mine','battle','dex'].includes(view)){
+  if(['mine','battle','dex','queue'].includes(view)){
     if(!panel.classList.contains('cc-open'))document.querySelector('#cc-btn')?.click();
     if(!panel.classList.contains('cc-open'))return false;
     if(panel.hasAttribute('data-planning'))panel.querySelector('#mega-view')?.click();
     panel.querySelector('.cc-tabs button[data-tab="'+view+'"]')?.click();
     return summary().view===view;
   }
+  if(view.startsWith('queue:'))return summary().view==='queue'&&editQueue(panel,view);
   if(summary().view!=='battle')return false;
   const menu=panelData(panel,'battle').menu;
   const item=menu.find(x=>x.action===view);

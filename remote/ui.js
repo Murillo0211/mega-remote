@@ -101,7 +101,7 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Add to Hunt needs Bridge 0.5.1. Waiting for Tampermonkey.':'No action needed.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Hunt Queue needs Bridge 0.5.2. Waiting for Tampermonkey.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };
@@ -118,10 +118,11 @@ function display(force=false){
   showBridge(current?.bridge,fresh);
   const job=fresh&&current.result==='Calculation Requested'&&last.calculation;
   el('#result').textContent=error||(job?job.name+' · '+job.state:current?.result)||'';
-  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,pictureRevision]:null);
+  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,last.queue,pictureRevision]:null);
   if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
   for(const b of document.querySelectorAll('section [data-view]')){
-    b.disabled=!fresh||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
+    if(b.dataset.view==='queue')b.dataset.lock=String(!(last?.level>=3));
+    b.disabled=!fresh||(b.dataset.view.startsWith('queue:')&&age>15000)||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
     b.setAttribute('aria-pressed',b.dataset.view===last?.view||last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
@@ -201,8 +202,8 @@ document.addEventListener('click',async e=>{
   const view=target?.dataset.view;if(!view||posting)return;
   if(target.dataset.mining&&(!window.confirm(target.dataset.confirm)||!current||offline||current.result==='Waiting'))return;
   if(view==='reload-game'&&!window.confirm('Reload the Mac game'+(current?.bridge?.automatic?.enter===false?' and stay at the title screen':' and press Continue when available')+'? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
-  if(/^(apply|fight|hunt):/.test(view)&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
-  if(['mine','battle'].includes(view))el('#tools').open=!!target.closest('section');
+  if((/^(apply|fight|hunt):/.test(view)||view.endsWith(':play'))&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
+  if(['mine','battle','queue'].includes(view))el('#tools').open=!!target.closest('section');
   posting=true;error='';display();
   try{
     const res=await fetch('/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(8000)});
