@@ -56,6 +56,15 @@ header a[href="/updates"]{padding:9px 2px}
 .fight>.row>div{min-width:0;overflow-wrap:anywhere;font-weight:600}
 .fight>.row small{font-weight:400}
 .comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.event h2{margin:7px 0 0}
+.event .row{padding-top:4px}
+.event .role{grid-column:1/-1;color:#9dcbff;font-weight:600;padding:3px 0}
+.event .megaSteps{margin-top:0}
+.megaSteps button{flex:auto;min-width:31px}
+.eventScores{align-items:start;overflow-wrap:anywhere}
+.eventScores.attacks{grid-template-columns:minmax(0,1fr)}
+.attacks .members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px}
+.eventScores .chance .metric{font-size:16px;color:#9fddff}
 .lineup{min-width:0;background:#101826;border:1px solid #303f55;border-radius:8px;padding:6px}
 .lineup:only-child{grid-column:1/-1}
 .lineup:only-child .members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px}
@@ -77,11 +86,11 @@ header a[href="/updates"]{padding:9px 2px}
 @media(max-width:360px){.member img,.sim img{width:25px;height:25px}.lineup{padding:4px}.member{font-size:11px}.member small{font-size:10px}}
 /* Keep equivalent slots level when a form name wraps or a metric is missing. */
 @supports (grid-template-rows:subgrid){
-  .lineup:not(:only-child){display:grid;grid-template-rows:subgrid;grid-row:span 10;row-gap:0}
-  .lineup:not(:only-child) .members{display:grid;grid-row:3/span 6;grid-template-rows:subgrid;row-gap:0}
-  .lineup:not(:only-child) .member{min-height:41px}
-  .lineup:not(:only-child) button{grid-row:10}
-  .lineup:not(:only-child) .borrowed{grid-row:9}
+  .comparison:not(.eventScores) .lineup:not(:only-child){display:grid;grid-template-rows:subgrid;grid-row:span 10;row-gap:0}
+  .comparison:not(.eventScores) .lineup:not(:only-child) .members{display:grid;grid-row:3/span 6;grid-template-rows:subgrid;row-gap:0}
+  .comparison:not(.eventScores) .lineup:not(:only-child) .member{min-height:41px}
+  .comparison:not(.eventScores) .lineup:not(:only-child) button{grid-row:10}
+  .comparison:not(.eventScores) .lineup:not(:only-child) .borrowed{grid-row:9}
 }
 .sim .training{font-size:13px;border-top:1px solid #303f55;overflow-wrap:anywhere}
 .sim .training button{min-width:52px}

@@ -101,7 +101,7 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Hunt Queue needs Bridge 0.5.2. Waiting for Tampermonkey.':'No action needed.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level===3?'Events needs Bridge 0.5.3. Waiting for Tampermonkey.':info?.level<info?.required?'Hunt Queue needs Bridge 0.5.2. Waiting for Tampermonkey.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };
@@ -122,7 +122,7 @@ function display(force=false){
   if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
   for(const b of document.querySelectorAll('section [data-view]')){
     if(b.dataset.view==='queue')b.dataset.lock=String(!(last?.level>=3));
-    b.disabled=!fresh||(b.dataset.view.startsWith('queue:')&&age>15000)||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
+    b.disabled=!fresh||(/^(queue|apply|step|map|fight|hunt|event):/.test(b.dataset.view)&&age>15000)||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
     b.setAttribute('aria-pressed',b.dataset.view===last?.view||last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);

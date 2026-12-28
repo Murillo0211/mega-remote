@@ -317,6 +317,141 @@ try:
         assert mac.evaluate('window.huntClicks')==1
         assert mac.locator('.cc-statebar').get_attribute('data-state')=='off'
         print('PASS: manual Rayquaza catch queue, cancel, Auto guard, target mismatch and membership')
+        # Start Events. Synthetic SeaL cards and results, no game traffic.
+        mac.evaluate("""()=>{
+          const body=document.querySelector('#cc-panel .cc-body');
+          body.innerHTML='<button data-bt-view="raid">Events</button><button data-bt-view="elite" class="cc-sel">Elite</button><div id="events"></div>';
+          const root=body.querySelector('#events'), day='2026-12-28';
+          let tabs=document.querySelector('#tabs');
+          if(!tabs){tabs=document.createElement('div');tabs.id='tabs';document.body.append(tabs)}
+          tabs.insertAdjacentHTML('beforeend','<button data-screen="raid" class="locked">Event</button>');
+          document.body.insertAdjacentHTML('beforeend','<div id="screen-raid"><div id="raid-root"><div class="rh-home">'+
+            '<button data-raid-draw>Draw</button><button data-raid-go>Raid</button><button class="rh-hb" data-raid-page="chroma">Raids</button></div></div></div>');
+          tabs.querySelector('[data-screen="raid"]').onclick=()=>document.querySelector('#screen-raid').classList.add('active');
+          window.unwanted=0;
+          document.querySelector('#raid-root').onclick=e=>{
+            if(e.target.dataset.raidPage==='chroma')e.currentTarget.insertAdjacentHTML('beforeend','<div class="rh-pn">Shiny Raids</div>');
+            else window.unwanted++;
+          };
+          const pic=(name,ally=false)=>'<span class="cc-pic'+(ally?' cc-btsep':'')+'" title="'+name+' Lv.100 · Shiny · Rank V · private-trainer">P</span>';
+          const team=['Dialga','Regice','Reshiram','Dragonite','Garchomp','Groudon','Lugia','Xerneas','Darmanitan (Zen Mode)','Ho-Oh'].map(n=>pic(n));
+          const row=(label,val,mons=[],key='')=>'<span class="cc-btk"><span class="cc-btl">'+label+'</span><b class="cc-btp">'+val+'</b></span>'+
+            '<span class="cc-ugsp">'+mons.join('')+'</span><span class="cc-bte">'+(key?'<button data-bt-apply="'+key+'">Apply</button>':'')+'</span>';
+          const scores=html=>'<div class="cc-btg">'+html+'</div>';
+          const card=(key,boss,sub,html='',lock='')=>'<div class="cc-bt"><div class="cc-bth"><span class="cc-btname"><b>'+boss+'</b><small>'+sub+'</small></span>'+
+            (key?'<button data-bt-calc="'+key+'" '+lock+'>Calc</button>':'')+'</div>'+html+'</div>';
+          const mega='mraid:384:'+day+':7:ahead',bloc='bloc:'+day,candy='candy:'+day;
+          const raid='raid:hoenn:'+day;
+          window.eventApply=0;
+          body.onclick=e=>{
+            e.stopPropagation();
+            const b=e.target,d=b.dataset;
+            if(d.btView==='raid'){
+              body.querySelector('.cc-sel').classList.remove('cc-sel');b.classList.add('cc-sel');
+              root.innerHTML=card('','Today’s draw','private-draw','<div class="cc-draw">private-prediction</div>')+
+                card('','2 raids','Open the game’s Event page to load them')+
+                card(raid,'Kyogre','Hoenn raid · 2 tries today · <span class="cc-btball"><img alt="Master Ball">4/8</span>')+
+                card('raid:kanto:'+day,'Articuno','Kanto raid · Caught today','','disabled')+
+                card('raid:unova:'+day,'Zekrom','Unova raid','<div class="cc-btc">Open this raid in the game once</div>','disabled')+
+                card(bloc,'Snorlax','Pokéblock boss · <img alt="Sweet"> · Played 1 of 2 today',scores(row('Now','Lv.95',team.slice().reverse())+row('Best','Rank IV',team,bloc)))+
+                card(candy,'Candy Factory','<span class="cc-bttype" title="Water">badge</span> · Done today',scores(row('Best','Floor 74',team.slice(0,6),candy)))+
+                card('tower:'+day,'Battle Tower','this run on floor 10',scores(row('This run','Floor 142')+row('Start over','Floor 155')+
+                  '<span class="cc-btk"><b class="cc-btp">private-bans</b></span><span class="cc-btw"><button data-tw-ban>Set</button></span>'))+
+                card('wb:8:0','Arceus','shield day 1/3 · 3 left today',scores(row('Game’s pick','123 damage',team.slice(0,2))+row('Best','235 damage',team.slice(2,5),'wb:8:0')+
+                  row('Attack 2','124 damage',team.slice(5,7))+row('Attack 3','95 damage',team.slice(7)))+'<div class="cc-btc">Today’s 3 attacks: 454 damage</div>')+
+                card('wbz:7','Arceus','catchable for 2 h',scores(row('Best','81%',team.slice(0,5),'wbz:7'))+'<div class="cc-btc cc-btlo">private-warning</div>')+
+                card(mega,'Mega Rayquaza','Legendary Mega Raid · opens Tuesday · Capture',
+                  '<div class="cc-seg"><button class="cc-sel" data-bt-mstep="384:7">Capture<svg></svg></button><button data-bt-mstep="384:1">I</button><button data-bt-mstep="384:6">✦</button><button data-bt-mstep="383:2">wrong boss</button></div>'+
+                  scores(row('Best','85%',team.slice(0,5),mega))+'<div class="cc-try"><button data-try-open="'+mega+'">Custom simulation</button></div>');
+            }
+            if(d.btCalc===raid){
+              const host=b.closest('.cc-bt');b.removeAttribute('data-bt-calc');b.setAttribute('data-bt-stop','');b.textContent='Stop';
+              setTimeout(()=>{
+                b.removeAttribute('data-bt-stop');b.dataset.btCalc=raid;b.textContent='Recalc';
+                host.insertAdjacentHTML('beforeend',scores(row('Best','93%',[...team.slice(0,2),pic('Lugia',true),pic('Zekrom'),pic('Garchomp',true),pic('Groudon')],raid)));
+              },1100);
+            }
+            if(d.btMstep==='384:1'){
+              b.parentNode.querySelector('.cc-sel').classList.remove('cc-sel');b.classList.add('cc-sel');
+              b.closest('.cc-bt').querySelector('[data-bt-calc]').dataset.btCalc=mega.replace(':7:',':1:');
+            }
+            if(d.btApply){window.eventApply++;b.outerHTML='<span class="cc-done">Applied</span>'}
+          };
+        }""")
+        phone.locator('[data-view="group:raid"]').tap()
+        events=phone.locator('#panel')
+        expect(events).to_contain_text('Open the game’s Event page to load them')
+        assert not events.locator('[data-view^="event:"]').count()
+        mac.locator('#tabs button[data-screen=raid]').evaluate("b=>b.classList.remove('locked')")
+        events.get_by_text('Open Events on Mac',exact=True).tap()
+        open_raids=events.get_by_text('Open Shiny Raids',exact=True)
+        expect(open_raids).to_be_enabled()
+        mac.locator('[data-raid-page]').evaluate("b=>b.setAttribute('data-raid-reroll','')")
+        expect(open_raids).to_have_count(0)
+        mac.locator('[data-raid-page]').evaluate("b=>b.removeAttribute('data-raid-reroll')")
+        open_raids.tap()
+        expect(mac.locator('#screen-raid.active .rh-pn')).to_have_count(1)
+        expect(open_raids).to_have_count(0)
+        assert mac.evaluate('window.unwanted')==0
+        expect(events).to_contain_text('Hoenn raid · 2 tries today · Master Ball 4/8')
+        expect(events).to_contain_text('Open this raid in the game once')
+        expect(events.locator('[data-view^="calc:raid:kanto"]')).to_be_disabled()
+        events.locator('[data-view^="calc:raid:hoenn"]').tap()
+        expect(events).to_contain_text('Running')
+        raid=events.locator('.event').filter(has_text='Kyogre')
+        expect(raid).to_contain_text('93%')
+        expect(raid.locator('.role')).to_have_text(['Yours','Allies'])
+        assert raid.locator('.member').count()==6
+        dividers=mac.locator('.cc-pic.cc-btsep')
+        dividers.evaluate_all("nodes=>nodes.forEach(n=>n.classList.replace('cc-btsep','unknown-divider'))")
+        expect(raid.locator('.role')).to_have_text(['Raid Team'])
+        assert not raid.locator('[data-view^="apply:"]').count()
+        mac.locator('.unknown-divider').evaluate_all("nodes=>nodes.forEach(n=>n.classList.replace('unknown-divider','cc-btsep'))")
+        expect(raid.locator('.role')).to_have_text(['Yours','Allies'])
+        bloc=events.locator('.event').filter(has_text='Snorlax')
+        expect(bloc).to_contain_text('Sweet · Played 1 of 2 today')
+        assert bloc.locator('.member').count()==20
+        expect(bloc.locator('.member').last).to_contain_text('Ho-Oh ✦')
+        expect(events).to_contain_text('Water · Done today')
+        expect(events.locator('.event').filter(has_text='Candy Factory')).to_contain_text('Floor 74')
+        expect(events.locator('.event').filter(has_text='Battle Tower').locator('strong')).to_have_text(['Floor 142','Floor 155'])
+        expect(events.locator('.attacks strong')).to_have_text(['123 damage','235 damage','124 damage','95 damage'])
+        expect(events).to_contain_text('Today’s 3 attacks: 454 damage')
+        expect(events.locator('.event').filter(has_text='Preview')).to_contain_text('Custom Simulation')
+        expect(events).to_contain_text('Capture ✓')
+        assert 'private-' not in request(web,'/state')['body']
+        assert events.locator('[data-view^="apply:"]').count()==3
+        offer=bloc.locator('[data-view^="apply:"]')
+        original=offer.get_attribute('data-view')
+        mac.locator('[data-bt-apply^="bloc:"]').evaluate("""b=>b.closest('.cc-bt').insertAdjacentHTML('beforeend','<div class="cc-btc cc-btlo">Changed</div>')""")
+        expect(offer).to_have_count(0)
+        assert request(web,'/view','POST',dumps({'view':original}))['status']==409
+        mac.locator('[data-bt-apply^="bloc:"]').evaluate("b=>b.closest('.cc-bt').querySelector('.cc-btc').remove()")
+        expect(offer).to_have_count(1)
+        assert offer.get_attribute('data-view')!=original
+        assert not events.locator('[data-view^="fight:"],[data-view^="map:"]').count()
+        assert events.locator('.megaSteps button').count()==3
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert events.evaluate('e=>e.scrollWidth<=e.clientWidth')
+            assert bloc.evaluate('''e=>e.querySelector('.member:last-child').getBoundingClientRect().bottom<=e.getBoundingClientRect().bottom''')
+        phone.set_viewport_size({'width':382,'height':580})
+        events.locator('.megaSteps button').nth(1).tap()
+        expect(events.locator('.megaSteps button').nth(1)).to_have_attribute('aria-pressed','true')
+        expect(phone.locator('#result')).to_have_text('Confirmed')
+        phone.once('dialog',lambda d:d.dismiss())
+        bloc.get_by_text('Apply',exact=True).tap()
+        assert mac.evaluate('window.eventApply')==0
+        def confirm_event(d):
+            assert 'Ho-Oh ✦' in d.message and 'private-' not in d.message
+            d.accept()
+        phone.once('dialog',confirm_event)
+        bloc.get_by_text('Apply',exact=True).tap()
+        expect(phone.locator('#result')).to_have_text('Applied')
+        assert mac.evaluate('window.eventApply')==1
+        assert not events.locator('[data-view^="fight:"],[data-view^="map:"]').count()
+        print('PASS: Events, raid allies, ten-member boss teams, floors, damage, preview, steps and confirmed Apply')
+        # End Events
         mac.evaluate("""()=>{
           const panel=document.querySelector('#cc-panel'),nav=panel.querySelector('.cc-tabs');
           const hunt=document.createElement('button');

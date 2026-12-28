@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.5.2';
+export const version='0.5.3';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -12,12 +12,12 @@ const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 export const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
 const metadata=bridge.slice(0,bridge.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
 if(!metadata.includes('@version      '+version+'\n'))throw Error('Bridge metadata mismatch');
-import {permitted,queuePermitted} from './permissions.mjs';
+import {permitted,queuePermitted,eventKind} from './permissions.mjs';
 const files=new Map([['/',['text/html',file('index.html')]],['/ui.js',['text/javascript',file('ui.js')]],['/style.css',['text/css',file('style.css')]]]);
 files.set('/planner.js',['text/javascript',source+'\n'+file('phone.js')]);
 const controls=['refresh','candy','rank','shiny','tiers','dex'];
-function labels(x){
-  if(!Array.isArray(x)||x.length>6)throw Error();
+function labels(x,max=6){
+  if(!Array.isArray(x)||x.length>max)throw Error();
   return x.map(t=>text(t));
 }
 const icon=v=>typeof v==='string'&&/^[sp]\d{1,8}$/.test(v)?v:'';
@@ -38,16 +38,28 @@ function queueInfo(x){
     action:allowed(q.action,['play','pause','']),warning:q.warning!==false,sortable:q.sortable===true,limited:q.limited===true,
     entries:q.entries.map(e=>({name:text(e.name),detail:text(e.detail),active:e.active===true,count:text(e.count),unit:text(e.unit)}))};
 }
-function readPanel(x){
-  const menu=(x.menu||[]).slice(0,240).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
-    action:i.action,title:text(i.title),subtitle:text(i.subtitle||''),selected:i.selected===true,disabled:i.disabled!==false,
+function readMenuItem(i,x){
+  if(i.action===''&&i.kind==='eventStatus'&&x.view==='battle')
+    return {action:'',kind:'eventStatus',title:text(i.title),subtitle:text(i.subtitle),disabled:true};
+  if(!permitted(i.action)||!i.action.includes(':'))return null;
+  const event=i.action.startsWith('calc:')&&eventKind(i.action.slice(5));
+  const max=event==='bloc'?10:6;
+  return {
+    action:i.action,title:text(i.title),subtitle:text(i.subtitle||'',event?130:72),selected:i.selected===true,disabled:i.disabled!==false,
+    ...(event?{event,note:text(i.note||''),preview:i.action.endsWith(':ahead')}:{}),
+    ...(i.action.startsWith('step:')?{parent:'calc:'+i.action.slice(5,-2),done:i.done===true}:{}),
     ...(i.action.startsWith('hunt:')?{parent:text(i.parent),disabled:i.disabled!==false||i.selected===true||x.state!=='off'||!/^calc:elite:[1-9]\d*:c2$/.test(i.parent)}:{}),
     ...(/^(apply|map|fight):/.test(i.action)?{parent:text(i.parent),row:num(i.row,3),borrowed:i.borrowed===true}:{}),
     ...(i.action.startsWith('sim:')?{parent:text(i.parent),kind:text(i.kind),icon:icon(i.icon),trainingIndex:Number.isInteger(i.trainingIndex)&&i.trainingIndex>=0&&i.trainingIndex<16?i.trainingIndex:null,
       progress:text(i.progress||''),training:(i.training||[]).slice(0,16).map(t=>text(t,150)),
       stats:labels(i.stats||[]),note:text(i.note||''),running:i.running===true}:{}),
-    scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team),icons:(r.icons||[]).slice(0,6).map(icon),wins:text(r.wins||""),time:text(r.time||"")}))
-  }));
+    scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team,max),
+      ...(event==='raid'?{own:r.own==null?null:num(r.own,Math.min(r.team.length,2))}:{}),
+      icons:(r.icons||[]).slice(0,max).map(icon),wins:text(r.wins||""),time:text(r.time||"")}))
+  };
+}
+function readPanel(x){
+  const menu=(x.menu||[]).slice(0,240).map(i=>readMenuItem(i,x)).filter(Boolean);
   const bays=(x.bays||[]).slice(0,20).map(i=>({title:text(i.title),state:text(i.state),team:labels(i.team)}));
   return {menu,bays,queue:queueInfo(x)};
 }
@@ -172,7 +184,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=3;
+const bridgeLevel=4;
 
 export function services({host,login,now=Date.now,automation={}}){
   const auto=automatic({host,now,...automation});
@@ -194,7 +206,7 @@ export function services({host,login,now=Date.now,automation={}}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((/^(queue|apply|map|fight|hunt):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(queue|apply|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -303,7 +315,7 @@ export function services({host,login,now=Date.now,automation={}}){
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
-      if(/^(fight|map|hunt):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
+      if(/^(fight|map|hunt|apply|step|event):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
       if(view.startsWith('queue:')){
         if(age()>15000||last.view!=='queue'||!queuePermitted(last.queue,view))return reply(409,'Queue changed');
       }else if(/^(bay|pick):/.test(view)){

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.2
+// @version      0.5.3
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -244,7 +244,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:3,guard:reloadGuard(),build:"0.5.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:4,guard:reloadGuard(),build:"0.5.3",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -338,6 +338,13 @@ function navigate(view,id){
   }
   if(view.startsWith('calc:'))calculation={name:item.title,action:view,before:scoreKey(item)};
   item.btn.click();
+  if(view==='event:open')return !!document.querySelector('#screen-raid.active #raid-root');
+  if(view==='event:raids')return !!document.querySelector('#screen-raid.active #raid-root .rh-pn');
+  if(view.startsWith('step:')){
+    // A step change also changes the card key. Verify the newly selected step.
+    const [,kind,boss,week]=view.split(':');
+    return panelData(panel,'battle').menu.some(m=>m.selected&&m.action.startsWith('step:'+kind+':'+boss+':'+week+':')&&m.action.endsWith(view.slice(-2)));
+  }
   if(view.startsWith('sim:')||view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
   return panelData(panel,'battle').menu.some(x=>x.action===view&&x.selected);
 }

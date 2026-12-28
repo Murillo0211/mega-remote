@@ -81,6 +81,47 @@ test('v2 only dispatches approved controls currently offered on the Mac',async t
   assert.equal((await call('/view',post,{view:'calc:gym:3'}))[0],409);
   assert.equal((await call('/view',post,{view:item.action}))[0],202);
 });
+test('Events allow only current fight keys, enabled controls and supported Mega Raid steps',async t=>{
+  const {call,advance}=await setup(t);
+  const base={client:'mac',v:2,level:4,view:'battle',report:null};
+  const day='2026-12-28';
+  const mega='mraid:384:'+day+':c2:ahead';
+  const step='step:'+mega+':7';
+  const keys=['raid:hoenn:'+day,'wb:12:0','wbz:12','bloc:'+day,'candy:'+day,'tower:'+day,mega];
+  const menu=keys.map(k=>({action:'calc:'+k,title:'Fight',disabled:k.startsWith('raid:')}));
+  menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
+  assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
+  const state=(await call('/state'))[1];
+  assert.equal(state.bridge.required,4);
+  assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
+  assert.equal(state.last.menu[6].preview,true);
+  assert.equal(state.last.menu[7].parent,'calc:'+mega);
+  for(const view of ['','calc:raid:none:'+day,'calc:raid:hoenn:','calc:mraid:384:'+day+':6','calc:draw:'+day,
+    'calc:bloc:','step:'+mega+':8','step:wb:12:0:1','event:start','event:draw','apply:wb:12:0'])
+    assert.equal((await call('/view',post,{view}))[0],400,view);
+  for(const view of ['calc:raid:hoenn:'+day,'calc:candy:2026-12-27','step:'+mega+':4'])
+    assert.equal((await call('/view',post,{view}))[0],409,view);
+  advance(15001);
+  assert.equal((await call('/view',post,{view:step}))[0],409);
+  await call('/bridge',local,{...base,menu});
+  assert.equal((await call('/view',post,{view:step}))[0],202);
+});
+test('Only Pokéblock Boss accepts ten Pokémon and a previous bridge still serves Battles',async t=>{
+  const {call}=await setup(t);
+  const base={client:'mac',v:2,level:4,view:'battle',report:null};
+  const team=Array.from({length:10},(_,i)=>'Pokémon '+i);
+  const report=(key,team)=>call('/bridge',local,{...base,menu:[{action:'calc:'+key,title:'Fight',
+    scores:[{score:'Rank IV',team,icons:team.map((_,i)=>'p'+i),title:'Best'}]}]});
+  assert.equal((await report('bloc:2026-12-28',team))[0],200);
+  const score=(await call('/state'))[1].last.menu[0].scores[0];
+  assert.deepEqual(score.team,team);assert.equal(score.icons[9],'p9');
+  assert.equal((await report('bloc:2026-12-28',[...team,'extra']))[0],400);
+  assert.equal((await report('elite:384:1',team))[0],400);
+  await call('/bridge',local,{...base,build:'0.5.2',level:3,menu:[{action:'group:elite',title:'Elite',disabled:false}]});
+  assert.equal((await call('/state'))[1].bridge.state,'Compatible');
+  assert.equal((await call('/view',post,{view:'group:raid'}))[0],409);
+  assert.equal((await call('/view',post,{view:'group:elite'}))[0],202);
+});
 test('Apply is restricted to current offers, expires early and cannot be replayed after removal',async t=>{
   const {call,advance}=await setup(t);
   const view='apply:12345678-1234-1234-1234-123456789abc';
@@ -238,7 +279,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
     assert.equal(opts.redirect,'error');
     assert.deepEqual(opts.headers,{Origin:'https://'+host,'X-Mega-Update':'1'});
     calls.push(url);
-    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.3',available:'0.5.3'})};
+    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.4',available:'0.5.4'})};
   };
   const a=automatic({host,now:()=>time,request,path:null});
   a.activate();
@@ -246,7 +287,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
   a.configure(prefs);
   await a.tick(()=>false);assert.equal(calls.length,0);
   await a.tick(()=>ready);
-  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.3']);
+  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.4']);
   time+=599999;await a.tick(()=>ready);assert.equal(calls.length,2);
   time++;
   const checking=a.tick(()=>ready);ready=false;await checking;

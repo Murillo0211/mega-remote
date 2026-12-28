@@ -1,7 +1,73 @@
 // Only visible labels and current team summaries. Never copy raw page markup.
 const findAll=(root,q)=>Array.from(root?.querySelectorAll?.(q)||[]);
 const label=el=>(el?.textContent||'').trim().slice(0,70);
-const pics=(root,q)=>findAll(root,q).slice(0,6).map(p=>p.title.split(' · ').filter((s,i)=>!i||/^(Lv\.? ?\d+|Shiny|Rank [IV]+)$/i.test(s)).join(' · ').slice(0,70));
+const picLabel=p=>p.title.split(' · ').filter((s,i)=>!i||/^(Lv\.? ?\d+|Shiny|Rank [IV]+)$/i.test(s)).join(' · ').slice(0,70);
+const pics=(root,q)=>findAll(root,q).slice(0,6).map(picLabel);
+// Only the fight heading. A daily type, taste or Master Ball is often an
+// image, and reading the card's full text would include friend names.
+function eventSubtitle(name){
+  const sub=name.querySelector('small')?.cloneNode(true);
+  if(!sub)return '';
+  for(const badge of findAll(sub,'.cc-bttype[title]'))badge.replaceWith(badge.title);
+  for(const img of findAll(sub,'img[alt]'))img.replaceWith(img.alt+' ');
+  return sub.textContent.trim().replace(/\s+/g,' ').slice(0,130);
+}
+function eventNote(card){
+  if(card.querySelector('.cc-btc.cc-btlo'))return 'Check Mac Before Using This Result';
+  for(const el of findAll(card,':scope > .cc-btc')){
+    const s=label(el);
+    if(/^(Open this raid in the game once|No attacks left today|No Pokémon can fight here|The Battle Tower can’t start now|Calc and Apply once this Candy Factory run ends|Today’s \d+ attacks: [\d,. ]+ damage)$/.test(s))return s;
+    if(s.startsWith('Could not work it out'))return 'Calculation Failed';
+  }
+  return '';
+}
+function eventStatus(header){
+  const title=label(header.querySelector('.cc-btname b'));
+  const sub=label(header.querySelector('.cc-btname small'));
+  const running=header.querySelector('button[data-bt-stop]');
+  const queued=label(header.querySelector('button:disabled'))==='Queued';
+  if(!title||(!running&&!queued&&title!=='Arceus'&&!/^Open the game.s Event page to load/.test(sub)))return null;
+  const subtitle=running?'Running':queued?'Waiting':sub;
+  return {action:'',kind:'eventStatus',title,subtitle,disabled:true};
+}
+function scoreRows(card,event){
+  // Wide rows are alternate move bans. Tower has scores without Pokémon.
+  return findAll(card,':scope > .cc-btg > .cc-btk').filter(k=>
+    k.querySelector(event?'.cc-btp, .cc-btpct':'.cc-btpct')&&
+    (!event||!k.nextElementSibling?.matches('.cc-btw'))).slice(0,4);
+}
+function readScore(row,event){
+  const team=row.nextElementSibling;
+  const members=findAll(team,'.cc-pic[title]').slice(0,event==='bloc'?10:6);
+  const split=members.findIndex(p=>p.classList.contains('cc-btsep'));
+  // If SeaL ever changes its ally divider, do not guess which copies the
+  // player owns or offer to save a team with ambiguous membership.
+  const own=split<0?members.length:split;
+  return {title:label(row.querySelector('.cc-btl')),score:label(row.querySelector('.cc-btpct, .cc-btp')),
+    wins:label(row.querySelector('.cc-btof')),time:label(row.querySelector('.cc-btt')),
+    ...(event==='raid'?{own:own<=2?own:null}:{}),
+    icons:members.map(portrait),team:members.map(picLabel)};
+}
+function megaSteps(card,key,menu){
+  const id=key.split(':')[1];
+  for(const btn of findAll(card,':scope > .cc-seg > button[data-bt-mstep]')){
+    const [boss,step]=btn.dataset.btMstep.split(':');
+    if(id!==boss||!/^[1-7]$/.test(step)||btn.dataset.btMstep!==id+':'+step)continue;
+    menu.push({action:'step:'+key+':'+step,parent:'calc:'+key,title:label(btn),btn,
+      selected:btn.classList.contains('cc-sel'),disabled:btn.disabled||!visible(btn),done:!!btn.querySelector('svg')});
+  }
+}
+// The game calls the Event tab "raid". Opening it loads the daily cards.
+// Never substitute a raid's draw, reroll, team or start button for navigation.
+function eventNavigation(menu){
+  if(findAll(document,'dialog[open],.modal.open,#evt-pick.open,[aria-modal="true"]').some(visible))return;
+  const hub=document.querySelector('#screen-raid.active #raid-root');
+  if(hub?.querySelector('.rh-pn'))return;
+  const btn=hub?oneButton(hub,'.rh-home button.rh-hb[data-raid-page="chroma"]'):
+    oneButton(document,'#tabs button[data-screen="raid"]:not(.locked)');
+  if(!btn||btn.matches('[data-raid-draw],[data-raid-reroll],[data-raid-go],[data-raid-edit]'))return;
+  menu.push({btn,action:hub?'event:raids':'event:open',title:hub?'Open Shiny Raids':'Open Events on Mac',disabled:false});
+}
 let offers=new Map();
 function panelData(panel,view){
   portraits={};portraitSize=0;
@@ -11,23 +77,25 @@ function panelData(panel,view){
     const action=type+':'+value;
     if(!permitted(action))return;
     const item={action,title:label(btn),selected:btn.classList.contains('cc-sel'),disabled:btn.disabled,btn};
+    const event=type==='calc'&&eventKind(value);
     if(type==='calc'){
       const card=btn.closest('.cc-bt');
-      const name=card?.querySelector('.cc-btname');
-      if(!name)return;
+      const name=card?.querySelector('.cc-bth .cc-btname');
+      if(!name||card.querySelector('.cc-draw'))return;
       item.title=label(name.querySelector('b'));
-      item.subtitle=label(name.querySelector('small'));
-      item.scores=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).slice(0,4).map(k=>({
-        title:label(k.querySelector('.cc-btl')),score:label(k.querySelector('.cc-btpct')),
-        wins:label(k.querySelector('.cc-btof')),time:label(k.querySelector('.cc-btt')),
-        icons:findAll(k.nextElementSibling,'.cc-pic[title]').slice(0,6).map(portrait),
-        team:pics(k.nextElementSibling,'.cc-pic[title]')
-      }));
+      item.subtitle=event?eventSubtitle(name):label(name.querySelector('small'));
+      item.scores=scoreRows(card,event).map(k=>readScore(k,event));
+      if(event){
+        item.note=eventNote(card);
+        item.disabled||=!visible(btn)||btn.getAttribute('aria-disabled')==='true';
+        if(event==='mraid')megaSteps(card,value,menu);
+      }
     }
     menu.push(item);
     if(type==='calc'){
       const card=btn.closest('.cc-bt');
       if(card.querySelector('.cc-btc.cc-btlo'))return;
+      if(event&&(event==='tower'||value.endsWith(':ahead')||/\b(?:Done|Caught) today\b|\b0 left today\b/i.test(item.subtitle)))return;
       // SeaL toggles queue membership. Only expose the add direction for a
       // matching Elite shiny catch card, never a generic Dex or run control.
       const catchId=/^elite:([1-9]\d*):c2$/.exec(value)?.[1];
@@ -51,10 +119,14 @@ function panelData(panel,view){
       const pick=picks[0],team=pick?.parentElement.previousElementSibling;
       if(picks.length!==1||pick.disabled||btn.disabled||pick.dataset.btApply!==value||
         !team?.matches('.cc-ugsp')||!team.previousElementSibling?.matches('.cc-btk'))return;
-      const row=findAll(card,'.cc-btg .cc-btk').filter(k=>k.querySelector('.cc-btpct')).indexOf(team.previousElementSibling);
+      const row=scoreRows(card,event).indexOf(team.previousElementSibling);
       if(!item.scores[row]?.team.length)return;
+      if(event&&(item.disabled||!visible(pick)||pick.getAttribute('aria-disabled')==='true'||
+          event==='raid'&&!item.scores[row].own||
+          findAll(team,'.cc-pic').length!==item.scores[row].team.length||
+          team.querySelector('.cc-btout,.cc-btcut')||item.scores[row].team.some(x=>!x)))return;
       const borrowed=Array.from(team.querySelectorAll('.cc-pic[title]')).some(p=>/lent|borrow/i.test(p.title)||p.querySelector('.cc-lentb'));
-      const stamp=JSON.stringify([value,item.title,item.subtitle,item.scores.map(s=>[s.team,s.score]),row,borrowed]);
+      const stamp=JSON.stringify([value,item.title,item.subtitle,item.scores.map(s=>[s.team,s.score,s.own]),row,borrowed]);
       const token=offers.get(stamp)||'apply:'+crypto.randomUUID();
       next.set(stamp,token);
       menu.push({action:token,title:'Apply',borrowed,parent:action,row,disabled:false,btn:pick});
@@ -63,7 +135,19 @@ function panelData(panel,view){
   if(view==='battle'){
     for(const b of findAll(panel,'button[data-bt-view]'))add('group',b,b.dataset.btView);
     for(const b of findAll(panel,'button[data-bt-reg]'))add('region',b,b.dataset.btReg);
-    for(const b of findAll(panel,'.cc-bth button[data-bt-calc]'))add('calc',b,b.dataset.btCalc);
+    const events=menu.some(m=>m.action==='group:raid'&&m.selected);
+    const single=!menu.some(m=>m.action.startsWith('group:'));
+    for(const header of findAll(panel,'.cc-bt > .cc-bth')){
+      if(header.parentElement.querySelector('.cc-draw'))continue;
+      const b=header.querySelector('button[data-bt-calc]');
+      if(b)add('calc',b,b.dataset.btCalc);
+      else if(events||single){
+        const status=eventStatus(header);
+        if(status)menu.push(status);
+      }
+    }
+    if(events||single&&menu.some(m=>m.kind==='eventStatus'||m.action.startsWith('calc:')&&eventKind(m.action.slice(5))))
+      eventNavigation(menu);
   }
   fightOffer(menu);
   addSimulation(view==="battle"?panel:null,menu);
@@ -84,7 +168,8 @@ function addSimulation(panel,menu){
   const controls=[];
   for(const toggle of findAll(panel,'.cc-bt .cc-try button[data-try-open]')){
     const key=toggle.dataset.tryOpen;
-    if(!calculable(key)||! /^(elite|zone|league):/.test(key))continue;
+    if(!calculable(key)||! /^(elite|zone|league|mraid|wbz):/.test(key))continue;
+    if(eventKind(key)&&!menu.some(m=>m.action==='calc:'+key&&!m.disabled))continue;
     const root=toggle.closest('.cc-try');
     const expanded=toggle.getAttribute('aria-expanded')==='true';
     const parent='calc:'+key;

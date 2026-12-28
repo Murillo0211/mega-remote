@@ -127,9 +127,28 @@ function drawQueue(area,q){
     area.append(row);
   }
 }
+function eventHeading(card,head,item,menu,control){
+  const caption={raid:'Shiny Raid',mraid:'Mega Raid',bloc:'Pokéblock Boss',candy:'Candy Factory',
+    tower:'Battle Tower',wb:'World Boss',wbz:'World Boss · Capture'}[item.event];
+  const preview=item.preview?' · Preview':'';
+  if(item.title!==caption)card.append(node('h2',caption+preview));
+  card.append(head);
+  if(item.note)head.firstChild.append(node('small',item.note));
+  if(item.event==='mraid'){
+    const bar=node('div','');bar.className='options megaSteps';
+    for(const step of menu.filter(m=>m.parent===item.action&&m.action.startsWith('step:'))){
+      const b=control(step,step.title+(step.done?' ✓':''));
+      b.setAttribute('aria-label',item.title+' · '+(step.title==='✦'?'Shiny':step.title)+(step.done?' · Done':''));
+      bar.append(b);
+    }
+    if(bar.childElementCount)card.append(bar);
+  }
+}
 function renderPanel(last){
   const area=el('#panel');
-  const scroll=area.scrollTop;
+  const group=last?.menu?.find(m=>m.action.startsWith('group:')&&m.selected)?.action||'';
+  const scroll=area.dataset.group===group?area.scrollTop:0;
+  area.dataset.group=group;
   area.replaceChildren();
   area.classList.toggle('battles',last?.view==='battle');
   if(!last)return;
@@ -157,12 +176,26 @@ function renderPanel(last){
       for(const item of last.menu.filter(i=>i.action.startsWith(type)))bar.append(control(item,item.title));
       if(bar.childElementCount)area.append(bar);
     }
-    for(const item of last.menu.filter(i=>i.action.startsWith('calc:'))){
+    const fights=last.menu.filter(i=>i.action.startsWith('calc:')||i.kind==='eventStatus');
+    const nav=last.menu.find(i=>i.action.startsWith('event:'));
+    if(nav){
+      const bar=node('div','');bar.className='options';bar.append(control(nav,nav.title));area.append(bar);
+    }
+    for(const item of fights){
       const card=node('article','');card.className='fight';
+      if(item.kind==='eventStatus'){
+        card.append(line(item.title,item.subtitle));area.append(card);continue;
+      }
       const scores=item.scores;
       const calc=control(item,scores.length?'Recalc':'Calc');
       const hunt=last.menu.find(m=>m.parent===item.action&&m.action.startsWith('hunt:'));
-      const head=line(item.title,item.subtitle,calc);
+      const title=item.title+(item.event==='raid'?' ✦':'');
+      const subtitle=item.event==='bloc'?item.subtitle.replace(/^Pokéblock boss · /i,''):item.subtitle;
+      const head=line(title,subtitle,calc);
+      if(item.event){
+        card.classList.add('event');
+        eventHeading(card,head,item,last.menu,control);
+      }else card.append(head);
       if(hunt){
         const actions=node('div','');actions.className='huntActions';
         const add=control(hunt,hunt.selected?'In Hunt':'+ Hunt');
@@ -171,20 +204,26 @@ function renderPanel(last){
         actions.append(add,calc);head.append(actions);
         if(hunt.disabled&&!hunt.selected&&last.state!=='off')head.firstChild.append(node('small','Turn Auto Off to Add'));
       }
-      card.append(head);area.append(card);
+      area.append(card);
       if(scores.length){
+        if(['tower','candy'].includes(item.event))card.append(node('small','Average Floor'));
         const pair=node('div','');pair.className='comparison';
+        if(item.event)pair.classList.add('eventScores');
+        if(item.event==='wb')pair.classList.add('attacks');
         for(const [index,s] of scores.entries()){
           const group=node('div','');group.className='lineup';
-          const odds=node('strong',s.score);
+          const odds=node('strong',s.score.replace(/^Lv\.\s*/,'Lv '));
           const pct=parseFloat(s.score);
-          odds.className=pct>=90?'high':pct>=60?'mid':'low';
+          odds.className=!s.score.endsWith('%')?'metric':pct>=90?'high':pct>=60?'mid':'low';
           const heading=node('div','');heading.className='chance';heading.append(node('b',s.title),odds);
           group.append(heading);
           const facts=[s.wins.replace(/^(\d+)\/(\d+)$/,'$1 of $2'),s.time].filter(Boolean);
           if(facts.length)group.append(node('small',facts.join(' · ')));
           const team=node('div','');team.className='members';
           for(const [i,raw] of s.team.entries()){
+            if(item.event==='raid'&&(i===0||i===s.own)){
+              const role=node('small',s.own==null?'Raid Team':i===s.own?'Allies':'Yours');role.className='role';team.append(role);
+            }
             const m=member(raw,s.icons?.[i]);
             const cell=node('div','');cell.className='member';
             if(m.image)cell.append(m.image);
@@ -192,14 +231,19 @@ function renderPanel(last){
             if(m.shiny)who.append(node('em',' ✦'));
             who.append(node('small',m.detail));cell.append(who);team.append(cell);
           }
-          group.append(team);
+          if(s.team.length)group.append(team);
           const offer=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('apply:'));
           if(offer){
             const apply=control(offer,'Apply');
             if(offer.borrowed){
               const tag=node('small','Borrowed');tag.className='borrowed';group.append(tag);
             }
-            apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+item.title+' '+item.subtitle+' and save?\n\n'+s.team.join('\n');
+            const members=s.team.map((raw,i)=>{
+              const m=member(raw,s.icons?.[i]);
+              const role=item.event==='raid'?(i===s.own?'Allies\n':i===0?'Yours\n':''):'';
+              return role+m.name+(m.shiny?' ✦':'')+' · '+m.detail;
+            });
+            apply.dataset.confirm=(offer.borrowed?'Includes a borrowed Pokémon.\n':'')+'Replace the live team for '+title+' '+item.subtitle+' and save?\n\n'+members.join('\n');
             group.append(apply);
           }
           const step=last.menu.find(m=>m.parent===item.action&&m.row===index&&/^(map|fight):/.test(m.action));
@@ -219,7 +263,8 @@ function renderPanel(last){
       area.append(node('h2',entry.subtitle));
       drawSim(area,last.menu,entry.parent,control);
     }
-    if(!last.menu.some(i=>i.action.startsWith('calc:')))area.append(node('p','Select a supported battle category or check the Mac panel.'));
+    if(!fights.length)area.append(node('p',group==='group:raid'?'No event fights shown yet.':
+      last.level<4?'Events Requires Mac Bridge 0.5.3':'Select a supported battle category or check the Mac panel.'));
   }
   area.scrollTop=scroll;
 }
