@@ -1,0 +1,87 @@
+import {createServer} from 'node:http';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {source} from '../dock/build.mjs';
+const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source);
+const files=new Map([['/',['text/html',file('index.html')]],['/ui.js',['text/javascript',file('ui.js')]],['/style.css',['text/css',file('style.css')]]]);
+const controls=['refresh','candy','rank','shiny','tiers','dex'];
+const allowed=(v,set)=>set.includes(v)?v:'unknown';
+const num=(v,max=1e9)=>{if(!Number.isSafeInteger(v)||v<0||v>max)throw Error();return v};
+const text=v=>{if(typeof v!=='string'||v.length>72)throw Error();return v};
+function mon(x){
+  if(!x.l||typeof x.s!=='boolean')throw Error();
+  return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground'])};
+}
+function clean(x){
+  if(x===null)return null;
+  const count=n=>n===null?null:num(n);
+  return {total:num(x.total),shiny:num(x.shiny),skipped:num(x.skipped),rare:count(x.rare),big:count(x.big),
+    team:x.team.map(mon),away:x.away.map(mon),candy:x.candy.map(y=>({...mon(y),kind:allowed(y.kind,['rare','big']),need:num(y.need),threshold:num(y.threshold,100)}))};
+}
+async function input(req){
+  if(req.headers['content-type']!=='application/json')throw Error();
+  let data='';
+  req.setEncoding('utf8');
+  for await(const s of req){data+=s;if(data.length>32768)throw Error()}
+  return JSON.parse(data);
+}
+function app(handler){
+  return createServer(async(req,res)=>{
+    const reply=(status,obj,type='application/json')=>{
+      res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+        'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Referrer-Policy':'no-referrer'});
+      res.end(type==='application/json'?JSON.stringify(obj):obj);
+    };
+    try{await handler(req,reply)}catch{reply(400,'Invalid request')}
+  });
+}
+export function services({host,login,now=Date.now}){
+  if(!host||!login)throw Error('Tailscale identity required');
+  let last=null,client=null,pending=null,result=null;
+  const age=()=>last?Math.max(0,now()-last.at):null;
+  function expire(){
+    if(pending&&now()-pending.at>=30000){result='Timed Out';pending=null}
+  }
+  const collector=app(async(req,reply)=>{
+    if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
+    if(req.method==='GET'&&req.url==='/mega-bridge.user.js')return reply(200,bridge,'text/javascript');
+    if(req.method!=='POST'||req.url!=='/bridge'||req.headers['x-mega-bridge']!=='1')return reply(403,'Bridge only');
+    const x=await input(req);
+    if(x.v!==1||!text(x.client))return reply(400,'Update bridge');
+    const report=clean(x.report);
+    expire();
+    if(client!==x.client){
+      if(client&&age()<15000)return reply(409,'Another game tab is active');
+      client=x.client;pending=null;result=null;
+    }
+    last={at:now(),report,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+      state:allowed(x.state,['paused','off','good','bad','warn'])};
+    if(pending&&x.ack?.id===pending.id){
+      result=x.ack.ok===true?'Confirmed':'Check Mac Panel';pending=null;
+    }
+    reply(200,pending);
+  });
+  const dashboard=app(async(req,reply)=>{
+    // Tailscale Serve strips incoming identity headers and supplies the authenticated user's login.
+    if(req.headers.host!==host||req.headers['tailscale-user-login']!==login)return reply(403,'Private dashboard');
+    if(req.method==='GET'&&files.has(req.url)){
+      const [type,body]=files.get(req.url);return reply(200,body,type);
+    }
+    expire();
+    if(req.method==='GET'&&req.url==='/state'){
+      return reply(200,{last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
+    }
+    if(req.method==='POST'&&req.url==='/view'){
+      if(req.headers.origin!=='https://'+host)return reply(403,'Same origin only');
+      const {view}=await input(req);
+      if(!controls.includes(view))return reply(400,'Unsupported view');
+      if(!last||age()>90000||pending)return reply(409,'Unavailable');
+      pending={id:randomUUID(),view,at:now()};
+      return reply(202,'Waiting');
+    }
+    reply(404,'Missing');
+  });
+  return {collector,dashboard};
+}

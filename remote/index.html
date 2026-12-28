@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d121b">
+<title>Mega Remote</title>
+<link rel="stylesheet" href="/style.css">
+<header><h1>Mega Remote</h1><span id="live">Connecting</span></header>
+<div class="row"><small id="age" role="status">Waiting for Mac</small><button id="check">Check Now</button></div>
+<section><h2>On Mac</h2><div id="mac">Waiting for Chrome</div>
+<details><summary>Mac Controls</summary>
+<p>Keep PokeCatch Tools open on the Mac. These buttons switch the Mac panel or request a new report.</p>
+<div id="controls">
+<button data-view="refresh">Refresh</button><button data-view="dex">SeaL Dex</button>
+<button data-view="candy">Leveling</button><button data-view="rank">Rank Up</button>
+<button data-view="tiers">Tiers</button><button data-view="shiny">Shiny Targets</button>
+</div><p id="result" role="status"></p></details></section>
+<nav><button data-tab="team">Team</button><button data-tab="candy">Candy</button><button data-tab="away">Away</button></nav>
+<main></main>
+<script src="/ui.js"></script>
+</html>

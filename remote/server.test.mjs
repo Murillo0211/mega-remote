@@ -1,0 +1,72 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import http from 'node:http';
+import vm from 'node:vm';
+import {services} from './server.mjs';
+
+const host='mac.test.ts.net:8443',login='test@example.invalid';
+const auth={host,'tailscale-user-login':login};
+const local={host:'127.0.0.1:47321','x-mega-bridge':'1'};
+const post={...auth,origin:'https://'+host};
+async function setup(t){
+  let time=10000;
+  const {collector,dashboard}=services({host,login,now:()=>time});
+  for(const app of [collector,dashboard]){
+    app.listen(0,'127.0.0.1');await once(app,'listening');t.after(()=>app.close());
+  }
+  function call(path,headers=auth,body){
+    const target=path.includes('bridge')?collector:dashboard;
+    return new Promise((resolve,reject)=>{
+      const req=http.request({host:'127.0.0.1',port:target.address().port,path,method:body?'POST':'GET',
+        headers:{...headers,'content-type':'application/json'}},res=>{
+        let s='';res.setEncoding('utf8');res.on('data',chunk=>s+=chunk);
+        res.on('end',()=>resolve([res.statusCode,res.headers['content-type'].includes('json')?JSON.parse(s):s]));
+      });
+      req.on('error',reject);req.end(body?JSON.stringify(body):undefined);
+    });
+  }
+  return {call,advance:ms=>time+=ms};
+}
+test('identity, origin and operation checks fail closed',async t=>{
+  const {call}=await setup(t);
+  for(const headers of [{host},{...auth,host:'other'},{...auth,'tailscale-user-login':'guest'}])
+    assert.equal((await call('/state',headers))[0],403);
+  assert.equal((await call('/view',auth,{view:'dex'}))[0],403);
+  assert.equal((await call('/view',post,{view:'arbitrary'}))[0],400);
+  assert.equal((await call('/bridge',{host:local.host},{v:1}))[0],403);
+  assert.equal((await call('/view',post,{view:'rank'}))[0],409);
+});
+test('the packaged userscript shares allowed fields and confirms a Mac view change',async t=>{
+  const {call}=await setup(t);
+  const [,source]=await call('/mega-bridge.user.js',local);
+  const save={unrelated:'private-field',mons:[{id:483,uid:'private-id',level:98,rank:1,shiny:true}],team:['private-id'],items:{'rare-candy':4}};
+  const panel={classList:{contains:()=>true},hasAttribute:()=>false,querySelector:selector=>
+    selector.includes('statebar')?{dataset:{state:'off'}}:selector.includes('button')?
+    {click(){tab='dex'}}:{dataset:{tab}}};
+  let tick,tab='chapter';
+  const queue=[];
+  vm.runInNewContext(source,{crypto,document:{querySelector:()=>panel,addEventListener(){}},
+    localStorage:{getItem:()=>JSON.stringify(save)},setInterval:fn=>tick=fn,GM_xmlhttpRequest:req=>queue.push(req)});
+  async function flush(){
+    const r=queue.shift();assert.ok(!r.data.includes('private-'));
+    assert.equal(r.url,'http://127.0.0.1:47321/bridge');
+    const [status,obj]=await call('/bridge',local,JSON.parse(r.data));r.onload({status,responseText:JSON.stringify(obj)});
+  }
+  await flush();
+  const {report}= (await call('/state'))[1].last;
+  assert.equal(report.team[0].n,'Dialga');assert.equal(report.candy[0].need,2);
+  assert.equal((await call('/view',post,{view:'dex'}))[0],202);
+  tick();await flush();assert.equal(tab,'dex');await flush();
+  assert.equal((await call('/state'))[1].result,'Confirmed');
+});
+test('late requests expire and stale collections disappear',async t=>{
+  const {call,advance}=await setup(t);
+  await call('/bridge',local,{client:'one',v:1,report:null});
+  assert.equal((await call('/bridge',local,{client:'two',v:1,report:null}))[0],409);
+  await call('/view',post,{view:'tiers'});advance(31000);
+  assert.equal((await call('/state'))[1].result,'Timed Out');
+  advance(300000);
+  assert.equal((await call('/state'))[1].last,null);
+  assert.equal((await call('/view',post,{view:'refresh'}))[0],409);
+});
