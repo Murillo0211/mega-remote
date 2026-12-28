@@ -35,7 +35,7 @@ test('identity, origin and operation checks fail closed',async t=>{
   assert.equal((await call('/view',auth,{view:'dex'}))[0],403);
   assert.equal((await call('/view',post,{view:'arbitrary'}))[0],400);
   assert.equal((await call('/bridge',{host:local.host},{v:1}))[0],403);
-  assert.equal((await call('/view',post,{view:'rank'}))[0],409);
+  assert.equal((await call('/view',post,{view:'battle'}))[0],409);
 });
 test('the packaged userscript shares allowed fields and confirms a Mac view change',async t=>{
   const {call}=await setup(t);
@@ -69,4 +69,15 @@ test('late requests expire and stale collections disappear',async t=>{
   advance(300000);
   assert.equal((await call('/state'))[1].last,null);
   assert.equal((await call('/view',post,{view:'refresh'}))[0],409);
+});
+test('v2 only dispatches approved controls currently offered on the Mac',async t=>{
+  const {call}=await setup(t);
+  const base={client:'two',v:2,view:'battle',report:null};
+  const item={action:'calc:elite:145:1',title:'Elite',disabled:false};
+  await call('/bridge',local,{...base,menu:[item,{...item,action:'apply:foo'}]});
+  const state=(await call('/state'))[1];
+  assert.equal(state.last.menu.length,1);
+  for(const view of ['apply:foo','calc:raid:1','tiers','run','plan'])assert.equal((await call('/view',post,{view}))[0],400);
+  assert.equal((await call('/view',post,{view:'calc:gym:3'}))[0],409);
+  assert.equal((await call('/view',post,{view:item.action}))[0],202);
 });

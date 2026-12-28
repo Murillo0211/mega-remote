@@ -1,12 +1,12 @@
 const el=q=>document.querySelector(q);
-const ranks=['Unranked','I','II','III','IV','V'];
+let roster=null,revision=null,session=null,signature='',menuSignature='';
 const views={absent:'Tools Missing',closed:'Panel Closed',battle:'Battles',mine:'Mining',chapter:'Chapter',queue:'Hunt',slots:'Casino',dex:'Pokédex',rank:'Rank Up',shiny:'Shiny',candy:'Leveling',tiers:'Tiers'};
 const states={off:'Off',paused:'Paused',bad:'Check Mac',good:'Running',warn:'Notice'};
 let current=null,tab='team',offline=false,posting=false,error='',busy=false;
 function node(tag,value){
   const e=document.createElement(tag);e.textContent=value;return e;
 }
-function display(){
+function display(force=false){
   const last=current?.last,age=current?.age,r=last?.report;
   const fresh=!offline&&last&&age<=90000;
   el('#live').textContent=offline?'Offline':fresh?'Connected':age!=null?'Stale':'Waiting';
@@ -14,12 +14,24 @@ function display(){
   el('#age').textContent=offline?'Mac unreachable · Check VPN':age==null?'Waiting for Mac Bridge':'Last report · '+(age<60000?Math.floor(age/1000)+' s':Math.floor(age/60000)+' min')+' ago';
   el('#mac').textContent=last?(views[last.view]||'Unknown View')+' · '+(states[last.state]||'Status Unknown'):'No recent report';
   el('#result').textContent=error||current?.result||'';
-  for(const b of document.querySelectorAll('[data-view]'))b.disabled=!fresh||posting||current.result==='Waiting';
+  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays]:null);
+  if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
+  for(const b of document.querySelectorAll('[data-view]')){
+    b.disabled=!fresh||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
+    b.setAttribute('aria-pressed',b.dataset.view===last?.view||last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
+  }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
+  const key=JSON.stringify([!!fresh,tab,revision,r]);
+  if(!force&&signature===key)return;
+  signature=key;
   const main=el('main');main.replaceChildren();
   if(!fresh){main.append(node('p','Keep the Mac awake with the game open in Chrome.'));return}
   if(!r){main.append(node('p','Chrome connected. Local Pokémon list unavailable.'));return}
   const title={team:r.total+' Pokémon · '+r.shiny+' shiny',away:'Underground & Day Care',candy:'Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')};
+  if(!title[tab]){
+    if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
+    drawPhone(main,tab,r,roster);return;
+  }
   main.append(node('h2',title[tab]));
   if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
   for(const m of r[tab]){
@@ -38,13 +50,30 @@ async function check(){
   try{
     const res=await fetch('/state',{signal:AbortSignal.timeout(8000)});
     if(!res.ok)throw Error();
-    current=await res.json();offline=false;
+    const next=await res.json();
+    const id=next.last?.revision;
+    if(session!==next.last?.session){
+      prep.clear();drafts.mine.length=0;drafts.battle.length=0;session=next.last?.session;
+    }
+    if(!id||next.age>90000){roster=null;revision=null}
+    else if(revision!==id){
+      const list=await fetch('/roster',{signal:AbortSignal.timeout(8000)});
+      const payload=list.ok?await list.json():null;
+      if(payload?.revision!==id){revision=null;roster=null}
+      else{
+        roster=payload.roster.map(m=>({...m,home:m.at==='Team'||m.at==='PC'}));
+        revision=id;
+      }
+    }
+    current=next;offline=false;
   }catch{offline=true;current=null}
   busy=false;display();
 }
-el('nav').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;display()}};
-el('#controls').onclick=async e=>{
+function selectTab(value){tab=value;limit=30;search='';el('#tools').open=false;display(true)}
+el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
+el('section').onclick=async e=>{
   const view=e.target.dataset.view;if(!view||posting)return;
+  if(['mine','battle'].includes(view))el('#tools').open=true;
   posting=true;error='';display();
   try{
     const res=await fetch('/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(8000)});

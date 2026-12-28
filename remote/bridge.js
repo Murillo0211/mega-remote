@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.1.0
-// @description  Share local team and candy summaries with Mega Remote on this Mac. View controls only.
+// @version      0.2.0
+// @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
 // @match        https://pokecatch-online.app/*
 // @connect      127.0.0.1
 // @grant        GM_xmlhttpRequest
@@ -14,7 +14,13 @@
 // INSERT PLANNER
 const url='http://127.0.0.1:47321/bridge';
 const client=crypto.randomUUID();
+// INSERT PANEL
 let ack=null,active=false;
+const keys=new Map();
+function copyKey(m){
+  if(!keys.has(m.key))keys.set(m.key,keys.size+1);
+  return keys.get(m.key);
+}
 function summary(){
   const panel=document.querySelector('#cc-panel');
   const open=!!panel?.classList.contains('cc-open');
@@ -22,37 +28,45 @@ function summary(){
   const view=!panel?'absent':!open?'closed':mega?
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
-  const msg={v:1,client,ack,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const {menu,bays}=panelData(panel,view);
+  const msg={v:2,client,ack,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   try{
     const raw=JSON.parse(localStorage.getItem('gachamon-save-v1'));
     const data=collection(raw);
+    // Unidentifiable copies cannot safely be tracked between polls.
+    data.mons=data.mons.filter(m=>{
+      if(typeof m.key==='string'&&m.key.length||Number.isSafeInteger(m.key))return true;
+      data.skipped++;return false;
+    });
     const index=m=>array(raw.team).indexOf(m.key);
     const current=data.mons.filter(m=>m.at==='Team').sort((a,b)=>index(a)-index(b));
     const away=data.mons.filter(m=>['Day Care','Underground'].includes(m.at));
     const simple=({n,l,r,s,at})=>({n,l,r,s,at});
-    msg.report={team:current.map(simple),away:away.map(simple),total:data.mons.length,
+    msg.report={roster:data.mons.map(m=>({...simple(m),key:copyKey(m)})),team:current.map(simple),away:away.map(simple),total:data.mons.length,
       shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
       candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
   }catch{} // Send an unavailable state instead of retaining a stale collection.
   return msg;
 }
-// Only existing display controls. No arbitrary selectors or gameplay actions.
+// Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.
 function navigate(view){
+  if(!permitted(view))return false;
   if(view==='refresh')return true;
-  const panel=document.querySelector('#cc-panel.cc-open');
+  const panel=document.querySelector('#cc-panel');
   if(!panel)return false;
-  const toggle=panel.querySelector('#mega-view');
-  if(['candy','rank','shiny','tiers'].includes(view)){
-    const root=panel.querySelector('#mega-planner')?.shadowRoot;
-    if(!root||!toggle)return false;
-    if(!panel.hasAttribute('data-planning'))toggle.click();
-    root.querySelector('#refresh')?.click();
-    root.querySelector('nav button[data-tab="'+view+'"]')?.click();
-  }else if(view==='dex'){
-    if(panel.hasAttribute('data-planning'))toggle?.click();
-    panel.querySelector('.cc-tabs button[data-tab="dex"]')?.click();
-  }else return false;
-  return summary().view===view;
+  if(['mine','battle','dex'].includes(view)){
+    if(!panel.classList.contains('cc-open'))document.querySelector('#cc-btn')?.click();
+    if(!panel.classList.contains('cc-open'))return false;
+    if(panel.hasAttribute('data-planning'))panel.querySelector('#mega-view')?.click();
+    panel.querySelector('.cc-tabs button[data-tab="'+view+'"]')?.click();
+    return summary().view===view;
+  }
+  if(summary().view!=='battle')return false;
+  const item=panelData(panel,'battle').menu.find(x=>x.action===view);
+  if(!item||item.disabled)return false;
+  item.btn.click();
+  if(view.startsWith('calc:'))return true; // Request dispatched, result is reported separately.
+  return panelData(panel,'battle').menu.some(x=>x.action===view&&x.selected);
 }
 function send(){
   if(active)return;

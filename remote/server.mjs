@@ -3,15 +3,30 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
-const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source);
+const panelSource=file('permissions.mjs').split('export {permitted}')[0];
+const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
+import {permitted} from './permissions.mjs';
 const files=new Map([['/',['text/html',file('index.html')]],['/ui.js',['text/javascript',file('ui.js')]],['/style.css',['text/css',file('style.css')]]]);
+files.set('/planner.js',['text/javascript',source+'\n'+file('phone.js')]);
 const controls=['refresh','candy','rank','shiny','tiers','dex'];
+function labels(x){
+  if(!Array.isArray(x)||x.length>6)throw Error();
+  return x.map(text);
+}
+function readPanel(x){
+  const menu=(x.menu||[]).slice(0,120).filter(i=>permitted(i.action)&&i.action.includes(':')).map(i=>({
+    action:i.action,title:text(i.title),subtitle:text(i.subtitle||''),selected:i.selected===true,disabled:i.disabled!==false,
+    scores:(i.scores||[]).slice(0,4).map(r=>({title:text(r.title),score:text(r.score),team:labels(r.team)}))
+  }));
+  const bays=(x.bays||[]).slice(0,20).map(i=>({title:text(i.title),state:text(i.state),team:labels(i.team)}));
+  return {menu,bays};
+}
 const allowed=(v,set)=>set.includes(v)?v:'unknown';
 const num=(v,max=1e9)=>{if(!Number.isSafeInteger(v)||v<0||v>max)throw Error();return v};
 const text=v=>{if(typeof v!=='string'||v.length>72)throw Error();return v};
 function mon(x){
   if(!x.l||typeof x.s!=='boolean')throw Error();
-  return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground'])};
+  return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground','PC','Trade'])};
 }
 function clean(x){
   if(x===null)return null;
@@ -23,7 +38,7 @@ async function input(req){
   if(req.headers['content-type']!=='application/json')throw Error();
   let data='';
   req.setEncoding('utf8');
-  for await(const s of req){data+=s;if(data.length>32768)throw Error()}
+  for await(const s of req){data+=s;if(data.length>1024*1024)throw Error()}
   return JSON.parse(data);
 }
 function app(handler){
@@ -40,6 +55,7 @@ function app(handler){
 export function services({host,login,now=Date.now}){
   if(!host||!login)throw Error('Tailscale identity required');
   let last=null,client=null,pending=null,result=null;
+  let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
   function expire(){
     if(pending&&now()-pending.at>=30000){result='Timed Out';pending=null}
@@ -49,17 +65,24 @@ export function services({host,login,now=Date.now}){
     if(req.method==='GET'&&req.url==='/mega-bridge.user.js')return reply(200,bridge,'text/javascript');
     if(req.method!=='POST'||req.url!=='/bridge'||req.headers['x-mega-bridge']!=='1')return reply(403,'Bridge only');
     const x=await input(req);
-    if(x.v!==1||!text(x.client))return reply(400,'Update bridge');
+    if(![1,2].includes(x.v)||!text(x.client))return reply(400,'Update bridge');
     const report=clean(x.report);
+    const info=readPanel(x);
+    const next=x.v===2&&report?x.report.roster.map(m=>({...mon(m),key:num(m.key)})):null;
+    if(next&&next.length!==report.total)throw Error();
+    const nextString=next&&JSON.stringify(next);
     expire();
     if(client!==x.client){
       if(client&&age()<15000)return reply(409,'Another game tab is active');
-      client=x.client;pending=null;result=null;
+      session=randomUUID();client=x.client;pending=null;result=null;encoded=null;
     }
-    last={at:now(),report,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+    if(encoded!==nextString||!next){
+      roster=next;encoded=nextString;revision=next?randomUUID():null;
+    }
+    last={at:now(),session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
-      result=x.ack.ok===true?'Confirmed':'Check Mac Panel';pending=null;
+      result=x.ack.ok===true?(pending.view.startsWith('calc:')?'Calculation Requested':'Confirmed'):'Check Mac Panel';pending=null;
     }
     reply(200,pending);
   });
@@ -70,14 +93,19 @@ export function services({host,login,now=Date.now}){
       const [type,body]=files.get(req.url);return reply(200,body,type);
     }
     expire();
+    if(req.method==='GET'&&req.url==='/roster'){
+      if(!roster||age()>90000)return reply(409,'No recent list');
+      return reply(200,{revision,roster});
+    }
     if(req.method==='GET'&&req.url==='/state'){
       return reply(200,{last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
     }
     if(req.method==='POST'&&req.url==='/view'){
       if(req.headers.origin!=='https://'+host)return reply(403,'Same origin only');
       const {view}=await input(req);
-      if(!controls.includes(view))return reply(400,'Unsupported view');
+      if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
+      if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
       pending={id:randomUUID(),view,at:now()};
       return reply(202,'Waiting');
     }

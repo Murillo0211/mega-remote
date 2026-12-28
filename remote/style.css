@@ -20,3 +20,16 @@ summary{color:#a6d5ff;padding:9px 0 3px}
 nav{position:sticky;top:0;background:#0d121b;padding:4px 0}
 nav button{flex:1}
 nav [aria-pressed=true]{color:#071a29;background:#8ad4ff}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+nav button,#controls button,.options button{font-size:13px;padding:5px;min-height:35px}
+#controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+input,select{display:block;width:100%;padding:8px;border:1px solid #34405a;color:inherit;background:#222f47;border-radius:8px;font:16px system-ui;margin:8px 0}
+.options{display:flex;flex-wrap:wrap;gap:4px;margin:7px 0}
+button[aria-pressed=true]{background:#18435b;color:#a2e1ff}
+.row small{display:block}
+.row button{flex:none}
+.row .checks{display:grid;grid-template-columns:48px 48px;text-align:center;color:#81dfaa}
+.checks b+b{color:#ffda70}
+a{font-size:13px;color:#a2d6ff}
+#panel{max-height:52dvh;overflow-y:auto}
+#panel>.row{border-bottom:1px solid #34405a}
