@@ -1,7 +1,9 @@
 import {execFileSync,spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {once} from 'node:events';
-import {services} from './server.mjs';
+import {managed} from './managed.mjs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
 
 async function start(){
   if(process.platform!=='darwin')throw Error('Run this launcher on the Mac.');
@@ -18,7 +20,7 @@ async function start(){
     throw Error('Use a connected, user-owned Mac with MagicDNS and an identifiable Tailscale owner.');
   if(JSON.stringify(config).includes('8443'))throw Error('Tailscale already uses port 8443. Existing configuration left alone.');
   const host=dns+':8443';
-  const {collector,dashboard}=services({host,login});
+  const {collector,dashboard}=await managed({host,login,dir:join(homedir(),'Library','Application Support','Mega Remote','releases')});
   for(const [app,port] of [[collector,47321],[dashboard,47322]]){
     app.listen(port,'127.0.0.1');await once(app,'listening');
   }

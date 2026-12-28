@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.1
+// @version      0.3.0
+// @updateURL    http://127.0.0.1:47321/mega-bridge.user.js
+// @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
 // @match        https://pokecatch-online.app/*
 // @connect      127.0.0.1
@@ -29,7 +31,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,client,ack,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,build:"0.3.0",client,ack,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   try{
     const raw=JSON.parse(localStorage.getItem('gachamon-save-v1'));
     const data=collection(raw);
@@ -50,6 +52,7 @@ function summary(){
 }
 // Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.
 function navigate(view){
+  if(view==="reload-game"){setTimeout(()=>location.reload(),500);return true}
   if(!permitted(view))return false;
   if(view==='refresh')return true;
   const panel=document.querySelector('#cc-panel');

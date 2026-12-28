@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mega Remote Updates</title>
+<link rel="stylesheet" href="/updates.css">
+<header><h1>Updates</h1><a href="/">Open Dashboard</a></header>
+<section>
+<div class="row">Mac Server &amp; Dashboard <span id="installed">…</span></div>
+<div class="row">Active Mac Bridge <span id="bridge">…</span></div>
+<div class="row">Available <span id="available">…</span></div>
+<p id="checked"></p>
+<div class="options">
+<button id="check">Check Now</button><button id="install" hidden>Update</button><button id="rollback" hidden>Roll Back</button>
+</div>
+<p id="message" role="status"></p>
+</section>
+<section>
+<h2>Mac Bridge</h2>
+<p id="hint"></p>
+<button id="reload" disabled>Reload Game on Mac</button>
+<details><summary>How It Works</summary>
+<p>The server checks GitHub every six hours. Update switches the server and dashboard. Reopen the dashboard to load it. Roll Back restores the previous server and dashboard.</p>
+<p>Tampermonkey checks the Mac server on its own schedule. Reload the game after it installs an update. Chrome may require approval on the Mac. Rollback cannot downgrade Tampermonkey.</p>
+</details></section>
+<script src="/updates.js"></script>
+</html>

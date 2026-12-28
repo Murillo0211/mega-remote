@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
+export const version='0.3.0';
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
@@ -62,7 +63,7 @@ export function services({host,login,now=Date.now}){
   let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
   function expire(){
-    if(pending&&now()-pending.at>=(pending.view.startsWith('apply:')?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((pending.view.startsWith('apply:')||pending.view==='reload-game')?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -83,7 +84,7 @@ export function services({host,login,now=Date.now}){
     if(encoded!==nextString||!next){
       roster=next;encoded=nextString;revision=next?randomUUID():null;
     }
-    last={at:now(),session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+    last={at:now(),build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       result=x.ack.ok===true?(pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
@@ -107,6 +108,10 @@ export function services({host,login,now=Date.now}){
     if(req.method==='POST'&&req.url==='/view'){
       if(req.headers.origin!=='https://'+host)return reply(403,'Same origin only');
       const {view}=await input(req);
+      if(view==='reload-game'&&last?.build){
+        if(!last||age()>15000||pending)return reply(409,'Unavailable');
+        pending={id:randomUUID(),view,at:now()};return reply(202,'Waiting');
+      }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
       if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
@@ -115,5 +120,7 @@ export function services({host,login,now=Date.now}){
     }
     reply(404,'Missing');
   });
-  return {collector,dashboard};
+  return {collector,dashboard,health:()=>({bridge,planner:files.get('/planner.js')[1],ui:files.get('/ui.js')[1],html:files.get('/')[1]}),
+    pending:()=>{expire();return !!pending},
+    bridgeVersion:()=>last&&age()<=90000?last.build||'Legacy':null};
 }

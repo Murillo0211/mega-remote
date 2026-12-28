@@ -1,12 +1,28 @@
-# Mega Remote 0.2.1 · Private Preview
+# Mega Remote 0.3.0 · Private Preview
 
-Keep this folder and its sibling dock and tracker folders together. This is a private dashboard for your own Mac. No public website, router port forwarding, or Tailscale Funnel is required.
+## Upgrade From 0.2.1
 
-## Updating From 0.1.0 or 0.2.0
+1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
+2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
+3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.3.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
-Stop the old server with Control-C. Keep the old folder for rollback. Run the new server from the new remote folder, update Mac Bridge at the same local address and reload both tabs. Version 0.2.0 still supports the original battle calculations. New controls need Bridge 0.2.1.
+## From Your iPhone
 
-## One-time Mac setup
+- **Updates** opens a separate page. Bookmark the same private address with `/updates` for recovery even if the dashboard breaks. The Mac checks GitHub at startup and every six hours. Use **Check Now** at any time. The header link changes to **Update** when a newer release is available.
+- **Update** checks the downloaded package against the GitHub release asset digest and switches the server, dashboard and locally offered bridge. The dashboard reopens. Close any older dashboard tabs. Wait for a new report. Drafts and Prep marks live in the browser tab and may reset. Avoid updating during a pending command.
+- Tampermonkey controls bridge installation. It polls the local installation URL on its own schedule. After installation, use **Reload Game on Mac** when safe. Reload interrupts play and may lose unsaved progress. It does not force a Tampermonkey check. The version shown is the running tab. If it stays behind, check Tampermonkey on the Mac and manually update using the link above. Permission changes or blocked local update URLs can require Mac approval.
+- **Roll Back** switches the server and dashboard to the prior working installation. Tampermonkey will not automatically downgrade. If needed, reinstall the bridge from the local link on the Mac. No updates change SeaL, Gear, Node, Chrome or Tailscale. Changes to the launcher itself require a Mac installation.
+- If the Mac is offline, no phone controls can reach it. Confirm Tailscale and the login item are running. To stop the login item and retain installed builds, run `node install.mjs --stop` from the extracted remote folder. Use `node start.mjs` for foreground troubleshooting only after stopping the login item. To return to 0.2.1, stop the login item, run the previous folder's server and reinstall its bridge.
+
+## Publishing Updates
+
+Routine releases use the public GitHub repository Murillo0211/mega-remote. A branch push alone never triggers an update. After review and approval, set the server version and bridge metadata and running version together. Run the tests below, then run `node remote/package.mjs` from the project root. Attach the generated mega-remote.json to a published GitHub Release tagged mega-remote-vX.Y.Z. Use a new version for each release. Keep bridge protocol compatibility across adjacent versions. Do not commit the generated file.
+
+The updater considers the 30 most recent public releases, skips drafts and prereleases and selects the highest eligible version. It accepts only the fixed file list and verifies the SHA-256 digest provided by GitHub before loading the package. This trusts the repository's release publishers to run code as your Mac user. A digest does not protect against a compromised publisher. Protect repository access. Only public metadata and release files are requested. No game data or GitHub credentials are sent. Update controls require the same Tailscale owner, host and origin as the dashboard.
+
+## First-Time Foreground Setup
+
 
 1. Use the same personal Tailscale login on the Mac and iPhone. Check MagicDNS, HTTPS certificates and Serve are enabled for your tailnet. Your tailnet access policy must allow your iPhone to reach TCP port 8443 on the Mac. Use an untagged Mac on a trusted single-user account. Tailscale HTTPS certificates make the machine and tailnet DNS name visible in public certificate transparency logs. Choose a non-sensitive device name.
 2. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/) if needed. Use Chrome with Tampermonkey and PokeCatch Tools. Mega Dock is optional and can be disabled on the Mac. SeaL's author warns that automation and reading future draws can cause resets or bans. SeaL's Apply changes and saves your team. The game has not been verified to permit this feature.
@@ -17,7 +33,7 @@ Stop the old server with Control-C. Keep the old folder for rollback. Run the ne
 
 ## Everyday use
 
-Keep the Mac plugged in and the lid open. The display may sleep. The launcher asks macOS to prevent idle system sleep only while the process runs. Exempt the game from Chrome Memory Saver. Background tabs can still be throttled. Start the host again after reboot or logout. Leave Terminal running. Control-C ends the session, including its foreground Serve command. Verify with `tailscale serve status`. The launcher does not reset other routes. If port 8443 is already configured it stops before making changes.
+Keep the Mac plugged in and the lid open. The display may sleep. The launcher asks macOS to prevent idle system sleep only while the process runs. Exempt the game from Chrome Memory Saver. Background tabs can still be throttled. The login item restarts the host when you log in. For foreground use only, restart manually and leave Terminal running. Control-C ends the session, including its foreground Serve command. Verify with `tailscale serve status`. The launcher does not reset other routes. If port 8443 is already configured it stops before making changes.
 
 - **Check Now** polls the host. **Refresh** requests a report on the next bridge poll. **SeaL Dex** selects the Mac Pokédex.
 - **Battles** opens the Mac panel. Choose a supported category and region, then tap **Calc** for a single fight. SeaL runs its own simulation. Calculation Requested confirms dispatch only. Check the reported scores and teams once the Mac finishes. A recalculation may show the prior result until the panel updates.
@@ -36,4 +52,4 @@ The host binds only to IPv4 loopback. Port 47321 serves the bridge and accepts l
 
 Reports contain names, session-specific copy numbers, locations, visible battle controls and results, active Mining bay labels, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, active panel and a fixed status code. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
 
-Development checks from the project root use `node remote/server.test.mjs` and optionally `python remote/browser_test.py` with Playwright and Chromium. Checked against SeaL source 6.16.10. Tested with simulated identity headers, synthetic game data and isolated Chromium at 320, 382 and 430 pixels. Mac CLI, Tampermonkey permissions, actual Tailscale Serve headers, Safari, cellular and overnight operation require device verification.
+Development checks from the project root use `node remote/updates.test.mjs`, `node remote/server.test.mjs` and optionally `python remote/browser_test.py` with Playwright and Chromium. Checked against SeaL source 6.16.10. Tested with simulated identity headers, synthetic game data and isolated Chromium at 320, 382 and 430 pixels. Mac CLI, Tampermonkey permissions, actual Tailscale Serve headers, Safari, cellular and overnight operation require device verification.

@@ -94,3 +94,19 @@ test('Apply is restricted to current offers, expires early and cannot be replaye
   assert.equal((await call('/view',post,{view}))[0],409);
   assert.equal((await call('/view',post,{view:'sim:4:0'}))[0],409);
 });
+test('game reload requires an active compatible bridge and an owner request',async t=>{
+  const {call,advance}=await setup(t);
+  const report={client:'game',v:2,report:null};
+  const action={view:'reload-game'};
+  await call('/bridge',local,report);
+  assert.equal((await call('/view',post,action))[0],400);
+  report.build='0.3.0';
+  await call('/bridge',local,report);
+  assert.equal((await call('/view',auth,action))[0],403);
+  assert.equal((await call('/view',post,action))[0],202);
+  const cmd=(await call('/bridge',local,report))[1];
+  assert.equal(cmd.view,action.view);
+  await call('/bridge',local,{...report,ack:{id:cmd.id,ok:true}});
+  advance(16000);
+  assert.equal((await call('/view',post,action))[0],409);
+});

@@ -5,23 +5,31 @@ from subprocess import Popen, PIPE
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
 from json import dumps
-import os
+import os, tempfile
+scratch=tempfile.TemporaryDirectory()
 os.chdir(Path(__file__).parent)
 server = Popen(['node','--input-type=module','-e',"""
-import {services} from './server.mjs';
-const {collector,dashboard}=services({host:'mac.test.ts.net:8443',login:'local-test'});
+import {managed} from './managed.mjs';
+import {pack} from './package.mjs';
+import {createHash} from 'node:crypto';
+const pkg=pack(), version=pkg.version.split('.').map((v,i)=>i===2?+v+1:v).join('.');
+for(const f of ['remote/server.mjs','remote/bridge.js'])pkg.files[f]=pkg.files[f].replaceAll(pkg.version,version);
+pkg.version=version;
+const data=Buffer.from(JSON.stringify(pkg));
+const {collector,dashboard}=await managed({host:'mac.test.ts.net:8443',login:'local-test',dir:process.argv[1],auto:false,
+  lookup:async()=>({version,digest:'sha256:'+createHash('sha256').update(data).digest('hex')}),fetchAsset:async()=>data});
 for(const s of [collector,dashboard]){
   await new Promise(done=>s.listen(0,'127.0.0.1',done));
   console.log(s.address().port);
 }
-"""],stdout=PIPE,text=True)
+""",scratch.name],stdout=PIPE,text=True)
 try:
     local,web=[int(server.stdout.readline()) for i in range(2)]
-    def request(port,path,method='GET',body=None):
+    def request(port,path,method='GET',body=None,extra=None):
         headers={'Host':'127.0.0.1:47321','X-Mega-Bridge':'1'} if port==local else {
             'Host':'mac.test.ts.net:8443','Origin':'https://mac.test.ts.net:8443','Tailscale-User-Login':'local-test'}
         conn=HTTPConnection('127.0.0.1',port,timeout=4)
-        conn.request(method,path,body.encode('utf8') if body else None,{**headers,'Content-Type':'application/json'})
+        conn.request(method,path,body.encode('utf8') if body else None,{**headers,**(extra or {}),'Content-Type':'application/json'})
         resp=conn.getresponse()
         payload=dict(status=resp.status,headers=dict(resp.getheaders()),body=resp.read().decode())
         conn.close()
@@ -72,7 +80,7 @@ try:
         def respond(route):
             r=route.request
             assert urlsplit(r.url).netloc=='mac.test.ts.net:8443'
-            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data))
+            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update','')}))
         phone.route('**/*',respond)
         phone.on('pageerror',lambda e:print(e))
         mac.on('pageerror',lambda e:print(e))
@@ -125,8 +133,33 @@ try:
         for w in [320,382,430]:
             phone.set_viewport_size({'width':w,'height':580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.set_viewport_size({'width':320,'height':580})
+        updates='https://mac.test.ts.net:8443/updates'
+        phone.goto(updates)
+        phone.locator('#reload:enabled').wait_for()
+        original=phone.locator('#installed').inner_text()
+        assert phone.locator('#bridge').inner_text()==original
+        phone.locator('#check').tap()
+        phone.locator('#install').wait_for()
+        assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('#install').tap()
+        phone.wait_for_url('https://mac.test.ts.net:8443/')
+        phone.get_by_text('Dialga ✦').wait_for()
+        phone.goto(updates)
+        phone.locator('#rollback').wait_for()
+        assert phone.locator('#installed').inner_text()!=original
+        assert phone.locator('#bridge').inner_text()==original
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('#rollback').tap()
+        phone.wait_for_url('https://mac.test.ts.net:8443/')
+        phone.goto(updates)
+        phone.locator('#rollback').wait_for()
+        assert phone.locator('#installed').inner_text()==original
+        print('PASS: phone update, mismatch and rollback')
         print('PASS: live synthetic bridge, dashboard, tab acknowledgement, 320/382/430px')
         b.close()
 finally:
     server.terminate()
     server.wait()
+    scratch.cleanup()

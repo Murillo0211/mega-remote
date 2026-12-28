@@ -86,3 +86,20 @@ el('#check').onclick=check;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 setInterval(()=>{if(!document.hidden)check()},5000);
 check();
+
+// The launcher caches release information. This request stays on the tailnet.
+async function updateBadge(){
+  if(document.hidden)return;
+  try{
+    const r=await fetch('/updates/status',{signal:AbortSignal.timeout(5000)});
+    if(!r.ok)return;
+    const {available}=await r.json();
+    const a=el('a[href="/updates"]');
+    a.textContent=available?'Update':'Updates';
+    a.title=available?'Update to '+available:'Check Versions';
+    a.classList.toggle('available',!!available);
+  }catch{}
+}
+updateBadge();
+setInterval(updateBadge,300000);
+document.addEventListener('visibilitychange',updateBadge);
