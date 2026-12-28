@@ -12,6 +12,7 @@ server = Popen(['node','--input-type=module','-e',"""
 import {managed} from './managed.mjs';
 import {pack} from './package.mjs';
 import {createHash} from 'node:crypto';
+globalThis.fetch=async()=>{throw Error('No Tailscale self connection in fixture')};
 const pkg=pack(), version=pkg.version.split('.').map((v,i)=>i===2?+v+1:v).join('.');
 for(const f of ['remote/server.mjs','remote/bridge.js'])pkg.files[f]=pkg.files[f].replaceAll(pkg.version,version);
 pkg.version=version;
@@ -111,7 +112,19 @@ try:
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
         assert 'Current' in phone.locator('#bridgeTitle').inner_text()
         phone.locator('#bridgeTitle').tap()
-        assert 'None' in phone.locator('#metaTime').inner_text()
+        phone.get_by_text('Update History',exact=True).tap()
+        expect(phone.locator('#metaTime')).to_have_text('None')
+        expect(phone.locator('#install')).not_to_be_checked()
+        expect(phone.locator('#enter')).to_be_checked()
+        phone.once('dialog',lambda d:d.dismiss())
+        phone.locator('#install').tap()
+        expect(phone.locator('#install')).not_to_be_checked()
+        phone.locator('#enter').tap()
+        expect(phone.locator('#notice')).to_have_text('Saved')
+        expect(phone.locator('#guard')).to_contain_text('Continue Off')
+        phone.locator('#enter').tap()
+        expect(phone.locator('#guard')).not_to_contain_text('Continue Off')
+        assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
         request(local,'/mega-bridge.meta.js?t=123')
         expect(phone.locator("#metaTime")).not_to_have_text("None")
         phone.once('dialog',lambda d:d.dismiss())
@@ -292,7 +305,7 @@ try:
         assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
         phone.goto(updates)
         phone.locator('#rollback').wait_for()
-        assert phone.locator('#installed').inner_text()!=original
+        expect(phone.locator('#installed')).not_to_have_text(original)
         assert phone.locator('#bridge').inner_text()==original
         phone.once('dialog',lambda d:d.accept())
         phone.locator('#rollback').tap()
@@ -302,6 +315,17 @@ try:
         assert phone.locator('#installed').inner_text()==original
         print('PASS: phone update, mismatch and rollback')
         print('PASS: live synthetic bridge, dashboard, tab acknowledgement, 320/382/430px')
+        phone.goto('https://mac.test.ts.net:8443/')
+        phone.locator('#bridgeTitle').tap()
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('#install').tap()
+        expect(phone.locator('#runUpdate')).to_have_text('Refresh Dashboard',timeout=12000)
+        phone.locator('#runUpdate').tap()
+        phone.locator('#bridgeTitle').tap()
+        expect(phone.locator('#serverVersion')).not_to_have_text(original)
+        phone.goto(updates)
+        expect(phone.locator('#installed')).not_to_have_text(original)
+        print('PASS: phone fallback after simulated Tailscale self connection failure')
         # Real location.reload, real sessionStorage and the packaged bridge.
         mac.add_init_script("""document.addEventListener('DOMContentLoaded',()=>{
           window.clicks=0;

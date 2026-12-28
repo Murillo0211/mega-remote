@@ -10,12 +10,26 @@
 <section><h2>On Mac</h2><div id="mac">Waiting for Chrome</div>
 <details id="bridgeInfo">
 <summary id="bridgeTitle">Mac Bridge</summary>
+<div class="row">Mac Server &amp; Dashboard <span id="serverVersion"></span></div>
 <div class="row">Available Bridge <span id="offer"></span></div>
-<div class="row">Version File Requested <span id="metaTime"></span></div>
-<div class="row">Script Requested <span id="scriptTime"></span></div>
 <p id="bridgeHint"></p>
+<div id="automatic">
+<label>Automatic Updates<input type="checkbox" id="install"></label>
+<label>Automatic Safe Reload<input type="checkbox" id="reload"></label>
+<label>Automatic Continue<input type="checkbox" id="enter"></label>
+<p id="schedule"></p><p id="guard"></p>
+<p id="notice" role="status"></p>
+<button id="runUpdate">Check &amp; Update</button>
 <button data-view="reload-game" id="reloadBridge">Reload Game on Mac</button>
-<small>Requests since server start. Only the active tab confirms an update. Reload interrupts play.</small>
+</div>
+<details><summary>Update History</summary><div id="history"></div>
+<div class="row">Local Version File <span id="metaTime"></span></div>
+<div class="row">Local Script <span id="scriptTime"></span></div>
+<small>Local requests exclude GitHub checks. Only the active game tab confirms which bridge is running.</small>
+<a href="/updates" target="_blank" rel="noopener">Updates &amp; Rollback</a></details>
+<details><summary>How It Works</summary>
+<p>Automatic Updates checks every 10 min while Chrome reports. Updates can reset phone drafts. Tampermonkey checks GitHub separately.</p>
+<p>Safe Reload tries once when new bridge features are needed. Wait at least 30 min after updating, leave the game on Map with SeaL closed and paused or off, and avoid input for 2 min. Reloads can interrupt play. Continue applies to remote reloads.</p></details>
 </details>
 <div id="controls">
 <button data-view="mine">Mining</button><button data-view="battle">Battles</button>

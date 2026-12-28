@@ -100,3 +100,43 @@ test('Mining reference data stays identical to Tracker in phone-only updates',()
   const ug=readFileSync(new URL('../tracker/ug.js',import.meta.url),'utf8');
   assert(pack().files['remote/phone.js'].endsWith(ug));
 });
+
+test('active Chrome report updates the running launcher without a phone page, through simulated Serve',async t=>{
+  const {options,version}=sample(t);
+  const {request}=await import('node:http');
+  const identity={host:options.host,'tailscale-user-login':options.login};
+  let dashboard,collector;
+  function call(path,{server=dashboard,headers=identity,body=null}={}){
+    return new Promise((resolve,reject)=>{
+      const r=request({host:'127.0.0.1',port:server.address().port,path,method:body===null?'GET':'POST',
+        headers:{...headers,'content-type':'application/json'}},res=>{
+        let data='';res.on('data',b=>data+=b);
+        res.on('end',()=>resolve({ok:res.statusCode===200,json:()=>JSON.parse(data)}));
+      });
+      r.on('error',reject);r.end(body);
+    });
+  }
+  const origin='https://'+options.host,actions=[];
+  // Only this test stands in for the Mac's Tailscale HTTPS endpoint.
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const path=new URL(url).pathname;
+    assert.equal(url,origin+path);
+    actions.push(path);
+    return call(path,{headers:{...identity,...opts.headers},body:''});
+  });
+  ({dashboard,collector}=await managed(options));
+  for(const s of [dashboard,collector]){
+    s.listen(0,'127.0.0.1');await once(s,'listening');t.after(()=>s.close());
+  }
+  const cfg={install:true,reload:false,enter:true};
+  const set=await call('/automatic',{headers:{...identity,origin,'x-mega-update':'1'},body:JSON.stringify(cfg)});
+  assert(set.ok);
+  const beat=()=>call('/bridge',{server:collector,headers:{host:'127.0.0.1:47321','x-mega-bridge':'1'},
+    body:JSON.stringify({client:'mac',v:2,view:'closed',build:'0.5.0',report:null,level:1})});
+  assert.equal((await beat()).json(),null);
+  const until=Date.now()+8000;
+  while((await call('/updates/status')).json().installed!==version&&Date.now()<until)
+    await new Promise(done=>setTimeout(done,25));
+  assert.deepEqual(actions,['/updates/check','/updates/install/'+version]);
+  assert.equal((await call('/updates/status')).json().installed,version);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.4.1
+// @version      0.5.0
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -217,6 +217,25 @@ function editMining(action){
   }).observe(root,{attributes:true,attributeFilter:['class']});
   return true;
 }
+// A newer dashboard can keep using this bridge until its capabilities change.
+// Never send the save, activity details or keyboard input to the updater.
+let interaction=Date.now();
+for(const event of ['pointerdown','keydown','wheel','touchstart'])
+  document.addEventListener(event,()=>{interaction=Date.now()},{capture:true,passive:true});
+function reloadGuard(){
+  try{
+    if(Date.now()-interaction<120000||ticket||applied||picker||calculation&&!calculation.done)return 'Busy';
+    const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+    const a=save?.adv;
+    if(!a||typeof a!=='object'||Array.isArray(a)||!Array.isArray(save.team)||!save.team.length)return 'Unknown';
+    if(a.zone||a.tower||a.league||a.event||a.raid||a.battle||save.tower?.run||save.candyRun?.run)return 'Busy';
+    if(document.body.classList.contains('titled')||!document.querySelector('#screen-map.active')||
+       document.querySelector('#cc-panel.cc-open,.cl-wiped,.cl-modal,#screen-trade.active')||
+       findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],#evt-pick.open,.ot-pickdlg,input[type="password"]').some(visible))return 'Busy';
+    const state=document.querySelector('#cc-panel .cc-statebar')?.dataset.state;
+    return state==='off'||state==='paused'?'Ready':'Unknown';
+  }catch{return 'Unknown'}
+}
 function summary(){
   const panel=document.querySelector('#cc-panel');
   const open=!!panel?.classList.contains('cc-open');
@@ -225,7 +244,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,build:"0.4.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,level:1,guard:reloadGuard(),build:"0.5.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -256,11 +275,12 @@ function summary(){
 }
 // Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.
 function navigate(view,id){
-  if(view==='reload-game'){
+  if(view==='reload-idle'&&reloadGuard()!=='Ready')return false;
+  if(view==='reload-game'||view==='reload-idle'){
     const until=Date.now()+90000;
     setTimeout(()=>{
-      if(Date.now()>=until)return;
-      try{sessionStorage.setItem(reloadKey,JSON.stringify({id,until}))}catch{}
+      if(Date.now()>=until||view==='reload-idle'&&reloadGuard()!=='Ready')return;
+      try{sessionStorage.setItem(reloadKey,JSON.stringify({id,until}))}catch{if(view==='reload-idle')return}
       location.reload();
     },500);
     return true;

@@ -91,3 +91,8 @@ header a[href="/updates"]{padding:9px 2px}
 .row .mineControls{flex:none}
 .row .mineControls button[data-mining=true]{color:#8ae4c5}
 main .row span{max-width:43%;overflow-wrap:anywhere}
+#automatic label{display:flex;justify-content:space-between;align-items:center;min-height:42px;border-top:1px solid #2c374b}
+#automatic input{width:22px;height:22px;margin:6px;accent-color:#8ad4ff}
+#automatic button{width:100%;margin-top:6px}
+#notice:not(:empty){color:#ffda70}
+#history small{display:block}

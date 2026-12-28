@@ -1,4 +1,18 @@
-# Mega Remote 0.4.1 · Development Preview
+# Mega Remote 0.5.0 · Development Preview
+
+## Automatic Updates
+
+Install 0.5.0 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
+
+- **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
+- **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available through **Updates & Rollback**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
+- **Automatic Safe Reload** is off by default. It requires an active 0.5.0 or later bridge. Future dashboard changes using the same bridge capabilities need no game reload. When a higher capability level is required, the Mac can attempt one reload per release after 30 min. Open the game map, close the SeaL panel with its activity off or paused, and leave the game idle for 2 min. The bridge checks for game activity and prompts again immediately before reloading. These checks cannot guarantee all progress has been saved.
+- **Automatic Continue** defaults to on for remote reloads. With it off, stay at the title screen. The old recovery page still uses its original confirmation text.
+- Tampermonkey schedules its own GitHub downloads. The running tab cannot verify a pending installation. For the first upgrade from 0.4.x, wait for Tampermonkey, then use **Reload Game on Mac** from the phone when safe. An unchanged bridge version after a reload may require another wait or a Mac check. No downloaded JavaScript is injected into the game.
+
+### Maintenance
+
+Keep the fixed launcher package file list. Increment the bridge level in both server and userscript only for changes that require a new browser capability. Build the GitHub feed before release. Preferences and ten recent history entries live beside the installed builds in automatic.json. No settings file is added to a release. A background check uses the normal Serve endpoint, never a supplied identity header. No game data goes to GitHub.
 
 ## Mac Bridge Updates
 
@@ -31,7 +45,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.4.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 

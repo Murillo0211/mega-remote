@@ -9,9 +9,9 @@ const host='mac.test.ts.net:8443',login='test@example.invalid';
 const auth={host,'tailscale-user-login':login};
 const local={host:'127.0.0.1:47321','x-mega-bridge':'1'};
 const post={...auth,origin:'https://'+host};
-async function setup(t){
+async function setup(t,automation){
   let time=10000;
-  const {collector,dashboard}=services({host,login,now:()=>time});
+  const {collector,dashboard}=services({host,login,automation,now:()=>time});
   for(const app of [collector,dashboard]){
     app.listen(0,'127.0.0.1');await once(app,'listening');t.after(()=>app.close());
   }
@@ -178,7 +178,7 @@ test('Tampermonkey metadata and full downloads are local and never count as acti
   assert.equal((await status()).state,'Current');
   await call('/bridge',local,{...report,build:'0.3.1'});
   assert.equal((await status()).state,'Update Needed');
-  await call('/bridge',local,{...report,build:'0.4.10'});
+  await call('/bridge',local,{...report,build:'0.5.10'});
   assert.equal((await status()).state,'Newer');
   advance(91000);
   assert.equal((await status()).state,'Waiting');
@@ -224,4 +224,97 @@ test('Fight requests require a fresh enabled offer in Battles and expire after 1
   advance(15000);
   assert.equal((await call('/bridge',local,base))[1],null);
   assert.equal((await call('/state'))[1].result,'Timed Out');
+});
+
+import {automatic,version} from './server.mjs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const prefs={install:true,reload:true,enter:true};
+test('automatic checks opt in, use authenticated HTTPS only and install the checked release',async()=>{
+  let time=1000,ready=true;
+  const calls=[];
+  const request=async(url,opts)=>{
+    assert.equal(opts.redirect,'error');
+    assert.deepEqual(opts.headers,{Origin:'https://'+host,'X-Mega-Update':'1'});
+    calls.push(url);
+    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.2',available:'0.5.2'})};
+  };
+  const a=automatic({host,now:()=>time,request,path:null});
+  a.activate();
+  await a.tick(()=>true);assert.equal(calls.length,0);
+  a.configure(prefs);
+  await a.tick(()=>false);assert.equal(calls.length,0);
+  await a.tick(()=>ready);
+  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.2']);
+  time+=599999;await a.tick(()=>ready);assert.equal(calls.length,2);
+  time++;
+  const checking=a.tick(()=>ready);ready=false;await checking;
+  assert.equal(calls.length,3);
+});
+test('a failed private check offers the phone fallback and does not switch builds',async()=>{
+  const a=automatic({host,now:Date.now,path:null,request:async()=>({ok:false})});
+  a.activate();a.configure(prefs);await a.tick(()=>true);
+  assert.equal(a.status().mode,'Use Phone');
+  assert.equal(a.status().busy,false);
+});
+test('automatic settings require the owner and do not accept arbitrary target versions',async t=>{
+  const {call}=await setup(t);
+  const headers={...post,'x-mega-update':'1'};
+  for(const h of [post,{...headers,origin:'https://other'},{...headers,'tailscale-user-login':'other'}])
+    assert.equal((await call('/automatic',h,prefs))[0],403);
+  assert.equal((await call('/automatic',headers,{install:'yes'}))[0],400);
+  assert.equal((await call('/automatic',headers,{...prefs,install:false,enter:false}))[0],200);
+  const report={client:'chrome',v:2,build:version,report:null};
+  await call('/bridge',local,report);
+  await call('/view',post,{view:'reload-game'});
+  const cmd=(await call('/bridge',local,report))[1];
+  assert.equal((await call('/bridge',local,{...report,client:'new',resume:cmd.id}))[1],null);
+  assert.equal((await call('/state'))[1].result,'Reloaded · Continue Off');
+});
+test('new bridge capabilities trigger one guarded reload, never during play or for dashboard-only changes',async t=>{
+  const {call,advance}=await setup(t,{required:2});
+  await call('/automatic',{...post,'x-mega-update':'1'},{...prefs,install:false});
+  const beat=async(level,guard)=>(await call('/bridge',local,{v:2,build:'0.4.1',client:'chrome',report:null,level,guard}))[1];
+  assert.equal(await beat(1,'Ready'),null);
+  advance(1800000);
+  for(const pair of [[1,'Busy'],[1,'Unknown'],[0,'Ready'],[2,'Ready']])assert.equal(await beat(...pair),null);
+  assert.equal((await beat(1,'Ready')).view,'reload-idle');
+  advance(3600000);
+  assert.equal(await beat(1,'Ready'),null);
+});
+test('preferences survive restart, and rollback pauses installs and reloads',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'automatic-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'automatic.json');
+  const load=()=>{const a=automatic({host,path,now:Date.now});a.activate();return a};
+  load().configure(prefs);
+  assert.equal(load().status().install,true);
+  const data=JSON.parse(readFileSync(path));
+  writeFileSync(path,JSON.stringify({...data,version:'9.0.0'}));
+  const back=load().status();
+  assert(!back.install&&!back.reload);
+  assert.match(back.history[0].event,/Rolled Back/);
+});
+
+test('the packaged bridge checks activity again immediately before a scheduled reload',async t=>{
+  const {call}=await setup(t);
+  const [,source]=await call('/mega-bridge.user.js',local);
+  let time=0,tick,scheduled,reloaded=0;
+  const queue=[],events={},save={adv:{},team:['test'],mons:[]};
+  const document={body:{classList:{contains:()=>false}},querySelectorAll:()=>[],
+    querySelector:q=>q==='#screen-map.active'?{}:q==='#cc-panel .cc-statebar'?{dataset:{state:'off'}}:null,
+    addEventListener:(e,fn)=>events[e]=fn};
+  vm.runInNewContext(source,{crypto,document,Date:class extends Date{static now(){return time}},
+    localStorage:{getItem:()=>JSON.stringify(save)},sessionStorage:{getItem:()=>null,setItem(){}},
+    setTimeout:fn=>scheduled=fn,setInterval:fn=>tick=fn,location:{reload:()=>reloaded++},GM_xmlhttpRequest:r=>queue.push(r)});
+  function report(cmd=null){
+    const req=queue.shift();const data=JSON.parse(req.data);
+    req.onload({status:200,responseText:JSON.stringify(cmd)});return data.guard;
+  }
+  assert.equal(report(),'Busy');
+  time=130000;save.adv.zone={id:12};tick();assert.equal(report(),'Busy');
+  delete save.adv.zone;tick();assert.equal(report({view:'reload-idle',id:'one'}),'Ready');
+  events.keydown();scheduled();assert.equal(reloaded,0);report();
+  time+=130000;tick();assert.equal(report({view:'reload-idle',id:'two'}),'Ready');
+  scheduled();assert.equal(reloaded,1);
 });

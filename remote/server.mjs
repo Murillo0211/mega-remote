@@ -1,8 +1,9 @@
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.4.1';
+export const version='0.5.0';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -91,7 +92,82 @@ function app(handler){
     try{await handler(req,reply)}catch{reply(400,'Invalid request')}
   });
 }
-export function services({host,login,now=Date.now}){
+// Runs only on heartbeats handled by the active service. Old and staged
+// builds never own timers. Use the same authenticated HTTPS API as Safari.
+const stable=v=>typeof v==='string'&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(v);
+const buildDir=new URL('../',import.meta.url);
+const policyPath=/\/build-[a-zA-Z0-9]{6}\/$/.test(buildDir.pathname)?
+  new URL('../automatic.json',buildDir):buildDir.pathname.endsWith('/Mega%20Remote/host/')?
+  new URL('../releases/automatic.json',buildDir):null;
+export function automatic({host,now,path=policyPath,request=fetch,required=bridgeLevel}){
+  let cfg={install:false,reload:false,enter:true,history:[]},busy=false,due=0,mode='Off';
+  try{if(path&&existsSync(path))cfg=JSON.parse(readFileSync(path,'utf8'))}catch{}
+  if(!Array.isArray(cfg?.history)||!['install','reload','enter'].every(k=>typeof cfg[k]==='boolean'))
+    cfg={install:false,reload:false,enter:true,history:[]};
+  function save(patch,event){
+    const next={...cfg,...patch};
+    if(event)next.history=[{at:now(),event},...cfg.history].slice(0,10);
+    if(path){
+      const tmp=String(path instanceof URL?fileURLToPath(path):path)+'.'+randomUUID();
+      writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flush:true});
+      renameSync(tmp,path);
+    }
+    cfg=next;
+  }
+  // Detect activation on the first real request, never on staging/health checks.
+  let active=false;
+  function activate(){
+    if(active)return;
+    if(cfg.version!==version){
+      const back=stable(cfg.version)&&compareBuild(version,cfg.version)<0;
+      save({version,since:now(),attempt:null,...(back?{install:false,reload:false}:{})},
+        (back?'Rolled Back · Automatic Updates Off · ':'Dashboard ')+version);
+    }
+    active=true;mode=cfg.install?'Waiting for Mac':'Off';
+  }
+  function configure(p){
+    if(busy||!['install','reload','enter'].every(k=>typeof p?.[k]==='boolean'))throw Error();
+    save({install:p.install,reload:p.reload,enter:p.enter},'Preferences Saved');
+    mode=cfg.install?'Waiting for Mac':'Off';due=0;
+  }
+  async function post(action){
+    if(!/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:8443$/i.test(host))throw Error();
+    const origin='https://'+host;
+    const r=await request(origin+'/updates/'+action,{method:'POST',redirect:'error',
+      headers:{Origin:origin,'X-Mega-Update':'1'},signal:AbortSignal.timeout(90000)});
+    if(!r.ok)throw Error();
+    return r.json();
+  }
+  async function tick(ready){
+    if(!cfg.install||busy||now()<due||!ready())return;
+    busy=true;due=now()+600000;mode='Checking';
+    try{
+      const s=await post('check');
+      if(s.installed!==version||s.busy)throw Error();
+      mode='Checked';
+      if(!stable(s.available)||compareBuild(s.available,version)<=0)return;
+      if(!ready()){due=now()+60000;mode='Waiting for Mac';return}
+      mode='Installing';
+      const result=await post('install/'+s.available);
+      if(result.installed!==s.available)throw Error();
+    }catch{mode='Use Phone';}finally{busy=false}
+  }
+  function mayReload(last){
+    return cfg.reload&&cfg.attempt!==version&&now()-cfg.since>=1800000&&
+      last?.guard==='Ready'&&last.level>0&&last.level<required&&
+      stable(last.build)&&compareBuild(last.build,version)<0;
+  }
+  return {activate,configure,tick,mayReload,
+    tried:()=>save({attempt:version},'Reload Requested · '+version),
+    get enter(){return cfg.enter},
+    status:()=>({install:cfg.install,reload:cfg.reload,enter:cfg.enter,history:cfg.history,
+      attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
+}
+// Bump the capability level only when a feature actually needs new Mac code.
+const bridgeLevel=1;
+
+export function services({host,login,now=Date.now,automation={}}){
+  const auto=automatic({host,now,...automation});
   if(!host||!login)throw Error('Tailscale identity required');
   let images={},imageKey="",imageRevision=null;
   let metadataRequest=null,scriptRequest=null;
@@ -99,7 +175,7 @@ export function services({host,login,now=Date.now}){
     const active=last&&age()<=90000?last.build:null;
     const state=!active?'Waiting':compareBuild(active,version)===0?'Current':
       compareBuild(active,version)>0?'Newer':compareBuild(active,minimumBridge)>=0?'Compatible':'Update Needed';
-    return {active,minimum:minimumBridge,offered:version,state,metadataRequest,scriptRequest};
+    return {active,level:last?.level||0,required:bridgeLevel,guard:last?.guard||'Unknown',automatic:auto.status(),minimum:minimumBridge,offered:version,state,metadataRequest,scriptRequest};
   }
   let reload=null;
   let last=null,client=null,pending=null,result=null;
@@ -110,7 +186,7 @@ export function services({host,login,now=Date.now}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((/^(apply|map|fight):/.test(pending.view)||pending.view==='reload-game')?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(apply|map|fight):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -139,7 +215,8 @@ export function services({host,login,now=Date.now}){
         (!pending||pending.id===reload.id);
       if(!resume&&client&&age()<15000)return reply(409,'Another game tab is active');
       session=randomUUID();client=x.client;pending=null;result=null;encoded=null;
-      if(resume){
+      if(resume&&reload.enter===false){reload=null;result='Reloaded · Continue Off'}
+      else if(resume){
         pending={id:reload.id,at:now(),view:'continue-title'};
         reload={id:reload.id,at:reload.at,recipient:client};
       }else reload=null;
@@ -155,9 +232,11 @@ export function services({host,login,now=Date.now}){
     const calculation=x.view==='battle'&&x.calculation?{
       name:text(x.calculation.name),state:allowed(x.calculation.state,['Running','Done','Waiting'])
     }:null;
-    last={at:now(),mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
+    last={at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
+      guard:['Ready','Busy','Unknown'].includes(x.guard)?x.guard:'Unknown',mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
+      if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
       result=x.ack.ok===true?(pending.view.startsWith('fight:')?'Fight Requested':pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
     }
     if(reload?.recipient===client&&x.entry&&!pending){
@@ -168,6 +247,16 @@ export function services({host,login,now=Date.now}){
         if(!['Waiting for Title','Continue Pressed'].includes(result))reload=null;
       }
     }
+    try{
+      auto.activate();
+      if(!pending&&!reload&&auto.mayReload(last)){
+        auto.tried();
+        pending={id:randomUUID(),view:'reload-idle',at:now()};
+        reload={...pending,owner:client,enter:auto.enter};result='Waiting';
+      }
+      const ready=()=>!pending&&!reload&&age()<15000&&!last.calculation?.state?.match(/Running|Waiting/);
+      if(ready())void auto.tick(ready);
+    }catch{} // A settings storage error must not cut off manual controls.
     reply(200,pending);
   });
   const dashboard=app(async(req,reply)=>{
@@ -185,7 +274,14 @@ export function services({host,login,now=Date.now}){
       if(!roster||age()>90000)return reply(409,'No recent list');
       return reply(200,{revision,roster});
     }
+    if(req.method==='POST'&&req.url==='/automatic'){
+      if(req.headers.origin!=='https://'+host||req.headers['x-mega-update']!=='1')return reply(403,'Owner only');
+      auto.activate();
+      if(auto.status().busy||pending||reload)return reply(409,'Busy');
+      auto.configure(await input(req));return reply(200,auto.status());
+    }
     if(req.method==='GET'&&req.url==='/state'){
+      try{auto.activate()}catch{}
       return reply(200,{bridge:bridgeStatus(),last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
     }
     if(req.method==='POST'&&req.url==='/view'){
@@ -194,7 +290,7 @@ export function services({host,login,now=Date.now}){
       if(view==='reload-game'&&last?.build){
         if(!last||age()>15000||pending)return reply(409,'Unavailable');
         pending={id:randomUUID(),view,at:now()};
-        reload={id:pending.id,at:pending.at,owner:client};
+        reload={id:pending.id,at:pending.at,owner:client,enter:auto.enter};
         return reply(202,'Waiting');
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
@@ -210,6 +306,6 @@ export function services({host,login,now=Date.now}){
     reply(404,'Missing');
   });
   return {collector,dashboard,health:()=>({bridge,planner:files.get('/planner.js')[1],ui:files.get('/ui.js')[1],html:files.get('/')[1]}),
-    pending:()=>{expire();return !!pending},
+    pending:()=>{expire();return !!pending||!!reload},
     bridgeVersion:()=>last&&age()<=90000?last.build||'Legacy':null};
 }

@@ -7,7 +7,92 @@ let current=null,tab='team',offline=false,posting=false,error='',busy=false;
 function node(tag,value){
   const e=document.createElement(tag);e.textContent=value;return e;
 }
+let changing=false,phoneDue=0,loadedVersion='',previousVersion='';
+const prefKeys=['install','reload','enter'];
+function updateControls(info,fresh){
+  const cfg=info?.automatic;
+  if(!cfg)return;
+  loadedVersion||=info.offered;
+  const changed=loadedVersion!==info.offered;
+  el('#serverVersion').textContent=info.offered;
+  for(const k of prefKeys){
+    if(!changing)el('#'+k).checked=cfg[k];
+    el('#'+k).disabled=changing||cfg.busy;
+  }
+  el('#runUpdate').disabled=changing||cfg.busy;
+  const messages={'Waiting for Mac':'Waiting for Mac Report','Use Phone':'Mac Check Unavailable · Using Phone While Open',
+    'Checked':'Mac Check OK','Checking':'Checking GitHub…','Installing':'Installing…','Off':'Automatic Updates Off'};
+  el('#schedule').textContent=(messages[cfg.mode]||cfg.mode)+(cfg.install&&cfg.next>Date.now()&&!cfg.busy?
+    ' · Next '+new Date(cfg.next).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'');
+  const needs=fresh&&info.level<info.required;
+  el('#guard').textContent=!fresh?'Waiting for Chrome':!needs?'No game reload needed for current features.':
+    !info.level?'First upgrade needs a manual reload from this phone after Tampermonkey updates.':
+    cfg.attempted?'Reload attempted. Still waiting for Tampermonkey.':
+    !cfg.reload?'Automatic Safe Reload Off':info.guard==='Ready'?'Ready · Waiting for Update Window':'Waiting for Idle Map';
+  if(!cfg.enter)el('#guard').textContent+=' · Continue Off';
+  if(!changing&&changed){
+    el('#notice').textContent='Dashboard updated. Refresh to load it. Unsaved drafts will reset.';
+    el('#runUpdate').textContent='Refresh Dashboard';
+  }
+  const history=JSON.stringify(cfg.history);
+  if(previousVersion!==history){
+    previousVersion=history;
+    el('#history').replaceChildren(...cfg.history.map(h=>node('small',new Date(h.at).toLocaleString()+' · '+h.event)));
+  }
+  if(!changed&&cfg.install&&cfg.mode==='Use Phone'&&fresh&&Date.now()>=phoneDue&&!document.hidden&&
+    !posting&&!changing&&current.result!=='Waiting'&&!['Running','Waiting'].includes(current.last.calculation?.state)){
+    phoneDue=Date.now()+600000;
+    void phoneUpdate(true);
+  }
+}
+function updateRequest(path,body){
+  return fetch(path,{method:'POST',headers:{'X-Mega-Update':'1',...(body?{'Content-Type':'application/json'}:{})},
+    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(100000)}).then(r=>{
+    if(!r.ok)throw Error();
+    return r.json();
+  });
+}
+async function phoneUpdate(auto=false){
+  if(changing)return;
+  if(loadedVersion&&loadedVersion!==current?.bridge?.offered){if(!auto)location.reload();return}
+  changing=true;
+  const note=el('#notice');
+  try{
+    note.textContent='Checking GitHub…';
+    const s=await updateRequest('/updates/check');
+    if(!s.available){note.textContent='Dashboard Up to Date';return}
+    if(auto&&(!current?.bridge?.automatic?.install||document.hidden||posting||current.result==='Waiting')){
+      note.textContent='Update Available';return;
+    }
+    if(!auto&&!confirm('Update dashboard to '+s.available+'? Phone drafts will reset.')){
+      note.textContent='Update Available';return;
+    }
+    note.textContent='Installing '+s.available+'…';
+    const done=await updateRequest('/updates/install/'+s.available);
+    if(done.installed!==s.available)throw Error();
+    if(auto)note.textContent='Update Installed · Refresh Dashboard';
+    else location.reload();
+  }catch{note.textContent='Update unconfirmed. Check Updates & Rollback.'}
+  finally{changing=false;void check()}
+}
+el('#runUpdate').onclick=()=>phoneUpdate();
+for(const key of prefKeys)el('#'+key).onchange=async()=>{
+  if(changing)return;
+  const options=Object.fromEntries(prefKeys.map(k=>[k,el('#'+k).checked]));
+  const warnings={install:'Automatically install published Mega Remote server updates on your Mac? Updates can reset phone drafts.',
+    reload:'Allow one automatic game reload when a new bridge feature is needed? Unsaved progress may be lost.'};
+  if(options[key]&&warnings[key]&&!confirm(warnings[key])){el('#'+key).checked=false;return}
+  changing=true;
+  for(const k of prefKeys)el('#'+k).disabled=true;
+  try{
+    const saved=await updateRequest('/automatic',options);
+    if(current?.bridge)current.bridge.automatic=saved;
+    el('#notice').textContent='Saved';
+  }catch{el('#notice').textContent='Settings not confirmed. Check connection and retry.'}
+  finally{changing=false;display();void check()}
+};
 function showBridge(info,fresh){
+  updateControls(info,fresh);
   const available=fresh&&info?.active;
   const stamp=t=>t==null?'None':new Date(t).toLocaleString();
   el('#bridgeTitle').textContent=available?'Mac Bridge '+info.active+' · '+info.state:'Mac Bridge · Waiting';
@@ -16,7 +101,7 @@ function showBridge(info,fresh){
   el('#scriptTime').textContent=stamp(info?.scriptRequest);
   const tips={
     Current:'The game tab is running the latest bridge.',
-    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':'No action needed.',
+    Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':info?.level<info?.required?'Waiting for Tampermonkey to add safe reload support.':'No action needed.',
     Newer:'The active bridge is newer than the server. Check for server updates.',
     'Update Needed':'Some features need Bridge '+info?.minimum+' or later. Check automatic updates in Tampermonkey.'
   };
@@ -115,7 +200,7 @@ document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-view]');
   const view=target?.dataset.view;if(!view||posting)return;
   if(target.dataset.mining&&(!window.confirm(target.dataset.confirm)||!current||offline||current.result==='Waiting'))return;
-  if(view==='reload-game'&&!window.confirm('Reload the Mac game and press Continue when available? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
+  if(view==='reload-game'&&!window.confirm('Reload the Mac game'+(current?.bridge?.automatic?.enter===false?' and stay at the title screen':' and press Continue when available')+'? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
   if(/^(apply|fight):/.test(view)&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
   if(['mine','battle'].includes(view))el('#tools').open=!!target.closest('section');
   posting=true;error='';display();
