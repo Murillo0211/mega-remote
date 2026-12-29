@@ -141,7 +141,7 @@ function eventHeading(card,head,item,menu,control){
   const preview=item.preview?' · Preview':'';
   if(item.title!==caption)card.append(node('h2',caption+preview));
   card.append(head);
-  if(item.note&&!(item.event==='candy'&&item.scores.length))head.firstChild.append(node('small',item.note));
+  if(item.note&&!item.scores.length)head.firstChild.append(node('small',item.note));
   if(item.event==='mraid'){
     const bar=node('div','');bar.className='options megaSteps';
     for(const step of menu.filter(m=>m.parent===item.action&&m.action.startsWith('step:'))){
@@ -166,21 +166,18 @@ function renderPanel(last){
     b.setAttribute('aria-pressed',item.selected);return b;
   };
   if(last.view==='queue')drawQueue(area,last.queue);
-  if(last.view==='mine'){
-    area.append(button('Set Up Teams',()=>{selectTab('mine');el('nav').scrollIntoView()}));
-    for(const bay of last.bays)area.append(line(bay.title+' · '+bay.state,bay.team.join(' • ')));
-    if(!last.bays.length)area.append(node('p','No active teams visible in SeaL.'));
-  }
+  if(last.view==='dex')area.append(node('h2','SeaL Dex'),node('p','Pokédex open on Mac.'),button('View My Tiers',()=>selectTab('tiers')));
   if(last.view==='battle'){
     const actions=node('div','');actions.className='battle-actions';
     const zoom=button(area.classList.contains('expanded')?'Compact':'Expand',()=>{
       const expanded=area.classList.toggle('expanded');
       zoom.textContent=expanded?'Compact':'Expand';
-      if(expanded)area.scrollIntoView({block:'start'});
+      document.body.classList.toggle('focusBattle',expanded);
+      scrollTo(0,0);
     });
     actions.append(button('Plan Battle Team',()=>selectTab('battle')),zoom);area.append(actions);
     for(const type of ['group:','region:']){
-      const bar=node('div','');bar.className='options';
+      const bar=node('div','');bar.className='options '+(type==='group:'?'groups':'regions');
       for(const item of last.menu.filter(i=>i.action.startsWith(type)))bar.append(control(item,item.title));
       if(bar.childElementCount)area.append(bar);
     }
@@ -250,7 +247,7 @@ function renderPanel(last){
             group.append(apply);
           }
           const step=last.menu.find(m=>m.parent===item.action&&m.row===index&&/^(map|fight):/.test(m.action));
-          if(!step&&!offer&&item.event==='candy'){
+          if(!step&&!offer&&item.event){
             const current=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('current:'));
             if(current)group.append(control(current,'Use Current Team'));
           }
@@ -268,7 +265,7 @@ function renderPanel(last){
           pair.append(group);
         }
         card.append(pair);
-        if(item.event==='candy'&&item.note)card.append(node('small',item.note));
+        if(item.event&&item.note)card.append(node('small',item.note));
       }
       drawSim(card,last.menu,item.action,control);
     }
@@ -348,9 +345,9 @@ function drawSim(area,menu,parent,control){
 
 // Mining drafts are scoped to this Mac game tab. Use the exact copy, even
 // when several Pokémon have identical names, levels and shiny status.
-let minePlans,mineIndex;
+let minePlans,mineIndex,manualOpen=false;
 function resetMining(){
-  minePlans=[{area:0,keys:[]}];mineIndex=0;
+  minePlans=[{area:0,keys:[]}];mineIndex=0;manualOpen=false;
 }
 resetMining();
 function fitsMine(m,others){
@@ -360,6 +357,37 @@ function fitsMine(m,others){
 }
 function mineScore(m,area){
   return (UG_SOLO.floors[m.n]?.[area]||0)*(UG_SOLO.rank[m.r]*m.l/100)**2;
+}
+function showSeaLPlan(main,plan,remote){
+  const label={plan:'Work it out',again:'Again',stop:'Stop'}[plan.command];
+  const act=plan.action?remote(label,plan.action):node('button',label);
+  if(!plan.action)act.disabled=true;
+  act.className='planAction';
+  const status=plan.state==='Done Today'&&plan.remaining?plan.remaining+' · Done Today':plan.state||plan.remaining;
+  const head=line('SeaL Teams',status,act);
+  head.classList.add('planHead');main.append(head);
+  for(const row of plan.rows){
+    const card=node('article','');card.className='bayPlan';
+    const members=row.team.map(raw=>{
+      const m=member(raw);
+      const total=/ · stat total (\d+)/.exec(raw)?.[1];
+      return [m.name+(m.shiny?' ✦':''),m.detail+(total?' · '+total+' Stats':'')];
+    });
+    const summary=members.map(([name,detail])=>name+' · '+detail).join('\n');
+    const action=row.action?remote('Apply',row.action,
+      'Apply '+row.title+' from Floor '+row.start+'?\n\n'+summary+
+      '\n\nSeaL saves the team and may move Pokémon out of other bays. Check the starting floor in Underground. You still choose when to send them.'):
+      node('span',row.applied?'Applied':row.waiting?'Waiting':'Check Mac');
+    const floors=row.start?'Start Floor '+row.start+(row.estimate?' · Est. Floor '+row.estimate:''):'';
+    card.append(line(row.title,floors,action));
+    if(row.pick)card.append(node('small','Open Underground to set the starting floor.'));
+    const list=node('div','');list.className='miners';
+    for(const [name,detail] of members){
+      const cell=node('div',name);cell.append(node('small',detail));list.append(cell);
+    }
+    card.append(list);
+    main.append(card);
+  }
 }
 function drawMining(main,roster,last){
   const info=last.mining,editor=info?.editor,used=new Set(info?.used);
@@ -373,11 +401,23 @@ function drawMining(main,roster,last){
     if(confirm){b.dataset.mining='true';b.dataset.confirm=confirm}
     return b;
   };
-  main.append(node('h2','Underground · On Mac'));
-  if(last.view!=='mine')main.append(remote('Open SeaL Mining','mine'));
-  else{
+  const live=last.view==='mine';
+  const showPlan=live&&info?.plan;
+  if(showPlan)showSeaLPlan(main,info.plan,remote);
+  if(live){
+    if(!showPlan)main.append(node('p',last.level<7?'SeaL Teams requires Mac Bridge 0.6.0.':'Waiting for SeaL’s Teams controls on Mac.'));
+    const count=info?.used==null?'Daily Use Unknown':used.size+' Used Today';
+    const title=node('h2','Underground');
+    title.append(node('small',count));title.className='bayTitle';main.append(title);
     for(const bay of last.bays)main.append(line(bay.title,bay.team.join(' • '),node('span',bay.state)));
     if(!last.bays.length)main.append(node('p','No bays reported by SeaL.'));
+    if(showPlan&&workspace==='mine'){
+      const manual=node('details','');
+      manual.open=manualOpen||!!editor;
+      manual.ontoggle=()=>{if(manual.isConnected)manualOpen=manual.open};
+      manual.append(node('summary','Manual Setup'));
+      main.append(manual);main=manual;
+    }
     const controls=node('div','');controls.className='mineControls';
     for(const {id,action} of info?.buttons||[]){
       const title=id==='open'?'Open Underground':id==='close'?'Close Picker':'Edit Bay '+id;
@@ -386,10 +426,11 @@ function drawMining(main,roster,last){
     if(controls.childElementCount)main.append(controls);
     else if(info)main.append(node('p','No editable bay visible. Check Underground on Mac.'));
     if(waiting||error||current.result==='Check Mac Panel')main.append(node('p',error||(waiting?'Waiting for Mac':'Check Mac Panel')));
+  }else{
+    main.append(node('h2','Mining Teams'),remote('Open SeaL Mining','mine'));
+    main.append(node('p',info?.used==null?'Daily use unknown. Check the game picker.':used.size+' Used Today'));
   }
   if(!info)main.append(node('p','Planning Only · Bridge 0.4.0 adds Mac team editing.'));
-  if(info?.used==null)main.append(node('p','Daily use unknown. Check the game picker.'));
-  else main.append(node('p',used.size+' Used Today'));
   const change=(title,key)=>remote(title,'pick:'+editor.token+':'+key,
     title+' '+nameOf(byKey.get(key))+' (Lv '+byKey.get(key).l+' · '+ranks[byKey.get(key).r]+')'+(title==='Remove'?' from':' in')+' Bay '+editor.bay+' on Mac? This saves the team without sending it.');
   if(editor){

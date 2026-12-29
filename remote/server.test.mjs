@@ -92,7 +92,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,6);
+  assert.equal(state.bridge.required,7);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -219,7 +219,7 @@ test('Tampermonkey metadata and full downloads are local and never count as acti
   assert.equal((await status()).state,'Current');
   await call('/bridge',local,{...report,build:'0.3.1'});
   assert.equal((await status()).state,'Update Needed');
-  await call('/bridge',local,{...report,build:'0.5.10'});
+  await call('/bridge',local,{...report,build:version.replace(/\d+$/,n=>String(Number(n)+10))});
   assert.equal((await status()).state,'Newer');
   advance(91000);
   assert.equal((await status()).state,'Waiting');
@@ -245,6 +245,39 @@ test('Mining editor requires a recent matching bay offer and copy',async t=>{
   assert.equal(await send('bay:'+token+':close'),409);
   advance(16000);
   assert.equal(await send('pick:'+token+':1'),409);
+});
+test('Use Current Team allows four live event types and checks bridge capabilities',async t=>{
+  const {call,advance}=await setup(t);
+  const view='current:12345678-1234-1234-1234-123456789abc';
+  const base={client:'mac',v:2,level:7,view:'battle',report:null};
+  for(const event of ['candy:2026-12-28','bloc:2026-12-28','raid:unova:2026-12-28','mraid:73841:2026-12-22:3',
+    'mraid:73841:2026-12-22:c2:ahead','wb:4:2','tower:2026-12-28','raid:other:2026-12-28']){
+    const item={action:view,parent:'calc:'+event,row:0,disabled:false};
+    await call('/bridge',local,{...base,menu:[item]});
+    const eligible=['candy','raid','bloc','mraid'].includes(event.split(':')[0])&&!event.endsWith('ahead')&&!event.includes('other');
+    assert.equal((await call('/view',post,{view}))[0],eligible?202:409);
+    advance(16000);
+  }
+});
+test('SeaL Mining rejects unrelated commands, stale controls and mismatched bays',async t=>{
+  const {call,advance}=await setup(t);
+  const prefix='dig:12345678-aaaa-4444-bbbb-123456789abc:';
+  const report={total:0,shiny:0,skipped:0,rare:null,big:null,team:[],away:[],candy:[],roster:[]};
+  const plan={command:'again',action:prefix+'again',remaining:'1 of 4 left',state:'',
+    rows:[{bay:1,title:'Bay 1',team:['A','B','C'],start:1,action:prefix+'apply:1'}]};
+  const base={client:'mac',v:2,level:7,view:'mine',report,mining:{buttons:[],plan}};
+  const send=async k=>(await call('/view',post,{view:prefix+k}))[0];
+  for(const change of [{view:'battle'},{level:6},{}]){
+    await call('/bridge',local,{...base,...change});
+    assert.equal(await send('send'),400);
+    assert.equal(await send('apply:2'),409);
+    assert.equal(await send('stop'),409);
+    assert.equal(await send('apply:1'),change.view||change.level?409:202);
+  }
+  advance(16000);
+  assert.equal(await send('again'),409);
+  assert.equal((await call('/bridge',local,base))[1],null);
+  assert.equal(await send('again'),202);
 });
 test('Use Current Team requires a fresh Candy Factory offer from a capable bridge',async t=>{
   const {call,advance}=await setup(t);

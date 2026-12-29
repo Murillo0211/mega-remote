@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.5
+// @version      0.6.0
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -19,20 +19,20 @@ const client=crypto.randomUUID();
 // INSERT PANEL
 // Keep the applied copy IDs in Chrome. Navigation never presses a fight button.
 let applied=null;
-function fightTeam(key){
+function fightTeam(key,snapshot){
   try{
-    const ids=JSON.parse(localStorage.getItem('gachamon-save-v1'))?.eventTeams?.[key];
+    const ids=(snapshot?snapshot.save:JSON.parse(localStorage.getItem('gachamon-save-v1')))?.eventTeams?.[key];
     if(Array.isArray(ids)&&ids.length&&ids.length<=(key==='bloc'?10:6)&&new Set(ids).size===ids.length&&
       ids.every(id=>typeof id==='string'&&id.length||Number.isSafeInteger(id)))return JSON.stringify(ids);
   }catch{}
   return null;
 }
-function eventBinding(card,row){
+function eventBinding(card,row,snapshot){
   const {action:parent,title,subtitle}=card,score=card.scores[row];
   const [,event,id,date,step]=parent.split(':');
   const key={raid:'raid:'+id,bloc:'bloc',candy:'candy',mraid:'zone:'+id,wb:'wb',wbz:'zone:493'}[event];
   if(!key||parent.endsWith(':ahead'))return null;
-  const ids=fightTeam(key);
+  const ids=fightTeam(key,snapshot);
   if(!ids)return null;
   return {parent,row,key,ids,event,id,date,tier:step==='c2'?'6':step,own:score.own,
     title,subtitle,team:score.team,until:Date.now()+180000,stage:null};
@@ -62,10 +62,10 @@ const oneButton=(root,selector)=> {
 };
 // The Applied mark belongs to SeaL. Check the saved copies independently on
 // the Mac, including their order and form, before offering a game control.
-function eventTeamProblem(f){
+function eventTeamProblem(f,snapshot={}){
   const changed='Team Changed · Recalc';
   try{
-    const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+    const save=snapshot.save||JSON.parse(localStorage.getItem('gachamon-save-v1'));
     const ids=save.eventTeams[f.key];
     if(JSON.stringify(ids)!==f.ids)return changed;
     if(!save.adv)return 'Check Game on Mac';
@@ -74,10 +74,16 @@ function eventTeamProblem(f){
       return 'Battle in Progress';
     const day={raid:f.date,bloc:f.id,candy:f.id}[f.event];
     if(day&&day!==parisDate.format(new Date()))return 'Event Day Changed · Recalc';
+    if(f.current&&f.event==='mraid'){
+      // MegaRaid.weekKey uses the Tuesday of the current Paris week.
+      const week=new Date(parisDate.format(new Date())+'T12:00:00Z');
+      week.setUTCDate(week.getUTCDate()-(week.getUTCDay()+5)%7);
+      if(f.date!==week.toISOString().slice(0,10))return 'Raid Week Changed · Recalc';
+    }
     if(f.event==='wb'&&save.wb?.pick!==f.id+':'+f.date)return changed;
     const own=f.event==='raid'?f.own:f.team.length;
     if(!own||ids.length<own||ids.length>f.team.length)return changed;
-    const roster=new Map(collection(save).mons.map(m=>[m.key,m]));
+    const roster=snapshot.roster??=new Map(collection(save).mons.map(m=>[m.key,m]));
     return ids.every((id,i)=>{
       const m=roster.get(id);
       if(i>=own)return !m; // Borrowed copies are verified against the ally portraits below.
@@ -89,45 +95,64 @@ function eventTeamProblem(f){
 }
 // After a recalculation SeaL can show just Now with a small Best marker.
 // An unmarked Now row alone is not evidence of an equipped recommendation.
-function candyRow(card){
+const eventFinished=card=>/\b(?:Done|Caught) today\b|\b0 left today\b/i.test(card.subtitle);
+function currentRow(card,menu){
+  const event=currentEvent(card.action);
+  if(!event||card.disabled||card.note||eventFinished(card)||
+     menu.filter(m=>m.action===card.action).length!==1)return -1;
   const root=card.btn.closest('.cc-bt');
-  if(card.disabled||card.note||/\bDone today\b/i.test(card.subtitle)||
-    root.querySelector('.cc-btlo,.cc-btcut,.cc-btout,[data-bt-apply],[data-bt-stop]'))return -1;
-  const rows=scoreRows(root,'candy');
-  const eligible=rows.filter((k,i)=>{
-    const score=card.scores[i],team=k.nextElementSibling,end=team?.nextElementSibling;
-    if(!team?.matches('.cc-ugsp')||!end?.matches('.cc-bte')||!score?.team.length||
-       findAll(team,'.cc-pic').length!==score.team.length||score.team.some(x=>!x))return false;
-    const mark=end.firstElementChild;
-    if(!mark||end.children.length!==1||!visible(mark))return false;
-    const now=rows.length===1&&score.title==='Now';
-    return now&&mark.matches('.cc-btc')&&label(mark)==='Best'||
-      (now||score.title==='Best')&&mark.matches('.cc-done')&&label(mark)==='Applied';
-  });
-  return eligible.length===1?rows.indexOf(eligible[0]):-1;
-}
-// Only the opaque token leaves Chrome. A fresh panel read binds it to the
-// exact saved copies, even when a replacement has identical visible stats.
-const currentTeams=new WeakMap();
-function offerCurrentCandy(menu,next){
-  const cards=menu.filter(m=>m.action.startsWith('calc:candy:'));
-  if(cards.length!==1||applied?.parent===cards[0].action)return;
-  const card=cards[0],row=candyRow(card);
-  if(row<0){
-    if(!card.note&&!card.disabled&&!/\bDone today\b/i.test(card.subtitle)&&
-       card.scores.length===1&&card.scores[0].title==='Now')
-      card.note='Current Team Unverified · Recalc';
-    return;
+  // Low odds also use cc-btlo. Only a warning, cut or away member invalidates the team.
+  if(root.querySelector('.cc-btc.cc-btlo,.cc-btcut,.cc-btout,[data-bt-apply],[data-bt-stop]'))return -1;
+  if(event==='mraid'){
+    const steps=menu.filter(m=>m.parent===card.action&&m.action.startsWith('step:'));
+    const stage=card.action.split(':').pop();
+    const next=steps.find(m=>!m.done);
+    if(!next?.selected||next.disabled||steps.filter(m=>m.selected).length!==1||
+       !next.action.endsWith(':'+(stage==='c2'?'6':stage)))return -1;
   }
-  const f=eventBinding(card,row);
-  const problem=f?eventTeamProblem(f):'Check Saved Team on Mac';
-  if(problem){card.note=problem;return}
-  const stamp=JSON.stringify(['current',f.parent,row,f.title,f.subtitle,f.team,f.ids]);
-  const action=offers.get(stamp)||'current:'+crypto.randomUUID();
-  next.set(stamp,action);
-  const item={action,title:'Use Current Team',parent:f.parent,row,disabled:false};
-  currentTeams.set(item,f);
-  menu.push(item);
+  const rows=scoreRows(root,event);
+  // Accept one Now or Best row, or a Now/Best comparison with Applied on Best.
+  if(rows.length>2||rows.length===2&&(card.scores[0].title!=='Now'||card.scores[1].title!=='Best'))return -1;
+  const i=rows.length-1,score=card.scores[i];
+  if(!score?.team.length||score.team.some(x=>!x)||event==='raid'&&score.own!==2)return -1;
+  const team=rows[i].nextElementSibling,end=team?.nextElementSibling;
+  if(!team?.matches('.cc-ugsp')||!end?.matches('.cc-bte')||
+     findAll(team,'.cc-pic').length!==score.team.length)return -1;
+  const mark=end.firstElementChild;
+  if(!mark||end.children.length!==1||!visible(mark))return -1;
+  const now=i===0&&score.title==='Now';
+  if(now&&mark.matches('.cc-btc')&&label(mark)==='Best')return i;
+  return (now||score.title==='Best')&&mark.matches('.cc-done')&&label(mark)==='Applied'?i:-1;
+}
+// Share the roster for one panel read only. Each tap re-reads the panel and
+// save. The token binds the exact copies and raid split without sharing IDs.
+const currentTeams=new WeakMap();
+function offerCurrentTeams(menu,next){
+  let snapshot;
+  for(const card of menu.filter(m=>currentEvent(m.action))){
+    if(applied?.parent===card.action||card.disabled||card.note||eventFinished(card))continue;
+    const row=currentRow(card,menu);
+    if(row<0){
+      if(card.scores.length===1&&card.scores[0].title==='Now')
+        card.note=currentEvent(card.action)==='mraid'?'Check Current Raid Stage · Recalc':'Current Team Unverified · Recalc';
+      continue;
+    }
+    if(!snapshot){
+      try{snapshot={save:JSON.parse(localStorage.getItem('gachamon-save-v1'))}}
+      catch{snapshot={save:null}}
+    }
+    const f=eventBinding(card,row,snapshot);
+    if(!f){card.note='Check Saved Team on Mac';continue}
+    f.current=true;
+    const problem=eventTeamProblem(f,snapshot);
+    if(problem){card.note=problem;continue}
+    const stamp=JSON.stringify(['current',f.parent,row,f.title,f.subtitle,f.team,f.own,f.ids]);
+    const action=offers.get(stamp)||'current:'+crypto.randomUUID();
+    next.set(stamp,action);
+    const item={action,title:'Use Current Team',parent:f.parent,row,disabled:false};
+    currentTeams.set(item,f);
+    menu.push(item);
+  }
 }
 // Each step permits one visible control. A second dialog, a different event,
 // or a second button with the same role makes the current step unavailable.
@@ -237,7 +262,7 @@ function fightOffer(menu){
   const end=findAll(card?.btn.closest('.cc-bt'),'.cc-btg > .cc-bte')[f.row];
   if(Date.now()>f.until||(f.event?eventTeamProblem(f):fightTeam(f.key)!==f.ids)||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
      JSON.stringify(card.scores[f.row]?.team)!==JSON.stringify(f.team)||
-     (f.current?candyRow(card)!==f.row:!end?.querySelector('.cc-done'))||
+     (f.current?currentRow(card,menu)!==f.row||card.scores[f.row].own!==f.own:!end?.querySelector('.cc-done'))||
      card.btn.closest('.cc-bt').querySelector('.cc-btc.cc-btlo,.cc-btcut,.cc-btout')){
     applied=null;return;
   }
@@ -313,6 +338,69 @@ function copyKey(m){
 // A picker belongs to us only if we opened it from a specific idle bay.
 let picker=null,ugStamp='',ugToken='',ugTargets=new Map();
 const parisDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+// Read only SeaL's Teams section. Ignore loot, later rounds, trainer names
+// and any unrelated Underground controls. Rebind each command on delivery.
+let planStamp='',planToken='';
+function readMiningPlan(panel,raw,targets){
+  const jobs=findAll(panel,'.cc-sec > .cc-label > button[data-ug]').filter(visible);
+  if(jobs.length!==1)return null;
+  const btn=jobs[0],section=btn.closest('.cc-sec');
+  const command=btn.dataset.ug==='stop'?'stop':label(btn)==='Again'?'again':'plan';
+  if(!['plan','stop'].includes(btn.dataset.ug)||!btn.matches('button.cc-radd')||
+     !({plan:/^Work it out$/i,again:/^Again$/,stop:/^Stop$/})[command].test(label(btn)))return null;
+  const day=parisDate.format(new Date()),old=raw.under?.day&&raw.under.day!==day;
+  const notice=label(section.querySelector(':scope > .cc-empty'));
+  const progress=/^Working it out (\d{1,2})%$/.exec(notice);
+  const redo=!!section.querySelector('.cc-ugredo');
+  const remaining=label(panel.querySelector('.cc-ugbay')?.closest('.cc-sec')?.querySelector('.cc-label .cc-meta'));
+  const state=command==='stop'?(progress?'Running · '+progress[1]+'%':notice.startsWith('On hold')?'Waiting · Open Adventure on Mac':'Running'):
+    old?'Waiting for Today’s Bays':/^No expeditions left today/.test(notice)?'Done Today':
+    /^Fewer than 3/.test(notice)?'Fewer Than 3 Available':/^No bay/.test(notice)?'Waiting for a Tunnel':
+    /^Could not/.test(notice)?'Calculation Failed':redo?'Plan Changed · Tap Again':'';
+  const locked=!!document.querySelector('#evt-pick.open')||btn.matches(':disabled,[aria-disabled=true]')||
+    !!old&&command!=='stop'||!!btn.closest('[hidden],[inert]');
+  const rows=[],apply=new Map(),seen=new Set();
+  const plan={command,state,remaining:/^\d+ of \d+ left$/.test(remaining)?remaining:'',rows};
+  for(const row of findAll(section,':scope > .cc-ugs > .cc-uga')){
+    if(row.parentElement.querySelector('.cc-uglater')?.compareDocumentPosition(row)&Node.DOCUMENT_POSITION_FOLLOWING)break;
+    const head=row.querySelector('.cc-ughd'),title=bayLabel(head?.querySelector(':scope > b:first-child'));
+    const bay=Number(/(?:^|· )Bay (10|[1-9]) · /.exec(title)?.[1]);
+    if(!bay)continue;
+    if(seen.has(bay))return null;
+    seen.add(bay);
+    const members=findAll(row,'.cc-ugmems .cc-ugmem');
+    const team=members.map(m=>{
+      const stats=/ · stat total (\d{1,6})(?: · |$)/.exec(m.title)?.[1];
+      return (picLabel(m)+(stats?' · stat total '+stats:'')).slice(0,72);
+    });
+    if(team.length!==3||team.some(m=>!m||!m.includes(' · Lv.')))continue;
+    // Only pass a destination explicitly marked as an estimate. The other
+    // form can expose future outcomes and is never sent to the dashboard.
+    const reach=/^(\d{1,5})\s*→\s*(?:≈(\d{1,5})|\d{1,5})$/.exec(label(head.querySelector('.cc-ugd')));
+    const start=Number(reach?.[1])||0,estimate=Number(reach?.[2])||0;
+    const buttons=findAll(row,'.cc-ugact button[data-ug-apply]');
+    const b=buttons[0],applied=!!row.querySelector('.cc-ugact .cc-done');
+    const waiting=!!row.querySelector('.cc-ugout')||label(head.querySelector('.cc-pill'))==='Once back';
+    const pick=applied&&label(row.querySelector('.cc-ugn'))==='Start floor '+start+' is picked once you open the Underground screen';
+    const entry={bay,title,team,start,estimate,applied,waiting,pick};
+    rows.push(entry);
+    if(!locked&&!redo&&!waiting&&!applied&&start&&command==='again'&&buttons.length===1&&
+       b.dataset.ugApply===String(bay-1)&&label(b)==='Apply'&&visible(b)&&!b.matches(':disabled,[aria-disabled=true]')&&
+       findAll(panel,'button[data-ug-apply="'+(bay-1)+'"]').length===1)
+      apply.set(bay,b);
+  }
+  const stamp=JSON.stringify([day,command,locked,redo,plan.remaining,rows,[...apply.keys()],raw.under?.used,
+    rows.map(r=>raw.eventTeams?.['under:'+(r.bay-1)])]);
+  if(stamp!==planStamp){planStamp=stamp;planToken=crypto.randomUUID()}
+  const offer=(key,b)=>{
+    const action='dig:'+planToken+':'+key;
+    targets.set(action,{b,id:key});
+    return action;
+  };
+  if(!locked)plan.action=offer(command,btn);
+  for(const r of rows)if(apply.has(r.bay))r.action=offer('apply:'+r.bay,apply.get(r.bay));
+  return plan;
+}
 function mining(raw,mons,msg){
   const u=raw.under;
   const today=u?.day===parisDate.format(new Date())&&u.used&&typeof u.used==='object'&&!Array.isArray(u.used);
@@ -359,6 +447,8 @@ function mining(raw,mons,msg){
     }
   }
   if(info.editor)info.editor.token=ugToken;
+  if(msg.view==='mine')info.plan=readMiningPlan(document.querySelector('#cc-panel'),raw,ugTargets);
+  if(!info.plan)planStamp='';
   return info;
 }
 function editMining(action){
@@ -367,6 +457,12 @@ function editMining(action){
   if(!target||!visible(target.b)||target.b.disabled)return false;
   const {b,id}=target;
   ugStamp='';ugTargets.clear();
+  if(action.startsWith('dig:')){
+    planStamp='';
+    if(!b.isConnected||b.matches(':disabled,[aria-disabled=true]'))return false;
+    b.click();
+    return true;
+  }
   if(typeof id==='number'){
     // One phone tap maps to one normal selection or removal. Never press Go.
     const uid=b.dataset.uid,removed=state.editor.team.includes(id);
@@ -415,7 +511,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:6,guard:reloadGuard(),build:"0.5.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:7,guard:reloadGuard(),build:"0.6.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -464,7 +560,7 @@ function navigate(view,id){
   }
   if(!permitted(view))return false;
   calculation=null;
-  if(/^(bay|pick):/.test(view))return editMining(view);
+  if(/^(bay|pick|dig):/.test(view))return editMining(view);
   if(view==='refresh')return true;
   const panel=document.querySelector('#cc-panel');
   if(!panel)return false;
@@ -484,7 +580,7 @@ function navigate(view,id){
     const f=currentTeams.get(item);
     if(!f)return false;
     offers.clear();
-    applied={...f,current:true};
+    applied=f;
     return true; // No Apply, save or game click.
   }
   if(view.startsWith('hunt:')){

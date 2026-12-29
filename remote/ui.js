@@ -7,6 +7,7 @@ let current=null,tab='team',offline=false,posting=false,error='',busy=false;
 function node(tag,value){
   const e=document.createElement(tag);e.textContent=value;return e;
 }
+let workspace='mega',megaTab='team',returnScroll=0;
 let changing=false,phoneDue=0,loadedVersion='',previousVersion='';
 const prefKeys=['install','reload','enter'];
 function updateControls(info,fresh){
@@ -20,6 +21,7 @@ function updateControls(info,fresh){
     el('#'+k).disabled=changing||cfg.busy;
   }
   el('#runUpdate').disabled=changing||cfg.busy;
+  el('#rollback').disabled=changing||cfg.busy;
   const messages={'Waiting for Mac':'Waiting for Mac Report','Use Phone':'Mac Check Unavailable · Using Phone While Open',
     'Checked':'Mac Check OK','Checking':'Checking GitHub…','Installing':'Installing…','Off':'Automatic Updates Off'};
   el('#schedule').textContent=(messages[cfg.mode]||cfg.mode)+(cfg.install&&cfg.next>Date.now()&&!cfg.busy?
@@ -30,6 +32,7 @@ function updateControls(info,fresh){
     cfg.attempted?'Reload attempted. Still waiting for Tampermonkey.':
     !cfg.reload?'Automatic Safe Reload Off':info.guard==='Ready'?'Ready · Waiting for Update Window':'Waiting for Idle Map';
   if(!cfg.enter)el('#guard').textContent+=' · Continue Off';
+  el('#updatesLink').classList.toggle('reloadNeeded',changed);
   if(!changing&&changed){
     el('#notice').textContent='Dashboard updated. Refresh to load it. Unsaved drafts will reset.';
     el('#runUpdate').textContent='Refresh Dashboard';
@@ -72,8 +75,8 @@ async function phoneUpdate(auto=false){
     if(done.installed!==s.available)throw Error();
     if(auto)note.textContent='Update Installed · Refresh Dashboard';
     else location.reload();
-  }catch{note.textContent='Update unconfirmed. Check Updates & Rollback.'}
-  finally{changing=false;void check()}
+  }catch{note.textContent='Update unconfirmed. Check Update History.'}
+  finally{changing=false;void updateBadge();void check()}
 }
 el('#runUpdate').onclick=()=>phoneUpdate();
 for(const key of prefKeys)el('#'+key).onchange=async()=>{
@@ -103,6 +106,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===6?'SeaL Mining and new event teams need Bridge 0.6.0. Waiting for Tampermonkey.':
       info?.level===5?'Use Current Team needs Bridge 0.5.5. Waiting for Tampermonkey.':
       info?.level===4?'Starting event fights needs Bridge 0.5.4. Waiting for Tampermonkey.':
       info?.level===3?'Events needs Bridge 0.5.3. Waiting for Tampermonkey.':
@@ -118,20 +122,36 @@ function display(force=false){
   const fresh=!offline&&last&&age<=90000;
   el('#live').textContent=offline?'Offline':fresh?'Connected':age!=null?'Stale':'Waiting';
   el('#live').dataset.up=String(!!fresh);
-  el('#age').textContent=offline?'Mac unreachable · Check VPN':age==null?'Waiting for Mac Bridge':'Last report · '+(age<60000?Math.floor(age/1000)+' s':Math.floor(age/60000)+' min')+' ago';
-  el('#mac').textContent=last?(views[last.view]||'Unknown View')+' · '+(states[last.state]||'Status Unknown'):'No recent report';
+  el('#age').textContent=offline?'Check VPN':age==null?'Waiting for Mac Bridge':(age<60000?Math.floor(age/1000)+' s':Math.floor(age/60000)+' min')+' ago';
+  el('#mac').textContent=last?'Mac · '+(views[last.view]||'Unknown View')+' · '+(states[last.state]||'Status Unknown'):'No recent report';
   showBridge(current?.bridge,fresh);
   const job=fresh&&current.result==='Calculation Requested'&&last.calculation;
   el('#result').textContent=error||(job?job.name+' · '+(job.name==='Candy Factory'&&job.state==='Done'?'Calc Done':job.state):current?.result)||'';
-  const menuKey=JSON.stringify(fresh?[last.version,last.view,last.menu,last.bays,last.queue,pictureRevision]:null);
-  if(menuKey!==menuSignature){menuSignature=menuKey;renderPanel(fresh?last:null)}
+  // The live Mining card reports progress and Applied, replacing the acknowledgement.
+  el('#result').hidden=!error&&['Confirmed','Saved','Plan Requested','Team Requested','Stop Requested'].includes(current?.result);
+  const mega=workspace==='mega',mine=workspace==='mine';
+  el('#home').setAttribute('aria-pressed',mega);
+  el('nav').hidden=!mega;
+  el('main').hidden=!(mega||mine);
+  el('#tools').hidden=mega||mine;
+  const opening=posting||current?.result==='Waiting';
+  const menuKey=JSON.stringify([workspace,workspace!==last?.view&&opening,fresh&&[last.version,last.view,last.menu,last.queue,pictureRevision]]);
+  if(menuKey!==menuSignature){
+    menuSignature=menuKey;
+    const area=el('#panel');
+    if(!mega&&!mine&&fresh&&workspace===last.view)renderPanel(last);
+    else if(!mega&&!mine)area.replaceChildren(node('p',!fresh?'Waiting for Mac':opening?'Opening on Mac…':'Select '+views[workspace]+' to reopen on Mac.'));
+    else area.replaceChildren();
+  }
   for(const b of document.querySelectorAll('section [data-view]')){
     if(b.dataset.view==='queue')b.dataset.lock=String(!(last?.level>=3));
     b.disabled=!fresh||(/^(queue|apply|current|step|map|fight|hunt|event):/.test(b.dataset.view)&&age>15000)||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
-    b.setAttribute('aria-pressed',b.dataset.view===last?.view||last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
+    b.setAttribute('aria-pressed',b.parentElement.id==='controls'?b.dataset.view===workspace:
+      last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
-  const key=JSON.stringify([!!fresh,tab,revision,r,tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
+  if(!mega&&!mine)return;
+  const key=JSON.stringify([workspace,!!fresh,tab,revision,r,tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
   if(!force&&signature===key)return;
   signature=key;
   const main=el('main');
@@ -200,7 +220,20 @@ async function check(){
   }catch{offline=true;current=null}
   busy=false;display();
 }
-function selectTab(value){tab=value;limit=30;search='';el('#tools').open=false;display(true)}
+function showWorkspace(value){
+  if(workspace===value)return;
+  workspace=value;
+  el('#panel').classList.remove('expanded');
+  document.body.classList.remove('focusBattle');
+  scrollTo(0,0);
+}
+function selectTab(value){
+  showWorkspace('mega');
+  tab=megaTab=value;limit=30;search='';
+  scrollTo(0,0);
+  display(true);
+}
+el('#home').onclick=()=>selectTab(megaTab);
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-view]');
@@ -208,7 +241,11 @@ document.addEventListener('click',async e=>{
   if(target.dataset.mining&&(!window.confirm(target.dataset.confirm)||!current||offline||current.result==='Waiting'))return;
   if(view==='reload-game'&&!window.confirm('Reload the Mac game'+(current?.bridge?.automatic?.enter===false?' and stay at the title screen':' and press Continue when available')+'? Unsaved progress may be lost. This does not force Tampermonkey to install updates.'))return;
   if((/^(apply|fight|hunt):/.test(view)||view.endsWith(':play'))&&(!target.dataset.confirm||!window.confirm(target.dataset.confirm)))return;
-  if(['mine','battle','queue'].includes(view))el('#tools').open=!!target.closest('section');
+  if(['mine','battle','queue','dex'].includes(view)){
+    showWorkspace(view);
+    if(view==='mine'){tab='mine';limit=30;search=''}
+  }
+  if(view.startsWith('group:')||view.startsWith('region:'))scrollTo(0,0);
   posting=true;error='';display();
   try{
     const res=await fetch('/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(8000)});
@@ -221,19 +258,65 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 setInterval(()=>{if(!document.hidden)check()},5000);
 check();
 
-// The launcher caches release information. This request stays on the tailnet.
+// Keep the live view, scroll position and phone drafts mounted while checking
+// versions. /updates still belongs to the separate launcher for recovery.
+function showUpdates(){
+  const open=location.hash==='#updates';
+  if(open&&!el('#dashboard').hidden)returnScroll=scrollY;
+  el('#dashboard').hidden=el('#bar').hidden=open;
+  el('#bridgeInfo').hidden=!open;
+  el('#updatesLink').setAttribute('aria-expanded',open);
+  el('#updatesLink').textContent=open?'Back':'Updates';
+  document.body.classList.toggle('updating',open);
+  scrollTo(0,open?0:returnScroll);
+  if(open)void updateBadge();
+}
+el('#updatesLink').onclick=e=>{
+  e.preventDefault();
+  if(location.hash==='#updates'){
+    if(history.state?.fromDashboard){history.back();return}
+    history.replaceState(null,'','/');
+  }else history.pushState({fromDashboard:true},'','#updates');
+  showUpdates();
+};
+window.addEventListener('popstate',showUpdates);
+let badgeRead=0;
 async function updateBadge(){
   if(document.hidden)return;
+  const read=++badgeRead;
   try{
     const r=await fetch('/updates/status',{signal:AbortSignal.timeout(5000)});
-    if(!r.ok)return;
-    const {available}=await r.json();
-    const a=el('a[href="/updates"]');
-    a.textContent=available?'Update':'Updates';
-    a.title=available?'Update to '+available:'Check Versions';
-    a.classList.toggle('available',!!available);
-  }catch{}
+    if(!r.ok)throw Error();
+    const s=await r.json();
+    if(read!==badgeRead)return;
+    const a=el('#updatesLink');
+    a.title=s.available?'Update to '+s.available:'Check Versions';
+    a.classList.toggle('available',!!s.available);
+    el('#availableRow').hidden=!s.available;
+    el('#available').textContent=s.available||'';
+    el('#lastCheck').textContent=s.checked?'Last Check · '+new Date(s.checked).toLocaleString():'Waiting for Check';
+    const back=el('#rollback');
+    back.hidden=!s.previous;
+    back.textContent='Roll Back to '+s.previous;
+    back.dataset.version=s.previous||'';
+  }catch{
+    el('#lastCheck').textContent='Update status unavailable';
+    el('#rollback').hidden=true;
+  }
 }
-updateBadge();
+el('#rollback').onclick=async()=>{
+  const version=el('#rollback').dataset.version;
+  if(!version||changing||!confirm('Roll back to '+version+'? The dashboard will reload and unsaved phone drafts will reset.'))return;
+  changing=true;
+  el('#notice').textContent='Rolling Back…';
+  try{
+    const status=await updateRequest('/updates/rollback/'+version);
+    if(status.installed!==version)throw Error();
+    location.replace('/');
+  }catch{el('#notice').textContent='Rollback unconfirmed. Check Update History.'}
+  finally{changing=false;void updateBadge();void check()}
+};
+if(location.hash==='#updates')showUpdates();
+else updateBadge();
 setInterval(updateBadge,300000);
 document.addEventListener('visibilitychange',updateBadge);

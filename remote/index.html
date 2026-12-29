@@ -5,41 +5,65 @@
 <meta name="theme-color" content="#0d121b">
 <title>Mega Remote</title>
 <link rel="stylesheet" href="/style.css">
-<header><h1>Mega Remote</h1><a href="/updates" target="_blank" rel="noopener">Updates</a><span id="live">Connecting</span></header>
-<div class="row"><small id="age" role="status">Waiting for Mac</small><button id="check">Check Now</button></div>
-<section><h2>On Mac</h2><div id="mac">Waiting for Chrome</div>
-<details id="bridgeInfo">
-<summary id="bridgeTitle">Mac Bridge</summary>
-<div class="row">Mac Server &amp; Dashboard <span id="serverVersion"></span></div>
-<div class="row">Available Bridge <span id="offer"></span></div>
-<p id="bridgeHint"></p>
-<div id="automatic">
-<label>Automatic Updates<input type="checkbox" id="install"></label>
-<label>Automatic Safe Reload<input type="checkbox" id="reload"></label>
-<label>Automatic Continue<input type="checkbox" id="enter"></label>
-<p id="schedule"></p><p id="guard"></p>
-<p id="notice" role="status"></p>
-<button id="runUpdate">Check &amp; Update</button>
-<button data-view="reload-game" id="reloadBridge">Reload Game on Mac</button>
+<div id="top">
+<header>
+  <h1>Mega <span>Remote</span></h1>
+  <button id="check" aria-label="Check Now" title="Check Now"><span id="live" role="status">Connecting</span></button>
+  <a id="updatesLink" href="/updates" aria-controls="bridgeInfo" aria-expanded="false">Updates</a>
+</header>
+<section id="bar" aria-label="Navigation">
+  <div class="macStatus">
+    <span id="mac">Waiting for Chrome</span><small id="age">Waiting for Mac</small>
+    <button data-view="refresh">Refresh</button>
+  </div>
+  <div id="controls" role="group" aria-label="Views">
+    <button id="home" aria-pressed="true">Mega</button>
+    <button data-view="queue">Hunt</button><button data-view="mine">Mining</button>
+    <button data-view="battle">Battles</button><button data-view="dex">SeaL Dex</button>
+  </div>
+</section>
+<p id="result" role="status"></p>
 </div>
-<details><summary>Update History</summary><div id="history"></div>
-<div class="row">Local Version File <span id="metaTime"></span></div>
-<div class="row">Local Script <span id="scriptTime"></span></div>
-<small>Local requests exclude GitHub checks. Only the active game tab confirms which bridge is running.</small>
-<a href="/updates" target="_blank" rel="noopener">Updates &amp; Rollback</a></details>
-<details><summary>How It Works</summary>
-<p>Automatic Updates checks every 10 min while Chrome reports. Updates can reset phone drafts. Tampermonkey checks GitHub separately.</p>
-<p>Safe Reload tries once when new bridge features are needed. Wait at least 30 min after updating, leave the game on Map with SeaL closed and paused or off, and avoid input for 2 min. Reloads can interrupt play. Continue applies to remote reloads.</p></details>
-</details>
-<div id="controls">
-<button data-view="queue">Hunt</button><button data-view="mine">Mining</button><button data-view="battle">Battles</button>
-<button data-view="dex">SeaL Dex</button><button data-view="refresh">Refresh</button>
-</div><p id="result" role="status"></p>
-<details id="tools"><summary>SeaL Panel</summary><div id="panel"></div></details></section>
-<nav><button data-tab="team">Team</button><button data-tab="candy">Candy</button><button data-tab="away">Away</button>
-<button data-tab="mine">Mining Teams</button><button data-tab="battle">Battle Draft</button>
-<button data-tab="level">Leveling</button><button data-tab="rank">Rank Up</button><button data-tab="shiny">Shiny</button><button data-tab="tiers">Tiers</button></nav>
+<section id="bridgeInfo" aria-label="Updates" hidden>
+  <h2>Updates</h2>
+  <div class="row">Mac Server &amp; Dashboard <span id="serverVersion"></span></div>
+  <div class="row" id="bridgeTitle">Mac Bridge · Waiting</div>
+  <div class="row" id="availableRow" hidden>Available <span id="available"></span></div>
+  <p id="bridgeHint"></p>
+  <p id="notice" role="status"></p>
+  <div id="automatic">
+    <div class="updateActions">
+      <button id="runUpdate">Check &amp; Update</button>
+      <button data-view="reload-game" id="reloadBridge">Reload Game on Mac</button>
+    </div>
+    <label>Automatic Updates<input type="checkbox" id="install"></label>
+    <label>Automatic Safe Reload<input type="checkbox" id="reload"></label>
+    <label>Automatic Continue<input type="checkbox" id="enter"></label>
+    <p id="schedule"></p><p id="guard"></p>
+  </div>
+  <details id="updateHistory"><summary>Update History</summary>
+    <button id="rollback" hidden>Roll Back</button>
+    <p id="lastCheck"></p><div id="history"></div>
+    <div class="row">Available Bridge <span id="offer"></span></div>
+    <div class="row">Local Version File <span id="metaTime"></span></div>
+    <div class="row">Local Script <span id="scriptTime"></span></div>
+    <small>Local requests exclude GitHub checks. Only the active game tab confirms which bridge is running.</small>
+  </details>
+  <details><summary>How It Works</summary>
+    <p>Automatic Updates checks every 10 min while Chrome reports. Updates can reset phone drafts. Tampermonkey checks GitHub separately.</p>
+    <p>Safe Reload tries once when new bridge features are needed. Wait at least 30 min after updating, leave the game on Map with SeaL closed and paused or off, and avoid input for 2 min. Reloads can interrupt play. Continue applies to remote reloads.</p>
+    <p>Bookmark the <a href="/updates">Recovery Page</a> in case the dashboard won’t load.</p>
+  </details>
+</section>
+<div id="dashboard">
+<section id="tools" aria-label="SeaL Panel" hidden><div id="panel"></div></section>
+<nav aria-label="Mega">
+  <button data-tab="team">Team</button><button data-tab="candy">Candy</button><button data-tab="away">Away</button>
+  <button data-tab="level">Leveling</button><button data-tab="rank">Rank Up</button><button data-tab="shiny">Shiny</button>
+  <button data-tab="mine">Mining Teams</button><button data-tab="battle">Battle Draft</button><button data-tab="tiers">Tiers</button>
+</nav>
 <main></main>
+</div>
 <script src="/planner.js"></script>
 <script src="/ui.js"></script>
 </html>

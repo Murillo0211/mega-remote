@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.5.5';
+export const version='0.6.0';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -12,7 +12,7 @@ const panelSource=file('permissions.mjs').split('export {permitted}')[0];
 export const bridge=file('bridge.js').replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
 const metadata=bridge.slice(0,bridge.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
 if(!metadata.includes('@version      '+version+'\n'))throw Error('Bridge metadata mismatch');
-import {permitted,queuePermitted,eventKind} from './permissions.mjs';
+import {permitted,queuePermitted,eventKind,currentEvent} from './permissions.mjs';
 const files=new Map([['/',['text/html',file('index.html')]],['/ui.js',['text/javascript',file('ui.js')]],['/style.css',['text/css',file('style.css')]]]);
 files.set('/planner.js',['text/javascript',source+'\n'+file('phone.js')]);
 const controls=['refresh','candy','rank','shiny','tiers','dex'];
@@ -43,8 +43,8 @@ function readMenuItem(i,x){
     return {action:'',kind:'eventStatus',title:text(i.title),subtitle:text(i.subtitle),disabled:true};
   if(!permitted(i.action)||!i.action.includes(':'))return null;
   if(i.action.startsWith('current:')){
-    if(x.view!=='battle'||!Number.isInteger(x.level)||x.level<6||typeof i.parent!=='string'||
-       !i.parent.startsWith('calc:')||eventKind(i.parent.slice(5))!=='candy')return null;
+    const event=currentEvent(i.parent);
+    if(!event||x.view!=='battle'||!Number.isInteger(x.level)||x.level<(event==='candy'?6:7))return null;
     return {action:i.action,title:'Use Current Team',parent:i.parent,row:num(i.row,3),disabled:i.disabled!==false};
   }
   const event=i.action.startsWith('calc:')&&eventKind(i.action.slice(5));
@@ -75,6 +75,14 @@ function mon(x){
   if(!x.l||typeof x.s!=='boolean')throw Error();
   return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground','PC','Trade'])};
 }
+function readPlan(p){
+  if(!p||!['plan','again','stop'].includes(p.command)||!Array.isArray(p.rows)||p.rows.length>10)return null;
+  const action=(v,key)=>permitted(v)&&v.startsWith('dig:')&&v.split(':').slice(2).join(':')===key?v:null;
+  return {command:p.command,action:action(p.action,p.command),remaining:text(p.remaining),state:text(p.state),
+    rows:p.rows.map(r=>({bay:num(r.bay,10),title:text(r.title),team:labels(r.team,3),start:num(r.start,99999),
+      estimate:num(r.estimate??0,99999),applied:r.applied===true,waiting:r.waiting===true,pick:r.pick===true,
+      action:p.command==='again'&&r.bay>0&&r.start>0&&r.team.length===3&&!r.applied&&!r.waiting?action(r.action,'apply:'+r.bay):null}))};
+}
 function miningInfo(x,roster){
   if(!x.mining||!roster)return null;
   const keys=new Set(roster.map(m=>m.key));
@@ -82,6 +90,7 @@ function miningInfo(x,roster){
   const {used,buttons,editor}=x.mining;
   const info={used:Array.isArray(used)?ids(used):null,buttons:[],editor:null};
   if(x.view!=='mine')return info;
+  if(x.level>=7&&x.mining.plan)info.plan=readPlan(x.mining.plan);
   info.buttons=buttons.filter(b=>permitted(b.action)&&b.action.startsWith('bay:')&&/^(open|close|[1-9]|10)$/.test(b.id))
     .slice(0,12).map(({action,id})=>({action,id:text(id)}));
   if(editor&&/^[a-f0-9-]{36}$/.test(editor.token)&&editor.team.length<=3&&ids(editor.team).length===editor.team.length)
@@ -89,6 +98,7 @@ function miningInfo(x,roster){
   return info;
 }
 function offeredMining(info,view){
+  if(view.startsWith('dig:'))return info?.plan?.action===view||info?.plan?.rows.some(r=>r.action===view);
   if(view.startsWith('bay:'))return info?.buttons.some(b=>b.action===view);
   const e=info?.editor;
   return !!e&&view.startsWith('pick:'+e.token+':')&&e.options.includes(Number(view.split(':')[2]));
@@ -189,7 +199,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=6;
+const bridgeLevel=7;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -215,7 +225,7 @@ export function services({host,login,now=Date.now,automation={}}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((/^(queue|apply|current|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(queue|dig|apply|current|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -266,7 +276,8 @@ export function services({host,login,now=Date.now,automation={}}){
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
-      const message=pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
+      const message=pending.view.startsWith('dig:')?(pending.view.includes(':apply:')?'Team Requested':pending.view.endsWith(':stop')?'Stop Requested':'Plan Requested'):
+        pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
       result=x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
     }
@@ -329,7 +340,7 @@ export function services({host,login,now=Date.now,automation={}}){
       if(/^(fight|map|hunt|apply|current|step|event):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
       if(view.startsWith('queue:')){
         if(age()>15000||last.view!=='queue'||!queuePermitted(last.queue,view))return reply(409,'Queue changed');
-      }else if(/^(bay|pick):/.test(view)){
+      }else if(/^(bay|pick|dig):/.test(view)){
         if(age()>15000||!offeredMining(last.mining,view))return reply(409,'Mining changed');
       }else if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
       reload=null;

@@ -1,6 +1,11 @@
 // Only visible labels and current team summaries. Never copy raw page markup.
 const findAll=(root,q)=>Array.from(root?.querySelectorAll?.(q)||[]);
 const label=el=>(el?.textContent||'').trim().slice(0,70);
+function bayLabel(el){
+  const copy=el?.cloneNode(true);
+  for(const icon of findAll(copy,'.cc-ugth i'))icon.remove();
+  return label(copy).replace(/\s+/g,' ');
+}
 const picLabel=p=>p.title.split(' · ').filter((s,i)=>!i||/^(Lv\.? ?\d+|Shiny|Rank [IV]+)$/i.test(s)).join(' · ').slice(0,70);
 const pics=(root,q)=>findAll(root,q).slice(0,6).map(picLabel);
 // Only the fight heading. A daily type, taste or Master Ball is often an
@@ -150,12 +155,12 @@ function panelData(panel,view){
       eventNavigation(menu);
   }
   fightOffer(menu);
-  if(view==='battle')offerCurrentCandy(menu,next);
+  if(view==='battle')offerCurrentTeams(menu,next);
   addSimulation(view==="battle"?panel:null,menu);
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
     const team=pics(bay,'.cc-ugmem[title]');
-    if(team.length||label(bay.querySelector('.cc-ugd'))==='Free')bays.push({title:label(bay.querySelector('.cc-ughd > b:first-child')),
+    if(team.length||label(bay.querySelector('.cc-ugd'))==='Free')bays.push({title:bayLabel(bay.querySelector('.cc-ughd > b:first-child')),
       state:label(bay.querySelector('.cc-ugd')),team});
   }
   offers=next;

@@ -110,8 +110,11 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        pages=len(phone.context.pages)
+        phone.locator('#updatesLink').tap()
         assert 'Current' in phone.locator('#bridgeTitle').inner_text()
-        phone.locator('#bridgeTitle').tap()
+        assert phone.url.endswith('/#updates') and len(phone.context.pages)==pages
+        expect(phone.locator('#dashboard')).to_be_hidden()
         phone.get_by_text('Update History',exact=True).tap()
         expect(phone.locator('#metaTime')).to_have_text('None')
         expect(phone.locator('#install')).not_to_be_checked()
@@ -129,7 +132,7 @@ try:
         expect(phone.locator("#metaTime")).not_to_have_text("None")
         phone.once('dialog',lambda d:d.dismiss())
         phone.locator('#reloadBridge').tap()
-        phone.locator('#bridgeTitle').tap()
+        phone.locator('#updatesLink').tap()
         phone.locator('[data-tab=candy]').tap()
         phone.get_by_text('2 Rare').wait_for()
         phone.locator('[data-tab=away]').tap()
@@ -142,8 +145,12 @@ try:
         phone.locator('[data-tab=mine]').tap()
         phone.get_by_text('Add',exact=True).tap()
         assert '1 of 3' in phone.locator('main').inner_text()
+        phone.locator('#updatesLink').tap()
+        phone.go_back()
+        expect(phone.locator('main')).to_contain_text('1 of 3')
+        assert len(phone.context.pages)==pages
         phone.locator('section [data-view=mine]').tap()
-        phone.locator('#panel').get_by_text('Bay 1 · Flooded').wait_for()
+        phone.locator('main').get_by_text('Bay 1 · Flooded').wait_for()
         assert 'private-future' not in dumps(request(web,'/state'))
         mac.evaluate("""()=>{
           const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));
@@ -203,8 +210,88 @@ try:
         mine_button('Close Picker').tap()
         mac.locator('#evt-pick').wait_for(state='detached')
         assert not mac.evaluate('!!window.dispatched')
+        # SeaL Teams fixture. Only the Teams controls are eligible, never Send or loot.
+        mac.evaluate("""()=>{
+          const body=document.querySelector('#cc-panel .cc-body');
+          window.planClicks=[];
+          const label='<div class="cc-label"><span>Teams</span>';
+          const job=(name,what='plan')=>label+'<button class="cc-radd" data-ug="'+what+'">'+name+'</button></div>';
+          const mons=['Ho-Oh · Lv.94 · Shiny · Rank IV · private-friend','Dialga · Lv.98 · Rank I','Rayquaza · Lv.99 · Rank IV'];
+          const row=(n,names,wait=false)=>'<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>Bay&nbsp;'+n+' · <span class="cc-ugth"><i>private-icon</i>'+
+            (n===1?'Crystal':'Overgrown')+'</span></b><span class="cc-pill">'+(wait?'Once back':'Now')+'</span><b class="cc-ugd">1 → '+(wait?'9799':'≈42')+'</b></div>'+
+            '<div class="cc-ugmems">'+names.map(x=>'<span class="cc-ugmem" title="'+x+'">P</span>').join('')+'</div>'+
+            '<div class="cc-ugfoot"><div class="cc-ugloot">private-loot</div><div class="cc-ugact"><button data-ug-apply="'+(n-1)+'">Apply</button></div></div></div></div>';
+          body.innerHTML='<div class="cc-sec"><div class="cc-label"><span>Today</span><span class="cc-meta">2 of 4 left</span></div>'+
+            ['Crystal','Overgrown'].map((s,i)=>'<div class="cc-ugs cc-ugbay"><div class="cc-ughd"><b>Bay '+(i+1)+' · '+s+'</b><b class="cc-ugd">Free</b></div></div>').join('')+
+            '</div><div class="cc-sec" id="plan">'+job('Work it out')+'</div><button data-ug-go>Send</button>';
+          const plan=body.querySelector('#plan');
+          window.miningResults=()=>plan.innerHTML=job('Again')+'<div class="cc-ugs">'+row(1,mons)+
+            row(2,['Groudon · Lv.100 · Rank V','Arceus (Dark) · Lv.100 · Rank V','Reshiram · Lv.100 · Rank V'],true)+
+            '<div class="cc-uglater">Once every bay is back</div>'+row(3,mons)+'</div>';
+          body.onclick=e=>{
+            const d=e.target.dataset;
+            planClicks.push(d.ug||d.ugApply||'other');
+            if(d.ug==='plan')plan.innerHTML=job('Stop','stop')+'<div class="cc-empty">Working it out 52%</div>';
+            if(d.ug==='stop')plan.innerHTML=job('Work it out');
+            if(d.ugApply==='0')e.target.outerHTML='<span class="cc-done">Applied</span>';
+          };
+        }""")
+        work=mine_button('Work it out')
+        expect(work).to_be_enabled()
+        work.tap()
+        expect(phone.locator('main')).to_contain_text('Running · 52%')
+        mine_button('Stop').tap()
+        work.tap()
+        expect(mine_button('Stop')).to_be_visible()
+        mac.evaluate('miningResults()')
+        expect(mine_button('Again')).to_be_enabled()
+        expect(phone.locator('.bayPlan')).to_have_count(2)
+        expect(phone.locator('.bayPlan').first).to_contain_text('Start Floor 1 · Est. Floor 42')
+        expect(phone.locator('.bayPlan').last).not_to_contain_text('Est. Floor')
+        expect(phone.locator('#result')).to_be_hidden()
+        report=request(web,'/state')['body']
+        assert 'private-' not in report and '"estimate":9799' not in report
+        assert mine_button('Apply').count()==1
+        stale=mine_button('Apply').get_attribute('data-view')
+        mac.locator('#plan').evaluate("p=>p.insertAdjacentHTML('beforeend','<div class=cc-ugredo>Changed</div>')")
+        expect(mine_button('Apply')).to_have_count(0)
+        assert request(web,'/view','POST',dumps({'view':stale}))['status']==409
+        mac.evaluate('miningResults()')
+        expect(mine_button('Apply')).to_be_enabled()
+        assert stale!=mine_button('Apply').get_attribute('data-view')
+        for w in [320,382,430]:
+            phone.set_viewport_size({'width':w,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.set_viewport_size({'width':382,'height':580})
+        phone.once('dialog',lambda d:d.dismiss())
+        mine_button('Apply').tap()
+        assert mac.evaluate('planClicks')==['plan','stop','plan']
+        def confirm_bay(d):
+            assert 'Bay 1' in d.message and 'Ho-Oh ✦' in d.message and 'private-' not in d.message
+            d.accept()
+        phone.once('dialog',confirm_bay)
+        mine_button('Apply').tap()
+        expect(phone.locator('.bayPlan').first).to_contain_text('Applied')
+        mine_button('Again').tap()
+        expect(mine_button('Stop')).to_be_enabled()
+        assert mac.evaluate('planClicks')==['plan','stop','plan','0','plan']
+        mac.evaluate("""()=>{
+          document.querySelector('.cc-label .cc-meta').textContent='0 of 10 left';
+          document.querySelector('#plan').innerHTML='<div class="cc-label"><button class="cc-radd" data-ug="plan" disabled>Work it out</button></div><div class="cc-empty">No expeditions left today.</div>';
+        }""")
+        expect(work).to_be_disabled()
+        expect(phone.locator('main')).to_contain_text('0 of 10 left · Done Today')
+        phone.get_by_text('Manual Setup',exact=True).tap()
+        expect(mine_button('Edit Bay 2')).to_be_visible()
+        expect(phone.get_by_label('Mining Team',exact=True)).to_be_visible()
+        expect(phone.locator('main')).to_contain_text('Phone Draft · 3 of 3')
+        print('PASS: SeaL Mining plan, progress, Stop, Again, stale teams, unavailable bays and one confirmed Apply')
+        # End SeaL Teams fixture
+        phone.locator('#home').tap()
         phone.locator('[data-tab=team]').tap()
         phone.locator('[data-view=battle]').tap()
+        expect(phone.locator('main')).to_be_hidden()
+        expect(phone.locator('nav')).to_be_hidden()
         phone.get_by_text('Elite',exact=True).tap()
         phone.locator('[data-view="group:elite"][aria-pressed=true]').wait_for()
         phone.get_by_text('Unova',exact=True).tap()
@@ -459,26 +546,29 @@ try:
           window.beforeEvents=localStorage.getItem('gachamon-save-v1');
           window.fightClicks=0;
           window.eventFixture=(mode,current=false)=>{
+            const sample=mode==='candy'&&current;
+            const week=new Date(day+'T12:00:00Z');
+            week.setUTCDate(week.getUTCDate()-(week.getUTCDay()+5)%7);
             const [tab,key,saved,boss,sub,home,go]={
               candy:['candy','candy:'+day,'candy','Candy Factory','Today Water','data-raid-page="candy"','data-cr-go'],
               bloc:['bloc','bloc:'+day,'bloc','Snorlax','Pokéblock boss · Sweet','data-raid-page="bloc"','data-bb-go'],
               raid:['chroma','raid:hoenn:'+day,'raid:hoenn','Kyogre','Hoenn raid · 2 tries today','data-raid-page="chroma"','data-raid-go="hoenn"'],
-              mraid:['mega','mraid:73841:'+day+':3','zone:73841','Mega Rayquaza','Legendary Mega Raid of the week · Elite III','data-raid-drawer="mega"','data-mr-go="73841" data-mr-tier="3"'],
+              mraid:['mega','mraid:73841:'+week.toISOString().slice(0,10)+':3','zone:73841','Mega Rayquaza','Legendary Mega Raid of the week · Elite III','data-raid-drawer="mega"','data-mr-go="73841" data-mr-tier="3"'],
               wb:['wb','wb:4:2','wb','Arceus','shield day 3/3 · 2 left today','data-wb-go','data-wb-atk'],
               wbz:['wb','wbz:4','zone:493','Arceus','catchable for 1 h','data-wb-go','data-wbz-go']
             }[mode];
             const count=mode==='bloc'?10:6, own=mode==='raid'?2:count;
-            const names=current?['Reshiram','Heatran','Groudon','Ho-Oh','Mega Heracross','Arceus (Dark)']:
+            const names=sample?['Reshiram','Heatran','Groudon','Ho-Oh','Mega Heracross','Arceus (Dark)']:
               ['Dialga','Regice','Reshiram','Dragonite','Garchomp','Groudon','Lugia','Xerneas','Darmanitan (Zen Mode)','Ho-Oh'];
-            const species=current?[643,485,383,250,72141,49315]:[483,378,643,149,445,383,249,716,55501,250];
+            const species=sample?[643,485,383,250,72141,49315]:[483,378,643,149,445,383,249,716,55501,250];
             const mons=species.slice(0,count).map((id,i)=>({
-              uid:'private-fighter-'+i,id,rank:current?5:i%6,level:100,shiny:current?i===4:i%2===0
+              uid:'private-fighter-'+i,id,rank:sample?5:i%6,level:100,shiny:sample?i===4:i%2===0
             }));
             const ranks=['','I','II','III','IV','V'];
             const save={mons:mons.slice(0,own),adv:{},team:[mons[0].uid],eventTeams:{}};
             save.mons.push({...mons[0],uid:'private-duplicate'});
             if(current){
-              save.eventTeams.candy=mons.map(m=>m.uid);
+              save.eventTeams[saved]=mons.slice(0,own).map(m=>m.uid);
               save.fmt=2;
               save.mz={m:save.mons.map(m=>[m.uid,m.id,m.level,0,0,0,0,{rank:m.rank,shiny:m.shiny}])};
               delete save.mons;
@@ -490,7 +580,13 @@ try:
               '<span class="cc-ugsp">'+pics+'</span><span class="cc-bte"><button data-bt-apply="'+key+'">Apply</button></span></div></div>';
             if(current){
               body.querySelector('.cc-btl').textContent='Now';
-              body.querySelector('.cc-btp').textContent='Floor 91';
+              const value=body.querySelector('.cc-btp');
+              value.textContent=sample?'Floor 91':mode==='bloc'?'84,200 damage':'48%';
+              if(mode==='mraid'){
+                value.classList.add('cc-btpct','cc-btlo');
+                body.querySelector('.cc-btg').insertAdjacentHTML('beforebegin','<div class="cc-seg">'+[7,1,2,3,4,5,6].map((n,i)=>
+                  '<button data-bt-mstep="73841:'+n+'" class="'+(n===3?'cc-sel':'')+'">'+['Capture','I','II','III','IV','V','✦'][i]+(i<3?'<svg></svg>':'')+'</button>').join('')+'</div>');
+              }
               body.querySelector('.cc-bte').innerHTML='<span class="cc-btc">Best</span>';
             }
             body.onclick=e=>{
@@ -678,6 +774,48 @@ try:
         expect(phone.locator('#result')).to_have_text('Fight Requested')
         expect(start).to_have_count(0)
         assert mac.evaluate("fightClicks===7 && localStorage.getItem('gachamon-save-v1')===savedCandy")
+        # Already-equipped Boss and Raid teams need no intervening Apply.
+        for number,(mode,nav) in enumerate([('bloc','Open Pokéblock Boss'),('raid','Open Shiny Raids'),('mraid','Open Mega Raid')],8):
+            mac.evaluate('mode=>eventFixture(mode,true)',mode)
+            panel.locator('[data-view^="calc:'+mode+':"]').wait_for()
+            expect(current).to_be_enabled()
+            assert panel.locator('.member').count()==(10 if mode=='bloc' else 6)
+            assert not start.count() and not panel.get_by_text('Apply',exact=True).count()
+            if mode=='raid':
+                divider=mac.locator('.cc-ugsp .cc-pic').nth(2)
+                divider.evaluate("el=>el.classList.remove('cc-btsep')")
+                expect(current).to_have_count(0)
+                divider.evaluate("el=>el.classList.add('cc-btsep')")
+                expect(current).to_be_enabled()
+                expect(panel.locator('.role')).to_have_text(['Yours','Allies'])
+            if mode=='mraid':
+                button=mac.locator('[data-bt-calc^="mraid:"]')
+                original_key=button.get_attribute('data-bt-calc')
+                for wrong in [original_key+':ahead',original_key[:-1]+'2','mraid:73841:2001-01-02:3']:
+                    button.evaluate('(b,k)=>b.dataset.btCalc=k',wrong)
+                    expect(current).to_have_count(0)
+                    button.evaluate('(b,k)=>b.dataset.btCalc=k',original_key)
+                    expect(current).to_be_enabled()
+            saved=mac.evaluate("localStorage.getItem('gachamon-save-v1')")
+            current.tap()
+            panel.locator('button[data-view^="map:"]').filter(has_text='Open Events on Mac').tap()
+            panel.get_by_text(nav,exact=True).tap()
+            expect(start).to_be_enabled()
+            assert mac.evaluate("localStorage.getItem('gachamon-save-v1')")==saved
+            assert 'private-fighter-' not in request(web,'/state')['body']
+            if mode=='raid':
+                ally=mac.locator('.rc-grp[data-raid-lend] img').first
+                src=ally.get_attribute('src')
+                ally.evaluate("el=>el.src='assets/pokemon/483.png'")
+                expect(start).to_have_count(0)
+                ally.evaluate('(el,s)=>el.src=s',src)
+                expect(start).to_be_enabled()
+            phone.once('dialog',lambda d:d.accept())
+            start.tap()
+            expect(phone.locator('#result')).to_have_text('Fight Requested')
+            expect(start).to_have_count(0)
+            assert mac.evaluate('fightClicks')==number
+        print('PASS: Use Current Team for Pokéblock Boss, Shiny Raid and Mega Raid, including ally, stage and week checks')
         statebar.evaluate('(el,s)=>el.dataset.state=s',previous_state)
         print('PASS: Candy Factory Now team, no Apply, changed copies, forms, shiny, busy run and completed day')
         mac.evaluate("()=>localStorage.setItem('gachamon-save-v1',window.beforeEvents)")
@@ -764,13 +902,16 @@ try:
         phone.wait_for_url('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for()
         assert 'Compatible' in phone.locator('#bridgeTitle').inner_text()
-        phone.locator('#bridgeTitle').tap()
+        phone.locator('#updatesLink').tap()
         assert 'No action needed' in phone.locator('#bridgeHint').inner_text()
         assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        phone.goto(updates)
+        phone.locator('#updateHistory summary').tap()
         phone.locator('#rollback').wait_for()
-        expect(phone.locator('#installed')).not_to_have_text(original)
-        assert phone.locator('#bridge').inner_text()==original
+        expect(phone.locator('#serverVersion')).not_to_have_text(original)
+        expect(phone.locator('#bridgeTitle')).to_contain_text(original)
+        phone.once('dialog',lambda d:d.dismiss())
+        phone.locator('#rollback').tap()
+        expect(phone.locator('#serverVersion')).not_to_have_text(original)
         phone.once('dialog',lambda d:d.accept())
         phone.locator('#rollback').tap()
         phone.wait_for_url('https://mac.test.ts.net:8443/')
@@ -780,12 +921,12 @@ try:
         print('PASS: phone update, mismatch and rollback')
         print('PASS: live synthetic bridge, dashboard, tab acknowledgement, 320/382/430px')
         phone.goto('https://mac.test.ts.net:8443/')
-        phone.locator('#bridgeTitle').tap()
+        phone.locator('#updatesLink').tap()
         phone.once('dialog',lambda d:d.accept())
         phone.locator('#install').tap()
         expect(phone.locator('#runUpdate')).to_have_text('Refresh Dashboard',timeout=12000)
         phone.locator('#runUpdate').tap()
-        phone.locator('#bridgeTitle').tap()
+        phone.locator('#updatesLink').tap()
         expect(phone.locator('#serverVersion')).not_to_have_text(original)
         phone.goto(updates)
         expect(phone.locator('#installed')).not_to_have_text(original)

@@ -1,28 +1,20 @@
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:560px;background:#0d121b;color:#f0f5ff;font:15px/1.4 system-ui;padding:calc(12px + env(safe-area-inset-top)) 13px calc(24px + env(safe-area-inset-bottom))}
-header,nav,.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body{margin:0 auto;max-width:560px;background:#0d121b;color:#f0f5ff;font:15px/1.4 system-ui;padding:0 max(12px,env(safe-area-inset-right)) calc(52px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 h1{font-size:22px;letter-spacing:-.6px;margin:0}
 p,small,h2,#live{font-size:13px;color:#b1bed3;margin:4px 0}
 h2{font-weight:600;color:#9dcbff}
-#live{border-radius:20px;padding:5px 10px;background:#382c1a;color:#ffdb93}
-#live[data-up=true]{background:#0e362e;color:#82e3c4}
+#live{color:#ffdb93}
+#live[data-up=true]{color:#82e3c4}
 button,summary{cursor:pointer;touch-action:manipulation}
 button{color:inherit;background:#212c40;border:1px solid #34405a;font:600 14px system-ui;border-radius:9px;padding:9px 12px;min-height:40px}
 button:disabled{opacity:.5}
-#check{min-height:35px;padding:5px 12px;background:transparent;color:#afd6ff}
-section,main{background:#171f2e;border:1px solid #283349;border-radius:14px;padding:8px 13px;margin:7px 0 13px}
+section,main{background:#171f2e;border:1px solid #283349;border-radius:13px;padding:8px 11px;margin:8px 0 13px}
 .row{padding:7px 0}
 main .row{border-top:1px solid #2c374b;overflow-wrap:anywhere}
 .row span{color:#9fddff;text-align:right;font-size:14px;flex:none}
 details{margin-top:7px;border-top:1px solid #2c374b}
 summary{color:#a6d5ff;padding:9px 0 3px}
-#controls{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
-nav{position:sticky;top:0;background:#0d121b;padding:4px 0}
-nav button{flex:1}
-nav [aria-pressed=true]{color:#071a29;background:#8ad4ff}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-nav button,#controls button,.options button{font-size:13px;padding:5px;min-height:35px}
-#controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 input,select{display:block;width:100%;padding:8px;border:1px solid #34405a;color:inherit;background:#222f47;border-radius:8px;font:16px system-ui;margin:8px 0}
 .options{display:flex;flex-wrap:wrap;gap:4px;margin:7px 0}
 button[aria-pressed=true]{background:#18435b;color:#a2e1ff}
@@ -31,7 +23,6 @@ button[aria-pressed=true]{background:#18435b;color:#a2e1ff}
 .row .checks{display:grid;grid-template-columns:48px 48px;text-align:center;color:#81dfaa}
 .checks b+b{color:#ffda70}
 a{font-size:13px;color:#a2d6ff}
-#panel{max-height:52dvh;overflow-y:auto}
 #panel>.row{border-bottom:1px solid #34405a}
 .sim{padding:7px 0;border-bottom:1px solid #34405a}
 .sim small{display:block}
@@ -39,19 +30,6 @@ a{font-size:13px;color:#a2d6ff}
 .sim .options button[aria-pressed=true]{background:#8ad4ff;color:#071a29}
 .sim .slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .sim .slots small{font-size:11px;color:inherit}
-#bridgeInfo{margin:3px 0 8px;border:0}
-#bridgeInfo summary{font-size:13px;padding:6px 0}
-#bridgeInfo .row{font-size:13px}
-#bridgeInfo span{font-size:12px;flex:initial}
-#bridgeInfo small{display:block;font-size:12px}
-header a.available{color:#ffda70;font-weight:700}
-header a[href="/updates"]{padding:9px 2px}
-@media(max-width:355px){header h1{font-size:18px}header #live{padding:4px 6px}}
-#panel.battles{max-height:63dvh;overscroll-behavior:contain;scroll-padding-top:43px}
-#panel.battles.expanded{max-height:90dvh;scroll-margin-top:env(safe-area-inset-top)}
-.battle-actions{position:sticky;top:0;display:flex;gap:6px;padding:4px 0;background:#171f2e;z-index:1}
-.battle-actions button{min-height:34px;padding:5px 10px;font-size:13px}
-.battle-actions button:first-child{flex:1}
 .fight{border-top:1px solid #34405a;padding:1px 0 5px}
 .fight>.row>div{min-width:0;overflow-wrap:anywhere;font-weight:600}
 .fight>.row small{font-weight:400}
@@ -109,12 +87,89 @@ main .row span{max-width:43%;overflow-wrap:anywhere}
 .huntActions button{padding:6px;font-size:13px}
 .huntActions button[aria-pressed=true]{color:#82e3c4;opacity:1}
 @media(max-width:360px){.huntActions{flex-direction:column}}
-#controls{grid-template-columns:repeat(5,minmax(0,1fr))}
-#controls button{padding:4px 1px;font-size:12px}
 .queueBar,.queueMoves{display:flex;align-items:center;gap:4px;flex:none}
-.queueBar{position:sticky;top:0;justify-content:space-between;background:#171f2e;padding:5px 0}
+.queueBar{justify-content:space-between;background:#171f2e;padding:5px 0}
 .queueBar button{padding:5px 8px;background:#18435b;color:#addefa}
 .queueRow>div:first-child{min-width:0;overflow-wrap:anywhere}
 .queueRow.running>div:first-child{color:#82e3c4}
 .queueMoves button{width:42px;height:42px;padding:0;font-size:18px}
-@media(max-width:360px){#controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* One scroll surface, including Battles. Leave room for Safari and the
+   persistent section switcher when moving to a control with the keyboard. */
+[hidden]{display:none!important}
+html{scroll-padding-top:calc(156px + env(safe-area-inset-top));scroll-padding-bottom:48px}
+#top{position:sticky;top:0;z-index:3;padding:calc(8px + env(safe-area-inset-top)) 0 6px;background:#0d121b}
+header{gap:10px;min-height:39px}
+header h1{font-size:21px;font-weight:750;white-space:nowrap}
+h1 span{color:#92d6ff}
+#check{margin-left:auto;border:0;background:transparent;padding:0;min-height:38px}
+#live{display:flex;align-items:center;gap:5px;margin:0;font-size:12px;font-weight:550;background:transparent;padding:0}
+#live:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#updatesLink,.macStatus button,.battle-actions button{font-size:13px;font-weight:600;border:1px solid #32435b;padding:6px 10px;background:#172234;border-radius:9px;text-decoration:none;color:#b4deff;min-height:34px;display:flex;align-items:center;justify-content:center}
+#updatesLink.available,#updatesLink.reloadNeeded{color:#ffdb93;border-color:#806735}
+button:enabled:active,#updatesLink:active{filter:brightness(1.25)}
+#bar{background:transparent;border:0;margin:0;padding:0}
+.macStatus{display:flex;gap:8px;align-items:center;min-height:32px;font-size:13px;color:#d2dfef}
+#age{margin-left:auto;font-size:12px;white-space:nowrap}
+.macStatus button{padding:0 0 0 3px;background:none;border:none;min-height:32px}
+#controls{display:grid;grid-template-columns:1fr .95fr 1.13fr 1.15fr 1.28fr;gap:2px;background:#161f2e;padding:3px;border-radius:11px;margin-top:4px;border:1px solid #28374c}
+#controls button{min-width:0;border:none;background:transparent;min-height:37px;padding:4px 0;color:#c2cfe2;font-size:13px;border-radius:8px}
+#controls button[aria-pressed=true]{background:#90d6ff;color:#0a2136}
+#result:not(:empty){font-size:12px;font-weight:550;color:#9ddcff;padding:5px 2px 0;margin:0}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+nav button,.options button{font-size:13px;padding:6px 3px;min-height:37px}
+nav [aria-pressed=true],.options [aria-pressed=true]{border-color:#4f9bc0;background:#173e57;color:#b6e8ff}
+main h2,.planHead>div{font-size:14px;font-weight:650}
+main>.row:first-child{border:0}
+main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywhere}
+#tools{padding:0;margin-top:2px;background:transparent;border:0}
+#panel{min-width:0}
+#panel>.row{padding:9px 2px}
+#panel .fight{border:1px solid #2c3a50;background:#171f2e;border-radius:12px;margin:8px 0;padding:5px 9px 8px}
+#panel .fight h2{margin:3px 0 0;color:#96d4ff;font-size:12px}
+.fight>.row button{padding:7px 11px;min-height:37px}
+.fight .lineup{background:#101825}
+.fight .lineup button{min-height:39px}
+.lineup button[data-view^="fight:"],.lineup button[data-view^="current:"],.planAction,#runUpdate{color:#09253a;background:#90d6ff;border-color:#a2dbff}
+.lineup button[data-view^="fight:"]{background:#84e3bf;color:#05251e;border-color:#93e5c7}
+.battle-actions{display:flex;justify-content:space-between;gap:7px;margin:1px 0 8px}
+.battle-actions button{min-height:34px;font-size:13px}
+.battle-actions button:first-child{flex:1}
+.focusBattle #bar .macStatus{display:none}
+#panel>.groups,#panel>.regions{display:flex;gap:3px;margin:6px 0}
+#panel>.groups button,#panel>.regions button{flex:1 0 auto}
+#panel>.regions button{font-size:12px;padding-inline:4px;min-height:33px}
+.queueBar{padding:7px;background:#171f2e;border-radius:12px}
+#bridgeInfo{padding:10px 13px}
+#bridgeInfo h2{font-size:18px;color:#f0f6ff}
+#bridgeInfo .row{font-size:14px;border-bottom:1px solid #29374c;padding:8px 0}
+#bridgeInfo span{font-size:13px;flex:initial}
+#bridgeInfo small{display:block;font-size:12px}
+#bridgeInfo summary,main summary{min-height:40px;font-weight:600;font-size:14px}
+#bridgeTitle{color:#9fddff}
+.updateActions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.updateActions button{padding:5px 7px;min-height:44px;font-size:13px}
+#history small{padding:4px 0}
+#rollback{width:100%;color:#ffdb93}
+.planHead.row{padding:3px 0 9px}
+.planHead small{font-weight:400}
+.bayTitle{display:flex;align-items:center;justify-content:space-between;margin:9px 0 3px}
+.bayTitle small{font-weight:450;font-size:12px}
+.bayPlan{margin:4px 0 8px;border-radius:10px;background:#0f1724;border:1px solid #2c3d55;padding:4px 9px 9px}
+.bayPlan .row{border:0;padding:4px 0;font-weight:600;font-size:14px}
+.bayPlan .row small{font-size:12px;font-weight:400}
+.bayPlan button{min-height:36px;color:#aee2ff;background:#18435b;padding:5px 11px}
+.miners{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #28364b;padding-top:7px;gap:6px}
+.miners div{font-size:13px;overflow-wrap:anywhere;line-height:1.25}
+.miners small{display:block;font-size:11px;margin:2px 0 0}
+@media(max-width:360px){
+  header{gap:6px}header h1{font-size:18px}
+  #updatesLink{padding-inline:7px}
+  #controls button,nav button,.macStatus{font-size:12px}
+  .macStatus{gap:5px}
+  #age{white-space:normal}
+  .miners div{font-size:12px}
+}
+@media(max-height:420px){
+  #top{position:static}
+  html{scroll-padding-top:4px}
+}
