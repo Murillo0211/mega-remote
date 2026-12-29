@@ -1,4 +1,17 @@
-# Mega Remote 0.6.0 · Development Preview
+# Mega Remote 0.6.1 · Development Preview
+
+## Mining Floors and Start
+
+In 0.6.0, the bridge passed the starting floor and only destinations marked ≈. The Mac and phone screenshots showed the four missing destinations. With both components on 0.6.1, **Mining → SeaL Teams** mirrors each visible current-round range, such as **Floor 150 → 373**. The second number is SeaL's projection in its displayed order. **≈** marks a sample average. Neither is a completed run. Starting in a different order can change the projections. Recalculate when the plan changes.
+
+1. Choose **Apply** for one team. The team is saved separately from starting its expedition. Keep SeaL Off or Paused.
+2. Tap **Open Underground** or **Expeditions** on that bay if offered. The game has to show the correct lineup, selected starting floor and enabled Start button. If a teammate is unavailable, wait for it to return.
+3. Check the bay, starting floor and three Pokémon before confirming **Start**. This requests one press of the game's Start button and can spend one daily expedition. **Start Requested** confirms the button press only. Check the bay for the actual departure. Remote never retries.
+4. If the game warns that Pokémon currently battling will return to the PC, choose **Cancel** or **Send Anyway**. Only a matching English warning opened by that Start can be answered from the phone, for up to 90 seconds. Other prompts need a Mac check.
+
+The manual picker remains separate. The new Start control requires SeaL's Applied marker. No other team starts automatically. No new Tampermonkey permissions are needed.
+
+Local checks for 0.6.1 passed with 47 automated tests, a simulated upgrade from 0.6.0 and rollback, and a Chromium test with SeaL’s 6.16.14 renderer and synthetic teams at widths of 320, 382, 430 and 854 px. Tested changed floors, stale offers, team mismatches, disabled controls and the party warning. Live Mac and iPhone confirmation is pending.
 
 ## Phone Layout
 
@@ -8,13 +21,13 @@ Through 0.5.5, Updates opened the launcher's recovery page in a new tab. **Updat
 
 ## Mining With SeaL
 
-With both components on 0.6.0, **Mining → SeaL Teams** reads the English Mining panel on the Mac. **Work it out** requests one calculation in SeaL. **Stop** is available during a job and **Again** requests a new calculation. A free bay can still have no runs left today. The disabled button and remaining count follow SeaL. **Waiting** can mean a bay is away or a Pokémon is unavailable.
+Starting with 0.6.0, **Mining → SeaL Teams** reads the English Mining panel on the Mac. **Work it out** requests one calculation in SeaL. **Stop** is available during a job and **Again** requests a new calculation. A free bay can still have no runs left today. The disabled button and remaining count follow SeaL. **Waiting** can mean a bay is away or a Pokémon is unavailable.
 
-For the current round, check the three Pokémon, bay and starting floor. **Est. Floor** appears only when SeaL marks a simulation estimate with ≈. **Apply** asks before requesting a single team change on the Mac. SeaL can save a new team and remove those Pokémon from other bays. Check the starting floor in Underground. Applying does not dispatch the team. If the plan changes, recalculate. The bridge checks the controls again on delivery. Requests expire after 15 seconds.
+For the current round, check the three Pokémon, bay and starting floor. **Apply** asks before requesting a single team change on the Mac. SeaL can save a new team and remove those Pokémon from other bays. Check the starting floor in Underground. Applying does not dispatch the team. If the plan changes, recalculate. The bridge checks the controls again on delivery. Requests expire after 15 seconds.
 
 **Manual Setup** keeps the existing phone draft, historical suggestions and in-game picker separate. If SeaL Teams is unavailable, the manual tools stay visible.
 
-SeaL warns that automation and reading draws in advance can cause a save reset or permanent ban. SeaL's planner can use advance information in some modes. The remote omits future loot, exact future floors and later rounds. That filter does not change how SeaL runs on the Mac or establish permission from the game.
+SeaL warns that automation and reading draws in advance can cause a save reset or permanent ban. SeaL's planner can use advance information in some modes. Remote shows the floor ranges already on SeaL's Teams cards and omits future loot and later rounds. It does not determine the game's draws. The game's permission for using SeaL has not been verified.
 
 ## Use Current Team
 
@@ -54,7 +67,7 @@ The dashboard and Mac Bridge both need at least 0.5.3 for Events. Bridge 0.5.2 c
 
 ## Automatic Updates
 
-Upgrade from [0.5.5](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.5) once a release is available. Keep your Mac login item, Chrome and Tailscale running. Open **Updates** for the new controls. The original launcher and its recovery page stay in place.
+Upgrade from [0.6.0](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.6.0) once a release is available. Keep your Mac login item, Chrome and Tailscale running. Open **Updates** for the new controls. The original launcher and its recovery page stay in place.
 
 - **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
 - **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available under **Updates → Update History**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
@@ -97,7 +110,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -138,7 +151,7 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 - **Custom Simulation** opens SeaL’s trial editor where available for Events, Elite and Leagues. Select a slot, swap Pokémon using the paged picker or try rank, Lv 100, shiny and taste changes. SeaL recalculates the trial. Find What to Train searches for upgrades. Stock Only changes the SeaL preference on the Mac. Clear Trial empties only the simulated team. Apply targets the original Best row only. Trial edits do not change the live team.
 - **Mining** opens SeaL. For a phone draft, choose **Manual Setup** or **Mega → Mining Teams**. Select the area shown in the bay. **Suggest Team** fills empty slots using Tracker’s historical solo references, Lv and rank. **Drop** changes the phone draft. **+ Team** starts a separate draft, reserving each copy once. Drafts clear on reload. Battle Draft is separate.
 - Mac Bridge 0.4.0 adds free bays, daily usage and manual team editing. If the saved day differs from today in Paris, check availability in the game. Unknown usage can leave used copies in suggestions. The game picker determines which copies are selectable.
-- Tap **Open Underground** if offered, then **Edit Bay** on an idle bay. **Set** and **Remove** each ask before changing one Pokémon on Mac. These actions use the game's picker and may save immediately. The phone can only edit a picker it opened. If the game hides a control or filters a Pokémon, it can be unavailable. **Close Picker** leaves the current team in place. No expedition dispatch or advance rewards. Check current game rules before using remote controls.
+- Tap **Open Underground** if offered, then **Edit Bay** on an idle bay. **Set** and **Remove** each ask before changing one Pokémon on Mac. These actions use the game's picker and may save immediately. The phone can only edit a picker it opened. If the game hides a control or filters a Pokémon, it can be unavailable. **Close Picker** leaves the current team in place. The manual picker cannot dispatch an expedition. Use the applied SeaL team to start one. Check current game rules before using remote controls.
 - **Battle Draft** is a phone scratchpad for six Pokémon. Verify availability separately.
 - **Leveling** budgets known inventory across Prep, Team and PC. **Rank Up**, **Shiny** and **Tiers** use the bundled community lists. Prep marks and drafts reset when you reload the dashboard or restart the bridge.
 - **Connected** means the bridge has reported within 90 seconds. It doesn't guarantee that the game is progressing. The status next to the open view reflects SeaL's status indicator. A missing list can indicate an unsupported save format. Reports are normally sent every five seconds. Commands expire after 30 seconds. Chrome throttling can make a request time out. Try once the game tab is active.
@@ -149,7 +162,7 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 
 The host binds only to IPv4 loopback. Port 47321 serves the bridge and accepts limited reports. Port 47322 is for Tailscale Serve. The dashboard requires the configured hostname and Serve's owner identity header. Any permitted device signed in as that owner can use it. This assumes a trusted Mac, including other local processes that can contact loopback and supply headers. Never put an untrusted proxy in front of these ports. Use Tailscale Serve only.
 
-Reports contain names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, active panel and a fixed status code. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
+Reports contain names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries, visible floor ranges and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, active panel and a fixed status code. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
 
 Development checks from the project root use `node remote/updates.test.mjs`, `node remote/server.test.mjs` and optionally `python remote/browser_test.py` with Playwright and Chromium. 0.6.0 Mining was also checked against [SeaL 6.16.14's renderer](https://github.com/SeaL773/pokecatch-tools/blob/6cad15708ca99ef71acc057654e7e030d58b20cc/src/370-view-mining.js) with synthetic inputs. The browser tests use simulated identity headers, synthetic game data and isolated Chromium at 320, 382 and 430 pixels. They exercise controls and layout. They do not measure real battle or expedition outcomes. Mac CLI, Tampermonkey permissions, actual Tailscale Serve headers, Safari, cellular and overnight operation require device verification.
 

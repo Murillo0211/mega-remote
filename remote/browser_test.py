@@ -218,7 +218,8 @@ try:
           const job=(name,what='plan')=>label+'<button class="cc-radd" data-ug="'+what+'">'+name+'</button></div>';
           const mons=['Ho-Oh · Lv.94 · Shiny · Rank IV · private-friend','Dialga · Lv.98 · Rank I','Rayquaza · Lv.99 · Rank IV'];
           const row=(n,names,wait=false)=>'<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>Bay&nbsp;'+n+' · <span class="cc-ugth"><i>private-icon</i>'+
-            (n===1?'Crystal':'Overgrown')+'</span></b><span class="cc-pill">'+(wait?'Once back':'Now')+'</span><b class="cc-ugd">1 → '+(wait?'9799':'≈42')+'</b></div>'+
+            ['Crystal','Overgrown','Hideout','Shadowy'][n-1]+'</span></b><span class="cc-pill">'+(wait?'Once back':'Now')+'</span><b class="cc-ugd">'+
+            ['1 → 362','150 → 373','150 → 349','150 → 331'][n-1]+'</b></div>'+
             '<div class="cc-ugmems">'+names.map(x=>'<span class="cc-ugmem" title="'+x+'">P</span>').join('')+'</div>'+
             '<div class="cc-ugfoot"><div class="cc-ugloot">private-loot</div><div class="cc-ugact"><button data-ug-apply="'+(n-1)+'">Apply</button></div></div></div></div>';
           body.innerHTML='<div class="cc-sec"><div class="cc-label"><span>Today</span><span class="cc-meta">2 of 4 left</span></div>'+
@@ -227,7 +228,8 @@ try:
           const plan=body.querySelector('#plan');
           window.miningResults=()=>plan.innerHTML=job('Again')+'<div class="cc-ugs">'+row(1,mons)+
             row(2,['Groudon · Lv.100 · Rank V','Arceus (Dark) · Lv.100 · Rank V','Reshiram · Lv.100 · Rank V'],true)+
-            '<div class="cc-uglater">Once every bay is back</div>'+row(3,mons)+'</div>';
+            row(3,mons,true)+row(4,mons,true)+
+            '<div class="cc-uglater">Once every bay is back</div>'+row(1,mons).replace('1 → 362','150 → ≈292').replace('data-ug-apply','disabled')+'</div>';
           body.onclick=e=>{
             const d=e.target.dataset;
             planClicks.push(d.ug||d.ugApply||'other');
@@ -245,16 +247,28 @@ try:
         expect(mine_button('Stop')).to_be_visible()
         mac.evaluate('miningResults()')
         expect(mine_button('Again')).to_be_enabled()
-        expect(phone.locator('.bayPlan')).to_have_count(2)
-        expect(phone.locator('.bayPlan').first).to_contain_text('Start Floor 1 · Est. Floor 42')
-        expect(phone.locator('.bayPlan').last).not_to_contain_text('Est. Floor')
+        ranges=phone.locator('.bayPlan .row small')
+        expect(ranges).to_have_text(['Floor 1 → 362','Floor 150 → 373','Floor 150 → 349','Floor 150 → 331'])
         expect(phone.locator('#result')).to_be_hidden()
         report=request(web,'/state')['body']
-        assert 'private-' not in report and '"estimate":9799' not in report
+        assert 'private-' not in report and '"estimate":292' not in report
         assert mine_button('Apply').count()==1
+        # A change to only the destination must invalidate the earlier Apply offer.
+        old_range=mine_button('Apply').get_attribute('data-view')
+        reach=mac.locator('#plan .cc-ugd').first
+        reach.evaluate("el=>el.textContent='1 → ≈ 342'")
+        expect(ranges.first).to_have_text('Floor 1 → ≈342')
+        assert request(web,'/view','POST',dumps({'view':old_range}))['status']==409
+        reach.evaluate("el=>el.textContent='1 → private-bad'")
+        expect(mine_button('Apply')).to_have_count(0)
+        expect(phone.locator('.bayPlan').first.locator('.row small')).to_have_count(0)
+        reach.evaluate("el=>el.textContent='1 → 362'")
+        expect(ranges.first).to_have_text('Floor 1 → 362')
         stale=mine_button('Apply').get_attribute('data-view')
         mac.locator('#plan').evaluate("p=>p.insertAdjacentHTML('beforeend','<div class=cc-ugredo>Changed</div>')")
         expect(mine_button('Apply')).to_have_count(0)
+        expect(ranges.first).to_have_text('Start Floor 1')
+        expect(phone.locator('.bayPlan strong')).to_have_count(0)
         assert request(web,'/view','POST',dumps({'view':stale}))['status']==409
         mac.evaluate('miningResults()')
         expect(mine_button('Apply')).to_be_enabled()
@@ -272,6 +286,91 @@ try:
         phone.once('dialog',confirm_bay)
         mine_button('Apply').tap()
         expect(phone.locator('.bayPlan').first).to_contain_text('Applied')
+        expect(ranges.first).to_have_text('Floor 1 → 362')
+        # The remote must only issue one Start for the matching, applied bay.
+        mac.evaluate("""()=>{
+          window.beforeMining=localStorage.getItem('gachamon-save-v1');
+          const save=JSON.parse(beforeMining);
+          save.eventTeams={'under:0':['private-free','test','private-third']};
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+          const screen=document.querySelector('#screen-underground');
+          screen.classList.remove('active');
+          const slot=(id,index,lv,rank)=>'<button class="ug-slot full" data-ug-slot="0.'+index+'"><span class="rk-n">'+rank+
+            '</span><span class="sprbox"><img data-id="'+id+'" src="assets/pokemon/'+(index?'':'shiny/')+id+
+            '.png"></span><span class="lvl">Lv. '+lv+'</span></button>';
+          screen.insertAdjacentHTML('beforeend','<div id="ug-root"><div class="ug" data-tab="geo">'+
+            '<button data-ug-tab="exp">Expeditions</button><div class="ug-bay idle" data-bay="0">'+
+            '<select data-ug-from="0"><option value="150">150</option><option value="1">1</option></select>'+
+            '<div class="ug-slots">'+slot(250,0,94,'IV')+slot(483,1,98,'I')+slot(384,2,99,'IV')+
+            '</div><span class="ug-btn"><button class="mp-go" data-ug-go="0">Start</button></span></div></div></div>');
+          screen.querySelector('[data-ug-tab]').onclick=()=>screen.querySelector('.ug').dataset.tab='exp';
+          window.departures=[];
+          screen.querySelector('[data-ug-go]').onclick=()=>{
+            departures.push('start');
+            queueMicrotask(()=>{
+              document.body.insertAdjacentHTML('beforeend','<div id="modal-root" class="open"><div class="modal">'+
+                '<div class="modal-body"><p><b>Dialga</b> is battling right now: it leaves your team and goes back to the PC after the expedition. Send it anyway?</p></div>'+
+                '<div class="modal-actions duo"><button class="btn ghost">Cancel</button><button class="btn primary">Send anyway</button></div></div></div>');
+              const dialog=document.querySelector('#modal-root');
+              dialog.onclick=e=>{
+                departures.push(e.target.textContent);
+                if(e.target.matches('.primary'))screen.querySelector('.ug-bay').className='ug-bay run';
+                dialog.remove();
+              };
+            });
+          };
+        }""")
+        bay=phone.locator('.bayPlan').first
+        bay.get_by_text('Open Underground',exact=True).tap()
+        bay.get_by_text('Expeditions',exact=True).tap()
+        expect(bay).to_contain_text('Check Starting Floor')
+        start_bay=bay.get_by_role('button',name='Start',exact=True)
+        expect(start_bay).to_have_count(0)
+        mac.locator('[data-ug-from]').select_option('1')
+        expect(start_bay).to_be_enabled()
+        old_start=start_bay.get_attribute('data-view')
+        go=mac.locator('#ug-root [data-ug-go]')
+        go.evaluate("b=>b.disabled=true")
+        expect(start_bay).to_have_count(0)
+        go.evaluate("b=>b.disabled=false")
+        expect(start_bay).to_be_enabled()
+        mac.locator('.ug-bay .rk-n').first.evaluate("el=>el.textContent='V'")
+        expect(start_bay).to_have_count(0)
+        assert request(web,'/view','POST',dumps({'view':old_start}))['status']==409
+        mac.locator('.ug-bay .rk-n').first.evaluate("el=>el.textContent='IV'")
+        expect(start_bay).to_be_enabled()
+        phone.once('dialog',lambda d:d.dismiss())
+        start_bay.tap()
+        assert mac.evaluate('departures')==[]
+        def confirm_start(d):
+            assert 'Bay 1' in d.message and 'Floor 1' in d.message and 'expedition' in d.message
+            d.accept()
+        phone.once('dialog',confirm_start)
+        start_bay.tap()
+        expect(bay.get_by_text('Send Anyway',exact=True)).to_be_enabled()
+        assert mac.evaluate('departures')==['start']
+        mac.locator('#modal-root .modal-body b').evaluate("el=>el.textContent='Other'")
+        expect(bay).to_contain_text('Check Mac Prompt')
+        expect(bay.get_by_text('Send Anyway',exact=True)).to_have_count(0)
+        mac.locator('#modal-root .modal-body b').evaluate("el=>el.textContent='Dialga'")
+        bay.get_by_text('Cancel',exact=True).tap()
+        expect(start_bay).to_be_enabled()
+        phone.once('dialog',confirm_start)
+        start_bay.tap()
+        send=bay.get_by_text('Send Anyway',exact=True)
+        expect(send).to_be_enabled()
+        phone.once('dialog',confirm_start)
+        send.tap()
+        expect(bay).to_contain_text('Check Bay on Mac')
+        expect(start_bay).to_have_count(0)
+        assert mac.evaluate('departures')==['start','Cancel','start','Send anyway']
+        assert 'private-free' not in request(web,'/state')['body']
+        mac.evaluate("""()=>{
+            document.querySelector('#ug-root').remove();
+            localStorage.setItem('gachamon-save-v1',beforeMining);
+        }""")
+        print('PASS: Mining floors, single-bay Start, wrong floor and rank, cancel and party prompt')
+        expect(bay).to_contain_text('Check Applied Team')
         mine_button('Again').tap()
         expect(mine_button('Stop')).to_be_enabled()
         assert mac.evaluate('planClicks')==['plan','stop','plan','0','plan']

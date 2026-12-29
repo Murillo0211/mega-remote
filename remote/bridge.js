@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.6.0
+// @version      0.6.1
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -338,6 +338,74 @@ function copyKey(m){
 // A picker belongs to us only if we opened it from a specific idle bay.
 let picker=null,ugStamp='',ugToken='',ugTargets=new Map();
 const parisDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+// A game prompt can follow a single, user-confirmed Start. Only the warning
+// about leaving the active party is supported, and only for that same start.
+let departure=null;
+function partyPrompt(modal,team){
+  const p=modal.querySelector(':scope > .modal-body > p:only-child');
+  const names=findAll(p,'b').map(label);
+  if(!names.length||names.length>3||names.some(n=>!team.some(m=>m.startsWith(n+' · Lv.'))))return null;
+  const warning=names.length===1?
+    ' is battling right now: it leaves your team and goes back to the PC after the expedition. Send it anyway?':
+    ' are battling right now: they leave your team and go back to the PC after the expedition. Send them anyway?';
+  const buttons=findAll(modal,':scope > .modal-actions.duo > button');
+  const text=p.textContent.trim();
+  if(!['en','en-GB'].some(lang=>text===new Intl.ListFormat(lang).format(names)+warning)||buttons.length!==2||
+     buttons.some(b=>!visible(b)||b.disabled||b.getAttribute('aria-disabled')==='true')||
+     !buttons[0].matches('.btn.ghost')||label(buttons[0])!=='Cancel'||
+     !buttons[1].matches('.btn.primary')||label(buttons[1])!=='Send anyway')return null;
+  return {step:'send',b:buttons[1],cancel:buttons[0],note:names.join(', ').slice(0,110)+' will return to the PC.'};
+}
+function miningStep(panel,raw,row,remaining){
+  const wait=note=>({note});
+  const i=row.bay-1,under=raw.under;
+  const ids=raw.eventTeams?.['under:'+i];
+  if(!/^[1-9]\d* of \d+ left$/.test(remaining)||under?.day!==parisDate.format(new Date())||
+     !under.used||array(under.slots).some(s=>s?.bay===i))return wait('Check Bay Availability');
+  if(!fightTeam('under:'+i,{save:raw})||ids.length!==3||ids.some(id=>under.used[id]))
+    return wait('Check Applied Team');
+  if(!['off','paused'].includes(panel.querySelector('.cc-statebar')?.dataset.state))return wait('Pause SeaL First');
+  const dialogs=findAll(document,'dialog[open],.modal,.cl-modal,.cl-wiped,#evt-pick.open,[role="dialog"],[aria-modal="true"],input[type="password"]').filter(visible);
+  const modal=document.querySelector('#modal-root.open > .modal');
+  const key=JSON.stringify([under.day,remaining,ids,row]);
+  const pending=departure?.key===key&&Date.now()<departure.until;
+  if(document.body.classList.contains('titled')||dialogs.length&&
+     (!pending||dialogs.length!==1||dialogs[0]!==modal))return wait('Check Mac Prompt');
+  const screen=document.querySelector('#screen-underground.active');
+  if(!screen){
+    if(pending)return wait('Start Requested');
+    const b=oneButton(document,'#tabs [data-screen="underground"]');
+    return b?{step:'open',b}:wait('Open Underground on Mac');
+  }
+  const root=screen.querySelector('#ug-root .ug');
+  if(root?.matches('[data-tab="geo"],[data-tab="shop"]')&&!pending){
+    const b=eventButton(root,'button[data-ug-tab="exp"]',['ugTab']);
+    return b?{step:'exp',b}:wait('Open Expeditions on Mac');
+  }
+  const matches=findAll(root,'.ug-bay[data-bay="'+i+'"]');
+  const bay=matches[0];
+  if(!root?.matches('[data-tab="exp"]')||matches.length!==1||!bay.matches('.idle')||!visible(bay))return wait('Check Bay on Mac');
+  const picks=findAll(bay,'select[data-ug-from]');
+  const floorMatches=picks.length===0?row.start===1:
+    picks.length===1&&picks[0].dataset.ugFrom===String(i)&&picks[0].value===String(row.start);
+  if(row.pick||!floorMatches)return wait('Check Starting Floor');
+  // SeaL verifies the selected copies with Applied. Also match the game's
+  // visible party, including form, shiny, level and rank, before each press.
+  const slots='.ug-slots button.ug-slot.full[data-ug-slot]';
+  const team=row.team.map(m=>m.replace(' · Lv.',' Lv.'));
+  if(!eventPortraits(bay,slots,team)||!findAll(bay,slots).every((slot,k)=>{
+    const lv=/\bLv\.(\d+)/.exec(team[k])?.[1],rank=/ · Rank ([IV]+)\b/.exec(team[k])?.[1]||'';
+    return slot.dataset.ugSlot===i+'.'+k&&label(slot.querySelector('.lvl')).replace(/\s/g,'')==='Lv.'+lv&&
+      label(slot.querySelector('.rk-n'))===rank;
+  }))return wait('Check Applied Team');
+  if(pending){
+    if(!modal)return wait('Start Requested');
+    if(departure.modal!==modal)return wait('Check Mac Prompt');
+    return partyPrompt(modal,row.team)||wait('Check Mac Prompt');
+  }
+  const b=eventButton(bay,'.ug-btn button.mp-go[data-ug-go="'+i+'"]',['ugGo']);
+  return b&&label(b)==='Start'?{step:'start',b,key}:wait('Start Unavailable');
+}
 // Read only SeaL's Teams section. Ignore loot, later rounds, trainer names
 // and any unrelated Underground controls. Rebind each command on delivery.
 let planStamp='',planToken='';
@@ -359,7 +427,7 @@ function readMiningPlan(panel,raw,targets){
     /^Could not/.test(notice)?'Calculation Failed':redo?'Plan Changed · Tap Again':'';
   const locked=!!document.querySelector('#evt-pick.open')||btn.matches(':disabled,[aria-disabled=true]')||
     !!old&&command!=='stop'||!!btn.closest('[hidden],[inert]');
-  const rows=[],apply=new Map(),seen=new Set();
+  const rows=[],apply=new Map(),steps=new Map(),seen=new Set();
   const plan={command,state,remaining:/^\d+ of \d+ left$/.test(remaining)?remaining:'',rows};
   for(const row of findAll(section,':scope > .cc-ugs > .cc-uga')){
     if(row.parentElement.querySelector('.cc-uglater')?.compareDocumentPosition(row)&Node.DOCUMENT_POSITION_FOLLOWING)break;
@@ -374,16 +442,24 @@ function readMiningPlan(panel,raw,targets){
       return (picLabel(m)+(stats?' · stat total '+stats:'')).slice(0,72);
     });
     if(team.length!==3||team.some(m=>!m||!m.includes(' · Lv.')))continue;
-    // Only pass a destination explicitly marked as an estimate. The other
-    // form can expose future outcomes and is never sent to the dashboard.
-    const reach=/^(\d{1,5})\s*→\s*(?:≈(\d{1,5})|\d{1,5})$/.exec(label(head.querySelector('.cc-ugd')));
-    const start=Number(reach?.[1])||0,estimate=Number(reach?.[2])||0;
+    // Mirror the current team's visible range. Keep SeaL's ≈ marker distinct
+    // from an ordered plan and discard projections once a replan is needed.
+    const range=head.querySelector(':scope > .cc-ugd');
+    const reach=range&&visible(range)&&/^(\d{1,5})\s*→\s*(≈)?\s*(\d{1,5})$/.exec(label(range));
+    const start=Number(reach?.[1])||0;
+    const projected=start&&!old&&!redo?Number(reach[3]):0;
+    const estimate=reach?.[2]?projected:0,end=estimate?0:projected;
     const buttons=findAll(row,'.cc-ugact button[data-ug-apply]');
     const b=buttons[0],applied=!!row.querySelector('.cc-ugact .cc-done');
     const waiting=!!row.querySelector('.cc-ugout')||label(head.querySelector('.cc-pill'))==='Once back';
     const pick=applied&&label(row.querySelector('.cc-ugn'))==='Start floor '+start+' is picked once you open the Underground screen';
-    const entry={bay,title,team,start,estimate,applied,waiting,pick};
+    const entry={bay,title,team,start,estimate,end,applied,waiting,pick};
     rows.push(entry);
+    if(!locked&&!redo&&!waiting&&applied&&start&&command==='again'&&buttons.length===0){
+      const next=miningStep(panel,raw,entry,plan.remaining);
+      if(next.note)entry.note=next.note;
+      if(next.step){entry.step=next.step;steps.set(bay,next)}
+    }
     if(!locked&&!redo&&!waiting&&!applied&&start&&command==='again'&&buttons.length===1&&
        b.dataset.ugApply===String(bay-1)&&label(b)==='Apply'&&visible(b)&&!b.matches(':disabled,[aria-disabled=true]')&&
        findAll(panel,'button[data-ug-apply="'+(bay-1)+'"]').length===1)
@@ -392,13 +468,18 @@ function readMiningPlan(panel,raw,targets){
   const stamp=JSON.stringify([day,command,locked,redo,plan.remaining,rows,[...apply.keys()],raw.under?.used,
     rows.map(r=>raw.eventTeams?.['under:'+(r.bay-1)])]);
   if(stamp!==planStamp){planStamp=stamp;planToken=crypto.randomUUID()}
-  const offer=(key,b)=>{
+  const offer=(key,b,binding)=>{
     const action='dig:'+planToken+':'+key;
-    targets.set(action,{b,id:key});
+    targets.set(action,{b,id:key,binding});
     return action;
   };
   if(!locked)plan.action=offer(command,btn);
   for(const r of rows)if(apply.has(r.bay))r.action=offer('apply:'+r.bay,apply.get(r.bay));
+  for(const r of rows)if(steps.has(r.bay)){
+    const next=steps.get(r.bay);
+    r.action=offer(next.step+':'+r.bay,next.b,next.key);
+    if(next.cancel)r.cancel=offer('cancel:'+r.bay,next.cancel);
+  }
   return plan;
 }
 function mining(raw,mons,msg){
@@ -460,6 +541,19 @@ function editMining(action){
   if(action.startsWith('dig:')){
     planStamp='';
     if(!b.isConnected||b.matches(':disabled,[aria-disabled=true]'))return false;
+    if(id.startsWith('start:')){
+      const request=departure={key:target.binding,until:Date.now()+15000};
+      b.click();
+      // The native dialog opens in a microtask. Never accept it here.
+      setTimeout(()=>{
+        if(departure!==request)return;
+        const modal=document.querySelector('#modal-root.open > .modal');
+        if(modal){request.modal=modal;request.until=Date.now()+90000}
+        send();
+      },0);
+      return true;
+    }
+    if(/^(send|cancel):/.test(id))departure=null;
     b.click();
     return true;
   }
@@ -511,7 +605,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:7,guard:reloadGuard(),build:"0.6.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:8,guard:reloadGuard(),build:"0.6.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>

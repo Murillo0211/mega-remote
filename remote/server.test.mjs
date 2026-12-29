@@ -92,7 +92,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,7);
+  assert.equal(state.bridge.required,8);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -258,6 +258,48 @@ test('Use Current Team allows four live event types and checks bridge capabiliti
     assert.equal((await call('/view',post,{view}))[0],eligible?202:409);
     advance(16000);
   }
+});
+test('Mining preserves SeaL ranges, including estimates from the previous bridge',async t=>{
+  const {call}=await setup(t);
+  const report={total:0,shiny:0,skipped:0,rare:null,big:null,team:[],away:[],candy:[],roster:[]};
+  const send=(level,fields)=>{
+    const row={bay:1,title:'Bay 1',team:['A','B','C'],start:150,...fields};
+    const plan={command:'again',remaining:'4 of 10 left',state:'',rows:[row]};
+    return call('/bridge',local,{client:'mac',v:2,level,view:'mine',report,mining:{buttons:[],plan}});
+  };
+  for(const [level,fields,end,estimate] of [
+    [8,{end:373},373,0],[8,{estimate:292},0,292],[7,{estimate:292},0,292],[7,{},0,0],[7,{end:373},0,0]
+  ]){
+    assert.equal((await send(level,fields))[0],200);
+    const [row]=(await call('/state'))[1].last.mining.plan.rows;
+    assert.deepEqual([row.start,row.end,row.estimate],[150,end,estimate]);
+  }
+  for(const end of [-1,1.5,100000,'373'])assert.equal((await send(8,{end}))[0],400);
+});
+test('Only a current applied team offers a matching Start or game prompt for one bay',async t=>{
+  const {call,advance}=await setup(t);
+  const prefix='dig:12345678-aaaa-4444-bbbb-123456789abc:';
+  const report={total:0,shiny:0,skipped:0,rare:null,big:null,team:[],away:[],candy:[],roster:[]};
+  const row={bay:2,title:'Bay 2',team:['A','B','C'],start:150,end:373,applied:true,step:'start',action:prefix+'start:2'};
+  const send=async key=>(await call('/view',post,{view:prefix+key}))[0];
+  async function offer(change={},level=8){
+    const plan={command:'again',remaining:'1 of 4 left',state:'',rows:[{...row,...change}]};
+    assert.equal((await call('/bridge',local,{client:'mac',v:2,view:'mine',report,level,mining:{buttons:[],plan}}))[0],200);
+  }
+  await offer({},7);
+  assert.equal(await send('start:2'),409);
+  for(const change of [{bay:3},{applied:false},{waiting:true},{start:0},{team:['A']},{step:'open'}]){
+    await offer(change);
+    assert.equal(await send('start:2'),409);
+  }
+  await offer();
+  for(const key of ['start:1','send:2','cancel:2'])assert.equal(await send(key),409);
+  assert.equal(await send('start:2'),202);
+  assert.equal(await send('start:2'),409);
+  advance(16000);
+  await offer({step:'send',action:prefix+'send:2',cancel:prefix+'cancel:2'});
+  assert.equal(await send('start:2'),409);
+  assert.equal(await send('cancel:2'),202);
 });
 test('SeaL Mining rejects unrelated commands, stale controls and mismatched bays',async t=>{
   const {call,advance}=await setup(t);

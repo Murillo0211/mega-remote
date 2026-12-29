@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.6.0';
+export const version='0.6.1';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -75,13 +75,22 @@ function mon(x){
   if(!x.l||typeof x.s!=='boolean')throw Error();
   return {n:text(x.n),l:num(x.l,100),r:num(x.r,5),s:x.s,at:allowed(x.at,['Team','Day Care','Underground','PC','Trade'])};
 }
-function readPlan(p){
+function readPlan(p,level){
   if(!p||!['plan','again','stop'].includes(p.command)||!Array.isArray(p.rows)||p.rows.length>10)return null;
   const action=(v,key)=>permitted(v)&&v.startsWith('dig:')&&v.split(':').slice(2).join(':')===key?v:null;
+  function controls(r){
+    if(p.command!=='again'||r.bay<1||r.start<1||r.team.length!==3||r.waiting)return {action:null};
+    if(!r.applied)return {action:action(r.action,'apply:'+r.bay)};
+    if(level<8)return {action:null};
+    const step=['open','exp','start','send'].includes(r.step)?r.step:'';
+    return {step,note:text(r.note||'',140),action:step?action(r.action,step+':'+r.bay):null,
+      cancel:step==='send'?action(r.cancel,'cancel:'+r.bay):null};
+  }
   return {command:p.command,action:action(p.action,p.command),remaining:text(p.remaining),state:text(p.state),
     rows:p.rows.map(r=>({bay:num(r.bay,10),title:text(r.title),team:labels(r.team,3),start:num(r.start,99999),
-      estimate:num(r.estimate??0,99999),applied:r.applied===true,waiting:r.waiting===true,pick:r.pick===true,
-      action:p.command==='again'&&r.bay>0&&r.start>0&&r.team.length===3&&!r.applied&&!r.waiting?action(r.action,'apply:'+r.bay):null}))};
+      estimate:num(r.estimate??0,99999),end:level>=8&&!r.estimate?num(r.end??0,99999):0,
+      applied:r.applied===true,waiting:r.waiting===true,pick:r.pick===true,
+      ...controls(r)}))};
 }
 function miningInfo(x,roster){
   if(!x.mining||!roster)return null;
@@ -90,7 +99,7 @@ function miningInfo(x,roster){
   const {used,buttons,editor}=x.mining;
   const info={used:Array.isArray(used)?ids(used):null,buttons:[],editor:null};
   if(x.view!=='mine')return info;
-  if(x.level>=7&&x.mining.plan)info.plan=readPlan(x.mining.plan);
+  if(x.level>=7&&x.mining.plan)info.plan=readPlan(x.mining.plan,x.level);
   info.buttons=buttons.filter(b=>permitted(b.action)&&b.action.startsWith('bay:')&&/^(open|close|[1-9]|10)$/.test(b.id))
     .slice(0,12).map(({action,id})=>({action,id:text(id)}));
   if(editor&&/^[a-f0-9-]{36}$/.test(editor.token)&&editor.team.length<=3&&ids(editor.team).length===editor.team.length)
@@ -98,7 +107,7 @@ function miningInfo(x,roster){
   return info;
 }
 function offeredMining(info,view){
-  if(view.startsWith('dig:'))return info?.plan?.action===view||info?.plan?.rows.some(r=>r.action===view);
+  if(view.startsWith('dig:'))return info?.plan?.action===view||info?.plan?.rows.some(r=>r.action===view||r.cancel===view);
   if(view.startsWith('bay:'))return info?.buttons.some(b=>b.action===view);
   const e=info?.editor;
   return !!e&&view.startsWith('pick:'+e.token+':')&&e.options.includes(Number(view.split(':')[2]));
@@ -199,10 +208,14 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=7;
+const bridgeLevel=8;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
+};
+const miningConfirmations={
+  apply:'Team Requested',stop:'Stop Requested',plan:'Plan Requested',again:'Plan Requested',
+  start:'Start Requested',send:'Start Requested',cancel:'Cancelled'
 };
 
 export function services({host,login,now=Date.now,automation={}}){
@@ -276,7 +289,7 @@ export function services({host,login,now=Date.now,automation={}}){
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
-      const message=pending.view.startsWith('dig:')?(pending.view.includes(':apply:')?'Team Requested':pending.view.endsWith(':stop')?'Stop Requested':'Plan Requested'):
+      const message=pending.view.startsWith('dig:')?miningConfirmations[pending.view.split(':')[2]]:
         pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
       result=x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;

@@ -374,16 +374,30 @@ function showSeaLPlan(main,plan,remote){
       return [m.name+(m.shiny?' ✦':''),m.detail+(total?' · '+total+' Stats':'')];
     });
     const summary=members.map(([name,detail])=>name+' · '+detail).join('\n');
-    const action=row.action?remote('Apply',row.action,
+    const launch={open:'Open Underground',exp:'Expeditions',start:'Start',send:'Send Anyway'}[row.step];
+    const order=row.end&&row!==plan.rows[0]?'\nStarting out of order can change SeaL’s projected floors.':'';
+    const warning=row.step==='start'?'Start '+row.title+' from Floor '+row.start+'?\n\n'+summary+
+      '\n\nThis uses one expedition. Pokémon on your team may return to the PC.'+order:
+      row.step==='send'?'Send '+row.title+' from Floor '+row.start+' anyway?\n\n'+row.note+' This uses one expedition.':null;
+    const action=row.action&&launch?remote(launch,row.action,warning):row.action?remote('Apply',row.action,
       'Apply '+row.title+' from Floor '+row.start+'?\n\n'+summary+
       '\n\nSeaL saves the team and may move Pokémon out of other bays. Check the starting floor in Underground. You still choose when to send them.'):
       node('span',row.applied?'Applied':row.waiting?'Waiting':'Check Mac');
-    const floors=row.start?'Start Floor '+row.start+(row.estimate?' · Est. Floor '+row.estimate:''):'';
-    card.append(line(row.title,floors,action));
-    if(row.pick)card.append(node('small','Open Underground to set the starting floor.'));
+    const destination=row.estimate||row.end;
+    const floors=row.start?(destination?'Floor '+row.start+' → ':'Start Floor '+row.start):'';
+    const header=line(row.title,floors,action);
+    if(row.start&&destination){
+      const end=node('strong',(row.estimate?'≈':'')+destination);
+      end.title=row.estimate?'Estimated Floor':'Projected Floor in SeaL Order';
+      header.querySelector('small').append(end);
+    }
+    card.append(header);
+    if(row.cancel)card.append(line('Battling Now',row.note,remote('Cancel',row.cancel)));
+    else if(row.note)card.append(node('small',row.note));
+    else if(row.pick&&!row.action)card.append(node('small','Open Underground to set the starting floor.'));
     const list=node('div','');list.className='miners';
     for(const [name,detail] of members){
-      const cell=node('div',name);cell.append(node('small',detail));list.append(cell);
+      const cell=node('div',name.replace(/ ✦$/,'\u00a0✦'));cell.append(node('small',detail));list.append(cell);
     }
     card.append(list);
     main.append(card);
@@ -403,7 +417,11 @@ function drawMining(main,roster,last){
   };
   const live=last.view==='mine';
   const showPlan=live&&info?.plan;
-  if(showPlan)showSeaLPlan(main,info.plan,remote);
+  if(showPlan){
+    showSeaLPlan(main,info.plan,remote);
+    if(last.level===7&&info.plan.rows.length)
+      main.append(node('p','Floor ranges and Start need Mac Bridge 0.6.1.'));
+  }
   if(live){
     if(!showPlan)main.append(node('p',last.level<7?'SeaL Teams requires Mac Bridge 0.6.0.':'Waiting for SeaL’s Teams controls on Mac.'));
     const count=info?.used==null?'Daily Use Unknown':used.size+' Used Today';

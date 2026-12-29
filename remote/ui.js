@@ -106,6 +106,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===7?'Mining floor ranges and Start need Bridge 0.6.1. Waiting for Tampermonkey.':
       info?.level===6?'SeaL Mining and new event teams need Bridge 0.6.0. Waiting for Tampermonkey.':
       info?.level===5?'Use Current Team needs Bridge 0.5.5. Waiting for Tampermonkey.':
       info?.level===4?'Starting event fights needs Bridge 0.5.4. Waiting for Tampermonkey.':

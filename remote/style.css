@@ -156,8 +156,12 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
 .bayTitle small{font-weight:450;font-size:12px}
 .bayPlan{margin:4px 0 8px;border-radius:10px;background:#0f1724;border:1px solid #2c3d55;padding:4px 9px 9px}
 .bayPlan .row{border:0;padding:4px 0;font-weight:600;font-size:14px}
-.bayPlan .row small{font-size:12px;font-weight:400}
+.bayPlan .row small{font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+.bayPlan .row small strong{font-size:15px;color:#9fddff}
 .bayPlan button{min-height:36px;color:#aee2ff;background:#18435b;padding:5px 11px}
+.bayPlan button[data-view*=":start:"]{background:#84e3bf;color:#05251e;border-color:#93e5c7}
+.bayPlan button[data-view*=":send:"]{color:#ffdb93;border-color:#806735}
+.bayPlan .row button{max-width:44%}
 .miners{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #28364b;padding-top:7px;gap:6px}
 .miners div{font-size:13px;overflow-wrap:anywhere;line-height:1.25}
 .miners small{display:block;font-size:11px;margin:2px 0 0}
