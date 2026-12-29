@@ -141,7 +141,7 @@ function eventHeading(card,head,item,menu,control){
   const preview=item.preview?' · Preview':'';
   if(item.title!==caption)card.append(node('h2',caption+preview));
   card.append(head);
-  if(item.note)head.firstChild.append(node('small',item.note));
+  if(item.note&&!(item.event==='candy'&&item.scores.length))head.firstChild.append(node('small',item.note));
   if(item.event==='mraid'){
     const bar=node('div','');bar.className='options megaSteps';
     for(const step of menu.filter(m=>m.parent===item.action&&m.action.startsWith('step:'))){
@@ -250,6 +250,10 @@ function renderPanel(last){
             group.append(apply);
           }
           const step=last.menu.find(m=>m.parent===item.action&&m.row===index&&/^(map|fight):/.test(m.action));
+          if(!step&&!offer&&item.event==='candy'){
+            const current=last.menu.find(m=>m.parent===item.action&&m.row===index&&m.action.startsWith('current:'));
+            if(current)group.append(control(current,'Use Current Team'));
+          }
           if(step){
             const start=step.action.startsWith('fight:');
             const b=control(step,start?'Start Fight':step.title);
@@ -264,6 +268,7 @@ function renderPanel(last){
           pair.append(group);
         }
         card.append(pair);
+        if(item.event==='candy'&&item.note)card.append(node('small',item.note));
       }
       drawSim(card,last.menu,item.action,control);
     }

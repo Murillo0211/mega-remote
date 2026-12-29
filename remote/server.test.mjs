@@ -92,7 +92,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,5);
+  assert.equal(state.bridge.required,6);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -246,6 +246,27 @@ test('Mining editor requires a recent matching bay offer and copy',async t=>{
   advance(16000);
   assert.equal(await send('pick:'+token+':1'),409);
 });
+test('Use Current Team requires a fresh Candy Factory offer from a capable bridge',async t=>{
+  const {call,advance}=await setup(t);
+  const view='current:12345678-1234-1234-1234-123456789abc';
+  const item={action:view,parent:'calc:candy:2026-12-28',row:0,disabled:false};
+  const base={client:'mac',v:2,level:6,view:'battle',report:null,menu:[item]};
+  const send=async()=> (await call('/view',post,{view}))[0];
+  for(const override of [{view:'mine'},{menu:[]},{level:5},{menu:[{...item,disabled:true}]},
+    {menu:[{...item,parent:'calc:bloc:2026-12-28'}]},{menu:[{...item,parent:'calc:candy:fake'}]}]){
+    await call('/bridge',local,{...base,...override});
+    assert.equal(await send(),409);
+  }
+  await call('/bridge',local,base);
+  advance(16000);
+  assert.equal(await send(),409);
+  await call('/bridge',local,base);
+  assert.equal(await send(),202);
+  assert.equal(await send(),409);
+  advance(15000);
+  assert.equal((await call('/bridge',local,base))[1],null);
+  assert.equal((await call('/state'))[1].result,'Timed Out');
+});
 test('Fight requests require a fresh enabled offer in Battles and expire after 15 seconds',async t=>{
   const {call,advance}=await setup(t);
   const view='fight:12345678-1234-1234-1234-123456789abc';
@@ -273,13 +294,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const prefs={install:true,reload:true,enter:true};
 test('automatic checks opt in, use authenticated HTTPS only and install the checked release',async()=>{
+  const next=version.replace(/\d+$/,n=>String(Number(n)+1));
   let time=1000,ready=true;
   const calls=[];
   const request=async(url,opts)=>{
     assert.equal(opts.redirect,'error');
     assert.deepEqual(opts.headers,{Origin:'https://'+host,'X-Mega-Update':'1'});
     calls.push(url);
-    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:'0.5.5',available:'0.5.5'})};
+    return {ok:true,json:async()=>({installed:url.endsWith('check')?version:next,available:next})};
   };
   const a=automatic({host,now:()=>time,request,path:null});
   a.activate();
@@ -287,7 +309,7 @@ test('automatic checks opt in, use authenticated HTTPS only and install the chec
   a.configure(prefs);
   await a.tick(()=>false);assert.equal(calls.length,0);
   await a.tick(()=>ready);
-  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/0.5.5']);
+  assert.deepEqual(calls,['https://'+host+'/updates/check','https://'+host+'/updates/install/'+next]);
   time+=599999;await a.tick(()=>ready);assert.equal(calls.length,2);
   time++;
   const checking=a.tick(()=>ready);ready=false;await checking;

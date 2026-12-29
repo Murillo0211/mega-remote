@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.5.4
+// @version      0.5.5
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -123,7 +123,7 @@ const permitted=v=>typeof v==='string'&&(['queue','refresh','dex','mine','battle
   (v.startsWith('step:')&&/:[1-7]$/.test(v)&&eventKind(v.slice(5,-2))==='mraid')||
   /^queue:[a-f0-9-]{36}:(play|pause|(up|down):\d{1,3})$/.test(v)||
   /^bay:[a-f0-9-]{36}:(open|close|[1-9]|10)$/.test(v)||/^pick:[a-f0-9-]{36}:[1-9][0-9]{0,8}$/.test(v)||
-  /^(apply|map|fight|hunt):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
+  /^(apply|current|map|fight|hunt):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
   (v.startsWith('calc:')&&calculable(v.slice(5))));
 function queuePermitted(q,view){
   if(!q)return false;
@@ -286,6 +286,7 @@ function panelData(panel,view){
       eventNavigation(menu);
   }
   fightOffer(menu);
+  if(view==='battle')offerCurrentCandy(menu,next);
   addSimulation(view==="battle"?panel:null,menu);
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
@@ -430,20 +431,23 @@ function fightTeam(key){
   }catch{}
   return null;
 }
+function eventBinding(card,row){
+  const {action:parent,title,subtitle}=card,score=card.scores[row];
+  const [,event,id,date,step]=parent.split(':');
+  const key={raid:'raid:'+id,bloc:'bloc',candy:'candy',mraid:'zone:'+id,wb:'wb',wbz:'zone:493'}[event];
+  if(!key||parent.endsWith(':ahead'))return null;
+  const ids=fightTeam(key);
+  if(!ids)return null;
+  return {parent,row,key,ids,event,id,date,tier:step==='c2'?'6':step,own:score.own,
+    title,subtitle,team:score.team,until:Date.now()+180000,stage:null};
+}
 function rememberFight(parent,row,menu){
   const match=/^calc:(?:elite:(\d+):([1-5])|zone:(\d+)|league:([a-z]+):([1-5]))$/.exec(parent);
   const card=menu.find(m=>m.action===parent),score=card?.scores[row];
   if(!score?.team.length)return;
-  const event=eventKind(parent.slice(5));
-  if(event){
-    const [,,id,date,step]=parent.split(':');
-    const key={raid:'raid:'+id,bloc:'bloc',candy:'candy',mraid:'zone:'+id,wb:'wb',wbz:'zone:493'}[event];
-    if(!key||parent.endsWith(':ahead'))return;
-    const ids=fightTeam(key);
-    if(!ids)return;
-    const f={parent,row,key,ids,event,id,date,tier:step==='c2'?'6':step,own:score.own,
-      title:card.title,subtitle:card.subtitle,team:score.team,until:Date.now()+180000,stage:null};
-    if(eventTeamMatches(f))applied=f;
+  if(eventKind(parent.slice(5))){
+    const f=eventBinding(card,row);
+    if(f&&!eventTeamProblem(f))applied=f;
     return;
   }
   if(!match)return;
@@ -462,17 +466,21 @@ const oneButton=(root,selector)=> {
 };
 // The Applied mark belongs to SeaL. Check the saved copies independently on
 // the Mac, including their order and form, before offering a game control.
-function eventTeamMatches(f){
+function eventTeamProblem(f){
+  const changed='Team Changed · Recalc';
   try{
     const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
     const ids=save.eventTeams[f.key];
-    if(JSON.stringify(ids)!==f.ids||!save.adv||save.adv.zone||save.adv.event||save.adv.raid||
-       save.adv.league||save.adv.tower||save.adv.battle||save.candy?.run||save.candyRun?.run)return false;
+    if(JSON.stringify(ids)!==f.ids)return changed;
+    if(!save.adv)return 'Check Game on Mac';
+    if(save.candy?.run||save.candyRun?.run)return 'Candy Factory Run in Progress';
+    if(save.adv.zone||save.adv.event||save.adv.raid||save.adv.league||save.adv.tower||save.adv.battle)
+      return 'Battle in Progress';
     const day={raid:f.date,bloc:f.id,candy:f.id}[f.event];
-    if(day&&day!==parisDate.format(new Date()))return false;
-    if(f.event==='wb'&&save.wb?.pick!==f.id+':'+f.date)return false;
+    if(day&&day!==parisDate.format(new Date()))return 'Event Day Changed · Recalc';
+    if(f.event==='wb'&&save.wb?.pick!==f.id+':'+f.date)return changed;
     const own=f.event==='raid'?f.own:f.team.length;
-    if(!own||ids.length<own||ids.length>f.team.length)return false;
+    if(!own||ids.length<own||ids.length>f.team.length)return changed;
     const roster=new Map(collection(save).mons.map(m=>[m.key,m]));
     return ids.every((id,i)=>{
       const m=roster.get(id);
@@ -480,8 +488,50 @@ function eventTeamMatches(f){
       if(!m?.home)return false;
       const label=[m.n+' Lv.'+m.l,m.s&&'Shiny',m.r&&'Rank '+ranks[m.r]].filter(Boolean).join(' · ');
       return label===f.team[i];
-    });
-  }catch{return false}
+    })?'':changed;
+  }catch{return 'Check Saved Team on Mac'}
+}
+// After a recalculation SeaL can show just Now with a small Best marker.
+// An unmarked Now row alone is not evidence of an equipped recommendation.
+function candyRow(card){
+  const root=card.btn.closest('.cc-bt');
+  if(card.disabled||card.note||/\bDone today\b/i.test(card.subtitle)||
+    root.querySelector('.cc-btlo,.cc-btcut,.cc-btout,[data-bt-apply],[data-bt-stop]'))return -1;
+  const rows=scoreRows(root,'candy');
+  const eligible=rows.filter((k,i)=>{
+    const score=card.scores[i],team=k.nextElementSibling,end=team?.nextElementSibling;
+    if(!team?.matches('.cc-ugsp')||!end?.matches('.cc-bte')||!score?.team.length||
+       findAll(team,'.cc-pic').length!==score.team.length||score.team.some(x=>!x))return false;
+    const mark=end.firstElementChild;
+    if(!mark||end.children.length!==1||!visible(mark))return false;
+    const now=rows.length===1&&score.title==='Now';
+    return now&&mark.matches('.cc-btc')&&label(mark)==='Best'||
+      (now||score.title==='Best')&&mark.matches('.cc-done')&&label(mark)==='Applied';
+  });
+  return eligible.length===1?rows.indexOf(eligible[0]):-1;
+}
+// Only the opaque token leaves Chrome. A fresh panel read binds it to the
+// exact saved copies, even when a replacement has identical visible stats.
+const currentTeams=new WeakMap();
+function offerCurrentCandy(menu,next){
+  const cards=menu.filter(m=>m.action.startsWith('calc:candy:'));
+  if(cards.length!==1||applied?.parent===cards[0].action)return;
+  const card=cards[0],row=candyRow(card);
+  if(row<0){
+    if(!card.note&&!card.disabled&&!/\bDone today\b/i.test(card.subtitle)&&
+       card.scores.length===1&&card.scores[0].title==='Now')
+      card.note='Current Team Unverified · Recalc';
+    return;
+  }
+  const f=eventBinding(card,row);
+  const problem=f?eventTeamProblem(f):'Check Saved Team on Mac';
+  if(problem){card.note=problem;return}
+  const stamp=JSON.stringify(['current',f.parent,row,f.title,f.subtitle,f.team,f.ids]);
+  const action=offers.get(stamp)||'current:'+crypto.randomUUID();
+  next.set(stamp,action);
+  const item={action,title:'Use Current Team',parent:f.parent,row,disabled:false};
+  currentTeams.set(item,f);
+  menu.push(item);
 }
 // Each step permits one visible control. A second dialog, a different event,
 // or a second button with the same role makes the current step unavailable.
@@ -589,8 +639,9 @@ function fightOffer(menu){
   if(!f)return;
   const card=menu.find(m=>m.action===f.parent);
   const end=findAll(card?.btn.closest('.cc-bt'),'.cc-btg > .cc-bte')[f.row];
-  if(Date.now()>f.until||(f.event?!eventTeamMatches(f):fightTeam(f.key)!==f.ids)||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
-     JSON.stringify(card.scores[f.row]?.team)!==JSON.stringify(f.team)||!end?.querySelector('.cc-done')||
+  if(Date.now()>f.until||(f.event?eventTeamProblem(f):fightTeam(f.key)!==f.ids)||!card||card.disabled||card.title!==f.title||card.subtitle!==f.subtitle||
+     JSON.stringify(card.scores[f.row]?.team)!==JSON.stringify(f.team)||
+     (f.current?candyRow(card)!==f.row:!end?.querySelector('.cc-done'))||
      card.btn.closest('.cc-bt').querySelector('.cc-btc.cc-btlo,.cc-btcut,.cc-btout')){
     applied=null;return;
   }
@@ -768,7 +819,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:5,guard:reloadGuard(),build:"0.5.4",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:6,guard:reloadGuard(),build:"0.5.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -833,6 +884,13 @@ function navigate(view,id){
   const menu=panelData(panel,'battle').menu;
   const item=menu.find(x=>x.action===view);
   if(!item||item.disabled)return false;
+  if(view.startsWith('current:')){
+    const f=currentTeams.get(item);
+    if(!f)return false;
+    offers.clear();
+    applied={...f,current:true};
+    return true; // No Apply, save or game click.
+  }
   if(view.startsWith('hunt:')){
     if(item.selected||!visible(item.btn)||item.btn.getAttribute('aria-pressed')!=='false'||
        panel.querySelector('.cc-statebar')?.dataset.state!=='off')return false;

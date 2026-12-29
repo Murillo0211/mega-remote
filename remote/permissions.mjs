@@ -17,7 +17,7 @@ const permitted=v=>typeof v==='string'&&(['queue','refresh','dex','mine','battle
   (v.startsWith('step:')&&/:[1-7]$/.test(v)&&eventKind(v.slice(5,-2))==='mraid')||
   /^queue:[a-f0-9-]{36}:(play|pause|(up|down):\d{1,3})$/.test(v)||
   /^bay:[a-f0-9-]{36}:(open|close|[1-9]|10)$/.test(v)||/^pick:[a-f0-9-]{36}:[1-9][0-9]{0,8}$/.test(v)||
-  /^(apply|map|fight|hunt):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
+  /^(apply|current|map|fight|hunt):[a-f0-9-]{36}$/.test(v)||/^sim:[0-9]+:[0-9]+$/.test(v)||groups.some(g=>v==='group:'+g)||regions.some(r=>v==='region:'+r)||
   (v.startsWith('calc:')&&calculable(v.slice(5))));
 function queuePermitted(q,view){
   if(!q)return false;

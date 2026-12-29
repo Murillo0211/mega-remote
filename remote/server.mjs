@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.5.4';
+export const version='0.5.5';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -42,6 +42,11 @@ function readMenuItem(i,x){
   if(i.action===''&&i.kind==='eventStatus'&&x.view==='battle')
     return {action:'',kind:'eventStatus',title:text(i.title),subtitle:text(i.subtitle),disabled:true};
   if(!permitted(i.action)||!i.action.includes(':'))return null;
+  if(i.action.startsWith('current:')){
+    if(x.view!=='battle'||!Number.isInteger(x.level)||x.level<6||typeof i.parent!=='string'||
+       !i.parent.startsWith('calc:')||eventKind(i.parent.slice(5))!=='candy')return null;
+    return {action:i.action,title:'Use Current Team',parent:i.parent,row:num(i.row,3),disabled:i.disabled!==false};
+  }
   const event=i.action.startsWith('calc:')&&eventKind(i.action.slice(5));
   const max=event==='bloc'?10:6;
   return {
@@ -184,7 +189,11 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=5;
+const bridgeLevel=6;
+const confirmations={
+  queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
+  apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
+};
 
 export function services({host,login,now=Date.now,automation={}}){
   const auto=automatic({host,now,...automation});
@@ -206,7 +215,7 @@ export function services({host,login,now=Date.now,automation={}}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((/^(queue|apply|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(queue|apply|current|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -257,7 +266,9 @@ export function services({host,login,now=Date.now,automation={}}){
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
       if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
-      result=x.ack.ok===true?(pending.view.startsWith('queue:')?'Queue Request Sent':pending.view.startsWith('hunt:')?'Hunt Requested':pending.view.startsWith('fight:')?'Fight Requested':pending.view.startsWith('apply:')?'Applied':pending.view.startsWith('calc:')?'Calculation Requested':pending.view.startsWith('sim:')?'Simulation Request Sent':'Confirmed'):'Check Mac Panel';pending=null;
+      const message=pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
+      result=x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
+      pending=null;
     }
     if(reload?.recipient===client&&x.entry&&!pending){
       const states=['Waiting for Title','Title Closed','Continue Pressed','Check Mac · Entry Timed Out',
@@ -315,7 +326,7 @@ export function services({host,login,now=Date.now,automation={}}){
       }
       if(!(last?.version===1?controls.includes(view):permitted(view)))return reply(400,'Unsupported view');
       if(!last||age()>90000||pending)return reply(409,'Unavailable');
-      if(/^(fight|map|hunt|apply|step|event):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
+      if(/^(fight|map|hunt|apply|current|step|event):/.test(view)&&(last.view!=='battle'||age()>15000))return reply(409,'Fight changed');
       if(view.startsWith('queue:')){
         if(age()>15000||last.view!=='queue'||!queuePermitted(last.queue,view))return reply(409,'Queue changed');
       }else if(/^(bay|pick):/.test(view)){

@@ -458,7 +458,7 @@ try:
           const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
           window.beforeEvents=localStorage.getItem('gachamon-save-v1');
           window.fightClicks=0;
-          window.eventFixture=mode=>{
+          window.eventFixture=(mode,current=false)=>{
             const [tab,key,saved,boss,sub,home,go]={
               candy:['candy','candy:'+day,'candy','Candy Factory','Today Water','data-raid-page="candy"','data-cr-go'],
               bloc:['bloc','bloc:'+day,'bloc','Snorlax','Pokéblock boss · Sweet','data-raid-page="bloc"','data-bb-go'],
@@ -468,18 +468,31 @@ try:
               wbz:['wb','wbz:4','zone:493','Arceus','catchable for 1 h','data-wb-go','data-wbz-go']
             }[mode];
             const count=mode==='bloc'?10:6, own=mode==='raid'?2:count;
-            const names=['Dialga','Regice','Reshiram','Dragonite','Garchomp','Groudon','Lugia','Xerneas','Darmanitan (Zen Mode)','Ho-Oh'];
-            const mons=[483,378,643,149,445,383,249,716,55501,250].slice(0,count).map((id,i)=>({
-              uid:'private-fighter-'+i,id,rank:i%6,level:100,shiny:i%2===0
+            const names=current?['Reshiram','Heatran','Groudon','Ho-Oh','Mega Heracross','Arceus (Dark)']:
+              ['Dialga','Regice','Reshiram','Dragonite','Garchomp','Groudon','Lugia','Xerneas','Darmanitan (Zen Mode)','Ho-Oh'];
+            const species=current?[643,485,383,250,72141,49315]:[483,378,643,149,445,383,249,716,55501,250];
+            const mons=species.slice(0,count).map((id,i)=>({
+              uid:'private-fighter-'+i,id,rank:current?5:i%6,level:100,shiny:current?i===4:i%2===0
             }));
             const ranks=['','I','II','III','IV','V'];
             const save={mons:mons.slice(0,own),adv:{},team:[mons[0].uid],eventTeams:{}};
             save.mons.push({...mons[0],uid:'private-duplicate'});
+            if(current){
+              save.eventTeams.candy=mons.map(m=>m.uid);
+              save.fmt=2;
+              save.mz={m:save.mons.map(m=>[m.uid,m.id,m.level,0,0,0,0,{rank:m.rank,shiny:m.shiny}])};
+              delete save.mons;
+            }
             localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
             const pics=mons.map((m,i)=>'<span class="cc-pic'+(i===own?' cc-btsep':'')+'" title="'+names[i]+' Lv.100'+(m.shiny?' · Shiny':'')+(m.rank?' · Rank '+ranks[m.rank]:'')+'">P</span>').join('');
             body.innerHTML='<button data-bt-view="raid" class="cc-sel">Events</button><div class="cc-bt"><div class="cc-bth"><span class="cc-btname"><b>'+boss+'</b><small>'+sub+'</small></span>'+
               '<button data-bt-calc="'+key+'">Calc</button></div><div class="cc-btg"><span class="cc-btk"><span class="cc-btl">Best</span><b class="cc-btp">90</b></span>'+
               '<span class="cc-ugsp">'+pics+'</span><span class="cc-bte"><button data-bt-apply="'+key+'">Apply</button></span></div></div>';
+            if(current){
+              body.querySelector('.cc-btl').textContent='Now';
+              body.querySelector('.cc-btp').textContent='Floor 91';
+              body.querySelector('.cc-bte').innerHTML='<span class="cc-btc">Best</span>';
+            }
             body.onclick=e=>{
               if(e.target.dataset.btApply!==key)return;
               save.eventTeams[saved]=mons.slice(0,own).map(m=>m.uid);
@@ -595,6 +608,78 @@ try:
         }""")
         expect(panel.locator('button[data-view^="map:"]')).to_have_count(0)
         assert mac.evaluate('window.fightClicks')==6
+        # A single Now row survives recalculation without a new Apply or save.
+        statebar=mac.locator('#cc-panel .cc-statebar')
+        previous_state=statebar.get_attribute('data-state')
+        mac.evaluate("()=>{eventFixture('candy',true);document.querySelector('.cc-statebar').dataset.state='paused'}")
+        panel.get_by_text('Floor 91',exact=True).wait_for()
+        current=panel.get_by_text('Use Current Team',exact=True)
+        expect(current).to_be_enabled()
+        assert not start.count() and not panel.get_by_text('Apply',exact=True).count()
+        old=current.get_attribute('data-view')
+        mac.evaluate("""()=>{
+          window.savedCandy=localStorage.getItem('gachamon-save-v1');
+          window.setCandy=change=>{
+            const s=JSON.parse(savedCandy);change(s);
+            localStorage.setItem('gachamon-save-v1',JSON.stringify(s))
+          };
+          setCandy(s=>s.eventTeams.candy[0]='private-duplicate')
+        }""")
+        expect(current).not_to_have_attribute('data-view',old)
+        assert request(web,'/view','POST',dumps({'view':old}))['status']==409
+        for change,reason in [
+          ("s.mz.m[5][1]=493",'Team Changed · Recalc'),
+          ("s.mz.m[4][7].shiny=false",'Team Changed · Recalc'),
+          ("s.candy={run:{floor:2}}",'Candy Factory Run in Progress'),
+          ("s.eventTeams.candy=[]",'Check Saved Team on Mac')]:
+            mac.evaluate('()=>setCandy(s=>{'+change+'})')
+            expect(panel.get_by_text(reason,exact=True)).to_be_visible()
+            assert not current.count() and not start.count()
+            mac.evaluate('()=>setCandy(()=>{})')
+            expect(current).to_be_enabled()
+        marker=mac.locator('.cc-bte > .cc-btc')
+        marker.evaluate("el=>el.textContent='No wins'")
+        expect(current).to_have_count(0)
+        expect(panel.get_by_text('Current Team Unverified · Recalc',exact=True)).to_be_visible()
+        marker.evaluate("el=>el.textContent='Best'")
+        expect(current).to_be_enabled()
+        calc=mac.locator('[data-bt-calc^="candy:"]')
+        key=calc.get_attribute('data-bt-calc')
+        calc.evaluate("el=>el.dataset.btCalc='candy:2000-01-01'")
+        expect(panel.get_by_text('Event Day Changed · Recalc',exact=True)).to_be_visible()
+        assert not current.count()
+        calc.evaluate("(el,key)=>el.dataset.btCalc=key",key)
+        expect(current).to_be_enabled()
+        sub=mac.locator('.cc-btname small')
+        sub.evaluate("el=>el.textContent='Today Water · Done today'")
+        expect(current).to_have_count(0)
+        sub.evaluate("el=>el.textContent='Today Water'")
+        expect(current).to_be_enabled()
+        for width in [320,430,382]:
+            phone.set_viewport_size({'width':width,'height':580})
+            assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            assert current.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert 'private-fighter-' not in request(web,'/state')['body']
+        current.tap()
+        expect(phone.locator('#result')).to_have_text('Current Team Verified')
+        expect(current).to_have_count(0)
+        assert mac.evaluate("localStorage.getItem('gachamon-save-v1')===savedCandy && !document.querySelector('#screen-raid.active')")
+        panel.locator('button[data-view^="map:"]').filter(has_text='Open Events on Mac').tap()
+        panel.get_by_text('Open Candy Factory',exact=True).tap()
+        expect(start).to_be_enabled()
+        phone.once('dialog',lambda d:d.dismiss())
+        start.tap()
+        assert mac.evaluate('window.fightClicks')==6
+        def confirm_candy(d):
+            assert all(s in d.message for s in ['Candy Factory','event attempt','Mega Heracross ✦','Arceus (Dark)'])
+            d.accept()
+        phone.once('dialog',confirm_candy)
+        start.tap()
+        expect(phone.locator('#result')).to_have_text('Fight Requested')
+        expect(start).to_have_count(0)
+        assert mac.evaluate("fightClicks===7 && localStorage.getItem('gachamon-save-v1')===savedCandy")
+        statebar.evaluate('(el,s)=>el.dataset.state=s',previous_state)
+        print('PASS: Candy Factory Now team, no Apply, changed copies, forms, shiny, busy run and completed day')
         mac.evaluate("()=>localStorage.setItem('gachamon-save-v1',window.beforeEvents)")
         print('PASS: six event starts, explicit confirmation, matching teams, stages, attempts and duplicate copies')
         # End event start fixture

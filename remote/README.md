@@ -1,18 +1,26 @@
-# Mega Remote 0.5.4 · Development Preview
+# Mega Remote 0.5.5 · Development Preview
+
+## Candy Factory
+
+Version 0.5.4 required a fresh **Apply** to offer event navigation. SeaL can show only **Now** after a recalculation when the current team is already best. That left no button under the team on iPhone.
+
+With Dashboard and Mac Bridge 0.5.5, tap **Use Current Team** under the Candy Factory lineup. This verifies the selected team without applying it again or starting a run. **Calc Done** means the simulation finished. **Average Floor** is an estimate. Check the game for actual results and remaining attempts.
+
+The Mac checks SeaL's Best or Applied marker, today's event, and the saved Pokémon in order, including forms, shiny status, levels and ranks. If the team changes or the day rolls over, tap **Recalc**. A run in progress must finish first. The bridge checks the game's portraits and enabled start button before offering **Start Fight**.
 
 ## Start an Event Fight
 
-The [0.5.3 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.3) added event calculations and team setup. The updater and both published bridge files were verified against the release commit. Starting individual event fights is new in the 0.5.4 preview.
+The [0.5.3 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.3) added event calculations and team setup. The [0.5.4 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.4) added individual event starts.
 
 1. In **Battles → Events**, calculate the fight. If SeaL offers **Apply** on the Best team, confirm the team change. This saves the team without starting the fight.
-2. Keep SeaL Off or Paused. Follow the buttons under the applied team. **Open Events on Mac** opens the game's Event tab. **Back to Events** closes another recognized event panel. Open the named event.
+2. For an already selected Candy Factory team, tap **Use Current Team** if offered. Keep SeaL Off or Paused. Follow the buttons under the team. **Open Events on Mac** opens the game's Event tab. **Back to Events** closes another recognized event panel. Open the named event.
 3. Check the opponent and team before confirming **Start Fight**. This can spend an attempt. **Fight Requested** means Chrome pressed the game's button once. Check the game for the result. The remote never retries a fight.
 
-Supported paths are Shiny Raids, weekly Mega Raids at the game's current stage, Pokéblock Boss, a new Candy Factory run from floor 1, World Boss attacks and World Boss capture. Battle Tower remains a simulation. A preview, a resumed run, an already active fight or a team without a fresh Remote Apply cannot start this way.
+Supported paths are Shiny Raids, weekly Mega Raids at the game's current stage, Pokéblock Boss, a new Candy Factory run from floor 1, World Boss attacks and World Boss capture. Battle Tower remains a simulation. Previews, resumed runs and active fights are excluded. Other events require a fresh **Apply** from the phone.
 
-The offer lasts up to three minutes and requires the same SeaL result and saved team. Pokémon copy IDs stay on the Mac. **Check Mac Event** means the bridge could not verify the expected event, lineup or controls. A changed team or expired result requires a fresh Apply if SeaL offers one. Pending requests expire after 15 seconds. The Mac rechecks the controls before each tap.
+The offer lasts up to three minutes and requires the same SeaL result and saved team. Pokémon copy IDs stay on the Mac. **Check Mac Event** means the bridge could not verify the expected event, lineup or controls. After expiry, use **Apply** or **Use Current Team** when available. Pending requests expire after 15 seconds. The Mac rechecks the controls before each tap.
 
-Verification uses synthetic Pokémon and game controls in Chromium. Real Mac and iPhone testing is pending. Check the game's current rules before using any controls.
+Both 0.5.4 versions were confirmed on the user's devices. The 0.5.5 checks use synthetic Pokémon and game controls in Chromium. Real Mac and iPhone verification is pending. Check the game's current rules before using any controls.
 
 ## Battles → Events
 
@@ -26,7 +34,7 @@ The dashboard and Mac Bridge both need at least 0.5.3 for Events. Bridge 0.5.2 c
 
 ## Automatic Updates
 
-Once released, install 0.5.4 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
+Once released, install 0.5.5 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
 
 - **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
 - **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available through **Updates & Rollback**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
@@ -69,7 +77,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.4. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.5.5. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 

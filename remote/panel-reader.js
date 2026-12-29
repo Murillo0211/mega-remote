@@ -150,6 +150,7 @@ function panelData(panel,view){
       eventNavigation(menu);
   }
   fightOffer(menu);
+  if(view==='battle')offerCurrentCandy(menu,next);
   addSimulation(view==="battle"?panel:null,menu);
   const bays=[];
   if(view==='mine')for(const bay of findAll(panel,'.cc-ugbay')){
