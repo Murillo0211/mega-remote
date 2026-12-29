@@ -20,7 +20,7 @@ Supported paths are Shiny Raids, weekly Mega Raids at the game's current stage, 
 
 The offer lasts up to three minutes and requires the same SeaL result and saved team. Pokémon copy IDs stay on the Mac. **Check Mac Event** means the bridge could not verify the expected event, lineup or controls. After expiry, use **Apply** or **Use Current Team** when available. Pending requests expire after 15 seconds. The Mac rechecks the controls before each tap.
 
-Both 0.5.4 versions were confirmed on the user's devices. The 0.5.5 checks use synthetic Pokémon and game controls in Chromium. Real Mac and iPhone verification is pending. Check the game's current rules before using any controls.
+The user confirmed both 0.5.4 versions on their devices and reported that the Candy Factory workflow worked from iPhone with 0.5.5. The 0.5.5 regression tests used synthetic Pokémon and game controls in Chromium. Check the game's current rules before using any controls.
 
 ## Battles → Events
 
@@ -34,7 +34,7 @@ The dashboard and Mac Bridge both need at least 0.5.3 for Events. Bridge 0.5.2 c
 
 ## Automatic Updates
 
-Once released, install 0.5.5 from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
+Install [0.5.5](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.5.5) from the existing **Updates** page. Keep your Mac login item, Chrome and Tailscale running. Open **Dashboard → Mac Bridge** for the new controls. The original launcher and its recovery page stay in place.
 
 - **Automatic Updates** is off by default. Enabling it authorizes future Mega Remote releases from this repository to run on your Mac. The active server checks every 10 min while the game tab reports, using the private Tailscale HTTPS address. **Mac Check OK** confirms the Mac reached the updater. **Using Phone While Open** means the dashboard can retry while visible. If both fail, use **Updates** to check or roll back. GitHub or network errors can also cause fallback.
 - **Check & Update** checks immediately and asks before installing a server update. An automatic server switch can reset the current phone drafts. Refresh the dashboard when prompted. The previous working build stays available through **Updates & Rollback**. Returning to an older build that understands the new settings pauses automatic installs and reloads. Turn them off before rolling back to a pre-0.5.0 release if you want them to stay off upon returning.
