@@ -1,4 +1,6 @@
-# Mega Dock 0.2.4
+# Mega Dock 0.2.5
+
+**Tiers** shows the level, rank and location of the same matching copy. A shiny takes priority even if a regular copy is stronger. Ties go to higher rank, then higher level. **Rank Up** skips regular copies while you own a matching shiny, including one still training or away. Open Tiers, switch the list or tap Refresh to read your latest saved progress.
 
 ## Rare and Uncommon Gems
 
@@ -44,7 +46,7 @@ In Tiers, green Owned checks count any matching copy and gold Shiny checks count
 Tap Mega in the Tools header. Tap SeaL to go back. The planner reads the local game list and bag when opened or refreshed. It makes no save writes or network requests. Source links open Discord only when tapped. Use Refresh after a change in the game. Prep priorities are held in memory until reload.
 
 - Leveling uses the Tracker candy rules and XP table. Exp. Candy Big counts are upper estimates with partial XP omitted. Whole steps are budgeted separately for each candy type across filters. Marked Prep copies come first, then Team, then PC. A step that cannot be fully funded is marked Short and its candies remain available for smaller steps. Refresh after using candies.
-- Rank Up follows each published list in order. It selects available Lv 100 copies under Rank V, preferring shiny and higher rank. A maxed copy suppresses another recommendation except for upgrading a shiny over a maxed regular. Materials and specific game restrictions still need checking.
+- Rank Up follows each published list in order. It selects available Lv 100 Pokémon under Rank V. A maxed regular copy still allows a shiny upgrade. Check materials and specific game restrictions in the game.
 - Shiny lists missing shiny forms across all owned locations. Tiers includes the full lists and ownership. Suggestions omit D and F. The historical community lists reflect maxed builds and do not assert that every form can be caught directly.
 - Each category keeps its own order. There is no combined score or prediction of future spawns. The planner uses Tracker’s names, candy constants and destryyy’s lists. The Legendaries, Megas and Underground teams guides retain the Dec 25, 2026 versions. Mega Dock 0.2.0 supersedes the layout-only preview.
 

@@ -54,17 +54,20 @@ const guideCredit=t=>[t.by,t.date,t.game].filter(Boolean).join(' · ');
 const gemDetail=g=>g.types+' · '+g.other+' #'+g.rank;
 const gemNotes=g=>'Top 8 of '+g.pool+' Pokémon. '+g.t.setup+'. '+g.t.notes.map(([k,v])=>k+' · '+v).join('. ')+'.';
 const qualifies=n=>[TIER_ALIAS[n]||n].flat();
+const tierCopyNote='Matching shinies come first, then higher rank, then higher level. Rank Up waits for a shiny if you own one.';
 function compareList(group,mons){
   return group.entries.map(entry=>{
     const names=qualifies(entry.n);
-    const copies=mons.filter(m=>names.includes(m.n)).sort((a,b)=>Number(b.s)-Number(a.s)||b.r-a.r||b.l-a.l);
+    const copies=mons.filter(m=>names.includes(m.n)).sort(tierCopyOrder);
     const family=names[0].split(' (')[0];
-    const alternate=names[0].includes(' (')&&mons.find(m=>!names.includes(m.n)&&
-      (m.n===family||m.n.startsWith(family+' (')));
     const best=copies[0];
-    const ready=copies.find(m=>m.home&&m.l===100&&m.r<5);
-    const max=copies.some(m=>m.r===5&&m.l===100&&(!ready?.s||m.s));
-    return {...entry,best,alternate,ready,max,owned:copies.length>0,shiny:copies.some(m=>m.s)};
+    const alternate=!best&&names[0].includes(' (')&&mons.filter(m=>
+      m.n===family||m.n.startsWith(family+' (')).sort(tierCopyOrder)[0];
+    // An unavailable or still-training shiny should not direct gems to a regular copy.
+    const shiny=!!best?.s;
+    const ready=copies.find(m=>m.s===shiny&&m.home&&m.l===100&&m.r<5);
+    const max=copies.some(m=>m.s===shiny&&m.r===5&&m.l===100);
+    return {...entry,best,alternate,ready,max,owned:!!best,shiny};
   });
 }
 function recommendations(rows,tab){

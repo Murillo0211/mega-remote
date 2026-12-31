@@ -142,6 +142,26 @@ with sync_playwright() as pw:
         assert marks('Ho-Oh')==['✓','✓']
         assert marks('Dialga')==['✓','–']
         assert marks('White Kyurem')==['–','–']
+        assert p.locator('.row').filter(has_text='Ho-Oh').first.locator('.copyStats').inner_text()=='Lv 100 · Rank II'
+        assert p.locator('.row').filter(has_text='Dialga').first.locator('.copyStats').inner_text()=='Lv 98 · Unranked'
+        if width==382:
+            p.evaluate("""()=>{
+              const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+              s.mons.push({id:376,uid:'roy',level:100,rank:4},
+                {id:376,uid:'gold',level:58,rank:1,shiny:true});
+              localStorage.setItem('gachamon-save-v1',JSON.stringify(s));
+            }""")
+            p.locator('#filters select').select_option(label='Rare · Underground')
+            meta=p.locator('.row').filter(has_text='Metagross').first
+            assert marks('Metagross')==['✓','✓']
+            assert meta.locator('.copyStats').inner_text()=='Lv 58 · Rank I'
+            assert meta.locator('.copyStar').count()==1
+            p.locator('#mega-planner [data-tab=rank]').tap()
+            assert 'Metagross' not in p.locator('#mega-planner main').inner_text()
+            p.evaluate("v=>localStorage.setItem('gachamon-save-v1',JSON.parse(v)['gachamon-save-v1'])",before)
+            p.locator('#mega-planner [data-tab=tiers]').tap()
+            assert marks('Metagross')==['–','–']
+            assert meta.locator('.copyStats').count()==0
         assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
         for title,first,both in [('Rare · Underground','Metagross','Elite V #3'),
                                  ('Rare · Elite V','Rampardos','Underground #3'),
