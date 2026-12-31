@@ -296,7 +296,7 @@ const screens = {
     if (!mons.length) return `<div class="top"><h1>My Pokémon</h1></div>${noList()}`;
     const m = picked;
     const card = m ? (() => { const x = tierOf(m); return `<div class="card sel"><div class="hd"><span class="big">${esc(m.n)}${m.s ? STAR : ''}${rank(m.r)}<span class="lv">Lv ${m.l}</span></span><button class="btn sm" data-close>Close</button></div>
-      <div class="chips" style="margin-bottom:6px">${place(m)}${tracked(m) ? '<span class="c a">Tracked</span>' : ''}${built(m) ? '<span class="c o">Built</span>' : ''}${x ? `<button class="c" style="border-color:${TIER_COLOR[x.k[0]] || '#2a3142'}" data-tierof="${x.t.id}">${esc(x.t.chip)} · ${esc(x.label ? x.label + ' ' + x.k : 'Tier ' + x.k)}</button>` : ''}</div>
+      <div class="chips" style="margin-bottom:6px">${place(m)}${tracked(m) ? '<span class="c a">Tracked</span>' : ''}${built(m) ? '<span class="c o">Built</span>' : ''}${x ? `<button class="c" style="border-color:${TIER_COLOR[x.k[0]] || '#2a3142'}" data-tierof="${x.t.id}">${esc(tierCaption(x))}</button>` : ''}</div>
       <div class="row"><span class="k">Next Alert</span>${tracked(m) ? nextAlert(m) : '<span class="m">Not Tracked</span>'}</div>
       <div class="row"><span class="k">Used In</span><span class="v">${usedIn(m).map((u) => `<span class="c">${esc(u)}</span>`).join('') || '<span class="m">No Guide</span>'}</span></div>
       <button class="btn wide ${tracked(m) ? '' : 'go'}" data-track="${esc(keyOf(m))}">${tracked(m) ? 'Stop Tracking' : 'Track'}</button></div>`; })() : '';
@@ -675,14 +675,21 @@ const TIER_COLOR = { S: '#ff7f7f', A: '#ffb36b', B: '#ffdf6b', C: '#a6e37a', D: 
 const tierNames = (n) => [TIER_ALIAS[n] || n].flat();
 const bestOf = (pool) => [...pool].sort((a, b) => b.s - a.s || better(a, b))[0];
 const bestFor = (n) => bestOf(mons.filter((m) => tierNames(n).includes(m.n)));
-// Arceus and Genesect only count with the plate or drive on the list. This is the best other one you have.
-const otherKind = (n) => { const base = /^(Arceus|Genesect) \(/.exec(n)?.[1]; return base && bestOf(mons.filter((m) => m.n === base || m.n.startsWith(`${base} (`))); };
+// A different form is useful context but does not qualify for ownership.
+const otherKind = (n) => { const base = /^(Arceus|Genesect|Darmanitan) \(/.exec(tierNames(n)[0])?.[1]; return base && bestOf(mons.filter((m) => m.n === base || m.n.startsWith(`${base} (`))); };
 const kindOf = (m) => /\((.+)\)/.exec(m.n)?.[1] || 'Plain One';
 const tierOf = (m) => {
   for (const t of TIERS) for (const [k, , list] of t.tiers || []) if (list.some((n) => tierNames(n).includes(m.n))) return { t, k };
-  for (const t of TIERS) for (const [label, list] of t.tops || []) { const i = list.findIndex((n) => tierNames(n).includes(m.n)); if (i >= 0) return { t, k: `#${i + 1}`, label }; }
+  for (const t of TIERS) for (const [label, list, gems] of t.tops || []) {
+    const i = list.findIndex((n) => tierNames(n).includes(m.n));
+    if (i >= 0) return { t, k: `#${i + 1}`, label, gem: gems?.details[i] };
+  }
   return null;
 };
+function tierCaption({ t, k, label, gem }) {
+  if (gem) return `${label} ${k} · ${gem.other} #${gem.rank}`;
+  return t.chip + ' · ' + (label ? label + ' ' + k : 'Tier ' + k);
+}
 const pill = (n, extra = '', star = false) => {
   const m = bestFor(n);
   if (tierMine && !m) return '';
@@ -690,24 +697,32 @@ const pill = (n, extra = '', star = false) => {
   const [, name, kind] = /^(Arceus|Genesect) \((.+)\)$/.exec(n) || [null, n, ''];
   return `<span class="pill ${m ? (built(m) ? 'built' : 'own') : 'none'}"><span class="pn">${esc(name)}${star ? ' <span class="lgd">★</span>' : ''}</span>${kind ? `<span class="kind">${esc(kind)}</span>` : ''}${m ? `${m.s ? STAR : ''}${built(m) ? '<span class="ok">✓</span>' : `${rank(m.r)}<span class="lv">${m.l}</span>`}` : ''}${other ? `<span class="kind has">You Have ${esc(kindOf(other))}</span>` : ''}${extra}</span>`;
 };
-const ranked = (list, stars = []) => `<div class="ranked">${list.map((n, i) => { const p = pill(n, '', stars.includes(n)); return p ? `<div class="rr"><span class="rn">${i + 1}</span>${p}</div>` : ''; }).join('')}</div>`;
+const ranked = (list, stars = [], gems) => `<div class="ranked">${list.map((n, i) => {
+  const g = gems?.details[i];
+  const p = pill(n, '', stars.includes(n));
+  if (!p) return '';
+  const detail = g ? `<div>${p}<div class="m sm">${esc(g.types)} · <span class="${g.both ? 'lgd' : ''}">${esc(g.other)} #${g.rank}</span></div></div>` : p;
+  return `<div class="rr"><span class="rn">${i + 1}</span>${detail}</div>`;
+}).join('')}</div>`;
 
 function tierScreen() {
   const t = TIERS.find((x) => x.id === tierTab) || TIERS[0];
   const owned = (list) => list.filter((n) => bestFor(n)).length;
   const all = [...(t.tiers || []).flatMap((x) => x[2]), ...(t.tops || []).flatMap((x) => x[1])];
   const uniq = [...new Set(all)];
-  const head = `<div class="top"><h1>Tier Lists</h1><span class="c a">destryyy · Dec 25</span></div>`
+  const credit = [t.by, t.date?.split(',')[0] || t.game].join(' · ');
+  const pools = [...new Set((t.tops || []).filter(x => x[2]).map(([, , g]) => g.pool + ' ' + g.rarity))];
+  const head = `<div class="top"><h1>Tier Lists</h1><span class="c a">${esc(credit)}</span></div>`
     + seg(TIERS.map((x) => [x.id, x.seg || x.chip]), t.id, 'tier')
-    + `<div class="srcbar"><div><span class="nm">${esc(t.title)}</span><div class="m">${esc(t.what)} · ${esc(t.setup)}</div></div><a class="btn sm" href="${esc(t.link)}">Post</a></div>
-    <div class="srcline"><span class="c">${esc(t.by)}</span><span class="c">${esc(t.date)}</span><span class="c">Game ${esc(t.game)}</span><span class="sp"></span>${mons.length ? `<button class="chip sm ${tierMine ? 'on' : ''}" data-mine>${tierMine ? 'Mine Only' : 'All'} · ${owned(uniq)} of ${uniq.length} Owned</button>` : ''}</div>`;
+    + `<div class="srcbar"><div><span class="nm">${esc(t.title)}</span><div class="m">${esc(t.what)} · ${esc(t.setup)}</div></div>${t.link ? `<a class="btn sm" href="${esc(t.link)}">Post</a>` : ''}</div>
+    <div class="srcline">${t.date ? `<span class="c">${esc(t.by)}</span><span class="c">${esc(t.date)}</span><span class="c">Game ${esc(t.game)}</span>` : `<span class="m sm">${esc(pools.join(' · '))}</span>`}<span class="sp"></span>${mons.length ? `<button class="chip sm ${tierMine ? 'on' : ''}" data-mine>${tierMine ? 'Mine Only' : 'All'} · ${owned(uniq)} of ${uniq.length} Owned</button>` : ''}</div>`;
   let body = '';
   if (t.tiers) body += `${t.both ? `<h2 class="lbl">${esc(t.both)}</h2>` : ''}<div class="tl">${t.tiers.map(([k, label, list]) => { const ps = list.map((n) => pill(n, '', t.legend?.includes(n))).join(''); return `<div class="tr"><div class="tk" style="background:${TIER_COLOR[k]}"><b>${k}</b><span>${esc(label)}</span></div><div class="tp">${ps || '<span class="m">None Owned</span>'}</div></div>`; }).join('')}</div>`;
   if (t.areas) body += t.areas.map((a) => {
     const g = GUIDES.find((x) => x.ug && x.chip === a.area);
     return `<div class="card"><div class="hd"><h2>${esc(a.area)}</h2><span class="m sm">${esc(a.foes)}</span></div>${a.teams.map((x) => `<div class="ugt"><div class="ugh"><span class="nm">${esc(x.label)}</span>${x.best ? '<span class="c o">Best</span>' : ''}<span class="sp"></span><span class="stat sm">${x.floor}</span><span class="m">Floor</span></div><div class="tp">${x.mons.map(([n, up]) => pill(n, up ? `<span class="taste">+${STATS[up]}</span>` : '')).join('')}</div></div>`).join('')}${g ? `<button class="btn wide" data-guide="${g.id}">Open ${esc(a.area)} Guide</button>` : ''}</div>`;
   }).join('');
-  if (t.tops) body = t.tops.map(([label, list]) => `<div class="card"><div class="hd"><h2>${esc(label)}</h2><span class="c">${owned(list)} of ${list.length} Owned</span></div>${ranked(list, t.legend)}</div>`).join('') + body;
+  if (t.tops) body = t.tops.map(([label, list, gems]) => `<div class="card"><div class="hd"><h2>${esc(label)}</h2><span class="c">${owned(list)} of ${list.length} Owned</span></div>${ranked(list, t.legend, gems)}</div>`).join('') + body;
   if (t.notes) body += `<div class="card"><div class="hd"><h2>His Rules</h2></div>${t.notes.map(([k, v]) => `<div class="row"><span class="k m">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>`;
   return head + body;
 }
