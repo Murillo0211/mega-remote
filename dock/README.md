@@ -1,6 +1,6 @@
 # Mega Dock 0.2.6
 
-**Tiers** fades a row and shows a green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and stats. The badge follows your collection whenever the list refreshes.
+**Tiers** fades and blurs a row behind a centered green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and height. The badge follows your collection whenever the list refreshes.
 
 **Tiers** shows the level, rank and location of the same matching copy. A shiny takes priority even if a regular copy is stronger. Ties go to higher rank, then higher level. **Rank Up** skips regular copies while you own a matching shiny, including one still training or away. Open Tiers, switch the list or tap Refresh to read your latest saved progress.
 
