@@ -144,6 +144,29 @@ with sync_playwright() as pw:
         assert marks('White Kyurem')==['–','–']
         assert p.locator('.row').filter(has_text='Ho-Oh').first.locator('.copyStats').inner_text()=='Lv 100 · Rank II'
         assert p.locator('.row').filter(has_text='Dialga').first.locator('.copyStats').inner_text()=='Lv 98 · Unranked'
+        # A maxed regular copy alone must not earn completion. Add and remove a matching shiny.
+        p.evaluate("""()=>{
+          const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+          s.mons.push({id:55501,uid:'zen',level:100,rank:5,shiny:true},
+            {id:589,uid:'regular',level:100,rank:5});
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(s));
+        }""")
+        p.locator('#filters select').select_option(label='Uncommon · Underground')
+        done=p.locator('#mega-planner main .tierDone')
+        assert done.count()==1 and 'Darmanitan (Zen Mode)' in done.inner_text()
+        assert done.locator('.completion strong').inner_text()=='COMPLETE'
+        assert done.locator('.copyStats').inner_text()=='Lv 100 · Rank V'
+        assert marks('Darmanitan')==['✓','✓'] and marks('Escavalier')==['✓','–']
+        assert done.evaluate("""row=>{
+          const rect=s=>row.querySelector(s).getBoundingClientRect(), badge=rect('.completion strong');
+          const outer=row.getBoundingClientRect();
+          return Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
+            badge.top>=Math.max(rect('.grow').bottom,rect('.checks').bottom) &&
+            badge.bottom<=rect('.tierDetails').top && row.scrollWidth<=row.clientWidth;
+        }""")
+        p.evaluate("v=>localStorage.setItem('gachamon-save-v1',JSON.parse(v)['gachamon-save-v1'])",before)
+        p.locator('#refresh').tap()
+        assert done.count()==0
         if width==382:
             p.evaluate("""()=>{
               const s=JSON.parse(localStorage.getItem('gachamon-save-v1'));

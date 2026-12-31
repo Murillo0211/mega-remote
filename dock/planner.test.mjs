@@ -130,6 +130,25 @@ test('Tier duplicates break ties by rank then level and only matching forms qual
   const missing=get([mon(100,1,555,'other'),plainShiny]);
   assert.equal(missing.owned,false);assert.equal(missing.alternate.key,'plain');
 });
+test('Complete requires Lv 100 and Rank V on one owned shiny of the listed form',()=>{
+  const group=lists.find(g=>g.title==='Uncommon · Underground');
+  const zen=(mons,other)=>compareList(group,read(mons,other).mons)[1];
+  const complete={...mon(100,5,55501,'ready'),shiny:true};
+  const lvl={...complete,rank:4,uid:'level'},rank={...complete,level:99,uid:'rank'};
+  const regular={...complete,shiny:false,uid:'regular'};
+  for(const roster of [[],[regular],[lvl],[rank],[{...complete,lent:true}],[{...complete,id:555}],
+    [regular,lvl,rank],[rank,lvl,regular],[{...complete,level:101}],[{...complete,rank:6}]]){
+    assert.equal(zen(roster).done,false);
+  }
+  for(const entry of [zen([regular,lvl,rank,complete]),zen([complete],{team:['ready']}),
+    zen([],{pension:{mons:[{mon:complete}]}}),zen([],{under:{slots:[{mons:[complete]}]}})]){
+    assert.equal(entry.done,true);
+    assert.equal(entry.best.key,complete.uid);
+    assert.deepEqual(recommendations([entry],'tiers'),[entry]);
+    assert.equal(recommendations([entry],'rank').length,0);
+    assert.equal(recommendations([entry],'shiny').length,0);
+  }
+});
 test('Tier checks use all qualifying copies, with shiny also counting as owned',()=>{
   const drive='Genesect (Douse or Chill Drive)';
   const status=mons=>{

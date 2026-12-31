@@ -55,6 +55,7 @@ const gemDetail=g=>g.types+' · '+g.other+' #'+g.rank;
 const gemNotes=g=>'Top 8 of '+g.pool+' Pokémon. '+g.t.setup+'. '+g.t.notes.map(([k,v])=>k+' · '+v).join('. ')+'.';
 const qualifies=n=>[TIER_ALIAS[n]||n].flat();
 const tierCopyNote='Matching shinies come first, then higher rank, then higher level. Rank Up waits for a shiny if you own one.';
+const tierDoneNote='Complete means you own a matching shiny at Lv 100 and Rank V.';
 function compareList(group,mons){
   return group.entries.map(entry=>{
     const names=qualifies(entry.n);
@@ -66,8 +67,9 @@ function compareList(group,mons){
     // An unavailable or still-training shiny should not direct gems to a regular copy.
     const shiny=!!best?.s;
     const ready=copies.find(m=>m.s===shiny&&m.home&&m.l===100&&m.r<5);
-    const max=copies.some(m=>m.s===shiny&&m.r===5&&m.l===100);
-    return {...entry,best,alternate,ready,max,owned:!!best,shiny};
+    // Sorting puts a maxed matching shiny first. Check one copy for both stats.
+    const max=best?.r===5&&best.l===100;
+    return {...entry,best,alternate,ready,max,owned:!!best,shiny,done:shiny&&max};
   });
 }
 function recommendations(rows,tab){
