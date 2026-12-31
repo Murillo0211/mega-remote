@@ -20,6 +20,8 @@ input,select{display:block;width:100%;padding:8px;border:1px solid #34405a;color
 button[aria-pressed=true]{background:#18435b;color:#a2e1ff}
 .row small{display:block}
 .row .bothRanks{color:#ffda70;font-weight:600}
+.copyStats{color:#a8ddff;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.copyStar{color:#ffda70}
 .row button{flex:none}
 .row .checks{display:grid;grid-template-columns:48px 48px;text-align:center;color:#81dfaa}
 .checks b+b{color:#ffda70}

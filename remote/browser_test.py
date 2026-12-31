@@ -193,6 +193,30 @@ try:
         phone.get_by_text('Kyogre').wait_for()
         phone.locator('[data-tab=tiers]').tap()
         assert phone.locator('.row').filter(has_text='Dialga').locator('.checks').inner_text().count('✓')==2
+        dialga=phone.locator('main .row').filter(has_text='Dialga').first
+        expect(dialga.locator('.copyStats')).to_have_text('Lv 98 · Rank I')
+        mac.evaluate("""()=>{
+          const save=JSON.parse(beforeTimers);
+          save.mons.push({id:483,uid:'regular',level:100,rank:4});
+          save.mons[0].level=64;
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+        }""")
+        expect(dialga.locator('.copyStats')).to_have_text('Lv 64 · Rank I')
+        expect(dialga.locator('.copyStar')).to_have_count(1)
+        phone.locator('[data-tab=rank]').tap()
+        expect(phone.locator('main')).not_to_contain_text('Dialga')
+        mac.evaluate("""()=>{
+          const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+          save.mons[0].level=100;
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+        }""")
+        expect(dialga).to_contain_text('Next Rank II')
+        expect(dialga.locator('.copyStats')).to_have_text('Lv 100 · Rank I')
+        expect(dialga.locator('.copyStar')).to_have_count(1)
+        mac.evaluate("localStorage.setItem('gachamon-save-v1',beforeTimers)")
+        phone.locator('[data-tab=tiers]').tap()
+        expect(dialga.locator('.copyStats')).to_have_text('Lv 98 · Rank I')
+        print('PASS: Tiers follows shiny progress and Rank Up skips a stronger regular copy')
         for rarity,activity,first,both in [
             ('Rare','Underground','Metagross','Elite V #3'),
             ('Rare','Elite V','Rampardos','Underground #3'),

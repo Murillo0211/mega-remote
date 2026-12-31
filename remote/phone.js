@@ -143,16 +143,27 @@ function drawPhone(main,tab,r,roster){
   if(tab==='tiers')main.append(line('Tier · Pokémon','',node('span','Owned   Shiny')));
   for(const x of rows.slice(0,limit)){
     const m=tab==='rank'?x.ready:x.best;
-    const detail=m?describe(m):x.alternate?'Other Form · '+nameOf(x.alternate):'Missing';
+    const detail=m?'':x.alternate?'Other Form · '+nameOf(x.alternate):'Missing';
     const mark=has=>has?'✓':r.skipped?'?':'–';
-    const end=node('span',tab==='rank'?'Rank '+ranks[m.r+1]:tab==='shiny'?'Target':'');
+    const end=node('span',tab==='rank'?'Next Rank '+ranks[m.r+1]:tab==='shiny'?'Target':'');
     if(tab==='tiers'){
       end.className='checks';
       for(const [key,yes] of [['Owned',x.owned],['Shiny',x.shiny]]){
         const b=node('b',mark(yes));b.setAttribute('aria-label',key+' '+mark(yes));end.append(b);
       }
     }
-    const row=line(x.tier+' · '+(m?nameOf(m):qualifies(x.n).join(' / ')),detail,end);
+    const row=line(x.tier+' · '+(m?m.n:qualifies(x.n).join(' / ')),detail,end);
+    if(m){
+      if(m.s){
+        const star=node('b',' ✦');
+        star.className='copyStar';star.setAttribute('role','img');star.setAttribute('aria-label','Shiny');
+        row.firstChild.append(star);
+      }
+      const stats=node('strong',tierProgress(m,ranks)),info=node('small','');
+      stats.className='copyStats';
+      info.append(stats,' · '+m.at);
+      row.firstChild.append(info);
+    }
     if(x.gem){
       const other=node('small',gemDetail(x.gem));
       if(x.gem.both)other.className='bothRanks';
@@ -161,11 +172,10 @@ function drawPhone(main,tab,r,roster){
     main.append(row);
   }
   more(main,rows);
-  if(group.pool){
-    const help=node('details','');
-    help.append(node('summary','How It Works'),node('p',gemNotes(group)));
-    main.append(help);
-  }
+  const help=node('details','');
+  help.append(node('summary','How It Works'),node('p',tierCopyNote));
+  if(group.pool)help.append(node('p',gemNotes(group)));
+  main.append(help);
 }
 function more(main,rows){
   if(rows.length>limit)main.append(button('Show More · '+limit+' of '+rows.length,()=>{limit+=30;display(true)}));
