@@ -110,6 +110,60 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        # Timing comes from the Mac even while SeaL is closed.
+        mac.evaluate("""()=>{
+          window.beforeTimers=localStorage.getItem('gachamon-save-v1');
+          window.clock=Date.now;
+          const now=Date.now(), at=min=>now+min*60000;
+          const save={team:['a','b','c','d'],mons:[
+            {uid:'a',id:483,level:100,rank:5},
+            {uid:'b',id:289,level:76,rank:3,shiny:true,xp:1000},
+            {uid:'c',id:250,level:84,rank:2,shiny:true,xp:3000},
+            {uid:'d',id:289,level:69,rank:4,xp:400}],
+            under:{extra:3,slots:[{bay:2,end:at(-1),theme:'hideout'},
+              {bay:0,end:at(29),theme:'crystal'},{bay:1,end:at(125),theme:'lush'}]},
+            pension:{eggs:[{hatchAt:at(16)},{hatchAt:at(89)}]}};
+          window.sample=t=>{
+            Date.now=()=>now+t*1000;
+            save.mons[1].xp=1000+1800*t;
+            save.mons[3].xp=400+4900*t;
+            localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+          };
+          sample(0);
+        }""")
+        phone.locator('#showTimers').tap()
+        times=phone.locator('#times')
+        expect(times.locator('.timer')).to_have_count(9)
+        expect(times).to_contain_text('Measuring')
+        expect(times).not_to_contain_text('Dialga')
+        expect(times.locator('.ready')).to_have_count(2)
+        expect(times).to_contain_text('Bay 1 · Crystal')
+        expect(times).to_contain_text('All Back')
+        expect(times).to_contain_text('2 h 5 min')
+        expect(times).to_contain_text('16 Rare')
+        expect(times).to_contain_text('Lv 76 → 78')
+        mac.evaluate('sample(15)')
+        phone.wait_for_timeout(700)
+        mac.evaluate('sample(35)')
+        expect(times.locator('.timer').filter(has_text='≈')).to_have_count(2)
+        for w in [320,382,430,844]:
+            phone.set_viewport_size({'width':w,'height':390 if w==844 else 580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.set_viewport_size({'width':382,'height':580})
+        assert not mac.locator('#cc-panel.cc-open').count()
+        phone.evaluate("""()=>{
+          const save=current;
+          current={...save,age:20000};display();
+          if(!el('#times').textContent.includes('fresh'))throw Error('Stale ETA');
+          current={...save,last:{...save.last,level:8}};display();
+          if(!el('#times').textContent.includes('0.6.2'))throw Error('Old bridge');
+          current=save;display();
+        }""")
+        phone.locator('#showTimers').tap()
+        mac.evaluate("""()=>{Date.now=clock;localStorage.setItem('gachamon-save-v1',beforeTimers)}""")
+        expect(phone.locator('main')).to_contain_text('2 Pokémon')
+        print('PASS: four bays, eggs, XP estimates, candy, stale reports and old bridge')
+        # END TIMER CHECK
         pages=len(phone.context.pages)
         phone.locator('#updatesLink').tap()
         assert 'Current' in phone.locator('#bridgeTitle').inner_text()

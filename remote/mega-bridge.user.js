@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.6.1
+// @version      0.6.2
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -1013,6 +1013,104 @@ function reloadGuard(){
     return state==='off'||state==='paused'?'Ready':'Unknown';
   }catch{return 'Unknown'}
 }
+// Timers use the same expedition deadlines as SeaL and only eggs already
+// in the incubator. Send durations, never egg contents or the underlying save.
+const tunnels={flooded:'Flooded',volcanic:'Volcanic',crystal:'Crystal',dark:'Shadowy',
+  ancient:'Ancient',galleries:'Tunnels',lush:'Overgrown',industrial:'Industrial',
+  frozen:'Frozen',ossuary:'Boneyard',hideout:'Hideout',meteor:'Meteorite'};
+function remaining(at,now){
+  return Number.isSafeInteger(at)&&at>=1e12&&at<=now+7*86400000?Math.max(0,at-now):null;
+}
+function bayTimers(under,bays,now){
+  const shown=new Map();
+  for(const b of bays){
+    const match=/^Bay ([1-4])(?: · (.+))?$/.exec(b.title);
+    if(match)shown.set(+match[1]-1,{name:match[2],state:b.state});
+  }
+  const slots=under?.slots;
+  const valid=Array.isArray(slots)&&slots.length<=4&&slots.every(s=>count(s?.bay)!==null&&s.bay<4)&&
+    new Set(slots.map(s=>s.bay)).size===slots.length;
+  const extra=count(under?.extra??0);
+  const size=Math.max(valid&&extra!==null&&extra<=3?1+extra:0,
+    ...array(slots).slice(0,4).map(s=>count(s?.bay)!==null&&s.bay<4?s.bay+1:0),...Array.from(shown.keys(),i=>i+1));
+  if(!size)return null;
+  return Array.from({length:size},(_,i)=>{
+    const s=valid&&slots.find(s=>s.bay===i),panel=shown.get(i);
+    const name=Object.hasOwn(tunnels,s?.theme)?tunnels[s.theme]:panel?.name||'';
+    let left=remaining(s?.end,now);
+    // SeaL rounds up to minutes. Keep the precise deadline when they agree.
+    const m=/^Back in (?:(\d+) h )?(\d+) min$/.exec(panel?.state?.replace(/\s+/g,' '));
+    if(remaining(s?.recalled,now)===0||panel?.state==='Back, ready to collect')left=0;
+    else if(m){
+      const minutes=Number(m[1]||0)*60+Number(m[2]);
+      if(minutes>0&&minutes<=10080&&Math.ceil(left/60000)!==minutes)left=minutes*60000;
+    }
+    return {name,free:left===null&&!s&&(valid&&!panel||panel?.state==='Free'),left};
+  });
+}
+// Tracker's table is for Sinnoh and later. XP uses the furthest unlocked
+// chapter (or the source region while linked), not the current farming map.
+function xpRegion(save){
+  if(save.link?.side==='from'){
+    const from=save.link.from;
+    return from==='kanto'?1:['johto','hoenn'].includes(from)?1.25:1.35;
+  }
+  const ch=count(save.adv?.unlocked);
+  return ch===null||ch>=48?1.35:ch>=14?1.25:1;
+}
+function xpLeft(m,xp,region){
+  if(count(xp)===null)return null;
+  let left=-xp;
+  for(let l=m.l;l<CANDY_AT[m.r];l++){
+    // Apply the region and rank before rounding each level. Use Tracker
+    // as the reference if the curve ever diverges from the checked table.
+    const base=Math.floor(.8*l**2.4+10)*40**(Math.max(0,l-10)/104)*3;
+    const unit=Math.floor(base*1.35)===LEVEL_XP[l-1]?base:LEVEL_XP[l-1]/1.35;
+    left+=Math.floor(unit*region*1.5**m.r);
+    if(left<=0)return null;
+  }
+  return left;
+}
+// Keep a short, per-copy history in this tab only. Use actual XP gains,
+// including across level changes. No XP rate is shared between teammates.
+let training=new Map();
+function trainingTimers(save,team,now){
+  const xp=new Map(),next=new Map(),region=xpRegion(save);
+  const keys=new Set(team.map(m=>m.key));
+  for(const row of array(save.mons??save.mz?.m)){
+    const key=Array.isArray(row)?row[0]:row?.uid;
+    if(keys.has(key))xp.set(key,Array.isArray(row)?row[3]:row.xp);
+  }
+  const result=team.map(m=>{
+    if(m.l>=CANDY_AT[m.r])return null;
+    const left=xpLeft(m,xp.get(m.key),region);
+    if(left===null)return null;
+    const identity=[m.n,m.s,m.r,region,save.adv?.ch].join('|');
+    let h=training.get(m.key);
+    if(!h||h.identity!==identity||left>h.left||now<h.seen||now-h.seen>90000||
+       (left<h.left&&now-h.gain>=120000)){
+      h={identity,left,gain:now,points:[{at:now,left}]};
+    }
+    h.seen=now;next.set(m.key,h);
+    if(left<h.left){
+      h.left=left;h.gain=now;
+      h.points.push({at:now,left});
+    }
+    while(h.points.length>1&&now-h.points[0].at>300000)h.points.shift();
+    if(now-h.gain>=120000)return 'paused';
+    const start=h.points[0],elapsed=h.gain-start.at;
+    if(h.points.length<3||elapsed<30000)return 'measuring';
+    return Math.ceil(left*elapsed/(start.left-left));
+  });
+  training=next;
+  return result;
+}
+function timers(save,team,bays){
+  const now=Date.now(),eggs=save.pension?.eggs;
+  return {bays:bayTimers(save.under,bays,now),
+    eggs:Array.isArray(eggs)&&eggs.length<=4?eggs.map(e=>remaining(e?.hatchAt,now)):null,
+    training:trainingTimers(save,team,now)};
+}
 function summary(){
   const panel=document.querySelector('#cc-panel');
   const open=!!panel?.classList.contains('cc-open');
@@ -1021,7 +1119,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:8,guard:reloadGuard(),build:"0.6.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.6.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -1047,7 +1145,8 @@ function summary(){
     msg.report={roster:data.mons.map(m=>({...simple(m),key:copyKey(m)})),team:current.map(simple),away:away.map(simple),total:data.mons.length,
       shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
       candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
-  }catch{} // Send an unavailable state instead of retaining a stale collection.
+    try{msg.timers=timers(raw,current,bays)}catch{training.clear()}
+  }catch{training.clear()} // Do not retain a stale collection or XP history.
   return msg;
 }
 // Re-resolve the currently displayed control. No arbitrary DOM selectors or game controls.

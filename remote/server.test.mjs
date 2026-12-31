@@ -28,6 +28,92 @@ async function setup(t,automation){
   }
   return {call,advance:ms=>time+=ms};
 }
+// Use the actual userscript with synthetic local data and an isolated clock.
+async function timerFixture(t,save){
+  const {call}=await setup(t);
+  const [,source]=await call('/mega-bridge.user.js',local);
+  let now=Date.UTC(2026,11,28,22,59),tick,request;
+  const context={crypto,document:{querySelector:()=>null,addEventListener(){}},
+    Date:class extends Date{static now(){return now}},
+    localStorage:{getItem:()=>JSON.stringify(save)},setInterval:fn=>tick=fn,
+    GM_xmlhttpRequest:req=>{request=req}};
+  vm.runInNewContext(source.replace('send();\nsetInterval(send,5000);',
+    'globalThis.bayTimers=bayTimers;\nglobalThis.xpLeft=xpLeft;\nsetInterval(send,5000);'),context);
+  function sample(ms=0){
+    now+=ms;tick();
+    const msg=JSON.parse(request.data);
+    request.onload({status:200,responseText:'null'});
+    assert.doesNotMatch(request.data,/private-|hatchAt|"xp"|laidAt|"uid"/);
+    return msg;
+  }
+  return {call,now,sample,bayTimers:context.bayTimers,xpLeft:context.xpLeft};
+}
+test('Timers keep numbered bays and egg deadlines across midnight without sending contents',async t=>{
+  const save={mons:[],team:[],pension:{eggs:[]},under:{extra:3,slots:[]}};
+  const {now,call,sample,bayTimers}=await timerFixture(t,save);
+  save.under.slots=[{bay:2,end:now+600000,theme:'lush'},{bay:0,end:now-1,theme:'dark'}];
+  save.pension.eggs=[{id:'private-species',hatchAt:now+300000},{hatchAt:now-500},null,{hatchAt:'bad'}];
+  const msg=sample();
+  assert.deepEqual(msg.timers.bays.map(b=>[b.name,b.left,b.free]),[
+    ['Shadowy',0,false],['',null,true],['Overgrown',600000,false],['',null,true]]);
+  assert.deepEqual(msg.timers.eggs,[300000,0,null,null]);
+  assert.equal((await call('/bridge',local,msg))[0],200);
+  assert.deepEqual((await call('/state'))[1].last.timers,msg.timers);
+  const shown=bayTimers(null,[{title:'Bay 1 · Crystal',state:'Back in 2 h 5 min'},
+    {title:'Bay 3 · Hideout',state:'Back, ready to collect'}],now);
+  assert.equal(shown[0].left,7500000);assert.equal(shown[2].left,0);
+  assert.equal(shown[1].free,false);
+  save.under.day='2026-12-29';
+  const later=sample(305000).timers;
+  assert.equal(later.bays[2].left,295000);assert.equal(later.eggs[0],0);
+  save.under.slots[0].recalled=now+305000;
+  assert.equal(sample().timers.bays[2].left,0);
+  save.under.slots=[];save.pension.eggs=[];
+  assert.ok(sample().timers.bays.every(b=>b.free));assert.deepEqual(sample().timers.eggs,[]);
+  save.under.slots=[{bay:1,end:1},{bay:1,end:2}];
+  assert.ok(sample().timers.bays.every(b=>!b.free&&b.left===null));
+  save.pension=null;save.under=null;
+  assert.deepEqual(sample().timers,{bays:null,eggs:null,training:[]});
+});
+test('XP sampling follows exact copies through a level up, reordering, pauses and rank changes',async t=>{
+  const a={id:289,uid:'private-a',level:95,xp:0},b={...a,uid:'private-b',shiny:true};
+  const save={team:[a.uid,b.uid],mons:[a,b],adv:{unlocked:70}};
+  const {sample,xpLeft}=await timerFixture(t,save);
+  const after=xpLeft({l:96,r:0},0,1.35);
+  a.xp=xpLeft({l:95,r:0},0,1.35)-after-1000;
+  const read=ms=>sample(ms).timers.training;
+  assert.deepEqual(read(),['measuring','measuring']);
+  a.level++;a.xp=0;
+  assert.deepEqual(read(15000),['measuring','measuring']);
+  a.xp+=1000;save.team.reverse();
+  assert.deepEqual(read(15000),['measuring',(after-1000)*15]);
+  read(60000);
+  assert.deepEqual(read(60000),['paused','paused']);
+  a.xp+=500;
+  assert.deepEqual(read(5000),['paused','measuring']);
+  b.rank=1;b.level=75;
+  assert.deepEqual(read(5000),['measuring','measuring']);
+  save.team=[b.uid];read(5000);save.team.push(a.uid);
+  assert.deepEqual(read(5000),['measuring','measuring']);
+  a.xp=1;b.xp=-1;
+  assert.deepEqual(read(5000),[null,'measuring']);
+  a.level=97;
+  assert.deepEqual(read(5000),[null,null]);
+});
+test('Compressed teams use partial XP and all six Rare Candy thresholds',async t=>{
+  const levels=[97,90,84,78,72,66],team=levels.map((_,i)=>'private-'+i);
+  const save={team,fmt:2,mz:{m:levels.map((l,i)=>[team[i],483,l-1,100,0,0,0,{rank:i}])}};
+  const {sample,xpLeft}=await timerFixture(t,save);
+  assert.equal(xpLeft({l:96,r:0},100,1.35),Math.floor(Math.floor(.8*96**2.4+10)*40**(86/104)*3*1.35)-100);
+  assert.deepEqual(sample().timers.training,levels.map(()=>'measuring'));
+  save.mz.m.forEach(x=>x[3]+=2000);sample(15000);
+  save.mz.m.forEach(x=>x[3]+=2000);
+  assert.deepEqual(sample(15000).timers.training,levels.map((l,r)=>Math.ceil(xpLeft({l:l-1,r},4100,1.35)*7.5)));
+  save.mz.m.forEach(x=>x[2]++);
+  const msg=sample(5000);
+  assert.deepEqual(msg.timers.training,levels.map(()=>null));
+  assert.ok(msg.report.candy.every(c=>c.kind==='rare'&&c.threshold===c.l));
+});
 test('identity, origin and operation checks fail closed',async t=>{
   const {call}=await setup(t);
   for(const headers of [{host},{...auth,host:'other'},{...auth,'tailscale-user-login':'guest'}])
@@ -92,7 +178,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,8);
+  assert.equal(state.bridge.required,9);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);

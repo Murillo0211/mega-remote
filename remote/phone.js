@@ -19,6 +19,77 @@ function choice(labels,value,change){
   s.value=String(value);s.onchange=()=>{limit=30;change(+s.value);display(true)};
   return s;
 }
+function timerDuration(ms){
+  const minutes=Math.ceil(ms/60000);
+  if(ms<60000)return '<1 min';
+  if(minutes<60)return minutes+' min';
+  const hours=Math.floor(minutes/60);
+  if(hours>=24){
+    const days=Math.floor(hours/24);
+    return days+(days===1?' day':' days')+(hours%24?' '+hours%24+' h':'');
+  }
+  return hours+' h'+(minutes%60?' '+minutes%60+' min':'');
+}
+const timerClock=new Intl.DateTimeFormat([],{hour:'numeric',minute:'2-digit'});
+const timerDay=new Intl.DateTimeFormat([],{month:'short',day:'numeric'});
+function drawTimers(root,last,age){
+  root.replaceChildren();
+  if(!last){root.append(node('p','Waiting for a fresh Mac report.'));return}
+  if(last.level<9){root.append(node('p','Timers need Mac Bridge 0.6.2. Check Updates.'));return}
+  const t=last.timers;
+  if(!t){root.append(node('p','Timer data unavailable. Check the game on your Mac.'));return}
+  const now=new Date();
+  const tomorrow=new Date(now);tomorrow.setDate(now.getDate()+1);
+  function dayOf(end){
+    return end.toDateString()===now.toDateString()?'':end.toDateString()===tomorrow.toDateString()?'Tomorrow':timerDay.format(end);
+  }
+  function row(label,ms,detail='',state='',estimate=false){
+    const entry=node('div','');entry.className='timer';
+    const title=node('div',label),time=node('b',''),duration=node('div','');
+    if(detail)title.append(node('small',detail));
+    if(!state&&typeof ms==='number'){
+      const left=ms-age;
+      if(left<=0)state=estimate?'Measuring':'Ready';
+      else{
+        const end=new Date(now.getTime()+left);
+        const day=dayOf(end);
+        time.textContent=timerClock.format(end);
+        if(day)time.prepend(node('small',day));
+        duration.textContent=(estimate?'≈ ':'')+timerDuration(left);
+      }
+    }
+    if(state||ms==null){
+      time.textContent=state||'Unavailable';
+      time.className=state==='Ready'?'ready':'status';
+    }
+    entry.append(title,duration,time);
+    root.append(entry);
+  }
+  const heading=node('h2','Underground');
+  if(t.bays?.length&&t.bays.every(b=>b.free||b.left!==null)){
+    const latest=Math.max(...t.bays.map(b=>b.left||0))-age;
+    if(latest>0){
+      const end=new Date(now.getTime()+latest);
+      heading.append(node('small',['All Back',dayOf(end),timerClock.format(end)].filter(Boolean).join(' ')));
+    }
+  }
+  root.append(heading);
+  if(!t.bays?.length)root.append(node('p','Bay times unavailable'));
+  t.bays?.forEach((b,i)=>row('Bay '+(i+1)+(b.name?' · '+b.name:''),b.left,'',b.free?'Free':''));
+  root.append(node('h2','Day Care'));
+  if(!t.eggs?.length)root.append(node('p',t.eggs?'No Eggs Incubating':'Hatch times unavailable'));
+  t.eggs?.forEach((left,i)=>row('Egg '+(i+1),left));
+  root.append(node('h2','Training · Rare Candy'));
+  const team=last.report.team;
+  if(!team.some(m=>m.l<100))root.append(node('p','No Team Pokémon Below Lv 100'));
+  team.forEach((m,i)=>{
+    if(m.l>=100)return;
+    const eta=t.training[i],ready=m.l>=CANDY_AT[m.r];
+    const detail=(m.r?'Rank '+ranks[m.r]+' · ':'')+'Lv '+m.l+(ready?' · '+rareFor(m)+' Rare':' → '+CANDY_AT[m.r]);
+    const state=ready?'Ready':eta==='paused'?'Paused':eta==='measuring'?'Measuring':'';
+    row(nameOf(m),eta,detail,state,true);
+  });
+}
 function drawPhone(main,tab,r,roster){
   if(!roster){main.append(node('p','Install Mac Bridge 0.2.1 and reload the game to load your list.'));return}
   const snap={...r,mons:roster};

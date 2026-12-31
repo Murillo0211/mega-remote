@@ -14,6 +14,7 @@
 <section id="bar" aria-label="Navigation">
   <div class="macStatus">
     <span id="mac">Waiting for Chrome</span><small id="age">Waiting for Mac</small>
+    <button id="showTimers" aria-controls="timers" aria-pressed="false">Timers</button>
     <button data-view="refresh">Refresh</button>
   </div>
   <div id="controls" role="group" aria-label="Views">
@@ -56,6 +57,14 @@
   </details>
 </section>
 <div id="dashboard">
+<section id="timers" aria-label="Timers" hidden>
+  <div id="times"></div>
+  <details><summary>How It Works</summary>
+    <p>Bay and egg times use the latest Mac report and your phone’s time zone. Ready means the scheduled time has passed. Check the game to collect or hatch.</p>
+    <p>Training estimates use up to five minutes of XP gains per Team Pokémon. Measuring needs at least 30 seconds and two gains. Paused means no XP gain for two minutes. Changes in battle speed or using candy can change the estimate.</p>
+    <p>Green means the Rare Candy level has been reached. Counts show how many Rare Candies it takes to reach Lv 100, regardless of inventory.</p>
+  </details>
+</section>
 <section id="tools" aria-label="SeaL Panel" hidden><div id="panel"></div></section>
 <nav aria-label="Mega">
   <button data-tab="team">Team</button><button data-tab="candy">Candy</button><button data-tab="away">Away</button>

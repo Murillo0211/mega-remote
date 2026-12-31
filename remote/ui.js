@@ -106,6 +106,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===8?'Timers need Bridge 0.6.2. Waiting for Tampermonkey.':
       info?.level===7?'Mining floor ranges and Start need Bridge 0.6.1. Waiting for Tampermonkey.':
       info?.level===6?'SeaL Mining and new event teams need Bridge 0.6.0. Waiting for Tampermonkey.':
       info?.level===5?'Use Current Team needs Bridge 0.5.5. Waiting for Tampermonkey.':
@@ -130,18 +131,24 @@ function display(force=false){
   el('#result').textContent=error||(job?job.name+' · '+(job.name==='Candy Factory'&&job.state==='Done'?'Calc Done':job.state):current?.result)||'';
   // The live Mining card reports progress and Applied, replacing the acknowledgement.
   el('#result').hidden=!error&&['Confirmed','Saved','Plan Requested','Team Requested','Stop Requested'].includes(current?.result);
-  const mega=workspace==='mega',mine=workspace==='mine';
+  const mega=workspace==='mega',mine=workspace==='mine',timing=workspace==='timers';
+  el('#showTimers').setAttribute('aria-pressed',timing);
+  el('#timers').hidden=!timing;
+  if(timing){
+    el('#result').hidden=true;
+    drawTimers(el('#times'),fresh&&age<=15000?last:null,age);
+  }
   el('#home').setAttribute('aria-pressed',mega);
   el('nav').hidden=!mega;
   el('main').hidden=!(mega||mine);
-  el('#tools').hidden=mega||mine;
+  el('#tools').hidden=mega||mine||timing;
   const opening=posting||current?.result==='Waiting';
   const menuKey=JSON.stringify([workspace,workspace!==last?.view&&opening,fresh&&[last.version,last.view,last.menu,last.queue,pictureRevision]]);
   if(menuKey!==menuSignature){
     menuSignature=menuKey;
     const area=el('#panel');
-    if(!mega&&!mine&&fresh&&workspace===last.view)renderPanel(last);
-    else if(!mega&&!mine)area.replaceChildren(node('p',!fresh?'Waiting for Mac':opening?'Opening on Mac…':'Select '+views[workspace]+' to reopen on Mac.'));
+    if(!mega&&!mine&&!timing&&fresh&&workspace===last.view)renderPanel(last);
+    else if(!mega&&!mine&&!timing)area.replaceChildren(node('p',!fresh?'Waiting for Mac':opening?'Opening on Mac…':'Select '+views[workspace]+' to reopen on Mac.'));
     else area.replaceChildren();
   }
   for(const b of document.querySelectorAll('section [data-view]')){
@@ -235,6 +242,12 @@ function selectTab(value){
   display(true);
 }
 el('#home').onclick=()=>selectTab(megaTab);
+let priorWorkspace='mega';
+el('#showTimers').onclick=()=>{
+  if(workspace==='timers')showWorkspace(priorWorkspace);
+  else{priorWorkspace=workspace;showWorkspace('timers')}
+  display(true);
+};
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-view]');

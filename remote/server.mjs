@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.6.1';
+export const version='0.6.2';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -112,6 +112,22 @@ function offeredMining(info,view){
   const e=info?.editor;
   return !!e&&view.startsWith('pick:'+e.token+':')&&e.options.includes(Number(view.split(':')[2]));
 }
+function timerInfo(t,team){
+  if(!t||!team)return null;
+  const duration=(n,days=7)=>Number.isSafeInteger(n)&&n>=0&&n<=days*86400000?n:null;
+  const list=a=>Array.isArray(a)&&a.length<=4;
+  return {
+    bays:list(t.bays)?t.bays.map(b=>({
+      name:typeof b?.name==='string'&&b.name.length<=36?b.name:'',
+      free:b?.free===true&&b.left===null,left:duration(b?.left)
+    })):null,
+    eggs:list(t.eggs)?t.eggs.map(n=>duration(n)):null,
+    training:team.map((_,i)=>{
+      const v=Array.isArray(t.training)&&t.training.length===team.length?t.training[i]:null;
+      return v==='measuring'||v==='paused'?v:duration(v,3650);
+    })
+  };
+}
 function clean(x){
   if(x===null)return null;
   const count=n=>n===null?null:num(n);
@@ -208,7 +224,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=8;
+const bridgeLevel=9;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -285,6 +301,7 @@ export function services({host,login,now=Date.now,automation={}}){
       name:text(x.calculation.name),state:allowed(x.calculation.state,['Running','Done','Waiting'])
     }:null;
     last={at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
+      timers:x.level>=9?timerInfo(x.timers,report?.team):null,
       guard:['Ready','Busy','Unknown'].includes(x.guard)?x.guard:'Unknown',mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
     if(pending&&x.ack?.id===pending.id){
