@@ -1,8 +1,14 @@
-# Mega Remote 0.6.2 · Development Preview
+# Mega Remote 0.6.3 · Development Preview
+
+## Rare and Uncommon Gems
+
+**Tiers**, **Rank Up** and **Shiny** now use destryyy’s v0.6.41 chart for Rare and Uncommon gems. Each rarity has separate Underground and Elite V top eights. Rows show gem types and the other activity’s rank. Tyranitar and Rhyperior place in both top eights for their respective rarities. Gold text marks these results. The two combined top tens from Dec 25, 2026 are superseded. The other guides are unchanged.
+
+The chart has no post date or link. The old Discord post remains in the source history. The updated rankings come with the dashboard and work with Mac Bridge 0.6.2. No new game data or permissions are required.
 
 ## Timers
 
-With the dashboard and Mac Bridge on 0.6.2, tap **Timers** beside **Refresh**. Tap it again to return. This page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
+With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** beside **Refresh**. Tap it again to return. This page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
 
 - **Underground** shows the time left and return time for each unlocked bay. **All Back** gives the latest return when all deadlines are known. **Free** means empty. **Ready** means due for collection. The bridge uses the expedition end time, with SeaL’s displayed countdown and return status when available.
 - **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. No egg contents or future eggs are reported.
@@ -124,7 +130,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.2. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.3. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 

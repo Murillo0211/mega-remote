@@ -136,8 +136,9 @@ function drawPhone(main,tab,r,roster){
   }
   const group=lists[listIndex],t=group.t;
   main.append(choice(lists.map(x=>x.title),listIndex,i=>listIndex=i));
-  const link=node('a',t.by+' · '+t.date+' · '+t.game);link.href=t.link;link.target='_blank';link.rel='noreferrer';
-  main.append(link);
+  const source=node(t.link?'a':'small',guideCredit(t));
+  if(t.link){source.href=t.link;source.target='_blank';source.rel='noreferrer'}
+  main.append(source);
   const rows=recommendations(compareList(group,roster),tab);
   if(tab==='tiers')main.append(line('Tier · Pokémon','',node('span','Owned   Shiny')));
   for(const x of rows.slice(0,limit)){
@@ -151,9 +152,20 @@ function drawPhone(main,tab,r,roster){
         const b=node('b',mark(yes));b.setAttribute('aria-label',key+' '+mark(yes));end.append(b);
       }
     }
-    main.append(line(x.tier+' · '+(m?nameOf(m):qualifies(x.n).join(' / ')),detail,end));
+    const row=line(x.tier+' · '+(m?nameOf(m):qualifies(x.n).join(' / ')),detail,end);
+    if(x.gem){
+      const other=node('small',gemDetail(x.gem));
+      if(x.gem.both)other.className='bothRanks';
+      row.firstChild.append(other);
+    }
+    main.append(row);
   }
   more(main,rows);
+  if(group.pool){
+    const help=node('details','');
+    help.append(node('summary','How It Works'),node('p',gemNotes(group)));
+    main.append(help);
+  }
 }
 function more(main,rows){
   if(rows.length>limit)main.append(button('Show More · '+limit+' of '+rows.length,()=>{limit+=30;display(true)}));

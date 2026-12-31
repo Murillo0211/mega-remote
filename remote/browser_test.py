@@ -193,6 +193,20 @@ try:
         phone.get_by_text('Kyogre').wait_for()
         phone.locator('[data-tab=tiers]').tap()
         assert phone.locator('.row').filter(has_text='Dialga').locator('.checks').inner_text().count('✓')==2
+        for rarity,activity,first,both in [
+            ('Rare','Underground','Metagross','Elite V #3'),
+            ('Rare','Elite V','Rampardos','Underground #3'),
+            ('Uncommon','Underground','Escavalier','Elite V #1'),
+            ('Uncommon','Elite V','Rhyperior','Underground #8')]:
+            phone.locator('main select').select_option(label=rarity+' · '+activity)
+            expect(phone.locator('main')).to_contain_text('destryyy · v0.6.41')
+            expect(phone.locator('main .checks')).to_have_count(8)
+            expect(phone.locator('main .row').nth(1)).to_contain_text('#1 · '+first)
+            expect(phone.locator('main .bothRanks')).to_contain_text(both)
+            assert not phone.locator('main a').count()
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.locator('main select').select_option(label='Legendaries')
+        expect(phone.locator('main a')).to_contain_text('Dec 25, 2026')
         assert not mac.locator('#cc-panel.cc-open').count()
         phone.locator('[data-tab=level]').tap()
         phone.get_by_text('Prep',exact=True).tap()

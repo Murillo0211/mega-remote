@@ -19,6 +19,7 @@ input,select{display:block;width:100%;padding:8px;border:1px solid #34405a;color
 .options{display:flex;flex-wrap:wrap;gap:4px;margin:7px 0}
 button[aria-pressed=true]{background:#18435b;color:#a2e1ff}
 .row small{display:block}
+.row .bothRanks{color:#ffda70;font-weight:600}
 .row button{flex:none}
 .row .checks{display:grid;grid-template-columns:48px 48px;text-align:center;color:#81dfaa}
 .checks b+b{color:#ffda70}
