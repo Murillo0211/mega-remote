@@ -1,4 +1,10 @@
-# Mega Dock 0.2.3
+# Mega Dock 0.2.4
+
+## Rare and Uncommon Gems
+
+In **Tiers**, **Rank Up** or **Shiny**, choose **Rare · Underground**, **Rare · Elite V**, **Uncommon · Underground** or **Uncommon · Elite V**. Each list follows destryyy’s game v0.6.41 chart. Each row shows its gem types and rank in the other activity. Gold highlights a Pokémon in both top eights. Shiny ownership still has a separate check. Only Darmanitan (Zen Mode) qualifies for the Uncommon Underground entry.
+
+This chart supersedes the two combined top tens from Dec 25, 2026. The supplied chart has no post date or link. The prior guide’s attribution remains in the data.
 
 Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. Game settings and saves are left unchanged.
 
@@ -40,7 +46,7 @@ Tap Mega in the Tools header. Tap SeaL to go back. The planner reads the local g
 - Leveling uses the Tracker candy rules and XP table. Exp. Candy Big counts are upper estimates with partial XP omitted. Whole steps are budgeted separately for each candy type across filters. Marked Prep copies come first, then Team, then PC. A step that cannot be fully funded is marked Short and its candies remain available for smaller steps. Refresh after using candies.
 - Rank Up follows each published list in order. It selects available Lv 100 copies under Rank V, preferring shiny and higher rank. A maxed copy suppresses another recommendation except for upgrading a shiny over a maxed regular. Materials and specific game restrictions still need checking.
 - Shiny lists missing shiny forms across all owned locations. Tiers includes the full lists and ownership. Suggestions omit D and F. The historical community lists reflect maxed builds and do not assert that every form can be caught directly.
-- Each category keeps its own order. There is no combined score or prediction of future spawns. Source data comes from Tracker's names, candy constants and destryyy's Dec 25, 2026 lists. Mega Dock 0.2.0 supersedes the layout-only preview.
+- Each category keeps its own order. There is no combined score or prediction of future spawns. The planner uses Tracker’s names, candy constants and destryyy’s lists. The Legendaries, Megas and Underground teams guides retain the Dec 25, 2026 versions. Mega Dock 0.2.0 supersedes the layout-only preview.
 
 ## Verification
 

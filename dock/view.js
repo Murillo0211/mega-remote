@@ -44,6 +44,12 @@ function installPlanner(panel,arrows){
     .checks{display:grid;grid-template-columns:repeat(2,46px);text-align:center;flex:none}
     .checks span{font:700 18px/24px system-ui;color:#8592a8}
     .checks .owned{color:#81dfaa}.checks .shiny{color:#ffda70}
+    .bothRanks{color:#ffda70;font-weight:600}
+    i.singleRank{color:#b1bfd6}
+    .gemChoice{position:relative;display:block;background:#222b40;border:1px solid #34405b;border-radius:6px;padding:2px 17px 2px 7px;color:#cddaf1;font:600 13px/15px system-ui}
+    .gemChoice:after{content:'⌄';position:absolute;right:6px;top:7px;pointer-events:none}
+    .gemChoice:focus-within{outline:2px solid #98d6ff}
+    .gemChoice select{position:absolute;inset:0;height:100%;opacity:0}
     .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
     #more{margin-top:6px;width:100%}
     .guide,.guide label,.guide span{display:flex;align-items:center;gap:3px}
@@ -115,9 +121,10 @@ function installPlanner(panel,arrows){
     const action=tab==='rank'?'Rank '+ranks[m.r+1]:tab==='shiny'?'Shiny Target':esc(x.label);
     const checks=tab==='tiers'&&snapshot;
     const gameNames=qualifies(x.n);
-    const alias=gameNames.length>1||gameNames[0]!==x.n;
-    return `<div class="row"><i>${x.tier}</i><div class="grow"><b>${name}</b><small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
-      ${alias?'<small>Guide · '+esc(x.n)+'</small>':''}</div>
+    const alias=!x.gem&&(gameNames.length>1||gameNames[0]!==x.n);
+    const cross=x.gem?'<small class="'+(x.gem.both?'bothRanks':'')+'">'+esc(gemDetail(x.gem))+'</small>':'';
+    return `<div class="row"><i class="${x.gem&&!x.gem.both?'singleRank':''}">${x.tier}</i><div class="grow"><b>${name}</b><small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
+      ${cross}${alias?'<small>Guide · '+esc(x.n)+'</small>':''}</div>
       ${checks?'<div class="checks">'+check('Owned',x.owned)+check('Shiny',x.shiny)+'</div>':'<div class="value">'+action+'</div>'}</div>`;
   }
   function draw(reset=true){
@@ -127,6 +134,13 @@ function installPlanner(panel,arrows){
     guide.hidden=!candy;
     filters.innerHTML=candy?select('Leveling Filter',[['all','All Pokémon'],['active','Prep & Team'],['rare','Rare Candy'],['big','Exp. Candy Big']],filter):
       select('Tier List',lists.map((v,i)=>[i,v.title]),group);
+    if(!candy&&g.pool){
+      const label=document.createElement('label');
+      label.className='gemChoice';
+      const [rarity,activity]=g.title.split(' · ');
+      label.append(rarity,document.createElement('br'),activity,filters.firstElementChild);
+      filters.append(label);
+    }
     if(!snapshot&&tab!=='tiers'){
       main.innerHTML='<p class="warn">List unavailable. Open your game and tap Refresh.</p>';return;
     }
@@ -138,8 +152,11 @@ function installPlanner(panel,arrows){
       notes='Tap Prep to prioritize a copy for this session. Prep first, then Team, then PC. Each group uses the fewest candies first. Ready reserves a full step in the estimate across all filters. Short means train or collect more. For leveling at Giant Chasm, Unova Chapter 18, destryyy’s Dec 9 plan uses Lv 100 Rank V Dialga with five trainees and Auto Switch Off. No items are spent. Big is an upper estimate to the switch level, ignoring partial XP. Recheck after leveling. Destryyy · Dec 18 · Tracker XP v0.6.331 · 810,000 XP per Big.';
     }else{
       rows=recommendations(compareList(g,snapshot?.mons||[]),tab);
-      top=`<small><a href="${esc(t.link)}" target="_blank" rel="noreferrer">${esc(t.by)}</a> · ${esc(t.date)} · ${esc(t.game)} · ${rows.length} listed</small>`;
-      notes=esc(t.what)+' · '+esc(t.setup)+'. Guide order preserved. Rank Up shows available Lv 100 copies below V. Check materials in game. Shiny targets are missing recommended forms. Some require evolution or special events. Check availability in game. D and F appear only under Tiers.';
+      const credit=esc(guideCredit(t));
+      const source=t.link?`<a href="${esc(t.link)}" target="_blank" rel="noreferrer">${credit}</a>`:credit;
+      top=`<small>${source} · ${rows.length} listed</small>`;
+      notes=g.pool?esc(gemNotes(g)):esc(t.what)+' · '+esc(t.setup)+'. Guide order preserved.';
+      notes+=' Rank Up shows available Lv 100 copies below V. Check materials in game. Shiny targets are missing recommended forms. Some require evolution or special events. Check availability in game. D and F appear only under Tiers.';
       if(!snapshot)top+='<p>Guide only · Collection unavailable</p>';
     }
     if(snapshot?.skipped)top+='<p class="warn">'+snapshot.skipped+' unreadable. Check missing forms in game.</p>';

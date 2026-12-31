@@ -143,7 +143,19 @@ with sync_playwright() as pw:
         assert marks('Dialga')==['✓','–']
         assert marks('White Kyurem')==['–','–']
         assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
-        p.locator('#filters select').select_option('6')
+        for title,first,both in [('Rare · Underground','Metagross','Elite V #3'),
+                                 ('Rare · Elite V','Rampardos','Underground #3'),
+                                 ('Uncommon · Underground','Escavalier','Elite V #1'),
+                                 ('Uncommon · Elite V','Rhyperior','Underground #8')]:
+            p.locator('#filters select').select_option(label=title)
+            assert first in p.locator('#mega-planner .row').first.inner_text()
+            assert 'destryyy · v0.6.41' in p.locator('#mega-planner main').inner_text()
+            assert both in p.locator('#mega-planner .bothRanks').inner_text()
+            assert p.locator('#mega-planner .row').count()==8
+            assert not p.locator('#mega-planner main a').count()
+            assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
+            assert p.locator('#filters').evaluate("e=>e.scrollWidth<=e.clientWidth")
+        p.locator('#filters select').select_option(label='Underground · Max Out First')
         assert marks('Ho-Oh')==['✓','✓']
         assert 'Ho-Oh' in p.locator('.row').first.inner_text()
         assert p.locator('#mega-planner main').evaluate("e=>e.scrollWidth<=e.clientWidth")
