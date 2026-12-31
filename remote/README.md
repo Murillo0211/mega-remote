@@ -1,6 +1,6 @@
 # Mega Remote 0.6.5 · Development Preview
 
-**Tiers** fades a row and shows a green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and stats. Each new collection report updates the badge, including for Pokémon away from the PC.
+**Tiers** fades and blurs a row behind a centered green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and height. Each new collection report updates the badge, including for Pokémon away from the PC.
 
 ## Shiny Progress in Tiers
 

@@ -225,14 +225,20 @@ try:
         assert dialga.locator('.checks').inner_text().count('✓')==2
         assert dialga.evaluate("""row=>{
           const rect=s=>row.querySelector(s).getBoundingClientRect(), badge=rect('.completion strong');
-          const outer=row.getBoundingClientRect();
-          return Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
-            badge.top>=Math.max(rect('div').bottom,rect('.checks').bottom) &&
-            badge.bottom<=rect('.tierDetails').top && row.scrollWidth<=row.clientWidth;
+          const outer=row.getBoundingClientRect(), overlay=getComputedStyle(row.querySelector('.completion'));
+          const faded=[...row.children].filter(el=>!el.matches('.completion')).every(el=>{
+            const style=getComputedStyle(el);
+            return style.filter.includes('blur(') && +style.opacity<.5;
+          });
+          return faded && overlay.filter==='none' && overlay.opacity==='1' && overlay.pointerEvents==='none' &&
+            Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
+            Math.abs(badge.top+badge.bottom-outer.top-outer.bottom)<2 &&
+            badge.top>outer.top && badge.bottom<outer.bottom && row.scrollWidth<=row.clientWidth;
         }""")
         mac.evaluate("localStorage.setItem('gachamon-save-v1',beforeTimers)")
         expect(dialga.locator('.copyStats')).to_have_text('Lv 98 · Rank I')
         expect(dialga.locator('.completion')).to_have_count(0)
+        assert dialga.evaluate("row=>getComputedStyle(row.firstChild).filter==='none' && getComputedStyle(row.firstChild).opacity==='1'")
         print('PASS: live Tiers completion, shiny progress and Rank Up priority')
         for rarity,activity,first,both in [
             ('Rare','Underground','Metagross','Elite V #3'),

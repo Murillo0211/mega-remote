@@ -153,21 +153,19 @@ function drawPhone(main,tab,r,roster){
       }
     }
     const row=line(x.tier+' · '+(m?m.n:qualifies(x.n).join(' / ')),detail,end);
-    let details=row.firstChild;
+    const details=row.firstChild;
     if(tab==='tiers'&&x.done){
       row.classList.add('tierDone');
       const badge=node('div','');
       badge.className='completion';
       badge.append(node('strong','COMPLETE'));
-      details=node('div','');
-      details.className='tierDetails';
-      row.append(badge,details);
+      row.append(badge);
     }
     if(m){
       if(m.s){
         const star=node('b',' ✦');
         star.className='copyStar';star.setAttribute('role','img');star.setAttribute('aria-label','Shiny');
-        row.firstChild.append(star);
+        details.append(star);
       }
       const stats=node('strong',tierProgress(m,ranks)),info=node('small','');
       stats.className='copyStats';
