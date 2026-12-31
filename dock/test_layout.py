@@ -159,10 +159,19 @@ with sync_playwright() as pw:
         assert marks('Darmanitan')==['✓','✓'] and marks('Escavalier')==['✓','–']
         assert done.evaluate("""row=>{
           const rect=s=>row.querySelector(s).getBoundingClientRect(), badge=rect('.completion strong');
-          const outer=row.getBoundingClientRect();
-          return Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
-            badge.top>=Math.max(rect('.grow').bottom,rect('.checks').bottom) &&
-            badge.bottom<=rect('.tierDetails').top && row.scrollWidth<=row.clientWidth;
+          const outer=row.getBoundingClientRect(), overlay=getComputedStyle(row.querySelector('.completion'));
+          const faded=[...row.children].filter(el=>!el.matches('.completion')).every(el=>{
+            const style=getComputedStyle(el);
+            return style.filter.includes('blur(') && +style.opacity<.5;
+          });
+          return faded && overlay.filter==='none' && overlay.opacity==='1' && overlay.pointerEvents==='none' &&
+            Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
+            Math.abs(badge.top+badge.bottom-outer.top-outer.bottom)<2 &&
+            badge.top>outer.top && badge.bottom<outer.bottom && row.scrollWidth<=row.clientWidth;
+        }""")
+        assert p.locator('#mega-planner main .row').first.evaluate("""row=>{
+          const style=getComputedStyle(row.querySelector('.grow'));
+          return style.opacity==='1' && style.filter==='none';
         }""")
         p.evaluate("v=>localStorage.setItem('gachamon-save-v1',JSON.parse(v)['gachamon-save-v1'])",before)
         p.locator('#refresh').tap()

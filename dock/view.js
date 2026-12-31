@@ -47,18 +47,16 @@ function installPlanner(panel,arrows){
     .bothRanks{color:#ffda70;font-weight:600}
     .copyStats{color:#a8ddff;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
     .copyStar{color:#ffda70}
-    .row.tierDone{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 6px}
-    .row.tierDone>:not(.completion){opacity:.76}
-    .completion{grid-column:1/-1;display:flex;justify-content:center;background:linear-gradient(90deg,transparent,#357858,transparent) center/100% 1px no-repeat}
-    .completion strong{border:1px solid #47cc8d;border-radius:5px;background:#103629;color:#8affc1;padding:2px 12px;font:750 11px/15px system-ui;letter-spacing:1.25px}
-    .tierDetails{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:1px 7px;justify-content:space-between}
-    .tierDetails small{font-size:12px;margin:0}
+    .row.tierDone{position:relative;isolation:isolate}
+    .row.tierDone>:not(.completion){opacity:.34;filter:blur(1px)}
+    .completion{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+    .completion strong{border:1px solid #47cc8d;border-radius:6px;background:#103629;color:#8affc1;padding:4px 14px;font:750 12px/16px system-ui;letter-spacing:1.3px}
     i.singleRank{color:#b1bfd6}
     .gemChoice{position:relative;display:block;background:#222b40;border:1px solid #34405b;border-radius:6px;padding:2px 17px 2px 7px;color:#cddaf1;font:600 13px/15px system-ui}
     .gemChoice:after{content:'⌄';position:absolute;right:6px;top:7px;pointer-events:none}
     .gemChoice:focus-within{outline:2px solid #98d6ff}
     .gemChoice select{position:absolute;inset:0;height:100%;opacity:0}
-    .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
+    .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;z-index:1;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
     #more{margin-top:6px;width:100%}
     .guide,.guide label,.guide span{display:flex;align-items:center;gap:3px}
     .guide{justify-content:space-between;font:12px system-ui;color:#cddaf1;flex-wrap:wrap;margin:0 9px}
@@ -137,9 +135,9 @@ function installPlanner(panel,arrows){
     const details=`<small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
       ${cross}${alias?'<small>Guide · '+esc(x.n)+'</small>':''}`;
     return `<div class="row${done?' tierDone':''}"><i class="${x.gem&&!x.gem.both?'singleRank':''}">${x.tier}</i>
-      <div class="grow"><b>${name}</b>${done?'':details}</div>
+      <div class="grow"><b>${name}</b>${details}</div>
       ${checks?'<div class="checks">'+check('Owned',x.owned)+check('Shiny',x.shiny)+'</div>':'<div class="value">'+action+'</div>'}
-      ${done?'<div class="completion"><strong>COMPLETE</strong></div><div class="tierDetails">'+details+'</div>':''}</div>`;
+      ${done?'<div class="completion"><strong>COMPLETE</strong></div>':''}</div>`;
   }
   function draw(reset=true){
     if(reset){main.scrollTop=0;limit=25}
