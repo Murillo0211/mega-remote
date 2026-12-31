@@ -1,4 +1,6 @@
-# Mega Remote 0.6.4 · Development Preview
+# Mega Remote 0.6.5 · Development Preview
+
+**Tiers** fades a row and shows a green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and stats. Each new collection report updates the badge, including for Pokémon away from the PC.
 
 ## Shiny Progress in Tiers
 
@@ -136,7 +138,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.4. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.5. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 

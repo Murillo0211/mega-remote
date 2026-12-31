@@ -213,10 +213,27 @@ try:
         expect(dialga).to_contain_text('Next Rank II')
         expect(dialga.locator('.copyStats')).to_have_text('Lv 100 · Rank I')
         expect(dialga.locator('.copyStar')).to_have_count(1)
-        mac.evaluate("localStorage.setItem('gachamon-save-v1',beforeTimers)")
         phone.locator('[data-tab=tiers]').tap()
+        expect(dialga.locator('.completion')).to_have_count(0)
+        mac.evaluate("""()=>{
+          const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+          save.mons[0].rank=5;
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+        }""")
+        expect(dialga.locator('.completion strong')).to_have_text('COMPLETE')
+        expect(dialga.locator('.copyStats')).to_have_text('Lv 100 · Rank V')
+        assert dialga.locator('.checks').inner_text().count('✓')==2
+        assert dialga.evaluate("""row=>{
+          const rect=s=>row.querySelector(s).getBoundingClientRect(), badge=rect('.completion strong');
+          const outer=row.getBoundingClientRect();
+          return Math.abs(badge.left+badge.right-outer.left-outer.right)<2 &&
+            badge.top>=Math.max(rect('div').bottom,rect('.checks').bottom) &&
+            badge.bottom<=rect('.tierDetails').top && row.scrollWidth<=row.clientWidth;
+        }""")
+        mac.evaluate("localStorage.setItem('gachamon-save-v1',beforeTimers)")
         expect(dialga.locator('.copyStats')).to_have_text('Lv 98 · Rank I')
-        print('PASS: Tiers follows shiny progress and Rank Up skips a stronger regular copy')
+        expect(dialga.locator('.completion')).to_have_count(0)
+        print('PASS: live Tiers completion, shiny progress and Rank Up priority')
         for rarity,activity,first,both in [
             ('Rare','Underground','Metagross','Elite V #3'),
             ('Rare','Elite V','Rampardos','Underground #3'),

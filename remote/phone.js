@@ -153,6 +153,16 @@ function drawPhone(main,tab,r,roster){
       }
     }
     const row=line(x.tier+' · '+(m?m.n:qualifies(x.n).join(' / ')),detail,end);
+    let details=row.firstChild;
+    if(tab==='tiers'&&x.done){
+      row.classList.add('tierDone');
+      const badge=node('div','');
+      badge.className='completion';
+      badge.append(node('strong','COMPLETE'));
+      details=node('div','');
+      details.className='tierDetails';
+      row.append(badge,details);
+    }
     if(m){
       if(m.s){
         const star=node('b',' ✦');
@@ -162,18 +172,18 @@ function drawPhone(main,tab,r,roster){
       const stats=node('strong',tierProgress(m,ranks)),info=node('small','');
       stats.className='copyStats';
       info.append(stats,' · '+m.at);
-      row.firstChild.append(info);
+      details.append(info);
     }
     if(x.gem){
       const other=node('small',gemDetail(x.gem));
       if(x.gem.both)other.className='bothRanks';
-      row.firstChild.append(other);
+      details.append(other);
     }
     main.append(row);
   }
   more(main,rows);
   const help=node('details','');
-  help.append(node('summary','How It Works'),node('p',tierCopyNote));
+  help.append(node('summary','How It Works'),node('p',tab==='tiers'?tierDoneNote+' '+tierCopyNote:tierCopyNote));
   if(group.pool)help.append(node('p',gemNotes(group)));
   main.append(help);
 }
