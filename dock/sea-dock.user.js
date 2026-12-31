@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.5
+// @version      0.2.6
 // @description  Dock SeaL773’s panel and show training arrows, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
@@ -161,6 +161,7 @@ const gemDetail=g=>g.types+' · '+g.other+' #'+g.rank;
 const gemNotes=g=>'Top 8 of '+g.pool+' Pokémon. '+g.t.setup+'. '+g.t.notes.map(([k,v])=>k+' · '+v).join('. ')+'.';
 const qualifies=n=>[TIER_ALIAS[n]||n].flat();
 const tierCopyNote='Matching shinies come first, then higher rank, then higher level. Rank Up waits for a shiny if you own one.';
+const tierDoneNote='Complete means you own a matching shiny at Lv 100 and Rank V.';
 function compareList(group,mons){
   return group.entries.map(entry=>{
     const names=qualifies(entry.n);
@@ -172,8 +173,9 @@ function compareList(group,mons){
     // An unavailable or still-training shiny should not direct gems to a regular copy.
     const shiny=!!best?.s;
     const ready=copies.find(m=>m.s===shiny&&m.home&&m.l===100&&m.r<5);
-    const max=copies.some(m=>m.s===shiny&&m.r===5&&m.l===100);
-    return {...entry,best,alternate,ready,max,owned:!!best,shiny};
+    // Sorting puts a maxed matching shiny first. Check one copy for both stats.
+    const max=best?.r===5&&best.l===100;
+    return {...entry,best,alternate,ready,max,owned:!!best,shiny,done:shiny&&max};
   });
 }
 function recommendations(rows,tab){
@@ -230,6 +232,12 @@ function installPlanner(panel,arrows){
     .bothRanks{color:#ffda70;font-weight:600}
     .copyStats{color:#a8ddff;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
     .copyStar{color:#ffda70}
+    .row.tierDone{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 6px}
+    .row.tierDone>:not(.completion){opacity:.76}
+    .completion{grid-column:1/-1;display:flex;justify-content:center;background:linear-gradient(90deg,transparent,#357858,transparent) center/100% 1px no-repeat}
+    .completion strong{border:1px solid #47cc8d;border-radius:5px;background:#103629;color:#8affc1;padding:2px 12px;font:750 11px/15px system-ui;letter-spacing:1.25px}
+    .tierDetails{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:1px 7px;justify-content:space-between}
+    .tierDetails small{font-size:12px;margin:0}
     i.singleRank{color:#b1bfd6}
     .gemChoice{position:relative;display:block;background:#222b40;border:1px solid #34405b;border-radius:6px;padding:2px 17px 2px 7px;color:#cddaf1;font:600 13px/15px system-ui}
     .gemChoice:after{content:'⌄';position:absolute;right:6px;top:7px;pointer-events:none}
@@ -301,7 +309,9 @@ function installPlanner(panel,arrows){
   }
   function tierRow(x){
     const m=tab==='rank'?x.ready:x.best;
-    const name=m?esc(m.n)+(m.s?' <span class="copyStar" role="img" aria-label="Shiny">✦</span>':''):esc(qualifies(x.n).join(' / '));
+    const done=tab==='tiers'&&x.done;
+    const label=esc(m?m.n:qualifies(x.n).join(' / '));
+    const name=label+(m?.s?' <span class="copyStar" role="img" aria-label="Shiny">✦</span>':'');
     const extra=m?`<span class="copyStats">${tierProgress(m,ranks)}</span> · ${esc(m.at)}`:
       x.alternate?'Other Form · '+who(x.alternate):'Missing';
     const action=tab==='rank'?'Next Rank '+ranks[m.r+1]:tab==='shiny'?'Shiny Target':esc(x.label);
@@ -309,9 +319,12 @@ function installPlanner(panel,arrows){
     const gameNames=qualifies(x.n);
     const alias=!x.gem&&(gameNames.length>1||gameNames[0]!==x.n);
     const cross=x.gem?'<small class="'+(x.gem.both?'bothRanks':'')+'">'+esc(gemDetail(x.gem))+'</small>':'';
-    return `<div class="row"><i class="${x.gem&&!x.gem.both?'singleRank':''}">${x.tier}</i><div class="grow"><b>${name}</b><small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
-      ${cross}${alias?'<small>Guide · '+esc(x.n)+'</small>':''}</div>
-      ${checks?'<div class="checks">'+check('Owned',x.owned)+check('Shiny',x.shiny)+'</div>':'<div class="value">'+action+'</div>'}</div>`;
+    const details=`<small>${extra}${checks&&!x.tier.startsWith('#')?' · '+action:''}</small>
+      ${cross}${alias?'<small>Guide · '+esc(x.n)+'</small>':''}`;
+    return `<div class="row${done?' tierDone':''}"><i class="${x.gem&&!x.gem.both?'singleRank':''}">${x.tier}</i>
+      <div class="grow"><b>${name}</b>${done?'':details}</div>
+      ${checks?'<div class="checks">'+check('Owned',x.owned)+check('Shiny',x.shiny)+'</div>':'<div class="value">'+action+'</div>'}
+      ${done?'<div class="completion"><strong>COMPLETE</strong></div><div class="tierDetails">'+details+'</div>':''}</div>`;
   }
   function draw(reset=true){
     if(reset){main.scrollTop=0;limit=25}
@@ -349,7 +362,7 @@ function installPlanner(panel,arrows){
     if(snapshot?.skipped)top+='<p class="warn">'+snapshot.skipped+' unreadable. Check missing forms in game.</p>';
     if(tab==='tiers'&&snapshot){
       top+='<div class="tierHead"><span>Tier · Pokémon</span><div class="checks"><b>Owned</b><b>Shiny</b></div></div>';
-      notes='Owned includes any matching copy, including shiny. Shiny requires a matching shiny copy. '+notes;
+      notes=tierDoneNote+' Owned includes any matching copy, including shiny. Shiny requires a matching shiny copy. '+notes;
     }
     const empty=candy?'No Pokémon to level in this filter.':tab==='rank'?'No matching Lv 100 Pokémon to rank up.':'No missing shiny targets in this list.';
     main.innerHTML=top+(rows.slice(0,limit).map(candy?candyRow:tierRow).join('')||'<p>'+empty+'</p>')+

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.5
+// @version      0.2.6
 // @description  Dock SeaL773’s panel and show training arrows, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
