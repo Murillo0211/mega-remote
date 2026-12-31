@@ -46,10 +46,13 @@ const lists=TIERS.flatMap(t=>{
   const groups=[];
   if(t.tiers)groups.push({t,title:t.chip,entries:t.tiers.flatMap(([tier,label,names])=>
     names.map(n=>({n,tier,label})))});
-  for(const [label,names] of t.tops||[])groups.push({t,title:t.chip+' · '+label,
-    entries:names.map((n,i)=>({n,tier:'#'+(i+1),label}))});
+  for(const [label,names,gems] of t.tops||[])groups.push({t,title:gems?label:t.chip+' · '+label,pool:gems?.pool,
+    entries:names.map((n,i)=>({n,tier:'#'+(i+1),label,gem:gems?.details[i]}))});
   return groups;
 });
+const guideCredit=t=>[t.by,t.date,t.game].filter(Boolean).join(' · ');
+const gemDetail=g=>g.types+' · '+g.other+' #'+g.rank;
+const gemNotes=g=>'Top 8 of '+g.pool+' Pokémon. '+g.t.setup+'. '+g.t.notes.map(([k,v])=>k+' · '+v).join('. ')+'.';
 const qualifies=n=>[TIER_ALIAS[n]||n].flat();
 function compareList(group,mons){
   return group.entries.map(entry=>{

@@ -7,8 +7,46 @@ const read=(mons,other={})=>collection({mons,...other});
 const mon=(level,rank=0,id=483,uid='one')=>({level,rank,id,uid});
 test('all guide targets resolve to game forms',()=>{
   const names=new Set(NAMES.values());
-  assert.equal(lists.length,7);
+  assert.equal(lists.length,9);
   for(const group of lists)for(const {n} of group.entries)for(const k of qualifies(n))assert.ok(names.has(k),k);
+});
+test('destryyy v0.6.41 gem lists preserve all top eights and opposite ranks',()=>{
+  const groups=lists.filter(g=>g.t.id==='rare');
+  assert.equal(groups[0].t.by,'destryyy');
+  assert.equal(groups[0].t.game,'v0.6.41');
+  assert.deepEqual(groups.map(g=>g.title),['Rare · Underground','Rare · Elite V','Uncommon · Underground','Uncommon · Elite V']);
+  assert.deepEqual(groups.map(g=>g.pool),[113,113,140,140]);
+  const expected=[
+    ['Metagross','Garchomp','Tyranitar','Snorlax','Braviary','Scizor','Volcarona','Gyarados'],
+    ['Rampardos','Tyrantrum','Tyranitar','Emboar','Aggron','Archeops','Heracross','Blaziken'],
+    ['Escavalier','Darmanitan (Zen Mode)','Ferrothorn','Conkeldurr','Chandelure','Walrein','Magnezone','Rhyperior'],
+    ['Rhyperior','Breloom','Weavile','Golem','Honchkrow','Toxicroak','Golurk','Sudowoodo']
+  ];
+  const opposite=[[51,13,3,54,36,32,24,34],[37,18,3,21,47,51,20,24],
+    [24,41,106,12,16,55,90,1],[8,78,50,43,71,27,14,59]];
+  for(const [i,g] of groups.entries()){
+    const rows=g.entries;
+    assert.deepEqual(rows.map(x=>qualifies(x.n)[0]),expected[i]);
+    assert.deepEqual(rows.map(x=>x.tier),['#1','#2','#3','#4','#5','#6','#7','#8']);
+    assert.deepEqual(rows.map(x=>x.gem.rank),opposite[i]);
+    assert.ok(rows.every(x=>x.gem.other===(i%2?'Underground':'Elite V')));
+    assert.deepEqual(rows.filter(x=>x.gem.both).map(x=>x.n),[i<2?'Tyranitar':'Rhyperior']);
+  }
+});
+test('Gem recommendations respect forms, ranked copies and each activity’s order',()=>{
+  const [ug,elite,uncommon]=lists.filter(g=>g.t.id==='rare');
+  const mons=read([mon(100,1,248,'t'),mon(100,2,409,'r'),mon(100,4,376,'m'),
+    {...mon(100,0,555,'plain'),shiny:true},mon(100,1,55501,'zen')]).mons;
+  const rank=g=>recommendations(compareList(g,mons),'rank').map(x=>x.n);
+  assert.deepEqual(rank(ug),['Metagross','Tyranitar']);
+  assert.deepEqual(rank(elite),['Rampardos','Tyranitar']);
+  assert.deepEqual(rank(uncommon),['Darmanitan Zen Mode']);
+  const zen=compareList(uncommon,mons)[1];
+  assert.equal(zen.owned,true);assert.equal(zen.shiny,false);
+  assert.equal(zen.gem.types,'Fire / Psychic');
+  assert.equal(recommendations([zen],'shiny').length,1);
+  const other=compareList(uncommon,mons.filter(m=>m.key!=='zen'))[1];
+  assert.equal(other.owned,false);assert.equal(other.alternate.n,'Darmanitan');
 });
 test('six switch levels, XP estimate and Lv 100 cutoff',()=>{
   for(const [r,l] of [97,90,84,78,72,66].entries()){
