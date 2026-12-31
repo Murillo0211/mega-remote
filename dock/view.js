@@ -45,6 +45,8 @@ function installPlanner(panel,arrows){
     .checks span{font:700 18px/24px system-ui;color:#8592a8}
     .checks .owned{color:#81dfaa}.checks .shiny{color:#ffda70}
     .bothRanks{color:#ffda70;font-weight:600}
+    .copyStats{color:#a8ddff;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .copyStar{color:#ffda70}
     i.singleRank{color:#b1bfd6}
     .gemChoice{position:relative;display:block;background:#222b40;border:1px solid #34405b;border-radius:6px;padding:2px 17px 2px 7px;color:#cddaf1;font:600 13px/15px system-ui}
     .gemChoice:after{content:'⌄';position:absolute;right:6px;top:7px;pointer-events:none}
@@ -116,9 +118,10 @@ function installPlanner(panel,arrows){
   }
   function tierRow(x){
     const m=tab==='rank'?x.ready:x.best;
-    const name=m?who(m):esc(qualifies(x.n).join(' / '));
-    const extra=m?info(m):x.alternate?'Other Form · '+who(x.alternate):'Missing';
-    const action=tab==='rank'?'Rank '+ranks[m.r+1]:tab==='shiny'?'Shiny Target':esc(x.label);
+    const name=m?esc(m.n)+(m.s?' <span class="copyStar" role="img" aria-label="Shiny">✦</span>':''):esc(qualifies(x.n).join(' / '));
+    const extra=m?`<span class="copyStats">${tierProgress(m,ranks)}</span> · ${esc(m.at)}`:
+      x.alternate?'Other Form · '+who(x.alternate):'Missing';
+    const action=tab==='rank'?'Next Rank '+ranks[m.r+1]:tab==='shiny'?'Shiny Target':esc(x.label);
     const checks=tab==='tiers'&&snapshot;
     const gameNames=qualifies(x.n);
     const alias=!x.gem&&(gameNames.length>1||gameNames[0]!==x.n);
@@ -156,6 +159,7 @@ function installPlanner(panel,arrows){
       const source=t.link?`<a href="${esc(t.link)}" target="_blank" rel="noreferrer">${credit}</a>`:credit;
       top=`<small>${source} · ${rows.length} listed</small>`;
       notes=g.pool?esc(gemNotes(g)):esc(t.what)+' · '+esc(t.setup)+'. Guide order preserved.';
+      notes+=' '+tierCopyNote;
       notes+=' Rank Up shows available Lv 100 copies below V. Check materials in game. Shiny targets are missing recommended forms. Some require evolution or special events. Check availability in game. D and F appear only under Tiers.';
       if(!snapshot)top+='<p>Guide only · Collection unavailable</p>';
     }
@@ -192,7 +196,7 @@ function installPlanner(panel,arrows){
     e.stopPropagation();
     const b=e.target.closest('button');
     if(!b)return;
-    if(b.dataset.tab){tab=b.dataset.tab;draw()}
+    if(b.dataset.tab){tab=b.dataset.tab;refresh()}
     else if(b.id==='refresh')refresh();
     else if(b.id==='more'){limit+=25;draw(false)}
     else if(b.dataset.prep!=null){
@@ -203,7 +207,7 @@ function installPlanner(panel,arrows){
   });
   filters.onchange=e=>{
     if(tab==='candy')filter=e.target.value;else group=+e.target.value;
-    draw();
+    refresh();
   };
   return close;
 }

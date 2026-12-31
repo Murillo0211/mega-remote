@@ -1,8 +1,8 @@
 import {source} from './build.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-const {collection,candyPlan,lists,compareList,recommendations,NAMES,qualifies}=
-  Function(source+';return {collection,candyPlan,lists,compareList,recommendations,NAMES,qualifies}')();
+const {collection,candyPlan,lists,compareList,recommendations,NAMES,qualifies,tierProgress,ranks}=
+  Function(source+';return {collection,candyPlan,lists,compareList,recommendations,NAMES,qualifies,tierProgress,ranks}')();
 const read=(mons,other={})=>collection({mons,...other});
 const mon=(level,rank=0,id=483,uid='one')=>({level,rank,id,uid});
 test('all guide targets resolve to game forms',()=>{
@@ -95,6 +95,40 @@ test('rank follows source order, excludes max rank and low tiers, allows shiny u
   assert.deepEqual(ranked([m,b]),[]);
   assert.deepEqual(ranked([m,{...b,shiny:true}]),['Dialga']);
   assert.deepEqual(ranked([mon(99),mon(100,1,490,'c')]),[]);
+});
+test('Tier progress belongs to the preferred matching shiny, even while away or training',()=>{
+  const regular=mon(100,4,483,'regular');
+  const shiny={...mon(62,2,483,'shiny'),shiny:true};
+  const row=s=>compareList(lists[0],s.mons).find(x=>x.n==='Dialga');
+  for(const s of [read([regular,shiny]),read([shiny,regular]),
+    read([regular],{pension:{mons:[{mon:shiny}]}}),
+    read([regular],{under:{slots:[{mons:[{...shiny,level:100}]}]}})]){
+    const x=row(s);
+    assert.equal(x.best.key,shiny.uid);
+    assert.equal(tierProgress(x.best,ranks),x.best.at==='Underground'?'Lv 100 · Rank II':'Lv 62 · Rank II');
+    assert.deepEqual(recommendations([x],'rank'),[]);
+    assert.deepEqual(recommendations([x],'shiny'),[]);
+  }
+  assert.equal(row(read([regular])).ready.key,'regular');
+  const max=row(read([regular,{...shiny,rank:5,level:100}]));
+  assert.equal(tierProgress(max.best,ranks),'Lv 100 · Rank V');
+  assert.equal(recommendations([max],'rank').length,0);
+});
+test('Tier duplicates break ties by rank then level and only matching forms qualify',()=>{
+  const zen=(l,r,id,shiny=true)=>({...mon(l,r,55501,id),shiny});
+  const group=lists.find(g=>g.title==='Uncommon · Underground');
+  const get=mons=>compareList(group,read(mons).mons)[1];
+  const copies=[zen(100,5,'regular',false),zen(99,1,'a'),zen(12,2,'b'),zen(42,2,'c')];
+  for(const list of [copies,[...copies].reverse()]){
+    const x=get(list);
+    assert.equal(x.best.key,'c');assert.equal(tierProgress(x.best,ranks),'Lv 42 · Rank II');
+  }
+  const plainShiny={...mon(100,5,555,'plain'),shiny:true};
+  const matched=get([plainShiny,zen(100,0,'zen',false)]);
+  assert.equal(matched.shiny,false);assert.equal(matched.ready.key,'zen');
+  assert.equal(tierProgress(matched.best,ranks),'Lv 100 · Unranked');
+  const missing=get([mon(100,1,555,'other'),plainShiny]);
+  assert.equal(missing.owned,false);assert.equal(missing.alternate.key,'plain');
 });
 test('Tier checks use all qualifying copies, with shiny also counting as owned',()=>{
   const drive='Genesect (Douse or Chill Drive)';
