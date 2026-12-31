@@ -1,4 +1,4 @@
-function installPlanner(panel){
+function installPlanner(panel,arrows){
   const head=panel.querySelector('.cc-head');
   const toggle=document.createElement('button');
   toggle.type='button';
@@ -46,6 +46,11 @@ function installPlanner(panel){
     .checks .owned{color:#81dfaa}.checks .shiny{color:#ffda70}
     .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
     #more{margin-top:6px;width:100%}
+    .guide,.guide label,.guide span{display:flex;align-items:center;gap:3px}
+    .guide{justify-content:space-between;font:12px system-ui;color:#cddaf1;flex-wrap:wrap;margin:0 9px}
+    .guide[hidden]{display:none}
+    .guide label{min-height:34px;cursor:pointer;font-weight:600}
+    .guide input{width:17px;height:17px;accent-color:#86ceff;margin:0 2px 0 0}
     @media(max-width:355px){nav button{font-size:12px;padding:2px}.row{font-size:13px}}
   </style>
   <nav aria-label="Mega"><button data-tab="candy">Leveling</button><button data-tab="rank">Rank Up</button><button data-tab="shiny">Shiny</button><button data-tab="tiers">Tiers</button></nav>
@@ -53,8 +58,16 @@ function installPlanner(panel){
     <option value="off">Gear Off</option><option value="compact">Compact</option>
     <option value="normal">Gear</option><option value="extra">Extra</option>
   </select><button id="refresh">Refresh</button></div>
+  <div class="guide" hidden><label><input id="arrows" type="checkbox">Arrows</label></div>
   <main></main>`;
   const get=q=>root.querySelector(q),main=get('main'),filters=get('#filters');
+  const guide=get('.guide'),showArrows=get('#arrows');
+  showArrows.checked=arrows.enabled;
+  showArrows.onchange=()=>arrows.setEnabled(showArrows.checked);
+  for(const [kind,text] of [['level','Train'],['candy','Rare Candy'],['rank','Rank Up']]){
+    const item=document.createElement('span');
+    item.append(arrows.icon(kind),text);guide.append(item);
+  }
   // A manual override also works when Gear requests a desktop user agent.
   const gap=get('#gap'),key='mega-dock-toolbar-v1';
   const ios=/iPhone|iPod|iPad/i.test(navigator.userAgent)||
@@ -111,6 +124,7 @@ function installPlanner(panel){
     if(reset){main.scrollTop=0;limit=25}
     for(const b of root.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
     const candy=tab==='candy',g=lists[group],t=g.t;
+    guide.hidden=!candy;
     filters.innerHTML=candy?select('Leveling Filter',[['all','All Pokémon'],['active','Prep & Team'],['rare','Rare Candy'],['big','Exp. Candy Big']],filter):
       select('Tier List',lists.map((v,i)=>[i,v.title]),group);
     if(!snapshot&&tab!=='tiers'){

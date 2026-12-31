@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.2
-// @description  Dock SeaL773’s panel and show local leveling, candy, tier and shiny recommendations.
+// @version      0.2.3
+// @description  Dock SeaL773’s panel and show training arrows, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
 // @noframes
@@ -100,7 +100,7 @@ function recommendations(rows,tab){
   return rows.filter(x=>!['D','F'].includes(x.tier)&&
     (tab==='shiny'?!x.shiny:x.ready&&!x.max));
 }
-function installPlanner(panel){
+function installPlanner(panel,arrows){
   const head=panel.querySelector('.cc-head');
   const toggle=document.createElement('button');
   toggle.type='button';
@@ -148,6 +148,11 @@ function installPlanner(panel){
     .checks .owned{color:#81dfaa}.checks .shiny{color:#ffda70}
     .tierHead{display:flex;justify-content:space-between;position:sticky;top:0;background:#171f30;color:#cddaf1;font:600 12px/26px system-ui}
     #more{margin-top:6px;width:100%}
+    .guide,.guide label,.guide span{display:flex;align-items:center;gap:3px}
+    .guide{justify-content:space-between;font:12px system-ui;color:#cddaf1;flex-wrap:wrap;margin:0 9px}
+    .guide[hidden]{display:none}
+    .guide label{min-height:34px;cursor:pointer;font-weight:600}
+    .guide input{width:17px;height:17px;accent-color:#86ceff;margin:0 2px 0 0}
     @media(max-width:355px){nav button{font-size:12px;padding:2px}.row{font-size:13px}}
   </style>
   <nav aria-label="Mega"><button data-tab="candy">Leveling</button><button data-tab="rank">Rank Up</button><button data-tab="shiny">Shiny</button><button data-tab="tiers">Tiers</button></nav>
@@ -155,8 +160,16 @@ function installPlanner(panel){
     <option value="off">Gear Off</option><option value="compact">Compact</option>
     <option value="normal">Gear</option><option value="extra">Extra</option>
   </select><button id="refresh">Refresh</button></div>
+  <div class="guide" hidden><label><input id="arrows" type="checkbox">Arrows</label></div>
   <main></main>`;
   const get=q=>root.querySelector(q),main=get('main'),filters=get('#filters');
+  const guide=get('.guide'),showArrows=get('#arrows');
+  showArrows.checked=arrows.enabled;
+  showArrows.onchange=()=>arrows.setEnabled(showArrows.checked);
+  for(const [kind,text] of [['level','Train'],['candy','Rare Candy'],['rank','Rank Up']]){
+    const item=document.createElement('span');
+    item.append(arrows.icon(kind),text);guide.append(item);
+  }
   // A manual override also works when Gear requests a desktop user agent.
   const gap=get('#gap'),key='mega-dock-toolbar-v1';
   const ios=/iPhone|iPod|iPad/i.test(navigator.userAgent)||
@@ -213,6 +226,7 @@ function installPlanner(panel){
     if(reset){main.scrollTop=0;limit=25}
     for(const b of root.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
     const candy=tab==='candy',g=lists[group],t=g.t;
+    guide.hidden=!candy;
     filters.innerHTML=candy?select('Leveling Filter',[['all','All Pokémon'],['active','Prep & Team'],['rare','Rare Candy'],['big','Exp. Candy Big']],filter):
       select('Tier List',lists.map((v,i)=>[i,v.title]),group);
     if(!snapshot&&tab!=='tiers'){
@@ -278,6 +292,126 @@ function installPlanner(panel){
   };
   return close;
 }
+const stepOf = (m) => (m.l >= 100 ? (m.r < 5 ? 'rank' : '') : m.l >= CANDY_AT[m.r] ? 'candy' : 'level');
+const NS = 'http://www.w3.org/2000/svg';
+    const UP = 'M4 0h3v1h1v1h1v1h1v1h1v3H8v4H3V7H0V4h1V3h1V2h1V1h1z';
+    const UP_IN = 'M5 1h1v1h1v1h1v1h1v1h1v1H7v4H4V6H1V5h1V4h1V3h1V2h1z';
+    const TWO = 'M4 0h3v1h1v1h1v1h1v1h1v7H7v-1H4v1H0V4h1V3h1V2h1V1h1z';
+    const TWO_IN = 'M5 1h1v1h1v1h1v1h1v1h1v1H8V5H7V4H4v1H3v1H1V5h1V4h1V3h1V2h1zM5 5h1v1h1v1h1v1h1v1h1v1H8V9H7V8H4v1H3v1H1V9h1V8h1V7h1V6h1z';
+    const ARROWS = {
+      level: ['Keep Leveling', [[UP, '#0b1a12'], [UP_IN, '#ffffff'], ['M5 3h1v1h1v1H6v4H5V5H4V4h1z', '#0b1a12']]],
+      candy: ['Ready for Candy', [[UP, '#0b1a12'], [UP_IN, '#5df08f']]],
+      rank: ['Ready to Rank Up', [[TWO, '#241a02'], [TWO_IN, '#ffd23e']]],
+    };
+const draw = (kind, place, size = 14) => {
+      const [label, parts] = ARROWS[kind];
+      const s = document.createElementNS(NS, 'svg');
+      s.setAttribute('viewBox', '0 0 11 11');
+      s.setAttribute('role', 'img');
+      s.setAttribute('aria-label', label);
+      for (const [d, fill] of parts) {
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('fill', fill);
+        s.append(p);
+      }
+      Object.assign(s.style, { position: 'absolute', ...place, width: `${size}px`, height: `${size}px`, shapeRendering: 'crispEdges' });
+      return s;
+    };
+// Use each portrait's live level and rank. This also works between saves,
+// without matching by species or reading any Pokémon from the PC.
+function installArrows(app){
+  const key='mega-dock-arrows-v1';
+  let enabled=true,frame=0;
+  try{enabled=localStorage.getItem(key)!=='off'}catch{}
+  const groups=[
+    {id:'team-rail',selector:'.tr-row:not(.tr-left)',lv:'.tr-lv',rail:true},
+    {id:'team-slots',selector:'.slot.filled',lv:'.lv',rail:false}
+  ];
+  function read(box,lv){
+    if(box.classList.contains('lv-capped')||!box.querySelector('.sprbox img'))return '';
+    const text=box.querySelector(lv)?.textContent.trim()||'';
+    const l=Number(/^(?:Lv|Nv)\.?\s*(\d{1,3})(?=\s|$)/i.exec(text)?.[1]);
+    const badge=box.querySelector('.rk-n');
+    const r=badge?ranks.indexOf(badge.textContent.trim()):0;
+    return l>=1&&l<=100&&r>=0?stepOf({l,r}):'';
+  }
+  function paint({root,selector,lv,rail}){
+    if(!root)return;
+    // Tracker owns its separate marks layer. Skip the positions already drawn.
+    const covered=new Set(Array.from(root.querySelectorAll(':scope > .mega-rail.mega-mark > svg'),
+      s=>s.style.top+':'+s.style.left));
+    const marks=[];
+    for(const box of root.children){
+      if(!box.matches(selector))continue;
+      const kind=read(box,lv);
+      if(!kind||!box.offsetWidth||!box.offsetHeight)continue;
+      const top=box.offsetTop+Math.round(box.offsetHeight*(rail ? 0.5 : 0.64))-(rail?3:0);
+      const right=box.offsetLeft+box.offsetWidth;
+      if(covered.has(top+'px:'+(right-(rail?7:11))+'px'))continue;
+      const size=rail?14:box.offsetWidth<130?16:22;
+      marks.push([kind,top,right-size/2,size]);
+    }
+    const old=root.querySelector(':scope > .md-arrows');
+    if(!marks.length){old?.remove();return}
+    const stamp=marks.join();
+    if(old?.dataset.marks===stamp)return;
+    const layer=document.createElement('span');
+    layer.className='md-arrows';
+    layer.dataset.marks=stamp;
+    for(const [kind,t,l,size] of marks){
+      const icon=draw(kind,{top:t+'px',left:l+'px'},size);
+      icon.dataset.arrow=kind;
+      layer.append(icon);
+    }
+    if(old)old.replaceWith(layer);else root.append(layer);
+  }
+  function schedule(){
+    if(enabled&&!frame)frame=requestAnimationFrame(()=>{
+      frame=0;
+      groups.forEach(paint);
+    });
+  }
+  const resize=new ResizeObserver(schedule);
+  const portraits=new MutationObserver(schedule);
+  function bind(){
+    const roots=groups.map(g=>document.getElementById(g.id));
+    if(groups.every((g,i)=>g.root===roots[i]))return;
+    portraits.disconnect();resize.disconnect();
+    groups.forEach((g,i)=>{
+      if(g.root!==roots[i])g.root?.querySelector(':scope > .md-arrows')?.remove();
+      g.root=roots[i];
+      if(!g.root)return;
+      resize.observe(g.root);
+      portraits.observe(g.root,{subtree:true,childList:true,characterData:true,attributeFilter:['class']});
+    });
+    schedule();
+  }
+  const structure=new MutationObserver(bind);
+  function stop(){
+    structure.disconnect();portraits.disconnect();resize.disconnect();
+    cancelAnimationFrame(frame);frame=0;
+    for(const g of groups){
+      g.root?.querySelector(':scope > .md-arrows')?.remove();
+      g.root=null;
+    }
+  }
+  function start(){
+    structure.observe(app,{subtree:true,childList:true});
+    bind();
+  }
+  if(enabled)start();
+  return {
+    get enabled(){return enabled},
+    icon:kind=>draw(kind,{position:'static'}),
+    setEnabled(value){
+      enabled=value;
+      if(enabled)start();else stop();
+      try{localStorage.setItem(key,enabled?'on':'off')}catch{}
+    },
+    destroy:stop
+  };
+}
 
   function mount() {
     if (document.getElementById('mega-dock')) return true;
@@ -289,6 +423,9 @@ function installPlanner(panel){
 
     const style = document.createElement('style');
     style.textContent = `
+      :where(#team-slots) { position:relative; }
+      .md-arrows { position:absolute; inset:0 auto auto 0; width:0; height:0; z-index:6; }
+      .md-arrows, .md-arrows * { pointer-events:none !important; user-select:none; }
       #mega-dock {
         grid-column: 1 / -1;
         box-sizing: border-box;
@@ -391,7 +528,8 @@ function installPlanner(panel){
     button.append(label);
     app.prepend(dock);
     dock.append(button, panel);
-    const closeMega = installPlanner(panel);
+    const arrows = installArrows(app);
+    const closeMega = installPlanner(panel,arrows);
     const update = () => {
       const open = panel.classList.contains('cc-open');
       if (!open) closeMega();
@@ -409,6 +547,7 @@ function installPlanner(panel){
     const cleanup = new MutationObserver(() => {
       if (dock.isConnected && dock.contains(button) && dock.contains(panel)) return;
       closeMega();
+      arrows.destroy();
       cleanup.disconnect();
       state.disconnect();
       delete document.body.dataset.megaSpace;

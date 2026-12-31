@@ -20,6 +20,63 @@ controls = '''<button id="cc-btn" style="left:90px;top:180px">+</button>
 <div class="cc-body"><div style="height:900px">Panel Content</div></div>
 <button class="cc-resize"></button></div>'''
 
+def check_arrows(p):
+    # Six portraits of the same species. Intentionally unrelated to the saved roster.
+    p.evaluate("""()=>{
+      const ranks=['','I','II','III','IV','V'],levels=[97,90,84,78,72,66];
+      const slots=levels.map((l,i)=>{
+        const portrait='<span class="sprbox"><img alt="Dialga"></span>'+
+          (i?'<span class="rk-n">'+ranks[i]+'</span>':'');
+        return '<div class="slot filled">'+portrait+'<span class="lv">Lv. '+(l-1)+' · Move</span></div>';
+      }).join('');
+      const rail=slots.replaceAll('slot filled','tr-row').replaceAll('class="lv"','class="tr-lv"');
+      const app=document.querySelector('#app > main');
+      app.insertAdjacentHTML('afterbegin','<div class="team-slots" id="team-slots">'+slots+'</div>'+
+        '<div style="position:relative;height:390px"><div class="team-rail" id="team-rail">'+rail+'</div></div>'+
+        '<div id="evt-team" class="team-slots">'+slots+'</div><div class="team-mini">'+slots+'</div>'+
+        '<div class="pc-cell">'+slots+'</div>');
+      window.setLevels=a=>document.querySelectorAll('#team-slots .lv,#team-rail .tr-lv')
+        .forEach((el,i)=>el.firstChild.data='Lv '+a[i%6]);
+    }""")
+    def wait(kind,n):
+        p.wait_for_function("([k,n])=>document.querySelectorAll('.md-arrows [data-arrow='+k+']').length===n",arg=[kind,n])
+    wait('level',12)
+    assert p.locator('#evt-team .md-arrows,.team-mini .md-arrows,.pc-cell .md-arrows').count()==0
+    assert p.locator('.md-arrows svg').evaluate_all("all=>all.every(s=>getComputedStyle(s).pointerEvents==='none')")
+    p.evaluate('setLevels([97,90,84,78,72,66])')
+    wait('candy',12)
+    p.evaluate("""()=>{
+      const first=document.querySelector('#team-rail .md-arrows svg');
+      first.parentNode.insertAdjacentHTML('afterend','<span class="mega-rail mega-mark">'+first.outerHTML+'</span>');
+    }""")
+    wait('candy',11)
+    p.evaluate("document.querySelector('.mega-rail').remove()")
+    wait('candy',12)
+    p.evaluate('setLevels([100,100,100,100,100,100])')
+    wait('rank',10)
+    assert p.locator('.md-arrows svg').count()==10
+    p.evaluate("""()=>{
+      document.querySelector('#team-rail .tr-row').classList.add('lv-capped');
+      document.querySelector('#team-rail .rk-n').textContent='?';
+      document.querySelector('#team-slots .lv').textContent='—';
+      document.querySelector('#team-slots .sprbox img').remove();
+    }""")
+    wait('rank',7)
+    p.evaluate("""()=>{
+      const rail=document.querySelector('#team-rail');
+      rail.replaceWith(rail.cloneNode(true));
+      setLevels([22,90,84,78,72,66]);
+    }""")
+    wait('candy',9)
+    p.locator('#cc-btn').tap()
+    p.locator('#mega-view').tap()
+    p.locator('#mega-planner [data-tab=candy]').tap()
+    p.locator('#arrows').uncheck()
+    wait('candy',0)
+    assert p.evaluate("localStorage.getItem('mega-dock-arrows-v1')")=='off'
+    p.locator('#arrows').check()
+    wait('candy',9)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
     for width, height in [(320,568),(382,580),(430,820),(844,390),(1200,700),(1440,900)]:
@@ -115,8 +172,12 @@ with sync_playwright() as pw:
         p.locator('[data-x]').tap()
         p.locator('#cc-btn').wait_for()
         check('#cc-btn',width>=1200)
+        if width in (382,1440):
+            check_arrows(p)
+            assert p.evaluate("v=>JSON.parse(v)['gachamon-save-v1']===localStorage.getItem('gachamon-save-v1')",before)
         p.evaluate("document.querySelector('#cc-panel').remove()")
         p.wait_for_function("!document.body.hasAttribute('data-mega-space')")
+        assert p.locator('.md-arrows').count()==0
         print('PASS',width,height)
         p.close()
     browser.close()

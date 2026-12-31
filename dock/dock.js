@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Mega Dock for PokeCatch Tools
 // @namespace    Murillo0211.mega-remote
-// @version      0.2.2
-// @description  Dock SeaL773’s panel and show local leveling, candy, tier and shiny recommendations.
+// @version      0.2.3
+// @description  Dock SeaL773’s panel and show training arrows, candy, tier and shiny recommendations.
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
 // @noframes
@@ -23,6 +23,9 @@
 
     const style = document.createElement('style');
     style.textContent = `
+      :where(#team-slots) { position:relative; }
+      .md-arrows { position:absolute; inset:0 auto auto 0; width:0; height:0; z-index:6; }
+      .md-arrows, .md-arrows * { pointer-events:none !important; user-select:none; }
       #mega-dock {
         grid-column: 1 / -1;
         box-sizing: border-box;
@@ -125,7 +128,8 @@
     button.append(label);
     app.prepend(dock);
     dock.append(button, panel);
-    const closeMega = installPlanner(panel);
+    const arrows = installArrows(app);
+    const closeMega = installPlanner(panel,arrows);
     const update = () => {
       const open = panel.classList.contains('cc-open');
       if (!open) closeMega();
@@ -143,6 +147,7 @@
     const cleanup = new MutationObserver(() => {
       if (dock.isConnected && dock.contains(button) && dock.contains(panel)) return;
       closeMega();
+      arrows.destroy();
       cleanup.disconnect();
       state.disconnect();
       delete document.body.dataset.megaSpace;

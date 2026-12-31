@@ -1,10 +1,22 @@
-# Mega Dock 0.2.2
+# Mega Dock 0.2.3
 
 Install sea-dock.user.js alongside SeaL773's PokeCatch Tools. Keep the original script enabled. Disable the add-on and reload to restore floating behavior. Game settings and saves are left unchanged.
 
 On smaller screens, scroll to the top of the page to find the Tools button. The expanded panel takes a row above the game and scrolls internally. Close it with the original X. At 1200 CSS pixels and above, the panel uses a reserved right column. The launcher remains in a narrow rail when closed. Pop-up notifications and game dialogs keep their own behavior.
 
 The add-on only adjusts layout after the existing panel mounts. It does not install SeaL, change its mechanics, or address its account risks. See [SeaL's warning](https://github.com/SeaL773/pokecatch-tools#good-to-know).
+
+## Training Arrows
+
+After PokeCatch Tools loads, the game’s Team screen and battle portraits get Tracker’s arrows. They stay on when you collapse the panel. Change **Mega → Leveling → Arrows** to hide them. The setting is saved in this browser.
+
+| Arrow | Meaning |
+| --- | --- |
+| White | Continue leveling to the Rare Candy level. |
+| Green | Use Rare Candies to reach Lv 100. Check Leveling for your supply. |
+| Double gold | Lv 100 and below Rank V. Check Rank Up before spending resources. |
+
+The Rare Candy levels are 97, 90, 84, 78, 72 and 66 for unranked through Rank V respectively. The marks follow the level and rank on each portrait, including duplicate Pokémon. Maxed Pokémon, the PC, the small team above the PC and the event picker get no marks. Taps go through to the underlying game controls. The script skips positions where Tracker has already drawn an arrow.
 
 ## Gear Toolbar Spacing
 
