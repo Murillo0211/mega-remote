@@ -1,3 +1,12 @@
+// Apply after matching the guide's form. Keep the level and rank together
+// on the selected copy, even when a regular copy is further along.
+function tierCopyOrder(a, b) {
+  return Number(b.s) - Number(a.s) || b.r - a.r || b.l - a.l;
+}
+function tierProgress(m, numerals) {
+  return 'Lv ' + m.l + ' · ' + (m.r ? 'Rank ' + numerals[m.r] : 'Unranked');
+}
+
 // destryyy's Rare & Uncommon chart, game v0.6.41. Only the top eights and
 // their cross-ranks were published in the supplied image. Each row gives
 // the form, eligible gem types, Underground rank and Elite V rank.

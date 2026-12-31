@@ -673,7 +673,7 @@ function guidePage(g) {
 const TIER_COLOR = { S: '#ff7f7f', A: '#ffb36b', B: '#ffdf6b', C: '#a6e37a', D: '#7fbfff', F: '#a9a9c8' };
 // The game's names for a tier list name. More than one when any of them will do.
 const tierNames = (n) => [TIER_ALIAS[n] || n].flat();
-const bestOf = (pool) => [...pool].sort((a, b) => b.s - a.s || better(a, b))[0];
+const bestOf = (pool) => [...pool].sort(tierCopyOrder)[0];
 const bestFor = (n) => bestOf(mons.filter((m) => tierNames(n).includes(m.n)));
 // A different form is useful context but does not qualify for ownership.
 const otherKind = (n) => { const base = /^(Arceus|Genesect|Darmanitan) \(/.exec(tierNames(n)[0])?.[1]; return base && bestOf(mons.filter((m) => m.n === base || m.n.startsWith(`${base} (`))); };
@@ -694,8 +694,10 @@ const pill = (n, extra = '', star = false) => {
   const m = bestFor(n);
   if (tierMine && !m) return '';
   const other = !m && otherKind(n);
-  const [, name, kind] = /^(Arceus|Genesect) \((.+)\)$/.exec(n) || [null, n, ''];
-  return `<span class="pill ${m ? (built(m) ? 'built' : 'own') : 'none'}"><span class="pn">${esc(name)}${star ? ' <span class="lgd">★</span>' : ''}</span>${kind ? `<span class="kind">${esc(kind)}</span>` : ''}${m ? `${m.s ? STAR : ''}${built(m) ? '<span class="ok">✓</span>' : `${rank(m.r)}<span class="lv">${m.l}</span>`}` : ''}${other ? `<span class="kind has">You Have ${esc(kindOf(other))}</span>` : ''}${extra}</span>`;
+  const displayName = m?.n || n;
+  const [, name, kind] = /^(Arceus|Genesect|Darmanitan) \((.+)\)$/.exec(displayName) || [null, displayName, ''];
+  const progress = m ? `<span class="lv">${esc(tierProgress(m, RANKS))}</span>${built(m) ? '<span class="ok">✓</span>' : ''}` : '';
+  return `<span class="pill ${m ? (built(m) ? 'built' : 'own') : 'none'}"${displayName !== n ? ` title="${esc(n)}"` : ''}><span class="pn">${esc(name)}</span>${kind ? `<span class="kind">${esc(kind)}</span>` : ''}${m?.s ? STAR : ''}${star ? ' <span class="lgd">★</span>' : ''}${progress}${other ? `<span class="kind has">You Have ${esc(kindOf(other))}</span>` : ''}${extra}</span>`;
 };
 const ranked = (list, stars = [], gems) => `<div class="ranked">${list.map((n, i) => {
   const g = gems?.details[i];
