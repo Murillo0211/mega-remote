@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.6.5
+// @version      0.7.0
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -328,6 +328,37 @@ function continueTitle(until){
     setTimeout(inspect,500);
   }
   setTimeout(inspect,0);
+}
+// Narrow, optional battle fields. No save, friend names, raw copy IDs or dice.
+const simRegions=/* INSERT REGIONS */[];
+const simForms=/* INSERT FORMS */{};
+function simReport(save,mons){
+  const stats=['atk','def','spa','spd','spe'];
+  const brief=m=>{
+    const row={id:m.id};
+    if(m.taste){
+      row.up=Object.fromEntries(stats.filter(k=>Number.isFinite(m.taste.up?.[k])).map(k=>[k,m.taste.up[k]]));
+      if(stats.includes(m.taste.h))row.down=m.taste.h;
+    }
+    if(Array.isArray(m.ban))row.ban=m.ban.filter(k=>typeof k==='string'&&/^[a-z0-9-]{1,40}$/.test(k)).slice(0,40);
+    return row;
+  };
+  const index=new Map();
+  for(const v of [...array(save.mons??save.mz?.m),...array(save.under?.slots).flatMap(s=>array(s?.mons))]){
+    if(!v)continue;
+    const m=Array.isArray(v)?{...v[7],uid:v[0],id:v[1]}:v;
+    if(Number.isSafeInteger(m.id))index.set(m.uid,brief(m));
+  }
+  const caught=new Set();
+  for(const [id,v] of Object.entries(save.dex||{})){
+    if(Array.isArray(v)?save.mz?.dx===1&&v[3]:v?.shiny)caught.add(simForms[id]??Number(id));
+  }
+  const bonus=save.dex&&typeof save.dex==='object'&&!Array.isArray(save.dex)?
+    simRegions.map(ids=>Math.floor(10*ids.filter(id=>caught.has(id)).length/ids.length)):null;
+  const loans=Object.values(save.fl?.copies||{}).filter(m=>m?.lent&&Number.isSafeInteger(m.id)&&
+    Number.isInteger(m.level)&&Number.isInteger(m.rank??0)).slice(0,48).map(m=>({...brief(m),
+      l:m.level,r:m.rank??0,s:!!m.shiny,bonus:Number.isFinite(m.sb)?Math.round(m.sb*50):null}));
+  return {details:mons.map(m=>index.get(m.key)??null),loans,bonus,speed:Number.isFinite(save.adv?.speed)?save.adv.speed:null,auto:save.autoSwitch!==false};
 }
 const keys=new Map();
 function copyKey(m){
@@ -703,7 +734,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.6.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.7.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -721,6 +752,7 @@ function summary(){
       if(typeof m.key==='string'&&m.key.length||Number.isSafeInteger(m.key))return true;
       data.skipped++;return false;
     });
+    try{msg.sim=simReport(raw,data.mons)}catch{}
     try{msg.mining=mining(raw,data.mons,msg)}catch{}
     const index=m=>array(raw.team).indexOf(m.key);
     const current=data.mons.filter(m=>m.at==='Team').sort((a,b)=>index(a)-index(b));

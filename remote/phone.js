@@ -620,6 +620,201 @@ function drawMining(main,roster,last){
   main.insertBefore(help,toolbar);
 }
 
+// Independent Mac calculations. This view has no data-view commands or Apply.
+let simScreen=null;
+function showSimulator(root,stamp){
+  if(simScreen?.stamp===stamp)return;
+  const old=simScreen;
+  const screen=simScreen={stamp,kind:old?.kind||'Legend',id:old?.id,tier:old?.tier||1,
+    home:old?.home||false,loan:null,active:0,base:null,answer:null,working:false,open:false};
+  function message(text){root.replaceChildren(node('p',text))}
+  if(!stamp){message('Waiting for a fresh Mac report.');return}
+  message('Loading Fights…');
+  async function request(payload){
+    const options={signal:AbortSignal.timeout(20000)};
+    if(payload)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-Mega-Sim':'1'},
+      body:JSON.stringify({...payload,revision:stamp})});
+    const res=await fetch('/sim',options),data=await res.json();
+    if(!res.ok)throw Error(typeof data==='string'?data:'Check Mac connection.');
+    return data;
+  }
+  const cls=(tag,name,text='')=>{const e=node(tag,text);e.className=name;return e};
+  const pct=(wins,n)=>Number((wins*100/n).toFixed(1))+'%';
+  const time=sec=>{
+    if(sec==null)return '—';
+    const n=Math.round(sec);
+    if(n<60)return n+' s';
+    if(n>=3600)return Math.floor(n/3600)+' h '+Math.floor(n%3600/60)+' min';
+    return Math.floor(n/60)+' min '+n%60+' s';
+  };
+  function delta(after,before){
+    const points=Number(((after.wins-before.wins)*100/before.n).toFixed(1));
+    const difference=(x,y)=>x==null||y==null?'—':Math.abs(x-y)<.05?'same time':
+      (Math.abs(x-y)<10?Number(Math.abs(x-y).toFixed(1))+' s':time(Math.abs(x-y)))+(x<y?' faster':' slower');
+    return (points>0?'+':'')+points+' pts · '+(before.wins?difference(after.perWin,before.perWin)+' per win':after.wins?'First wins':'No wins');
+  }
+  function fightDelta(a,b){
+    const diff=b.fight-a.fight;
+    if(a.fight==null||b.fight==null)return 'Winning Fight '+time(a.fight);
+    return 'Winning Fight '+time(a.fight)+' · '+(Math.abs(diff)<.05?'same time':
+      Number(Math.abs(diff).toFixed(1))+' s '+(diff>0?'faster':'slower'));
+  }
+  function act(text,fn,on){
+    const b=button(text,fn);
+    if(on!=null)b.setAttribute('aria-pressed',on);
+    b.disabled=screen.working;
+    return b;
+  }
+  function select(label,values,current,change){
+    const e=node('select','');e.setAttribute('aria-label',label);
+    for(const [k,title] of values)e.add(new Option(title,k));
+    e.value=String(current);e.disabled=screen.working;
+    e.onchange=()=>{change(e.value);reset()};
+    return e;
+  }
+  function reset(){
+    Object.assign(screen,{base:null,answer:null,open:false,active:0,error:''});paint();
+  }
+  function revert(){
+    screen.answer=screen.base;screen.team=structuredClone(screen.base.team);screen.error='';paint();
+  }
+  async function calculate(action){
+    if(screen.working||screen!==simScreen)return;
+    const {id,kind,tier,loan,home}=screen;
+    screen.error='';screen.working=action;paint();
+    try{
+      const result=await request({action,id,mode:kind==='Legend'?0:tier,loan,home,
+        team:action==='calc'?undefined:screen.team});
+      if(screen!==simScreen)return;
+      if(action==='calc'){screen.base=result;screen.active=0}
+      screen.answer=result;screen.team=structuredClone(result.team);
+    }catch(e){screen.error=e.message;if(screen.answer)screen.team=structuredClone(screen.answer.team)}
+    finally{screen.working=false;paint()}
+  }
+  function paint(){
+    if(screen!==simScreen)return;
+    const {info,kind,id,tier,answer,base,working}=screen;
+    root.replaceChildren();
+    const bar=cls('div','msBar');
+    for(const k of ['Legend','Elite','Mega Raid']){
+      bar.append(act(k,()=>{screen.kind=k;reset()},kind===k));
+    }
+    const options=info.targets.filter(t=>t.mega===(kind==='Mega Raid'));
+    screen.id=options.find(t=>t.id===id)?.id??options[0].id;
+    const pick=cls('div','msBar msFight');
+    pick.append(select('Opponent',options.map(t=>[t.id,t.n]),screen.id,x=>screen.id=+x));
+    if(kind!=='Legend')pick.append(select('Difficulty',ranks.slice(1).concat('Shiny').map((x,i)=>[i+1,x]),tier,x=>screen.tier=+x));
+    const calc=act(working==='calc'?'Running…':'Calc',()=>calculate('calc'));calc.className='msCalc';pick.append(calc);
+    root.append(bar,pick);
+    if(info.loans.length){
+      root.append(select('Borrowed Pokémon',[['','My Pokémon'],...info.loans.map(m=>[m.key,'Borrow '+nameOf(m)+' · Lv '+m.l+' · '+ranks[m.r]])],
+        screen.loan??'',x=>screen.loan=x?+x:null));
+    }
+    if(screen.loan)root.append(node('p','Saved loan preview · Check availability in the game.'));
+    if(info.away){
+      const toggle=cls('div','msBar msPool');
+      toggle.append(act('Include Underground · '+info.away,()=>{screen.home=false;reset()},!screen.home),
+        act('Ready Now',()=>{screen.home=true;reset()},screen.home));root.append(toggle);
+    }
+    if(info.basic)root.append(node('p','Basic list · Update Mac Bridge for tastes, speed and loans.'));
+    if(screen.error)root.append(cls('p','msWarn',screen.error));
+    if(answer){
+      const metrics=cls('div','msMetrics');
+      for(const [name,value] of [['Win Chance',pct(answer.wins,answer.n)],['Winning Fight',time(answer.fight)],['Per Win',time(answer.perWin)]]){
+        const stat=node('div','');stat.append(node('small',name),node('b',value));metrics.append(stat);
+      }
+      root.append(metrics,node('p',answer.wins+' of '+answer.n+' · Boss Estimate · '+(answer.speed?'×'+answer.speed:'×1 assumed')));
+      if(answer.wins!==base.wins||answer.perWin!==base.perWin||answer.fight!==base.fight)
+        root.append(cls('p','msDiff',delta(answer,base)+' vs original'),node('p',fightDelta(answer,base)));
+      if(answer.assumed)root.append(node('p','Unknown shiny bonus counted as 0%.'));
+      if(answer.team.some(p=>p.at==='Underground'))root.append(cls('p','msWarn','Waiting for Underground'));
+      const slots=cls('div','msTeam');
+      screen.team.forEach((p,i)=>{
+        const b=act(nameOf(p),()=>{screen.active=i;screen.open=true;paint()},screen.open&&screen.active===i);
+        const away=p.at==='Underground';
+        b.className=away?'msAway':'';
+        b.append(node('small','Lv '+p.level+' · '+ranks[p.rank]+(away||p.at==='Borrowed'?' · '+p.at:'')));
+        slots.append(b);
+      });
+      root.append(slots);
+      const custom=node('details','');custom.open=screen.open;
+      custom.append(node('summary','Custom Simulation'));
+      custom.ontoggle=()=>{
+        if(!custom.isConnected)return;
+        screen.open=custom.open;
+        if(custom.open&&custom.childElementCount===1)editor(custom);
+      };
+      root.append(custom);
+      if(custom.open)editor(custom);
+      if(answer.skipped)root.append(node('p',answer.skipped+' unsupported or unreadable'));
+    }
+    const how=node('details','');
+    how.append(node('summary','How It Works'),
+      node('p','Mega searches your Team and PC, plus Underground unless you choose Ready Now. A saved loan takes one slot. Game unlocks and loan eligibility are not checked.'),
+      node('p','500 local trials at full health against the boss only. Game v0.6.41, fixed zone conditions. Approach battles, catch rolls and live buffs are excluded.'),
+      node('p','Winning Fight averages victories. Per Win includes time spent losing. A dash means no wins. Points measure the difference in win percentage.'),
+      node('p','Find What to Train checks rank, Lv 100 and tastes, plus selected replacements at the same form. Rank upgrades assume retraining to Lv 100. One like gives up to 20%, two split it. Check gems and Pokéblocks in the game. Try only changes this preview.'));
+    root.append(how);
+  }
+  function editor(box){
+    const {answer,active,team,working}=screen,p=team[active];
+    const label={atk:'Atk',def:'Def',spa:'SpA',spd:'SpD',spe:'Spe'};
+    const likes=Object.entries(p.up).map(([stat,n])=>label[stat]+' +'+Math.round(20*(1.6*n/25-.6*(n/25)**2))+'%');
+    const description=['Lv '+p.level,ranks[p.rank],...likes,p.down&&label[p.down]+' −20%'].filter(Boolean).join(' · ');
+    const head=line(nameOf(p),description,act('Reset',revert));
+    box.append(head);
+    function edit(change){
+      Object.assign(p,change);
+      screen.open=true;void calculate('custom');
+    }
+    function group(label,items,pressed,change){
+      const row=cls('div','msBar msEdit');row.append(node('small',label));
+      for(const [k,title] of items)row.append(act(title,()=>change(k),pressed(k)));
+      box.append(row);
+    }
+    if(p.at==='Borrowed')box.append(node('p','Borrowed · Fixed stats'));
+    else{
+      const stats=Object.entries(label);
+      group('Rank',ranks.map((v,i)=>[i,i?v:'0']),i=>i===p.rank,i=>edit({rank:i,level:100}));
+      group('Likes',stats,k=>!!p.up[k],k=>{
+        const keys=Object.keys(p.up).filter(x=>x!==k);
+        if(!p.up[k])keys.push(k);
+        if(keys.length>2){screen.error='Remove one like first.';paint();return}
+        // Invert the game's taste curve for two equal 10% bonuses.
+        const value=keys.length===2?25*(1.6-Math.sqrt(1.36))/1.2:25;
+        edit({up:Object.fromEntries(keys.map(x=>[x,value])),down:p.down===k?null:p.down});
+      });
+      group('Dislikes',stats,k=>p.down===k,k=>{
+        const up={...p.up};delete up[k];edit({up,down:k===p.down?null:k});
+      });
+    }
+    const find=act(working==='train'?'Finding Upgrades…':working?'Calculating…':'Find What to Train',()=>calculate('train'));
+    find.className='msFind';box.append(find);
+    if(answer.ideas&&!working){
+      if(!answer.ideas.length)box.append(node('p','No clear gain found in the changes tested.'));
+      for(const idea of answer.ideas){
+        const old=team[idea.i],replacement=old.key!==idea.edit.key;
+        const row=line(nameOf(idea.edit)+(replacement?' for '+nameOf(old):''),idea.title,act('Try',()=>{
+          screen.active=idea.i;screen.team[idea.i]=structuredClone(idea.edit);void calculate('custom');
+        }));
+        const label=row.firstChild;
+        if(idea.edit.at==='Underground')label.append(cls('small','msWarn','Underground'));
+        label.append(cls('small','msDiff',delta(idea,answer)),node('small',pct(idea.wins,answer.n)+' · '+time(idea.perWin)+' per win'),node('small',fightDelta(idea,answer)));
+        box.append(row);
+      }
+    }
+  }
+  request().then(info=>{
+    if(screen!==simScreen)return;
+    if(info.revision!==stamp)throw Error('Waiting for the latest Pokémon list.');
+    screen.info=info;paint();
+    if(old?.answer)root.prepend(node('p','Mac list updated. Run Calc again.'));
+  }).catch(e=>{
+    if(screen!==simScreen)return;
+    message(e.message);root.append(button('Retry',()=>{simScreen=null;showSimulator(root,stamp)}));
+  });
+}
+
 // Embedded Tracker reference for the fixed Mac updater file list.
 // Generated. How far one Pokemon gets alone in each Underground area, from floor 1: the average of 4 runs in the
 // game's own engine (v0.6.331, offline, random fights), at Lv 100, Rank V, not shiny, +20% on its better attack.

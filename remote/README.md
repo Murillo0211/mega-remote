@@ -1,4 +1,14 @@
-# Mega Remote 0.6.5 · Development Preview
+# Mega Remote 0.7.0 · Development Preview
+
+## Mega Sim
+
+Tap **Sim** beside Mega. Pick **Legend**, **Elite** or **Mega Raid**, choose a boss and tap **Calc**. Mega tries teams from the Mac collection in a separate worker. You can keep playing. Gray Pokémon count toward the displayed chance while Underground. **Ready Now** searches without them.
+
+Open **Custom Simulation** to test rank, likes and dislikes. **Find What to Train** checks upgrades and selected replacements. **Try** previews one suggestion. **Reset** restores the calculated team. **Winning Fight** averages victories and **Per Win** includes time spent losing. The numbers are estimates for the boss stage. Sim never applies a team, starts a fight or predicts catch draws. The existing **Battles** controls still use SeaL.
+
+An older Mac Bridge can supply a basic list. Use 0.7.0 for taste, move, loan, shiny bonus and speed data. A loan in a report is a preview. Confirm eligibility in the game. See [Mega Sim notes](../sim/README.md) for assumptions, attribution and tests.
+
+## Completed Tiers
 
 **Tiers** fades and blurs a row behind a centered green **COMPLETE** badge only when one matching shiny is both Lv 100 and Rank V. The row keeps its original position and height. Each new collection report updates the badge, including for Pokémon away from the PC.
 
@@ -138,7 +148,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.6.5. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -190,7 +200,7 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 
 The host binds only to IPv4 loopback. Port 47321 serves the bridge and accepts limited reports. Port 47322 is for Tailscale Serve. The dashboard requires the configured hostname and Serve's owner identity header. Any permitted device signed in as that owner can use it. This assumes a trusted Mac, including other local processes that can contact loopback and supply headers. Never put an untrusted proxy in front of these ports. Use Tailscale Serve only.
 
-Reports contain names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries, visible floor ranges and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, bay, egg and training timers, active panel and a fixed status code. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
+Reports contain names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries, visible floor ranges and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, bay, egg and training timers, active panel and a fixed status code. For Sim, reports also include species and form numbers, taste values, excluded moves, regional shiny bonus steps, game speed, Auto Switch and limited stats for saved loans. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
 
 Development checks from the project root use `node remote/updates.test.mjs`, `node remote/server.test.mjs` and optionally `python remote/browser_test.py` with Playwright and Chromium. 0.6.0 Mining was also checked against [SeaL 6.16.14's renderer](https://github.com/SeaL773/pokecatch-tools/blob/6cad15708ca99ef71acc057654e7e030d58b20cc/src/370-view-mining.js) with synthetic inputs. The browser tests use simulated identity headers, synthetic game data and isolated Chromium at 320, 382 and 430 pixels. They exercise controls and layout. They do not measure real battle or expedition outcomes. Mac CLI, Tampermonkey permissions, actual Tailscale Serve headers, Safari, cellular and overnight operation require device verification.
 

@@ -131,7 +131,17 @@ function display(force=false){
   el('#result').textContent=error||(job?job.name+' · '+(job.name==='Candy Factory'&&job.state==='Done'?'Calc Done':job.state):current?.result)||'';
   // The live Mining card reports progress and Applied, replacing the acknowledgement.
   el('#result').hidden=!error&&['Confirmed','Saved','Plan Requested','Team Requested','Stop Requested'].includes(current?.result);
-  const mega=workspace==='mega',mine=workspace==='mine',timing=workspace==='timers';
+  const sim=workspace==='sim',mega=workspace==='mega',mine=workspace==='mine',timing=workspace==='timers';
+  el('#showSim').setAttribute('aria-pressed',sim);
+  el('#megaSim').hidden=!sim;
+  if(sim){
+    el('#result').hidden=true;
+    if(fresh&&r)el('#mac').textContent='Mac · '+r.total+' Pokémon';
+    showSimulator(el('#megaSim'),fresh&&roster&&age<=30000?revision:null);
+  }else if(simScreen&&(!fresh||simScreen.stamp!==revision)){
+    simScreen=null;
+    el('#megaSim').replaceChildren();
+  }
   el('#showTimers').setAttribute('aria-pressed',timing);
   el('#timers').hidden=!timing;
   if(timing){
@@ -141,14 +151,14 @@ function display(force=false){
   el('#home').setAttribute('aria-pressed',mega);
   el('nav').hidden=!mega;
   el('main').hidden=!(mega||mine);
-  el('#tools').hidden=mega||mine||timing;
+  el('#tools').hidden=mega||mine||timing||sim;
   const opening=posting||current?.result==='Waiting';
   const menuKey=JSON.stringify([workspace,workspace!==last?.view&&opening,fresh&&[last.version,last.view,last.menu,last.queue,pictureRevision]]);
   if(menuKey!==menuSignature){
     menuSignature=menuKey;
     const area=el('#panel');
-    if(!mega&&!mine&&!timing&&fresh&&workspace===last.view)renderPanel(last);
-    else if(!mega&&!mine&&!timing)area.replaceChildren(node('p',!fresh?'Waiting for Mac':opening?'Opening on Mac…':'Select '+views[workspace]+' to reopen on Mac.'));
+    if(!mega&&!mine&&!timing&&!sim&&fresh&&workspace===last.view)renderPanel(last);
+    else if(!mega&&!mine&&!timing&&!sim)area.replaceChildren(node('p',!fresh?'Waiting for Mac':opening?'Opening on Mac…':'Select '+views[workspace]+' to reopen on Mac.'));
     else area.replaceChildren();
   }
   for(const b of document.querySelectorAll('section [data-view]')){
@@ -241,6 +251,7 @@ function selectTab(value){
   scrollTo(0,0);
   display(true);
 }
+el('#showSim').onclick=()=>{showWorkspace('sim');display(true)};
 el('#home').onclick=()=>selectTab(megaTab);
 let priorWorkspace='mega';
 el('#showTimers').onclick=()=>{

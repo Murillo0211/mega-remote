@@ -19,6 +19,7 @@
   </div>
   <div id="controls" role="group" aria-label="Views">
     <button id="home" aria-pressed="true">Mega</button>
+    <button id="showSim" aria-controls="megaSim" aria-pressed="false">Sim</button>
     <button data-view="queue">Hunt</button><button data-view="mine">Mining</button>
     <button data-view="battle">Battles</button><button data-view="dex">SeaL Dex</button>
   </div>
@@ -57,6 +58,7 @@
   </details>
 </section>
 <div id="dashboard">
+<section id="megaSim" aria-label="Mega Sim" hidden></section>
 <section id="timers" aria-label="Timers" hidden>
   <div id="times"></div>
   <details><summary>How It Works</summary>

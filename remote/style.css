@@ -131,7 +131,7 @@ button:enabled:active,#updatesLink:active{filter:brightness(1.25)}
 .timer b{color:#a3ddff;font-weight:600;text-align:right}
 .timer .ready{color:#82e3b6}
 #timers summary{padding:9px 0}
-#controls{display:grid;grid-template-columns:1fr .95fr 1.13fr 1.15fr 1.28fr;gap:2px;background:#161f2e;padding:3px;border-radius:11px;margin-top:4px;border:1px solid #28374c}
+#controls{display:grid;grid-template-columns:1fr .72fr .9fr 1.13fr 1.14fr 1.27fr;gap:2px;background:#161f2e;padding:3px;border-radius:11px;margin-top:4px;border:1px solid #28374c}
 #controls button{min-width:0;border:none;background:transparent;min-height:37px;padding:4px 0;color:#c2cfe2;font-size:13px;border-radius:8px}
 #controls button[aria-pressed=true]{background:#90d6ff;color:#0a2136}
 #result:not(:empty){font-size:12px;font-weight:550;color:#9ddcff;padding:5px 2px 0;margin:0}
@@ -198,3 +198,30 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
   #top{position:static}
   html{scroll-padding-top:4px}
 }
+/* Mega Sim */
+#megaSim{padding:10px;overflow-wrap:anywhere}
+.msBar{display:flex;gap:4px;align-items:center}
+.msBar button,.msTeam button{min-width:0;flex:1;padding:6px 3px;font-size:13px;min-height:37px}
+.msBar button[aria-pressed=true],.msTeam button[aria-pressed=true]{border-color:#50a8ce}
+.msFight select{flex:1;width:0;min-width:0;min-height:40px;text-overflow:ellipsis}
+.msFight select+select{flex:0 0 76px}
+.msFight .msCalc{flex:0 0 auto;padding:8px 13px;background:#90d6ff;color:#0a2136}
+.msPool button{font-size:12px;min-height:34px}
+.msPool button:first-child{flex:1.8}
+.msMetrics{display:grid;grid-template-columns:1fr 1.15fr 1fr;margin-top:11px;border-top:1px solid #34405a;padding-top:7px;gap:4px}
+.msMetrics small,.msMetrics b{display:block}
+.msMetrics b{color:#ebf4ff;font-size:17px;font-variant-numeric:tabular-nums}
+.msMetrics div:first-child b{color:#82e3c4}
+.msTeam{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:9px}
+.msTeam button{text-align:left;padding:6px 8px;background:#101827;font-size:13px}
+.msTeam small{display:block;font-size:11px;margin:3px 0 0}
+.msTeam .msAway,.msTeam .msAway small{color:#96a1b5;background:#151923}
+#megaSim .msWarn{color:#ffda83}
+#megaSim .msDiff{color:#96e7cd}
+.msEdit{margin-top:4px;gap:3px}
+.msEdit small{width:51px}
+.msEdit button{font-size:12px;padding:4px 1px}
+.msFind{width:100%;margin:8px 0;color:#b4deff}
+#megaSim summary{font-weight:600;min-height:39px}
+#megaSim .row{border-top:1px solid #2c374b}
+@media(max-width:360px){#controls button{font-size:11px}.msMetrics small{font-size:11px}.msMetrics b{font-size:15px}.msTeam button{font-size:12px}}

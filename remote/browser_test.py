@@ -29,7 +29,7 @@ try:
     def request(port,path,method='GET',body=None,extra=None):
         headers={'Host':'127.0.0.1:47321','X-Mega-Bridge':'1'} if port==local else {
             'Host':'mac.test.ts.net:8443','Origin':'https://mac.test.ts.net:8443','Tailscale-User-Login':'local-test'}
-        conn=HTTPConnection('127.0.0.1',port,timeout=4)
+        conn=HTTPConnection('127.0.0.1',port,timeout=20)
         conn.request(method,path,body.encode('utf8') if body else None,{**headers,**(extra or {}),'Content-Type':'application/json'})
         resp=conn.getresponse()
         payload=dict(status=resp.status,headers=dict(resp.getheaders()),body=resp.read().decode())
@@ -102,7 +102,7 @@ try:
         def respond(route):
             r=route.request
             assert urlsplit(r.url).netloc=='mac.test.ts.net:8443'
-            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update','')}))
+            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim','')}))
         phone.route('**/*',respond)
         phone.on('pageerror',lambda e:print(e))
         mac.on('pageerror',lambda e:print(e))
@@ -110,6 +110,66 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        # Calc has no dependency on SeaL, even with an active game battle.
+        mac.evaluate("""()=>{
+          window.oldSimSave=localStorage.getItem('gachamon-save-v1');
+          window.oldPanel=[document.querySelector('#cc-btn'),document.querySelector('#cc-panel')];
+          oldPanel.forEach(e=>e.remove());
+          const mons=[382,134,350,130,395,693].map((id,i)=>({id,uid:'private-'+i,level:100,rank:3}));
+          const save={under:{slots:[{mons:[mons.shift()]}]},adv:{speed:4,battle:{active:true}},
+            team:mons.map(m=>m.uid),mons,autoSwitch:true,fl:{copies:{private:{id:9,uid:'secret-loan',level:100,rank:2,lent:'private-name'}}}};
+          window.simSave=JSON.stringify(save);
+          localStorage.setItem('gachamon-save-v1',simSave);
+        }""")
+        expect(phone.locator('main')).to_contain_text('6 Pokémon')
+        phone.locator('#showSim').tap()
+        sim=phone.locator('#megaSim')
+        expect(sim).to_contain_text('Include Underground · 1')
+        sim.get_by_text('Mega Raid',exact=True).tap()
+        sim.get_by_label('Opponent').select_option('73831')
+        sim.get_by_text('Calc',exact=True).tap()
+        expect(sim).to_contain_text('Waiting for Underground')
+        expect(sim.locator('.msAway')).to_contain_text('Kyogre')
+        assert 'private-' not in dumps(request(web,'/sim'))
+        sim.get_by_text('Custom Simulation',exact=True).tap()
+        sim.get_by_text('Find What to Train',exact=True).tap()
+        expect(sim.get_by_text('Try',exact=True).first).to_be_visible(timeout=15000)
+        expected=phone.evaluate('simScreen.answer.ideas[0]')
+        for w in [320,382,430,844]:
+            phone.set_viewport_size({'width':w,'height':390 if w==844 else 580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.set_viewport_size({'width':382,'height':580})
+        if os.environ.get('SIM_SCREENSHOT'):
+            phone.evaluate('window.scrollTo(0,0)')
+            phone.screenshot(path=os.environ['SIM_SCREENSHOT'],full_page=True)
+        sim.get_by_text('Try',exact=True).first.tap()
+        expect(sim.locator('.msFind')).to_be_enabled()
+        assert phone.evaluate('[simScreen.answer.wins,simScreen.answer.perWin]')==[expected['wins'],expected['perWin']]
+        sim.locator('.msEdit').first.get_by_text('V',exact=True).tap()
+        expect(sim.locator('.msFind')).to_be_enabled()
+        assert phone.evaluate('simScreen.answer.team[simScreen.active].rank')==5
+        sim.locator('.msEdit').nth(1).get_by_text('Spe',exact=True).tap()
+        expect(sim.locator('.msFind')).to_be_enabled()
+        sim.locator('.msEdit').nth(2).get_by_text('SpD',exact=True).tap()
+        expect(sim.locator('.msFind')).to_be_enabled()
+        assert phone.evaluate("simScreen.answer.team[simScreen.active].down==='spd'")
+        sim.get_by_text('Ready Now',exact=True).tap()
+        sim.get_by_text('Calc',exact=True).tap()
+        expect(sim).to_contain_text('Need six')
+        sim.get_by_label('Borrowed Pokémon').select_option('-1')
+        sim.get_by_text('Calc',exact=True).tap()
+        expect(sim.locator('.msTeam')).to_contain_text('Borrowed')
+        assert not sim.locator('.msAway').count()
+        assert mac.evaluate("localStorage.getItem('gachamon-save-v1')===simSave")
+        assert not sim.locator('[data-view]').count()
+        phone.locator('#home').tap()
+        mac.evaluate("""()=>{
+          document.querySelector('#app').append(...oldPanel);
+          localStorage.setItem('gachamon-save-v1',oldSimSave);
+        }""")
+        expect(phone.locator('main')).to_contain_text('2 Pokémon')
+        print('PASS: independent Sim, Underground, Try, rank, likes, dislikes, loan and unchanged save')
+        # END SIM CHECK
         # Timing comes from the Mac even while SeaL is closed.
         mac.evaluate("""()=>{
           window.beforeTimers=localStorage.getItem('gachamon-save-v1');
@@ -190,7 +250,7 @@ try:
         phone.locator('[data-tab=candy]').tap()
         phone.get_by_text('2 Rare').wait_for()
         phone.locator('[data-tab=away]').tap()
-        phone.get_by_text('Kyogre').wait_for()
+        phone.locator('main').get_by_text('Kyogre').wait_for()
         phone.locator('[data-tab=tiers]').tap()
         assert phone.locator('.row').filter(has_text='Dialga').locator('.checks').inner_text().count('✓')==2
         dialga=phone.locator('main .row').filter(has_text='Dialga').first

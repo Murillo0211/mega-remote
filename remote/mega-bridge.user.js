@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.6.5
+// @version      0.7.0
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -828,6 +828,37 @@ function continueTitle(until){
   }
   setTimeout(inspect,0);
 }
+// Narrow, optional battle fields. No save, friend names, raw copy IDs or dice.
+const simRegions=[[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,147,148,149],[152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,246,247,248],[252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,356,357,358,359,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376],[387,388,389,390,391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407,408,409,410,411,412,413,414,415,416,417,418,419,420,421,422,423,424,425,426,427,428,429,430,431,432,433,434,435,436,437,438,439,440,441,443,444,445,446,447,448,449,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,470,471,472,473,474,475,476,477,478],[495,496,497,498,499,500,501,502,503,504,505,506,507,508,509,510,511,512,513,514,515,516,517,518,519,520,521,522,523,524,525,526,527,528,529,530,531,532,533,534,535,536,537,538,539,540,541,542,543,544,545,546,547,548,549,550,551,552,553,554,555,556,557,558,559,560,561,562,563,564,565,566,567,568,569,570,571,572,573,574,575,576,577,578,579,580,581,582,583,584,585,586,587,588,589,590,591,592,593,594,595,596,597,598,599,600,601,602,603,604,605,606,607,608,609,613,614,615,616,617,618,619,620,621,622,623,624,625,626,627,628,629,630,631,632,633,634,635],[650,651,652,653,654,655,656,657,658,659,660,661,662,663,664,665,666,667,668,669,670,671,672,673,674,675,676,677,678,679,680,681,682,683,684,685,686,687,688,689,690,691,692,693,694,695,696,697,698,699,700,701,702,703,704,705,706,707,708,709,710,711,712,713,714,715]];
+const simForms={"17201":172,"20101":201,"20102":201,"20103":201,"20104":201,"20105":201,"20106":201,"20107":201,"20108":201,"20109":201,"20110":201,"20111":201,"20112":201,"20113":201,"20114":201,"20115":201,"20116":201,"20117":201,"20118":201,"20119":201,"20120":201,"20121":201,"20122":201,"20123":201,"20124":201,"20125":201,"20126":201,"20127":201,"35101":351,"35102":351,"35103":351,"38601":386,"38602":386,"38603":386,"41201":412,"41202":412,"41301":413,"41302":413,"42101":421,"42201":422,"42301":423,"47901":479,"47902":479,"47903":479,"47904":479,"47905":479,"48701":487,"49201":492,"49301":493,"49302":493,"49303":493,"49304":493,"49305":493,"49306":493,"49307":493,"49308":493,"49309":493,"49310":493,"49311":493,"49312":493,"49313":493,"49314":493,"49315":493,"49316":493,"49317":493,"52101":521,"55001":550,"55501":555,"58501":585,"58502":585,"58503":585,"58601":586,"58602":586,"58603":586,"59201":592,"59301":593,"64101":641,"64201":642,"64501":645,"64601":646,"64602":646,"64801":648,"64901":649,"64902":649,"64903":649,"64904":649,"66601":666,"66602":666,"66603":666,"66604":666,"66605":666,"66606":666,"66607":666,"66608":666,"66609":666,"66610":666,"66611":666,"66612":666,"66613":666,"66614":666,"66615":666,"66616":666,"66617":666,"66618":666,"66619":666,"66801":668,"66901":669,"66902":669,"66903":669,"66904":669,"67001":670,"67002":670,"67003":670,"67004":670,"67101":671,"67102":671,"67103":671,"67104":671,"67601":676,"67602":676,"67603":676,"67604":676,"67605":676,"67606":676,"67607":676,"67608":676,"67609":676,"67801":678,"68101":681,"71001":710,"71002":710,"71003":710,"71101":711,"71102":711,"71103":711,"72001":720,"90025":25,"90125":25,"90225":25};
+function simReport(save,mons){
+  const stats=['atk','def','spa','spd','spe'];
+  const brief=m=>{
+    const row={id:m.id};
+    if(m.taste){
+      row.up=Object.fromEntries(stats.filter(k=>Number.isFinite(m.taste.up?.[k])).map(k=>[k,m.taste.up[k]]));
+      if(stats.includes(m.taste.h))row.down=m.taste.h;
+    }
+    if(Array.isArray(m.ban))row.ban=m.ban.filter(k=>typeof k==='string'&&/^[a-z0-9-]{1,40}$/.test(k)).slice(0,40);
+    return row;
+  };
+  const index=new Map();
+  for(const v of [...array(save.mons??save.mz?.m),...array(save.under?.slots).flatMap(s=>array(s?.mons))]){
+    if(!v)continue;
+    const m=Array.isArray(v)?{...v[7],uid:v[0],id:v[1]}:v;
+    if(Number.isSafeInteger(m.id))index.set(m.uid,brief(m));
+  }
+  const caught=new Set();
+  for(const [id,v] of Object.entries(save.dex||{})){
+    if(Array.isArray(v)?save.mz?.dx===1&&v[3]:v?.shiny)caught.add(simForms[id]??Number(id));
+  }
+  const bonus=save.dex&&typeof save.dex==='object'&&!Array.isArray(save.dex)?
+    simRegions.map(ids=>Math.floor(10*ids.filter(id=>caught.has(id)).length/ids.length)):null;
+  const loans=Object.values(save.fl?.copies||{}).filter(m=>m?.lent&&Number.isSafeInteger(m.id)&&
+    Number.isInteger(m.level)&&Number.isInteger(m.rank??0)).slice(0,48).map(m=>({...brief(m),
+      l:m.level,r:m.rank??0,s:!!m.shiny,bonus:Number.isFinite(m.sb)?Math.round(m.sb*50):null}));
+  return {details:mons.map(m=>index.get(m.key)??null),loans,bonus,speed:Number.isFinite(save.adv?.speed)?save.adv.speed:null,auto:save.autoSwitch!==false};
+}
 const keys=new Map();
 function copyKey(m){
   if(!keys.has(m.key))keys.set(m.key,keys.size+1);
@@ -1202,7 +1233,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.6.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.7.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -1220,6 +1251,7 @@ function summary(){
       if(typeof m.key==='string'&&m.key.length||Number.isSafeInteger(m.key))return true;
       data.skipped++;return false;
     });
+    try{msg.sim=simReport(raw,data.mons)}catch{}
     try{msg.mining=mining(raw,data.mons,msg)}catch{}
     const index=m=>array(raw.team).indexOf(m.key);
     const current=data.mons.filter(m=>m.at==='Team').sort((a,b)=>index(a)-index(b));

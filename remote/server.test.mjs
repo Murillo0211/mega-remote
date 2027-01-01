@@ -578,3 +578,46 @@ test('Queue controls require current order, valid direction, mode and a fresh, u
   assert.equal(await send('up:1'),409);
   advance(15000);assert.equal((await report())[1],null);
 });
+
+test('Sim uses the local Mac worker without a panel, raw identifiers or game commands',async t=>{
+  const save={adv:{speed:4},team:['private-1'],fmt:2,mz:{m:[382,134,350,130,395,693].map((id,i)=>
+    ['private-'+i,id,100,0,0,0,0,{rank:3,taste:{up:{spa:25},h:'atk'}}])},
+    fl:{copies:{other:{id:9,level:100,lent:'private-friend',uid:'private-loan'}}}};
+  const {sample,call}=await timerFixture(t,save);
+  const msg=sample();
+  assert.equal(msg.sim.speed,4);
+  assert.equal(msg.sim.details[0].up.spa,25);
+  assert.deepEqual(await call('/bridge',local,msg),[200,null]);
+  const [code,info]=await call('/sim');
+  assert.equal(code,200);assert.equal(info.loans.length,1);
+  assert.equal(info.basic,false);
+  const other=structuredClone(msg);
+  other.client='another-tab';other.sim.loans=[];other.sim.speed=1;
+  assert.equal((await call('/bridge',local,other))[0],409);
+  assert.deepEqual((await call('/sim'))[1],info);
+  assert.doesNotMatch(JSON.stringify(info),/private-|uid/);
+  const q={id:73831,mode:1,home:false,action:'calc',revision:info.revision};
+  const h={...post,'x-mega-sim':'1'};
+  assert.equal((await call('/sim',post,q))[0],403);
+  assert.equal((await call('/sim',{...h,origin:'https://other.example'},q))[0],403);
+  assert.equal((await call('/sim',{host}))[0],403);
+  const [status,a]=await call('/sim',h,q);
+  assert.equal(status,200);
+  assert.equal(a.n,500);
+  assert.equal(a.speed,4);
+  assert.deepEqual(await call('/bridge',local,sample()),[200,null]);
+  save.mz.m[0][7].taste.up.spa=10;
+  assert.deepEqual(await call('/bridge',local,sample()),[200,null]);
+  assert.equal((await call('/sim',h,q))[0],409);
+});
+test('stale reports cannot start a Sim',async t=>{
+  const {advance,call}=await setup(t);
+  const roster=[{n:'Weavile',l:90,r:4,s:false,at:'PC',key:1}];
+  const report={total:1,roster,team:[],away:[],skipped:0,candy:[],shiny:0,rare:0,big:0};
+  assert.deepEqual(await call('/bridge',local,{client:'test',v:2,report}),[200,null]);
+  const [,info]=await call('/sim');
+  assert.ok(info.basic);
+  advance(31000);
+  assert.equal((await call('/sim'))[0],409);
+  assert.equal((await call('/sim',{...post,'x-mega-sim':'1'},{revision:info.revision}))[0],409);
+});
