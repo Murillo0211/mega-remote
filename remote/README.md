@@ -1,10 +1,10 @@
 # Mega Remote 0.8.0 · Development Preview
 
-This local candidate follows the published 0.7.1 release. It includes the unpublished 0.7.2 Incubator and navigation work. Training and Bag require both dashboard and Mac Bridge 0.8.0. Existing update channels, host settings, Tracker and Dock stay unchanged.
+This development release follows 0.7.1 and includes the Incubator and navigation work from the 0.7.2 preview. Training and Bag require both dashboard and Mac Bridge 0.8.0. Existing update channels, host settings, Tracker and Dock stay unchanged.
 
 ## Preview Checks
 
-The 0.8.0 preview passed 78 Node checks, a local 0.7.1 upgrade, restart and rollback, and browser checks in Chromium and WebKit with synthetic saves. New scenarios cover live and stale Bag counts, linked inventory, search focus, six candy switch levels, duplicate copies, unavailable Pokémon, two simultaneous completions, canceled and stale spends, gem splits and a locked trainee returning to the same slot. At 382 × 580, WebKit loaded all six team portraits from the public game assets through the Mac service fixture. An actual iPhone, a live Mac game tab and the Tailscale update path still need verification. The preview is awaiting approval for the existing development channel.
+The 0.8.0 preview passed 78 Node checks, a local 0.7.1 upgrade, restart and rollback, and browser checks in Chromium and WebKit with synthetic saves. New scenarios cover live and stale Bag counts, linked inventory, search focus, six candy switch levels, duplicate copies, unavailable Pokémon, two simultaneous completions, canceled and stale spends, gem splits and a locked trainee returning to the same slot. At 382 × 580, WebKit loaded all six team portraits from the public game assets through the Mac service fixture. An actual iPhone, a live Mac game tab and the Tailscale update path still need verification. The [0.8.0 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.0) uses the existing `dev/mega-remote` channel.
 
 ## Bag
 
