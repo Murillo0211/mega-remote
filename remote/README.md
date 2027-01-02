@@ -1,6 +1,10 @@
-# Mega Remote 0.8.2 · Development Preview
+# Mega Remote 0.8.2
 
-**Giant Chasm** is the first exception to the 0.8.1 pause requirement for trainee swaps. This preview requires Mac Bridge 0.8.2. Publication and testing on a live Mac and iPhone are pending.
+The [0.8.2 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.2) uses the existing `dev/mega-remote` channel. On iPhone, open **Updates → Check & Update** and verify both **Mac Server & Dashboard** and **Mac Bridge** show **0.8.2**. Tampermonkey checks the bridge separately. Once it installs the update, reload the game from the phone when safe. No launcher change is needed.
+
+## Team 1 · Giant Chasm
+
+This release lets SeaL continue farming Giant Chasm while Mega rotates trainees. **Auto Rotate** changes your live team and starts off. SeaL has warned that gameplay automation can result in a save reset or ban. Current enforcement and physical device testing remain unverified.
 
 1. On Mac, keep the game visible with saved **Team 1** in **Giant Chasm** (Unova Chapter 18). Use SeaL’s **Replay Chapter** or a Hunt Queue that says “looping this chapter” with the game loop enabled. Leave Auto Hatch off.
 2. On iPhone, open **Mega → Team → Training**. Under **Backup Carrier**, choose a free shiny Rank V Legendary or Mega from the PC. **Wait for Me** is the default. **Any Eligible** allows Mega to pick the highest Lv available, using the existing tier order for ties. A specific pick always means that exact copy. If it is busy, Mega waits. You can change this setting while waiting.
