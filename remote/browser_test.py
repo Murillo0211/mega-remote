@@ -110,6 +110,24 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        # The main destinations stay reachable, even with a short landscape viewport.
+        for w,h in [(320,568),(382,580),(430,830),(844,390)]:
+            phone.set_viewport_size({'width':w,'height':h})
+            buttons=phone.locator('#controls button')
+            expect(buttons).to_have_count(6)
+            assert buttons.evaluate_all("""items=>items.every(item=>{
+                const {x,y,width,height}=item.getBoundingClientRect();
+                return x>=0 && x+width<=innerWidth && y>=0 && y+height<=innerHeight &&
+                    width>=44 && height>=44 && item.contains(document.elementFromPoint(x+width/2,y+height/2));
+            })""")
+            phone.locator('#moreTools').tap()
+            sheet=phone.locator('#toolSheet')
+            expect(sheet).to_be_visible()
+            expect(sheet.locator('[data-view=dex]')).to_be_visible()
+            assert sheet.evaluate('s=>s.scrollWidth<=s.clientWidth')
+            phone.locator('#closeSheet').tap()
+            expect(sheet).to_be_hidden()
+        phone.set_viewport_size({'width':382,'height':580})
         # Calc has no dependency on SeaL, even with an active game battle.
         mac.evaluate("""()=>{
           window.oldSimSave=localStorage.getItem('gachamon-save-v1');
@@ -388,7 +406,10 @@ try:
         phone.locator('#updatesLink').tap()
         phone.locator('[data-tab=candy]').tap()
         phone.locator('main').get_by_text('2 Rare',exact=True).wait_for()
+        phone.locator('#moreTools').tap()
         phone.locator('[data-tab=away]').tap()
+        expect(sheet).to_be_hidden()
+        expect(phone.locator('#moreTools')).to_have_text('Away')
         phone.locator('main').get_by_text('Kyogre').wait_for()
         phone.locator('[data-tab=tiers]').tap()
         assert phone.locator('.row').filter(has_text='Dialga').locator('.checks').inner_text().count('✓')==2
@@ -402,6 +423,7 @@ try:
         }""")
         expect(dialga.locator('.copyStats')).to_have_text('Lv 64 · Rank I')
         expect(dialga.locator('.copyStar')).to_have_count(1)
+        phone.locator('#moreTools').tap()
         phone.locator('[data-tab=rank]').tap()
         expect(phone.locator('main')).not_to_contain_text('Dialga')
         mac.evaluate("""()=>{
@@ -454,8 +476,10 @@ try:
         phone.locator('main select').select_option(label='Legendaries')
         expect(phone.locator('main a')).to_contain_text('Dec 25, 2026')
         assert not mac.locator('#cc-panel.cc-open').count()
+        phone.locator('#moreTools').tap()
         phone.locator('[data-tab=level]').tap()
         phone.get_by_text('Prep',exact=True).tap()
+        phone.locator('#moreTools').tap()
         phone.locator('[data-tab=mine]').tap()
         phone.get_by_text('Add',exact=True).tap()
         assert '1 of 3' in phone.locator('main').inner_text()

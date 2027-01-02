@@ -81,6 +81,11 @@ function drawTimers(root,last,age){
   function dayOf(end){
     return end.toDateString()===now.toDateString()?'':end.toDateString()===tomorrow.toDateString()?'Tomorrow':timerDay.format(end);
   }
+  let group;
+  function addSection(heading){
+    group=node('article','');
+    group.className='timeGroup';group.append(heading);root.append(group);
+  }
   function row(label,ms,detail='',state='',estimate=false){
     const entry=node('div','');entry.className='timer';
     const title=node('div',label),time=node('b',''),duration=node('div','');
@@ -101,7 +106,7 @@ function drawTimers(root,last,age){
       time.className=state==='Ready'?'ready':'status';
     }
     entry.append(title,duration,time);
-    root.append(entry);
+    group.append(entry);
     return entry;
   }
   const heading=node('h2','Underground');
@@ -112,17 +117,17 @@ function drawTimers(root,last,age){
       heading.append(node('small',['All Back',dayOf(end),timerClock.format(end)].filter(Boolean).join(' ')));
     }
   }
-  root.append(heading);
-  if(!t.bays?.length)root.append(node('p','Bay times unavailable'));
+  addSection(heading);
+  if(!t.bays?.length)group.append(node('p','Bay times unavailable'));
   t.bays?.forEach((b,i)=>row('Bay '+(i+1)+(b.name?' · '+b.name:''),b.left,'',b.free?'Free':''));
   const care=node('h2','Day Care'),nests=t.incubator;
   if(nests?.length&&nests.every(Boolean)){
     const total=nests.reduce((n,e)=>n+e.shiny.length,0);
     care.append(node('small',nests.length+(nests.length===1?' Egg':' Eggs')+' · '+total+' Pokémon'));
   }
-  root.append(care);
-  drawDayCare(root,last);
-  if(!t.eggs?.length)root.append(node('p',t.eggs?'No Eggs Incubating':'Hatch times unavailable'));
+  addSection(care);
+  drawDayCare(group,last);
+  if(!t.eggs?.length)group.append(node('p',t.eggs?'No Eggs Incubating':'Hatch times unavailable'));
   t.eggs?.forEach((left,i)=>{
     const egg=nests?.[i],name=egg&&NAMES.get(String(egg.id));
     const label='Egg '+(i+1);
@@ -140,9 +145,9 @@ function drawTimers(root,last,age){
     }
     entry.firstChild.append(names);
   });
-  root.append(node('h2','Training · Rare Candy'));
+  addSection(node('h2','Training · Rare Candy'));
   const team=last.report.team;
-  if(!team.some(m=>m.l<100))root.append(node('p','No Team Pokémon Below Lv 100'));
+  if(!team.some(m=>m.l<100))group.append(node('p','No Team Pokémon Below Lv 100'));
   team.forEach((m,i)=>{
     if(m.l>=100)return;
     const eta=t.training[i],ready=m.l>=CANDY_AT[m.r];

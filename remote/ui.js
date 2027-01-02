@@ -153,8 +153,12 @@ function display(force=false){
     if(current?.autoHatch)el('#mac').textContent='Mac · Auto Hatch On';
     drawTimers(el('#times'),fresh&&age<=15000?last:null,age);
   }
-  el('#home').setAttribute('aria-pressed',mega);
+  el('#home').setAttribute('aria-pressed',mega||workspace==='dex');
   el('nav').hidden=!mega;
+  const more=el('#toolSheet [data-tab="'+tab+'"]');
+  el('#moreTools').setAttribute('aria-pressed',!!more);
+  el('#moreTools span').textContent=more?.textContent||'More';
+  el('main').dataset.page=tab;
   el('main').hidden=!(mega||mine);
   el('#tools').hidden=mega||mine||timing||sim;
   const opening=posting||current?.result==='Waiting';
@@ -169,7 +173,7 @@ function display(force=false){
   for(const b of document.querySelectorAll('section [data-view]')){
     if(b.dataset.view==='queue')b.dataset.lock=String(!(last?.level>=3));
     b.disabled=!fresh||(/^(queue|apply|current|step|map|fight|hunt|event):/.test(b.dataset.view)&&age>15000)||(last.version===1&&['mine','battle'].includes(b.dataset.view))||posting||current.result==='Waiting'||b.dataset.lock==='true';
-    b.setAttribute('aria-pressed',b.parentElement.id==='controls'?b.dataset.view===workspace:
+    b.setAttribute('aria-pressed',b.parentElement.id==='controls'||b.dataset.view==='dex'?b.dataset.view===workspace:
       last?.menu?.some(x=>x.action===b.dataset.view&&x.selected)||false);
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
@@ -182,8 +186,8 @@ function display(force=false){
   main.replaceChildren();
   if(!fresh){main.append(node('p','Keep the Mac awake with the game open in Chrome.'));return}
   if(!r){main.append(node('p','Chrome connected. Local Pokémon list unavailable.'));return}
-  const title={team:r.total+' Pokémon · '+r.shiny+' shiny',away:'Underground & Day Care',candy:'Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')};
-  if(!title[tab]){
+  const title={away:'Underground & Day Care',candy:'Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')};
+  if(tab!=='team'&&!title[tab]){
     if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
     drawPhone(main,tab,r,roster);
     if(focused){
@@ -192,18 +196,33 @@ function display(force=false){
     }
     return;
   }
-  main.append(node('h2',title[tab]));
+  if(tab==='team'){
+    const counts=node('div','');counts.className='teamCounts';
+    counts.append(node('strong',r.total+' Pokémon'),node('b',r.shiny+' shiny'));
+    main.append(counts);
+    const head=node('div','');head.className='teamHead';
+    head.append(node('div','Current Team'),node('div','Level'),node('div','Rank'));
+    main.append(head);
+  }else main.append(node('h2',title[tab]));
   if(r.skipped)main.append(node('p',r.skipped+' unreadable entries'));
   // Use the current dashboard rules even when the game tab still has an older bridge.
   const rows=tab==='candy'?candyPlan({...r,mons:r.team.map(m=>({...m,home:true}))},new Set())
     .map(({m,kind,threshold,need})=>({...m,kind,threshold,need})):r[tab];
   for(const m of rows){
     const row=node('div','');row.className='row';
-    const left=node('div',m.n+(m.s?' ✦':''));
+    const left=node('div',m.n);
+    if(m.s)left.append(node('b',' ✦'));
+    if(tab==='team'){
+      row.classList.add('teamSlot');
+      const lv=node('div','Lv '+m.l),rank=node('div',m.r?ranks[m.r]:'—');
+      rank.title='Rank '+ranks[m.r];rank.setAttribute('aria-label',rank.title);
+      rank.className=m.r===5?'maxRank':'';
+      row.append(left,lv,rank);main.append(row);continue;
+    }
     const detail='Lv '+m.l+' · '+ranks[m.r];
-    if(tab!=='team')left.append(document.createElement('br'),node('small',detail));
+    left.append(node('small',detail));
     const step=m.kind==='rare'?m.need+' Rare':'≤ '+m.need+' Big → Lv '+m.threshold;
-    row.append(left,node('span',tab==='team'?detail:tab==='away'?m.at:step));main.append(row);
+    row.append(left,node('span',tab==='away'?m.at:step));main.append(row);
   }
   if(!rows.length)main.append(node('p','None listed'));
   if(tab==='candy')main.append(node('p','Team only. Big estimates exclude partial XP. Counts are per Pokémon.'));
@@ -264,6 +283,14 @@ el('#showTimers').onclick=()=>{
   else{priorWorkspace=workspace;showWorkspace('timers')}
   display(true);
 };
+const sheet=el('#toolSheet');
+el('#moreTools').onclick=()=>sheet.showModal();
+el('#closeSheet').onclick=()=>sheet.close();
+sheet.onclick=e=>{
+  const tool=e.target.closest('button');
+  if(tool||e.target===sheet)sheet.close();
+  if(tool?.dataset.tab)selectTab(tool.dataset.tab);
+};
 el('nav').onclick=e=>{if(e.target.dataset.tab)selectTab(e.target.dataset.tab)};
 document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-view]');
@@ -292,6 +319,7 @@ check();
 // versions. /updates still belongs to the separate launcher for recovery.
 function showUpdates(){
   const open=location.hash==='#updates';
+  if(sheet.open)sheet.close();
   if(open&&!el('#dashboard').hidden)returnScroll=scrollY;
   el('#dashboard').hidden=el('#bar').hidden=open;
   el('#bridgeInfo').hidden=!open;
