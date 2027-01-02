@@ -218,7 +218,7 @@ function drawTraining(main,roster){
         body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
       if(!res.ok){
         ui.swap=null;
-        ui.fail=op==='choose'?'Refresh and check the team before trying again':'Review Team and Inventory · Refresh';
+        ui.fail=op==='backup'?'Backup Changed · Choose Again':op==='choose'?'Refresh and check the team before trying again':'Review Team and Inventory · Refresh';
       }else{
         if(op!=='choose'){ui.slot=null;ui.search=''}
         if(current)current.result='Waiting';
@@ -238,7 +238,7 @@ function drawTraining(main,roster){
   if(!stale&&!current.autoHatch&&!t.offer){
     const hint=node('div','');hint.className='trainFarm';
     if(oldBridge)hint.append(node('strong','Giant Chasm rotation with SeaL needs Mac Bridge 0.8.2.'));
-    else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.auto?'Running':'Ready')));
+    else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.backup?.away?'Waiting':t.auto?'Running':'Ready')));
     else if(t.farm)hint.append(node('strong',t.farm==='SeaL'?'Waiting · Replay Giant Chasm or pause SeaL':'Waiting · '+t.farm));
     if(t.farm&&ui.slot==null)hint.append(node('small','Pause SeaL for candy and gems.'));
     if(hint.childElementCount)main.append(hint);
@@ -272,13 +272,15 @@ function drawTraining(main,roster){
     const buttons=node('div','');buttons.className='trainTop';
     buttons.append(action('Cancel',()=>send('cancel',{key})),rank);main.append(buttons);return;
   }
+  const backup=t.backup;
+  if(backup?.away)ui.slot=null;
   if(ui.slot!=null){
     const slot=ui.slot,s=t.slots[slot],prev=mon(s.lock);
     const field=node('input','');field.type='search';field.placeholder='Search PC';field.value=ui.search;
     const options=node('div','');
     const render=()=>{
       options.replaceChildren();
-      const choices=roster.filter(m=>m.at==='PC'&&m.l<100&&!t.slots.some((r,i)=>r.lock===m.key||i!==slot&&mon(r.key)?.n===m.n)&&
+      const choices=roster.filter(m=>m.at==='PC'&&m.l<100&&m.key!==backup?.key&&!t.slots.some((r,i)=>r.lock===m.key||i!==slot&&mon(r.key)?.n===m.n)&&
         m.n.toLowerCase().includes(ui.search.trim().toLowerCase())).sort((a,b)=>(b.key===s.next)-(a.key===s.next)||tierCopyOrder(a,b)||a.n.localeCompare(b.n));
       if(!choices.length)options.append(node('p','No Available Pokémon'));
       const seen=new Map();
@@ -295,10 +297,50 @@ function drawTraining(main,roster){
     cancel.disabled=field.disabled=!!ui.swap;
     main.append(line('Slot '+(slot+1),'Set and Lock',cancel),field,options);render();return;
   }
+  const lead=mon(t.slots[0].key),chosen=mon(backup?.key),away=mon(backup?.away);
+  const rule=backup?.mode==='any'?'use any free shiny Rank V Legendary or Mega.':
+    chosen?'use only '+nameOf(chosen)+' if available.':'wait for a backup.';
   head.insertBefore(action(t.auto?'Pause Rotation':'Auto Rotate',()=>send(t.auto?'pause':'start',{},t.auto?null:
-    'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? Slot 1 stays fixed. '+(farm?'SeaL keeps farming Giant Chasm on Team 1. ':'')+'No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
-  const lead=mon(t.slots[0].key);
-  if(lead)main.append(line(nameOf(lead),'1 · Carrier Locked · Lv '+lead.l,null,lead));
+    'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? '+
+    (backup?'If your carrier leaves for Underground or a raid, '+rule+' ':'')+
+    (farm?'SeaL keeps farming Giant Chasm on Team 1. ':'')+'No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
+  if(lead)main.append(line(nameOf(lead),'Slot 1 · Carrier · Lv '+lead.l,null,lead));
+  if(backup){
+    if(away)main.append(line(nameOf(away),'Previous Carrier · '+away.at,null,away));
+    const box=node('div','');box.className='trainBackup';
+    const select=node('select','');select.id='trainBackup';select.disabled=!!busy;
+    const label=node('label','Backup Carrier');label.htmlFor=select.id;
+    select.add(new Option('Wait for Me','wait'));
+    select.add(new Option('Any Eligible','any'));
+    const seen=new Map();
+    for(const key of backup.choices){
+      const m=mon(key),title=nameOf(m)+' · Lv '+m.l+' · V';
+      const n=(seen.get(title)||0)+1;seen.set(title,n);
+      select.add(new Option(title+(n>1?' · Copy '+n:''),String(key)));
+    }
+    if(backup.mode==='pick'&&!backup.next){
+      const saved=new Option(chosen?nameOf(chosen):'Unavailable','saved');
+      saved.disabled=true;select.add(saved);
+    }
+    select.value=backup.mode==='pick'?String(backup.next??'saved'):backup.mode;
+    select.onchange=()=>send('backup',/^[0-9]+$/.test(select.value)?{mode:'pick',key:+select.value}:{mode:select.value});
+    const next=mon(backup.next);
+    let note='Free Shiny Rank V Legendary or Mega';
+    if(chosen&&chosen===lead)note='In Slot 1 · Choose Your Next Backup';
+    else if(backup.mode==='pick'&&!next)note='Waiting · '+(chosen?.at==='PC'?'Team Conflict':chosen?.at||'Unavailable');
+    else if(next)note=(t.auto?'Next':'Enable Auto Rotate')+' · '+nameOf(next)+' · Lv '+next.l;
+    else if(!backup.choices.length)note='No Eligible Backup in the PC';
+    else if(away)note='Waiting · Choose a Backup';
+    box.append(label,select,node('small',note));main.append(box);
+    if(away){
+      main.append(node('p','Trainees Waiting · Slots 2–6'));
+      t.slots.slice(1).forEach((s,i)=>{
+        const m=mon(s.key);
+        if(m)main.append(line(nameOf(m),'Slot '+(i+2)+' · Lv '+m.l+(s.lock===m.key?' · Locked':''),null,m));
+      });
+      return;
+    }
+  }
   const review=(m,slot)=>{
     const b=action('Rank Up',()=>send('review',{slot,key:m.key}),true);
     b.disabled||=!!t.farm;return b;
@@ -329,6 +371,7 @@ function drawTraining(main,roster){
   });
   const help=node('details','');
   help.append(node('summary','How It Works'),node('p','Choose a PC Pokémon to lock it to a slot. At Lv 100 it waits in the PC for Rank Up. With rotation on, a temporary Pokémon trains until your pick returns. The lock ends at Rank V, Lv 100.'),
+    node('p','Team 1 can use a backup when the carrier leaves for Underground or a Shiny Raid. Pick one shiny Rank V Legendary or Mega from the PC. Mega waits if that copy is busy. Any Eligible prefers the highest Lv. A raid that keeps the party intact needs no swap. The original carrier stays free when it returns.'),
     node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. On Team 1, SeaL can keep farming Giant Chasm with Replay Chapter or a Hunt Queue looping the chapter. Keep Adventure, Map or Team visible on Mac. Active fighters wait for a break.'),
     node('p','For other teams or Chapters, pause SeaL and open Map or Team. Pause SeaL before spending candy or gems. Changing the team elsewhere or reloading stops rotation.'),
     node('p','Level Up uses Exp. Candies from S to Big until the Rare Candy level, then Rare Candies toward Lv 100. Counts are per Pokémon. Rank Up opens the game’s gem choices before you spend.'));main.append(help);

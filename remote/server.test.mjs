@@ -29,13 +29,13 @@ async function setup(t,automation,spriteRequest){
   return {call,advance:ms=>time+=ms};
 }
 // Use the actual userscript with synthetic local data and an isolated clock.
-async function timerFixture(t,save){
+async function timerFixture(t,save,preferences=null){
   const {call,advance}=await setup(t);
   const [,source]=await call('/mega-bridge.user.js',local);
   let now=Date.UTC(2026,11,28,22,59),tick,request;
   const context={crypto,document:{querySelector:()=>null,addEventListener(){}},
     Date:class extends Date{static now(){return now}},
-    localStorage:{getItem:()=>JSON.stringify(save)},setInterval:fn=>tick=fn,
+    localStorage:{getItem:k=>JSON.stringify(k==='mega-remote-training-v1'?preferences:save)},setInterval:fn=>tick=fn,
     GM_xmlhttpRequest:req=>{request=req}};
   vm.runInNewContext(source.replace('send();\nsetInterval(send,5000);',
     'globalThis.bayTimers=bayTimers;\nglobalThis.xpLeft=xpLeft;\nsetInterval(send,5000);'),context);
@@ -1022,4 +1022,78 @@ test('Giant Chasm rotation can start across XP gains, but never across a team or
       assert.notEqual(cmd.training.token,training.token);
     }
   }
+});
+
+test('Team 1 backup permits only free shiny Rank V Legendaries and Megas, by exact copy',async t=>{
+  const make=(id,n,level=100,rank=5,shiny=true)=>({uid:'private-'+n,id,level,rank,shiny});
+  const mons=[make(483,0),make(445,1,60),make(382,2,86),make(382,3),make(70061,4),make(64601,5),
+    make(151,6),make(49301,7),make(643,8,100,4),make(250,9,100,5,false),make(289,10),
+    {...make(384,11),lent:true},make(487,12),make(717,13),make(249,14),make(74451,15)];
+  const team=mons.slice(0,2).map(m=>m.uid);
+  const save={mons,team,teamSets:{on:0,list:[team.slice()]},items:{},adv:{chapter:83},
+    under:{slots:[{mons:[mons[12]]}]},pension:{mons:[{mon:mons[13]}]},tradeOut:{mon:mons[14]}};
+  const {call,sample}=await timerFixture(t,save);
+  const msg=sample();
+  const byKey=k=>msg.report.roster.find(m=>m.key===k);
+  const b=msg.training.backup;
+  assert.equal(b.mode,'wait');
+  assert.deepEqual(b.choices.map(k=>byKey(k).l),[100,100,100,100,86]);
+  assert.deepEqual(b.choices.map(k=>byKey(k).n).sort(),['Black Kyurem','Kyogre','Kyogre','Mega Charizard X','Mega Garchomp']);
+  assert.equal((await call('/bridge',local,msg))[0],200);
+  const {last}=(await call('/state'))[1];
+  assert.deepEqual(last.training.backup,b);
+  const postBackup=async change=>(await call('/training',{...post,'x-mega-training':'1'},
+    {session:last.session,revision:last.revision,token:last.training.token,op:'backup',mode:'pick',confirm:true,...change}))[0];
+  for(const m of msg.report.roster)if(!b.choices.includes(m.key))assert.equal(await postBackup({key:m.key}),400);
+  for(const args of [{mode:'any',key:b.choices[0]},{mode:'unknown'},{key:null},{key:b.choices[0],confirm:false}])
+    assert.equal(await postBackup(args),400);
+  const key=b.choices.at(-1);
+  assert.equal(await postBackup({key}),202);
+  // Going Underground between the phone tap and the Mac poll invalidates the pick.
+  save.under.slots.push({mons:[mons[2]]});
+  assert.equal((await call('/bridge',local,sample()))[1],null);
+  save.teamSets.on=1;
+  assert.equal(sample().training.backup,null);
+});
+
+test('Backup choice respects a Mega trainee and Kyurem pair restrictions',async t=>{
+  const mons=[483,70061,643,644,70062,77191,64601,64602,64101].map((id,i)=>
+    ({id,uid:'private-'+i,rank:5,shiny:true,level:i===1?45:100}));
+  const team=mons.slice(0,4).map(m=>m.uid);
+  const {sample}=await timerFixture(t,{mons,team,teamSets:{on:0,list:[team.slice()]}});
+  const msg=sample();
+  assert.deepEqual(msg.training.backup.choices,[msg.report.roster.at(-1).key]);
+});
+
+test('Carrier handoff needs a verified departure and the exact original trainee order',async t=>{
+  const mons=[483,445,289,382,643].map((id,i)=>({id,uid:'private-'+i,rank:5,level:i===0||i===4?100:73,shiny:true}));
+  const team=mons.slice(0,3).map(m=>m.uid);
+  const save={mons,team,teamSets:{on:0,list:[team.slice()]},adv:{chapter:83},items:{},
+    eventTeams:{'raid:unova':[team[0]]},under:{slots:[]}};
+  const preferences={lead:team[0],tail:team.slice(1),pins:[team[1],null,null,null,null],
+    backup:{mode:'pick',uid:mons[3].uid}};
+  const {sample}=await timerFixture(t,save,preferences);
+  const original=sample().training;
+  assert.equal(original.auto,false);
+  assert.equal(original.backup.key,original.backup.next);
+  assert.ok(!original.slots.some(s=>s.next===original.backup.key));
+  team.shift();
+  // A saved raid lineup alone cannot authorize a move.
+  assert.equal(sample().training.backup.away,null);
+  save.under.slots=[{mons:[mons[0]]}];
+  const waiting=sample().training;
+  assert.equal(waiting.backup.away,original.slots[0].key);
+  assert.equal(waiting.slots[0].key,null);
+  assert.equal(waiting.slots[1].lock,original.slots[1].key);
+  assert.ok(waiting.slots.every(s=>s.next===null&&s.plan===null));
+  save.under.slots=[];
+  assert.equal(sample().training.backup.away,original.slots[0].key);
+  preferences.backup.uid='private-missing';
+  assert.equal(sample().training.backup.next,null);
+  preferences.backup.mode='any';
+  const any=sample();
+  assert.equal(any.training.backup.next,any.report.roster.find(m=>m.n==='Reshiram').key);
+  team.reverse();
+  save.under.slots=[{mons:[mons[0]]}];
+  assert.equal(sample().training.backup.away,null);
 });

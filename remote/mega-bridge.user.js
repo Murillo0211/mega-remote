@@ -1400,6 +1400,7 @@ function inventoryReport(raw){
 // Preferences live separately on this Mac. Save UIDs never leave the tab.
 const trainer=(()=>{
   const storeKey='mega-remote-training-v1',kinds=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big','rare-candy'];
+  const carriers=new Set([144,145,146,150,243,244,245,249,250,377,378,379,380,381,382,383,384,480,481,482,483,484,485,486,487,488,638,639,640,641,642,643,644,645,646,716,717,718,48701,64101,64201,64501,64601,64602,70031,70061,70062,70091,70151,70181,70651,70801,70941,71151,71271,71301,71421,71501,71502,71811,72081,72121,72141,72291,72481,72541,72571,72601,72821,73021,73031,73061,73081,73101,73191,73231,73341,73541,73591,73621,73731,73761,73801,73811,73821,73831,73841,74281,74451,74481,74601,74751,75311,77191]);
   const priority=new Map();
   function include(list,accept){
     for(const entry of list.entries)if(accept(entry))for(const name of qualifies(entry.n))
@@ -1412,19 +1413,20 @@ const trainer=(()=>{
   for(const l of guides)include(l,()=>true);
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const saveNow=()=>JSON.parse(localStorage.getItem('gachamon-save-v1'));
-  let rotation=null,dialog=null,stamp='',token='',notice='',blocked=null;
+  let rotation=null,rotationSet=null,departed=null,dialog=null,stamp='',token='',notice='',blocked=null;
   const empty=()=>Array(5).fill(null);
-  function pins(team){
-    try{
-      const stored=JSON.parse(localStorage.getItem(storeKey));
-      if(stored?.lead===team[0]&&stored?.pins?.length===5&&Array.isArray(stored.pins))
-        return stored.pins;
-    }catch{}
-    return empty();
+  function settings(){
+    try{return JSON.parse(localStorage.getItem(storeKey))||{}}catch{return {}}
   }
-  function persist(team,p){
-    localStorage.setItem(storeKey,JSON.stringify({lead:team[0],pins:p}));
+  function pins(team,stored){
+    return stored.lead===team[0]&&Array.isArray(stored.pins)&&stored.pins.length===5?stored.pins:empty();
   }
+  function persist(team,p,backup=settings().backup){
+    // Only the Mac knows the real copy IDs. Remember the order, never the
+    // permission to run. A reload always requires enabling Auto Rotate again.
+    localStorage.setItem(storeKey,JSON.stringify({lead:team[0],tail:team.slice(1),pins:p,backup}));
+  }
+  const firstTeam=raw=>raw.teamSets?.on===0&&Array.isArray(raw.teamSets.list?.[0]);
   // Compute a maximum spend for this copy, including current partial XP.
   // All six regions in 0.6.421 have the same ace curve. Only REGION_XP differs.
   function plan(m,xp,region,bag){
@@ -1464,11 +1466,12 @@ const trainer=(()=>{
   // v0.6.421 stores Unova Chapter 18 at index 83 and saved Team 1 at index 0.
   // SeaL 6.18.5 marks a queue looping the current chapter as "warn" even
   // though it is running. Do not mistake a live hunt for a chapter loop.
-  function farmState(raw){
+  const expeditions=()=>!!document.querySelector('#screen-underground.active #ug-root .ug[data-tab="exp"]');
+  function farmState(raw,recovering=false){
     const panel=document.querySelector('#cc-panel'),bar=panel?.querySelector('.cc-statebar');
     if(!panel||['paused','off'].includes(bar?.dataset.state))return '';
     const run=bar?.querySelector('button[data-run]'),owner=run?.dataset.owner;
-    const a=raw.adv,sets=raw.teamSets;
+    const a=raw.adv;
     if(document.hidden||document.body.classList.contains('titled'))return 'Mac Game Tab';
     if(prompt().length)return 'Open Prompt';
     if(!run||run.hasAttribute('data-notice')||panel.querySelector('[data-risk]:not([hidden])')||
@@ -1478,7 +1481,9 @@ const trainer=(()=>{
       run.querySelector('.cc-stat')?.textContent.trim().endsWith('looping this chapter')&&
       Array.isArray(a?.loops)&&a.loops.includes(83);
     if(!replay&&!loop)return 'SeaL';
-    if(sets?.on!==0||!Array.isArray(sets.list?.[0])||sets.list[0][0]!==raw.team[0])return 'Team 1';
+    // Team presets refresh when Team opens. After an Underground departure
+    // the preset can still show the old lead until then.
+    if(!firstTeam(raw)||!recovering&&raw.teamSets.list[0][0]!==raw.team[0])return 'Team 1';
     if(a?.chapter!==83)return 'Giant Chasm';
     if(specialBattle(raw)||a.paused||a.battle&&(!Array.isArray(a.battle.allies)||!['wild','trainer'].includes(a.battle.kind)||
       a.battle.zone||a.battle.event||a.battle.raid||a.battle.league||a.battle.tower||a.battle.boss))return 'Chapter Battle';
@@ -1488,13 +1493,13 @@ const trainer=(()=>{
     }else if(document.querySelector('#screen-adventure.active')){
       if(!['Giant Chasm','Grotte Cyclopéenne'].includes(label(document.querySelector('#chapter-btn .ac-nm b'))))
         return 'Giant Chasm';
-    }else if(!document.querySelector('#screen-map.active'))return 'Adventure';
+    }else if(!document.querySelector('#screen-map.active')&&!(recovering&&expeditions()))return 'Adventure';
     return 'Ready';
   }
   const battling=(raw,i)=>raw.team[i]!=null&&array(raw.adv?.battle?.allies).includes(raw.team[i]);
   function read(raw=saveNow(),mons=collection(raw).mons){
     const team=raw.team;
-    if(!Array.isArray(team)||!team.length||team.length>6||new Set(team).size!==team.length)return null;
+    if(!Array.isArray(team)||team.length>6||new Set(team).size!==team.length)return null;
     const rows=new Map();
     for(const v of array(raw.mons??raw.mz?.m)){
       if(!v)continue;
@@ -1510,43 +1515,66 @@ const trainer=(()=>{
     }
     const active=team.map(k=>all.get(k));
     if(active.some(m=>!m||m.at!=='Team'||!m.id))return null;
-    const locked=pins(team);
+    const stored=settings(),first=firstTeam(raw);
+    // Underground splices out the lead. Recognize only that exact change,
+    // including every trainee in order. A raid normally leaves the party intact.
+    const prior=all.get(stored.lead);
+    const gap=first&&prior&&same(team,stored.tail)&&team.length<6;
+    // Saved raid lineups outlive the event. Only an observed departure
+    // counts. Remember it if the carrier returns to the PC before a backup.
+    if(!gap)departed=null;
+    else if(prior.at==='Underground'||raw.adv?.event?.raid&&Object.entries(raw.eventTeams||{}).some(
+      ([id,lineup])=>id.startsWith('raid:')&&array(lineup).includes(prior.key)))departed=prior.key;
+    const away=gap&&departed===prior.key&&['Underground','PC'].includes(prior.at);
+    if(!team.length&&!away)return null;
+    const expected=away?[stored.lead,...team]:team;
+    const locked=pins(expected,stored);
     let cleaned=false;
     locked.forEach((k,i)=>{
       const m=all.get(k);
       if(k!=null&&m?.l===100&&m.r===5){locked[i]=null;cleaned=true}
     });
-    if(cleaned)persist(team,locked);
-    if(rotation&&!same(rotation,team)){rotation=null;notice='Team Changed · Rotation Paused'}
+    if(cleaned)persist(expected,locked,stored.backup);
+    if(rotation&&!same(rotation,expected)){rotation=null;notice='Team Changed · Rotation Paused'}
     const knownRegion=raw.link?.side==='from'
       ?['kanto','johto','hoenn','sinnoh','unova','kalos'].includes(raw.link.from)
       :count(raw.adv?.unlocked)!==null;
     const region=knownRegion?xpRegion(raw):null;
     const counts=kinds.map(k=>raw.items?count(raw.items[k]??0):null);
     const bag=counts.some(n=>n===null)?null:counts;
-    const available=Array.from(all.values()).filter(m=>m.at==='PC'&&m.id&&m.l<100&&!locked.includes(m.key));
-    const top=(m)=>priority.get(m.n)??Infinity;
+    const top=m=>priority.get(m.n)??Infinity;
+    const free=[...all.values()].filter(m=>m.at==='PC'&&m.id&&!locked.includes(m.key));
+    const trainees=away?active:active.slice(1);
+    const choices=first?free.filter(m=>(!away||m!==prior)&&m.s&&m.r===5&&carriers.has(m.id)&&!trainees.some(o=>clash(o,m)))
+      .sort((a,b)=>b.l-a.l||top(a)-top(b)||a.copy-b.copy):[];
+    const mode=stored.backup?.mode==='pick'?'pick':stored.backup?.mode==='any'?'any':'wait';
+    const chosen=mode==='pick'?all.get(stored.backup.uid):null;
+    const carrier=mode==='any'?choices[0]:choices.find(m=>m===chosen);
+    const backup=first?{mode,key:chosen?.copy??null,choices:choices.map(m=>m.copy),
+      next:carrier?.copy??null,away:away?prior.copy:null}:null;
+    const available=free.filter(m=>m.l<100&&(!first||!chosen||!clash(m,chosen)));
     available.sort((a,b)=>top(a)-top(b)||tierCopyOrder(a,b)||a.copy-b.copy);
-    const fits=(m,i)=>m?.at==='PC'&&m.id&&m.l<100&&!active.some((o,j)=>j!==i&&clash(o,m));
+    const fits=(m,i)=>!away&&m?.at==='PC'&&m.id&&m.l<100&&(!first||m!==chosen)&&!active.some((o,j)=>j!==i&&clash(o,m));
     // Reserve each proposed cover once, including across simultaneous completions.
     const reserved=[];
     const slots=Array.from({length:6},(_,i)=>{
-      const m=active[i],lock=i&&locked[i-1]!=null?all.get(locked[i-1]):null;
+      const m=active[away?i-1:i],lock=i&&locked[i-1]!=null?all.get(locked[i-1]):null;
       const back=lock&&fits(lock,i);
-      const next=!i||i>team.length?null:back?lock:!m||m.l===100?available.find(a=>fits(a,i)&&!reserved.some(o=>clash(o,a))):null;
+      const next=away||!i||i>team.length?null:back?lock:!m||m.l===100?available.find(a=>fits(a,i)&&!reserved.some(o=>clash(o,a))):null;
       if(next)reserved.push(next);
       return {key:m?.copy??null,lock:lock?.copy??null,next:next?.copy??null,
-        listed:!!next&&priority.has(next.n),plan:i&&m?plan(m,rows.get(m.key).xp,region,bag):null};
+        listed:!!next&&priority.has(next.n),plan:!away&&i&&m?plan(m,rows.get(m.key).xp,region,bag):null};
     });
     if(dialog&&(!dialog.el.isConnected||!visible(dialog.el)||!same(team,dialog.team)))dialog=null;
     const offer=dialog?{key:dialog.key,need:dialog.need,gems:dialog.gems,warning:dialog.warning}:null;
-    const state={slots,bag,offer,auto:!!rotation,notice};
-    const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r)]);
+    const state={slots,bag,offer,backup,auto:!!rotation,notice:away&&rotation?'':notice};
+    const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r),
+      choices.map(m=>[m.id,m.l])]);
     if(stamp!==signature){stamp=signature;token=crypto.randomUUID()}
-    let farm=farmState(raw);
+    let farm=farmState(raw,away);
     if(farm==='Ready'&&rotation&&slots.some(s=>s.next!=null)&&
         slots.every((s,i)=>s.next==null||battling(raw,i)))farm='Trainee in Battle';
-    return {state:{...state,token,farm},active,all,team,rows,raw,locked,fits,region};
+    return {state:{...state,token,farm},active,all,team,rows,raw,locked,fits,region,expected,carrier};
   }
   const single=(root,q)=>{const found=findAll(root,q).filter(visible);return found.length===1?found[0]:null};
   const prompt=()=>findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],.cl-modal,.cl-wiped,#evt-pick.open,input[type=password]').filter(visible);
@@ -1601,6 +1629,79 @@ const trainer=(()=>{
       if(typed!==undefined&&query.isConnected&&query.value===typed)search(previous);
     }
   }
+  const teamBar=root=>document.querySelector('#team-mini.show')||root.querySelector('#team-slots');
+  async function move(root,origin,i,before,changed,check){
+    // When scrolled, the game switches its drop targets to a bar under body.
+    const strip=teamBar(root);
+    const target=strip?.children[i];
+    if(!origin||!origin.isConnected||!target||!visible(target)||strip.children.length!==6||strip.querySelector(".drop-over")||
+      !before.every((key,j)=>strip.children[j].dataset.uid===String(key)))return stop('Check the team bar on Mac');
+    if(!same(saveNow().team,before)||check?.())return stop('Team changed · Check Team on Mac');
+    const a=origin.getBoundingClientRect(),b=target.getBoundingClientRect();
+    if(!a.width||!b.width||!b.height)return stop('Check the team bar on Mac');
+    const fire=(el,type,r)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:71,pointerType:'mouse',
+      button:0,buttons:type==='pointerup'?0:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+    fire(origin,'pointerdown',a);fire(document,'pointermove',b);
+    // The game redirects a conflicting copy to its existing slot. Never release over a different slot.
+    const interrupted=check?.();
+    if(interrupted||!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
+      const outside={left:-100,top:-100,width:0,height:0};
+      fire(document,'pointermove',outside);fire(document,'pointerup',outside);
+      return stop(interrupted||'Game did not accept this slot · Check team restrictions');
+    }
+    fire(document,'pointerup',b);
+    return !!await until(()=>same(saveNow().team,changed))||stop('Move not confirmed · Check Team on Mac');
+  }
+  function returnTo(back,farming){
+    if(back&&!document.hidden&&!prompt().length&&document.querySelector('#screen-team.active')&&
+       (!farming||farmState(saveNow())==='Ready')){
+      // The wide layout replaces the Adventure tab with the sidebar chapter button.
+      const tab=single(document,'#tabs [data-screen="'+back+'"]');
+      carePress(tab||(back==='adventure'&&single(document,'#side-chapter')));
+    }
+  }
+  async function restoreCarrier(c,farming){
+    const m=c.carrier;
+    let before=c.team;
+    const check=()=>{
+      const raw=saveNow();
+      if(document.hidden||prompt().length||specialBattle(raw)||!firstTeam(raw)||!same(raw.team,before)||
+        farmState(raw,true)!==c.state.farm)return 'Carrier or Farm Changed';
+      return '';
+    };
+    const back=expeditions()?(farming?'adventure':'underground'):
+      document.querySelector('#screen-adventure.active')?'adventure':
+      document.querySelector('#screen-map.active')?'map':null;
+    const ok=await withTeam(c,m,async(root,origin)=>{
+      const latest=read();
+      if(!rotation||latest?.carrier?.key!==m.key||latest.state.backup?.away!==c.state.backup.away||
+        !same(latest.locked,c.locked)||latest.carrier.id!==m.id)return false;
+      // Inserting directly over Slot 1 would send the first trainee to the PC.
+      // Fill the empty slot, then swap the last Pokémon into each successive
+      // position. Every intermediate roster retains the entire trainee team.
+      const last=before.length;
+      let after=[...before,m.key];
+      if(!await move(root,origin,last,before,after,check))return false;
+      for(let i=0;i<last;i++){
+        before=after;
+        after=before.slice();
+        [after[i],after[last]]=[after[last],after[i]];
+        const source=await until(()=>{
+          const strip=teamBar(root);
+          if(strip&&before.every((id,j)=>strip.children[j]?.dataset.uid===String(id)))return strip.children[last];
+        });
+        if(!source||obstacle(farming)||!root.matches('.active')||
+          !await move(root,source,i,before,after,check))return false;
+      }
+      if(!same(after,[m.key,...c.team]))return false;
+      persist(after,c.locked);
+      rotation=after;
+      notice='Slot 1 · '+m.n+' ✦ Ready';
+      return true;
+    },check);
+    returnTo(back,farming);
+    return ok;
+  }
   async function replace(c,i,m,pin){
     if(i<1||i>5||i>c.team.length||!c.fits(m,i)||c.locked.some((u,j)=>j!==i-1&&u===m.key))
       return stop('This Pokémon cannot join that slot · Check team and locks');
@@ -1615,37 +1716,15 @@ const trainer=(()=>{
       (!pin||farming)&&document.querySelector('#screen-map.active')?'map':null;
     const changed=c.team.slice();changed[i]=m.key;
     const ok=await withTeam(c,m,async(root,origin)=>{
-      // When scrolled, the game switches its drop targets to a bar under body.
-      const strip=document.querySelector('#team-mini.show')||root.querySelector('#team-slots');
-      const target=strip?.children[i];
-      if(!target||!visible(target)||strip.children.length!==6||strip.querySelector(".drop-over")||
-        !c.team.every((key,j)=>strip.children[j].dataset.uid===String(key)))return stop('Check the team bar on Mac');
       const latest=read(),copy=latest?.all.get(m.key);
       if(!latest||!same(latest.team,c.team)||!same(latest.locked,c.locked)||!latest.fits(copy,i)||
         copy.id!==m.id||copy.s!==m.s||copy.r!==m.r||copy.l!==m.l)return stop('Team or trainee changed · Try again');
-      const a=origin.getBoundingClientRect(),b=target.getBoundingClientRect();
-      if(!a.width||!b.width||!b.height)return stop('Check the team bar on Mac');
-      const fire=(el,type,r)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:71,pointerType:'mouse',
-        button:0,buttons:type==='pointerup'?0:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
-      fire(origin,'pointerdown',a);fire(document,'pointermove',b);
-      // The game redirects a conflicting copy to its existing slot. Never release over a different slot.
-      const interrupted=farmCheck?.();
-      if(interrupted||!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
-        const outside={left:-100,top:-100,width:0,height:0};
-        fire(document,'pointermove',outside);fire(document,'pointerup',outside);
-        return stop(interrupted||'Game did not accept this slot · Check team restrictions');
-      }
-      fire(document,'pointerup',b);
-      return !!await until(()=>same(saveNow().team,changed))||stop('Move not confirmed · Check Team on Mac');
+      return move(root,origin,i,c.team,changed,farmCheck);
     },farmCheck);
-    if(back&&!document.hidden&&!prompt().length&&document.querySelector('#screen-team.active')&&
-       (!farming||farmState(saveNow())==='Ready')){
-      // The wide layout replaces the Adventure tab with the sidebar chapter button.
-      const tab=single(document,'#tabs [data-screen="'+back+'"]');
-      carePress(tab||(back==='adventure'&&single(document,'#side-chapter')));
-    }
+    returnTo(back,farming);
     if(ok){
-      if(pin){c.locked[i-1]=m.key;persist(c.team,c.locked)}
+      if(pin)c.locked[i-1]=m.key;
+      if(pin||rotation&&c.state.backup)persist(changed,c.locked);
       if(rotation)rotation=changed;
       notice='Slot '+(i+1)+' · '+m.n+(m.s?' ✦':'')+' Ready';
     }
@@ -1756,9 +1835,17 @@ const trainer=(()=>{
       if(!m||!['rank','cancel'].includes(q.op))return false;
       return finishRank(c,m,q.op==='rank'?q.split:null);
     }
-    if(q.op==='start'){
-      rotation=c.team.slice();blocked=null;return true;
+    const b=c.state.backup;
+    if(q.op==='backup'){
+      if(!b||!['wait','any','pick'].includes(q.mode)||q.mode==='pick'&&(!m||!b.choices.includes(m.copy)))return false;
+      persist(c.expected,c.locked,{mode:q.mode,uid:q.mode==='pick'?m.key:null});
+      blocked=null;return true;
     }
+    if(q.op==='start'){
+      if(b)persist(c.expected,c.locked);
+      rotationSet=c.raw.teamSets?.on;rotation=c.expected.slice();blocked=null;return true;
+    }
+    if(b?.away)return false;
     if(!Number.isInteger(i)||i<1||i>5)return false;
     if(q.op==='unlock'){c.locked[i-1]=null;persist(c.team,c.locked);return true}
     if(!m||!m.home||c.team[0]===m.key)return false;
@@ -1775,10 +1862,20 @@ const trainer=(()=>{
   async function rotate(){
     if(!rotation||dialog||prompt().length)return false;
     const c=read();
-    if(!c||!rotation||blocked===c.state.token||specialBattle(c.raw))return false;
+    if(!c||!rotation||rotationSet!==c.raw.teamSets?.on||blocked===c.state.token||specialBattle(c.raw))return false;
     const farming=c.state.farm==='Ready';
     if(obstacle(farming))return false;
-    if(!farming&&(c.state.farm||!document.querySelector('#screen-map.active,#screen-team.active')))return false;
+    if(!farming&&(c.state.farm||!document.querySelector('#screen-map.active,#screen-team.active')&&
+      !(c.state.backup?.away&&expeditions())))return false;
+    if(c.state.backup?.away){
+      if(!c.carrier)return false;
+      if(!await restoreCarrier(c,farming)){
+        // Never replay a partial series of swaps against a new lineup.
+        if(same(saveNow().team,c.team)&&(document.hidden||prompt().length||farmState(saveNow(),true)!==c.state.farm))return false;
+        rotation=null;notice='Rotation Paused · Check Carrier and Team on Mac';
+      }
+      return true;
+    }
     // Give returning locked copies precedence over a new temporary assignment.
     const eligible=(s,i)=>s.next!=null&&(!farming||!battling(c.raw,i));
     const returning=c.state.slots.findIndex((s,i)=>eligible(s,i)&&s.next===s.lock);
@@ -1928,6 +2025,7 @@ function navigate(view,id){
   if(view.startsWith('current:')){
     const f=currentTeams.get(item);
     if(!f)return false;
+    if(f.event!=='raid')trainer.pause();
     offers.clear();
     applied=f;
     return true; // No Apply, save or game click.
@@ -1947,6 +2045,7 @@ function navigate(view,id){
     return true;
   }
   if(view.startsWith('apply:')){
+    if(!item.parent?.startsWith('calc:raid:'))trainer.pause();
     applied=null;
     const card=item.btn.closest('.cc-bt'),end=item.btn.parentElement;
     const row=findAll(card,'.cc-btg > .cc-bte').indexOf(end);
@@ -1996,7 +2095,12 @@ function send(){
           try{await trainer.rotate()}catch{trainer.fail()}finally{finish()}
           return;
         }
-        if(cmd?.careRun||cmd?.view&&cmd.view!=='refresh'&&cmd.view!=='training')trainer.pause();
+        // Browsing Mining or a raid need not disarm the backup. Keep the
+        // normal screen, prompt, battle and exact party checks on every move.
+        const view=cmd?.view;
+        if(cmd?.careRun||view&&!['refresh','training','mine','battle','group:raid','event:open','event:raids'].includes(view)&&
+          !/^(bay|pick|dig|apply|current|calc:raid):/.test(view)&&
+          !(/^(fight|map):/.test(view)&&applied?.event==='raid'))trainer.pause();
         if(cmd?.careRun){
           if(Date.now()>=sentAt&&Date.now()-sentAt<4000)carePulse(cmd.careRun);
           return;

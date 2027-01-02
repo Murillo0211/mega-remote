@@ -24,7 +24,13 @@ function runSim(snapshot,request){
     worker.once('exit',()=>{clearTimeout(timer);reject(Error('Calc stopped'))});
   });
 }
+// Sim groups Mythicals and Legendaries. Training follows the separate
+// mythical flags from v0.6.421, including alternate forms via their base.
+const mythical=new Set([151,251,385,386,489,490,491,492,493,494,647,648,649,719,720,721]);
+const carriers=[...engine.dex.values()].filter(d=>d.mega||d.legend&&!mythical.has(d.base));
+const carrierNames=new Set(carriers.map(d=>d.name));
 export const bridge=file('bridge.js')
+  .replace('/* INSERT CARRIERS */[]',JSON.stringify(carriers.map(d=>d.id)))
   .replace('/* INSERT REGIONS */[]',JSON.stringify(engine.shinyRegions))
   .replace('/* INSERT FORMS */{}',JSON.stringify(engine.alternateBases))
   .replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
@@ -158,10 +164,22 @@ function trainingInfo(v,list){
     const slots=v.slots.map(s=>({key:key(s.key),lock:key(s.lock),next:key(s.next),listed:s.listed===true,
       plan:s.plan?{use:quantities(s.plan.use),afterExp:num(s.plan.afterExp,100),to:num(s.plan.to,100)}:null}));
     const team=slots.filter(s=>s.key!==null);
-    if(!slots[0].key||new Set(team.map(s=>s.key)).size!==team.length||team.some(s=>index.get(s.key).at!=='Team'))return null;
+    let backup=null;
+    if(v.backup){
+      const b=v.backup,choices=b.choices.map(key);
+      if(!['wait','any','pick'].includes(b.mode)||new Set(choices).size!==choices.length||
+        choices.some(k=>{
+          const m=index.get(k);
+          return !m?.s||m.at!=='PC'||m.r!==5||!carrierNames.has(m.n)||slots.some(s=>s.lock===k);
+        }))return null;
+      backup={mode:b.mode,key:key(b.key),choices,next:key(b.next),away:key(b.away)};
+      if(b.mode!=='pick'&&b.key!==null||b.away!==null&&!['Underground','PC'].includes(index.get(b.away)?.at)||
+        b.next!==(b.mode==='any'?choices[0]??null:choices.includes(b.key)?b.key:null))return null;
+    }
+    if(!!slots[0].key===!!backup?.away||new Set(team.map(s=>s.key)).size!==team.length||team.some(s=>index.get(s.key).at!=='Team'))return null;
     const o=v.offer;
     if(o&&(!Array.isArray(o.gems)||![1,2].includes(o.gems.length)))return null;
-    return {slots,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
+    return {slots,backup,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
       farm:['Ready','Team 1','Giant Chasm','Chapter Battle','Adventure','SeaL','Trainee in Battle','Mac Game Tab','Open Prompt'].includes(v.farm)?v.farm:'',
       offer:o?{key:key(o.key),need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
   }catch{return null}
@@ -178,12 +196,18 @@ function trainingAction(q,t,list){
        split.reduce((s,n)=>s+n,0)!==need)return null;
     return {...cmd,key,split};
   }
+  if(op==='backup'&&t.backup){
+    if(q.mode==='pick'&&t.backup.choices.includes(key))return {...cmd,mode:'pick',key};
+    if(['wait','any'].includes(q.mode)&&key==null)return {...cmd,mode:q.mode};
+    return null;
+  }
   if(op==='start')return cmd;
+  if(t.backup?.away)return null;
   if(!Number.isInteger(slot)||slot<1||slot>5)return null;
   const s=t.slots[slot],m=list.find(m=>m.key===key);
   if(op==='unlock')return {...cmd,slot};
   if(!m||key===t.slots[0].key)return null;
-  if(op==='choose'&&m.at==='PC'&&m.l<100&&t.slots[slot-1].key!=null&&!t.slots.some(s=>s.lock===key)||
+  if(op==='choose'&&key!==t.backup?.key&&m.at==='PC'&&m.l<100&&t.slots[slot-1].key!=null&&!t.slots.some(s=>s.lock===key)||
      op==='lock'&&s.key===key&&!(m.r===5&&m.l===100)||
      op==='review'&&(key===s.key||key===s.lock)&&m.l===100&&m.r<5&&['Team','PC'].includes(m.at)||
      op==='level'&&key===s.key&&m.l<100&&s.plan?.use.some(Boolean))return {...cmd,slot,key};
@@ -197,11 +221,14 @@ function swapContext(t,list,cmd){
   let target;
   if(cmd.op==='start'){
     if(t.farm!=='Ready')return null;
+  }else if(cmd.op==='backup'){
+    if(!t.backup||cmd.mode==='pick'&&!t.backup.choices.includes(cmd.key))return null;
+    target=list?.find(m=>m.key===cmd.key);
   }else{
     target=list?.find(m=>m.key===cmd.key);
     if(target?.at!=='PC'||target.l>=100)return null;
   }
-  return JSON.stringify([target,t.auto,t.slots.map(s=>[s.key,s.lock])]);
+  return JSON.stringify([target,t.auto,t.backup?.mode,t.backup?.key,t.backup?.away,t.slots.map(s=>[s.key,s.lock])]);
 }
 function nestInfo(nest){
   if(!Number.isSafeInteger(nest?.id)||nest.id<=0||nest.id>999999||
@@ -422,7 +449,8 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
     }
     const choosing=pending?.view==='training'&&pending.training.op==='choose';
     const farmStart=pending?.view==='training'&&pending.training.op==='start'&&last?.training?.farm==='Ready';
-    const priorSwap=(choosing||farmStart)&&swapContext(last?.training,roster,pending.training);
+    const pickingBackup=pending?.view==='training'&&pending.training.op==='backup';
+    const priorSwap=(choosing||farmStart||pickingBackup)&&swapContext(last?.training,roster,pending.training);
     if(encoded!==nextString||!next){
       roster=next;battle=incoming;encoded=nextString;revision=next?randomUUID():null;
     }
@@ -455,12 +483,12 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
           x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
     }
-    if(pending&&(choosing||farmStart)){
+    if(pending&&(choosing||farmStart||pickingBackup)){
       if(priorSwap&&priorSwap===swapContext(last.training,roster,pending.training)){
         pending.revision=revision;
         pending.training.token=last.training.token;
       }else{
-        pending=null;result=farmStart?'Farming changed · Check Team 1':'Team or trainee changed · Try again';
+        pending=null;result=farmStart?'Farming changed · Check Team 1':pickingBackup?'Backup changed · Choose again':'Team or trainee changed · Try again';
       }
     }else if(pending?.view==='training'&&pending.training.op!=='pause'&&
       (pending.revision!==revision||pending.training.token!==last.training?.token)){
@@ -522,7 +550,9 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
     if(req.method==='POST'&&req.url==='/training'){
       if(req.headers.origin!=='https://'+host||req.headers['x-mega-training']!=='1')return reply(403,'Owner only');
       const q=await input(req);
-      if(!last?.training||q?.session!==last.session||q.revision!==revision||age()>15000||
+      // A backup is a preference for an exact copy. An unrelated PC change
+      // can advance the roster revision while the confirmed team token holds.
+      if(!last?.training||q?.session!==last.session||q.op!=='backup'&&q.revision!==revision||age()>15000||
         pending||reload||careRun||auto.status().busy)return reply(409,'Check Team');
       const training=trainingAction(q,last.training,roster);
       if(!training)return reply(400,'Review Training');

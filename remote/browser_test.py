@@ -202,8 +202,10 @@ try:
           }
           function paint(){
             team.replaceChildren();pc.replaceChildren();
-            for(const id of s.team){
-              const b=document.createElement('button');b.className='slot filled';b.dataset.uid=id;b.style.width='15%';b.innerText=id;
+            for(const id of Array.from({length:6},(_,i)=>s.team[i])){
+              const b=document.createElement('button');
+              if(!id){b.className='slot';b.style.width='15%';team.append(b);continue}
+              b.onpointerdown=()=>drag=mons.find(m=>m.uid===id);b.className='slot filled';b.dataset.uid=id;b.style.width='15%';b.innerText=id;
               b.onclick=()=>card(mons.find(m=>m.uid===id));team.append(b);
             }
             for(const m of mons.filter(x=>!s.team.includes(x.uid)&&(!query.value||String(x.id)===query.value||names[x.id]===query.value))){
@@ -211,13 +213,20 @@ try:
               b.onpointerdown=()=>drag=m;b.onclick=()=>card(m);pc.append(b);
             }
           }
-          query.oninput=()=>setTimeout(paint,150);
+          window.paintTrain=paint;query.oninput=()=>setTimeout(paint,150);
           const strip=()=>document.querySelector('#team-mini.show')||team;
           const move=e=>{if(!drag)return;for(const el of strip().children){
             const box=el.getBoundingClientRect();el.classList.toggle('drop-over',e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)
           }};
           const up=e=>{if(!drag)return;const i=[...strip().children].findIndex(el=>el.classList.contains('drop-over'));
-            if(i!==-1){s.team[i]=drag.uid;put();paint()}drag=null};
+            if(i!==-1){
+              const from=s.team.indexOf(drag.uid);
+              if(from>=0)s.team[from]=s.team[i];
+              s.team[i]=drag.uid;
+              if(s.teamSets?.on===0)s.teamSets.list[0]=s.team.slice();
+              put();paint();
+            }
+            drag=null};
           document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
           window.endTrain=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);root.remove();
             localStorage.removeItem('mega-remote-training-v1');localStorage.setItem('gachamon-save-v1',beforeTraining)};
@@ -291,7 +300,7 @@ try:
         first=slots.first
         expect(slots).to_have_count(5)
         expect(first).to_contain_text('1 S · 1 M · 1 XL · 5 Big · 3 Rare')
-        expect(phone.locator('main')).to_contain_text('Carrier Locked')
+        expect(phone.locator('main')).to_contain_text('Slot 1 · Carrier · Lv 100')
         for w,h in [(320,568),(430,820),(844,390),(382,580)]:
             phone.set_viewport_size({'width':w,'height':h})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -367,9 +376,11 @@ try:
             '<div id="screen-adventure"><div id="chapter-btn"><div class="ac-nm"><b>Giant Chasm</b></div></div></div>');
           team.insertAdjacentHTML('beforeend','<div id="team-sets"><button data-set="0" class="on">1</button></div>');
           const adv=root.querySelector('#screen-adventure');
+          root.insertAdjacentHTML('beforeend','<div id="screen-underground"><div id="ug-root"><div class="ug" data-tab="exp"></div></div></div>');
+          const underground=root.querySelector('#screen-underground');
           window.trips=[];window.sealClicks=0;
-          const show=screen=>{
-            for(const el of [team,adv]){
+          const show=window.showTrain=screen=>{
+            for(const el of [team,adv,underground]){
               el.hidden=el.id!=='screen-'+screen;
               el.classList.toggle('active',!el.hidden);
             }
@@ -455,6 +466,67 @@ try:
         expect(main).to_contain_text('Waiting · Replay Giant Chasm')
         mac.evaluate("()=>{trainFixtureSave.adv.loops=[83];putTrain()}")
         expect(main).to_contain_text('Team 1 · Giant Chasm · Running')
+        # A chosen Rank V backup is exact, even if another eligible Pokémon
+        # is available. A raid with an unchanged party leaves Slot 1 alone.
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          Object.assign(s.mons[8],{rank:5,level:100});
+          Object.assign(s.mons[10],{rank:5,level:100,shiny:true});
+          s.adv.event={raid:true};paintTrain();putTrain();
+        }""")
+        backup=phone.get_by_label('Backup Carrier',exact=True)
+        expect(backup.locator('option')).to_have_count(4)
+        expect(backup).to_have_value('wait')
+        backup.select_option(label='Kyogre ✦ · Lv 100 · V')
+        expect(main).to_contain_text('Next · Kyogre ✦ · Lv 100')
+        assert mac.evaluate('trainFixtureSave.team')==before
+        pins=mac.evaluate("JSON.parse(localStorage.getItem('mega-remote-training-v1')).pins")
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          delete s.adv.event;s.team.shift();showTrain("underground");
+          s.under.slots=[{mons:[s.mons[0]]},{mons:[s.mons[8]]}];
+          paintTrain();putTrain();
+        }""")
+        expect(main).to_contain_text('Waiting · Underground')
+        expect(main).to_contain_text('Trainees Waiting')
+        expect(main.get_by_text('Change',exact=True)).to_have_count(0)
+        assert mac.evaluate('trainFixtureSave.team')==before[1:]
+        for width in [320,430,382]:
+            phone.set_viewport_size({'width':width,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        mac.evaluate("()=>{trainFixtureSave.under.slots.pop();paintTrain();putTrain()}")
+        expect(main).to_contain_text('In Slot 1',timeout=8000)
+        expect(first).to_contain_text('Locked')
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-8']+before[1:]
+        assert mac.evaluate("JSON.parse(localStorage.getItem('mega-remote-training-v1')).pins")==pins
+        # Returning original stays free. Explicit Any Eligible permits the other carrier.
+        mac.evaluate("()=>{trainFixtureSave.under.slots=[];putTrain()}")
+        backup.select_option('any')
+        expect(main).to_contain_text('Next · Reshiram ✦ · Lv 100')
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-8']+before[1:]
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;s.team.shift();s.under.slots=[{mons:[s.mons[8]]}];
+          paintTrain();putTrain();
+        }""")
+        expect(main).to_contain_text('Slot 1 · Reshiram ✦ Ready',timeout=8000)
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-10']+before[1:]
+        assert mac.evaluate('trainFixtureSave.items')==stock
+        assert mac.evaluate('sealClicks')==0
+        # An actual departure for a raid waits until the battle ends. Once the
+        # event closes, the original lead is still off limits even in the PC.
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;s.under.slots=[];
+          s.adv.event={raid:true};s.eventTeams={'raid:unova':[s.team.shift()]};
+          paintTrain();putTrain();
+        }""")
+        expect(main).to_contain_text('Waiting · Chapter Battle')
+        expect(main).to_contain_text('Trainees Waiting')
+        assert mac.evaluate('trainFixtureSave.team')==before[1:]
+        mac.evaluate("()=>{delete trainFixtureSave.adv.event;putTrain()}")
+        expect(main).to_contain_text('Slot 1 · Kyogre ✦ Ready',timeout=8000)
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-8']+before[1:]
+        assert mac.evaluate("JSON.parse(localStorage.getItem('mega-remote-training-v1')).pins")==pins
+        print('PASS: selected backup, busy copy, raid, five trainees, locks, Any Eligible and no recall')
         phone.get_by_text('Pause Rotation',exact=True).tap()
         expect(main).to_contain_text('Auto Rotate')
         mac.evaluate("""()=>{

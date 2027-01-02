@@ -333,6 +333,9 @@ nav.training [data-tab=team]{background:#2c3b50;color:#f9fcff}
 .trainTop,.trainManage{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .trainTop h2{font-size:17px;color:inherit}
 .trainFarm{display:grid;gap:2px;margin:6px 0;font-size:14px;color:#a8d5f3}
+.trainBackup{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 8px;margin:4px 0 10px;font-weight:600;font-size:13px}
+.trainBackup select{min-width:0;min-height:44px;text-overflow:ellipsis;margin:0}
+.trainBackup small{grid-column:1/-1;font-size:12px;font-weight:450;color:#a8d5f3}
 .trainFarm small{font-size:12px;color:#b5c2d6}
 main[data-page=train] button{padding:7px 10px;min-height:41px;font-size:13px}
 main[data-page=train] input{width:100%;margin:6px 0}
