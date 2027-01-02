@@ -1,5 +1,5 @@
 // Uses the same checked-in tier lists and recommendation functions as Dock.
-const prep=new Set(),drafts={battle:[]};
+const drafts={battle:[]};
 let listIndex=0,search='',limit=30,filter='all';
 const nameOf=m=>m.n+(m.s?' ✦':'');
 const describe=m=>'Lv '+m.l+' · '+ranks[m.r]+' · '+m.at;
@@ -301,14 +301,17 @@ function drawPhone(main,tab,r,roster){
   if(tab==='level'){
     main.append(node('h2','Rare Candy '+(r.rare??'?')+' · Exp. Candy Big '+(r.big??'?')));
     const keys=['all','team','rare','big'];
-    main.append(choice(['All Pokémon','Prep & Team','Rare Candy','Exp. Candy Big'],keys.indexOf(filter),i=>filter=keys[i]));
-    const plan=candyPlan(snap,prep).filter(x=>filter==='all'||(filter==='team'?x.priority<2:x.kind===filter));
-    main.append(node('p','Prep first, then Team, then PC. Big estimates exclude partial XP. Inventory is budgeted across all filters.'));
+    const controls=node('div','');controls.className='levelControls';
+    const view=choice(['All Pokémon','Team Only','Rare Candy','Exp. Candy Big'],keys.indexOf(filter),i=>filter=keys[i]);
+    const slots=button('Trainee Slots 2–6',()=>selectTab('train'));slots.className='trainPrimary';
+    controls.append(view,slots);
+    main.append(controls,node('p','Team first, then PC. Big estimates exclude partial XP.'));
+    // Allocate once across the collection so a filter never reallocates the same candy.
+    const plan=candyPlan(snap,new Set()).filter(x=>filter==='all'||(filter==='team'?x.m.at==='Team':x.kind===filter));
     for(const {m,kind,threshold,need,ready} of plan.slice(0,limit)){
-      const pin=button('Prep',()=>{if(prep.has(m.key))prep.delete(m.key);else prep.add(m.key);display(true)});
-      pin.setAttribute('aria-pressed',prep.has(m.key));
       const step=kind==='big'?'≤ '+need+' Big → Lv '+threshold:need+' Rare → Lv 100';
-      main.append(line(nameOf(m),describe(m)+' · '+step+' · '+(ready==null?'Check Bag':ready?'Ready':'Short'),pin,m));
+      const status=node('span',ready==null?'Check Bag':ready?'Ready':'Short');
+      main.append(line(nameOf(m),describe(m)+' · '+step,status,m));
     }
     more(main,plan);return;
   }

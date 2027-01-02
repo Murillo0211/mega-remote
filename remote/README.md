@@ -1,6 +1,12 @@
-# Mega Remote 0.8.0 · Development Preview
+# Mega Remote 0.8.1 · Development Preview
 
-This development release follows 0.7.1 and includes the Incubator and navigation work from the 0.7.2 preview. Training and Bag require both dashboard and Mac Bridge 0.8.0. Existing update channels, host settings, Tracker and Dock stay unchanged.
+**Leveling** now budgets candies for the Team first, then the PC. This replaces the temporary Prep marks in Mega Remote 0.8.0. Within each group, Pokémon needing fewer candies come first. **Team Only** filters the results without reallocating inventory. The new **Trainee Slots 2–6** shortcut opens Training. These phone changes also work with Mac Bridge 0.8.0.
+
+The 0.8.1 preview passed 78 Node checks and targeted Chromium and WebKit tests with synthetic data. The shortcut, filters, candy priorities and canceling PC search were checked at phone widths. Physical iPhone verification and publication are pending.
+
+## Previous Release · 0.8.0
+
+The 0.8.0 release followed 0.7.1 and included the Incubator and navigation work from the 0.7.2 preview. Training and Bag require both dashboard and Mac Bridge 0.8.0. Existing update channels, host settings, Tracker and Dock stay unchanged.
 
 ## Preview Checks
 
@@ -14,7 +20,7 @@ The Bag shows positive balances for Pokédollars, Coins, Battle Points and Shard
 
 ## Training
 
-Open **Mega → Team → Training**. Slot 1 stays with the current carrier. In slots 2 through 6, **Change** or **Choose** searches the PC. **Set** moves the selected copy in and locks its place. **Lock** reserves the current trainee. **Unlock** releases the reservation. Locks persist on the Mac separately from the game save. They apply to the team with that carrier.
+Open **Mega → Team → Training** or **Mega → More → Leveling → Trainee Slots 2–6**. Slot 1 stays with the current carrier. For slots 2 through 6, tap **Change** for an occupied slot or **Choose** for an empty one. Type part of a name into **Search PC**. Only available trainees below Lv 100 appear. **Cancel** leaves your team unchanged. **Set** moves the selected copy in and locks its place. **Lock** reserves the current trainee. **Unlock** releases the reservation. Locks persist on the Mac separately from the game save. They apply to the team with that carrier.
 
 - **Auto Rotate** starts off. Enabling it lets the active Mac game tab substitute eligible PC Pokémon for Lv 100 trainees and fill empty slots. A locked trainee waits in the PC at Lv 100 and remains visible for Rank Up. It gets its slot back on the next eligible check after ranking up. The reservation ends at Rank V, Lv 100. Rotation alone spends no items.
 - As in Mega Alakazam 5.1.15, returning locked copies take priority. For substitutes the preview tries destryyy’s S, A and B entries in guide order, then the numbered lists, then the remaining listed Pokémon and finally other eligible PC Pokémon. Matching shiny copies take precedence within the same entry, followed by rank and Lv. Exact forms matter. An unavailable copy or one reserved elsewhere cannot fill a second slot.
@@ -23,6 +29,10 @@ Open **Mega → Team → Training**. Slot 1 stays with the current carrier. In s
 - **Rank Up** replaces Level Up at Lv 100 through Rank IV. It opens the game's gem choices for that copy. Choose the exact split when two types are available. Confirm the total for one rank. The game returns the Pokémon to Lv 5 and ranking can prevent further evolution. **Cancel** closes the choice without spending.
 
 The bridge uses the visible English game controls checked against v0.6.421. It never writes the save directly. Each request is tied to the current tab, report and exact copy. Neither the server nor the phone receives the game's permanent Pokémon identifiers. Validate swaps, gems, stock and returns on-device before relying on unattended rotation.
+
+### Finding Other Pokémon
+
+To look up Lv 100 copies too, open **Mega → More → Battle Draft** with an empty draft and use **Search Your Pokémon**. The results include your PC and Team. Searching alone leaves the team and draft unchanged. **Mega → More → Away** lists Pokémon in Day Care and Underground.
 
 ## Incubator
 
@@ -103,7 +113,7 @@ Local checks for 0.6.1 passed with 47 automated tests, a simulated upgrade from 
 
 In 0.8.0 the bottom bar keeps **Mega**, **Timers**, **Sim**, **Hunt**, **Mining** and **Battles** in reach. The last three open their matching SeaL views on the Mac. The header shows connection status, the latest Mac activity and **Updates**.
 
-**Mega** opens your collection. **Team** separates Lv and rank into columns. **Candy**, **Tiers** and **Bag** sit beside it. **Training** opens from Team. **More** groups Away, Shiny, Leveling, Rank Up, Mining Teams and Battle Draft, with **Open SeaL Dex on Mac** at the bottom. The More button displays the selected tool name while you use it.
+**Mega** opens your collection. **Team** separates Lv and rank into columns. **Candy**, **Tiers** and **Bag** sit beside it. **Training** opens from Team or Leveling. **More** groups Away, Shiny, Leveling, Rank Up, Mining Teams and Battle Draft, with **Open SeaL Dex on Mac** at the bottom. The More button displays the selected tool name while you use it.
 
 Through 0.5.5, Updates opened the launcher's recovery page in a new tab. **Updates** now shows versions, checks, reload controls and preferences in place. **Back** returns to your previous view and keeps your draft. Installing, rolling back or reloading the dashboard can reset drafts. The separate `/updates` recovery address still works.
 
@@ -198,12 +208,12 @@ SeaL battle portraits come from the battle sprites already loaded on the Mac. Th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.8.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions match the installed release. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
 - **Updates** opens in place. **Check & Update** checks GitHub immediately. **Update History** includes rollback when a previous build exists. Bookmark the same private address with `/updates` for recovery even if the dashboard breaks.
-- Installation checks the downloaded package against the GitHub release asset digest and switches the server, dashboard and locally offered bridge. The dashboard reopens. Close any older dashboard tabs. Wait for a new report. Drafts and Prep marks live in the browser tab and may reset. Avoid updating during a pending command.
+- Installation checks the downloaded package against the GitHub release asset digest and switches the server, dashboard and locally offered bridge. The dashboard reopens. Close any older dashboard tabs. Wait for a new report. Drafts live in the browser tab and may reset. Avoid updating during a pending command.
 - Tampermonkey controls bridge installation. It checks the configured feed on its own schedule. Current builds use GitHub. After installation, use **Reload Game on Mac** when safe. Reload interrupts play and may lose unsaved progress. It does not force a Tampermonkey check. The version shown is the running tab. If it stays behind, check Tampermonkey on the Mac and manually update using the link above. Permission changes or blocked local update URLs can require Mac approval.
 - **Roll Back** switches the server and dashboard to the prior working installation. Tampermonkey will not automatically downgrade. If needed, reinstall the bridge from the local link on the Mac. No updates change SeaL, Gear, Node, Chrome or Tailscale. Changes to the launcher itself require a Mac installation.
 - If the Mac is offline, no phone controls can reach it. Confirm Tailscale and the login item are running. To stop the login item and retain installed builds, run `node install.mjs --stop` from the extracted remote folder. Use `node start.mjs` for foreground troubleshooting only after stopping the login item. To return to 0.2.1, stop the login item, run the previous folder's server and reinstall its bridge.
@@ -241,9 +251,9 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 - Mac Bridge 0.4.0 adds free bays, daily usage and manual team editing. If the saved day differs from today in Paris, check availability in the game. Unknown usage can leave used copies in suggestions. The game picker determines which copies are selectable.
 - Tap **Open Underground** if offered, then **Edit Bay** on an idle bay. **Set** and **Remove** each ask before changing one Pokémon on Mac. These actions use the game's picker and may save immediately. The phone can only edit a picker it opened. If the game hides a control or filters a Pokémon, it can be unavailable. **Close Picker** leaves the current team in place. The manual picker cannot dispatch an expedition. Use the applied SeaL team to start one. Check current game rules before using remote controls.
 - **Battle Draft** is a phone scratchpad for six Pokémon. Verify availability separately.
-- **Leveling** budgets known inventory across Prep, Team and PC. **Rank Up**, **Shiny** and **Tiers** use the bundled community lists. Prep marks and drafts reset when you reload the dashboard or restart the bridge.
+- **Leveling** budgets known inventory across Team and PC. **Rank Up**, **Shiny** and **Tiers** use the bundled community lists. Drafts reset when you reload the dashboard or restart the bridge.
 - **Connected** means the bridge has reported within 90 seconds. It doesn't guarantee that the game is progressing. The status next to the open view reflects SeaL's status indicator. A missing list can indicate an unsupported save format. Reports are normally sent every five seconds. Commands expire after 30 seconds. Chrome throttling can make a request time out. Try once the game tab is active.
-- Team shows current members. Candy shows individual requirements for those members only. It does not allocate inventory or sync local Prep marks. Away lists Pokémon currently assigned to Underground or Day Care. Open **Timers** for return and hatch times.
+- Team shows current members. Candy shows individual requirements for those members only. It shows each Pokémon’s needs independently of inventory. Away lists Pokémon currently assigned to Underground or Day Care. Open **Timers** for return and hatch times.
 - If the phone cannot connect, check whether another VPN displaced Tailscale on iOS. Test the private address in Safari on the Mac. Check the same Tailscale login, Serve status, hostname, port and access rules. Do not expose either loopback port to the LAN or internet.
 
 ## Privacy and verification

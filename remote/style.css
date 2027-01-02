@@ -327,6 +327,9 @@ nav{grid-template-columns:.95fr 1fr .84fr .74fr 1.27fr}
 nav.training [data-tab=team]{background:#2c3b50;color:#f9fcff}
 .teamCounts{padding:7px 0;flex-wrap:wrap}
 #trainLink,.trainPrimary{background:#153d47;color:#9debdc;border-color:#356367;font-size:13px;padding-inline:9px}
+.levelControls{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0}
+.levelControls select{flex:1 1 145px;min-width:0;margin:0}
+.levelControls button{flex:1 0 auto;min-height:44px}
 .trainTop,.trainManage{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .trainTop h2{font-size:17px;color:inherit}
 main[data-page=train] button{padding:7px 10px;min-height:41px;font-size:13px}

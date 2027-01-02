@@ -251,7 +251,7 @@ async function check(){
       }catch{} // Text controls remain usable during an image fetch failure.
     }
     if(session!==next.last?.session){
-      trainingUI.slot=null;trainingUI.offer='';trainingUI.fail='';prep.clear();resetMining();drafts.battle.length=0;session=next.last?.session;
+      trainingUI.slot=null;trainingUI.offer='';trainingUI.fail='';resetMining();drafts.battle.length=0;session=next.last?.session;
     }
     if(!id||next.age>90000){roster=null;revision=null}
     else if(revision!==id){
