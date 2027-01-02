@@ -48,7 +48,7 @@ async function timerFixture(t,save){
   }
   return {call,now,sample,bayTimers:context.bayTimers,xpLeft:context.xpLeft};
 }
-test('Timers keep numbered bays and egg deadlines across midnight without sending contents',async t=>{
+test('Timers keep numbered bays and egg deadlines across midnight without leaking unknown fields',async t=>{
   const save={mons:[],team:[],pension:{eggs:[]},under:{extra:3,slots:[]}};
   const {now,call,sample,bayTimers}=await timerFixture(t,save);
   save.under.slots=[{bay:2,end:now+600000,theme:'lush'},{bay:0,end:now-1,theme:'dark'}];
@@ -74,6 +74,66 @@ test('Timers keep numbered bays and egg deadlines across midnight without sendin
   assert.ok(sample().timers.bays.every(b=>!b.free&&b.left===null));
   save.pension=null;save.under=null;
   assert.deepEqual(sample().timers,{bays:null,eggs:null,training:[]});
+});
+test('incubator matches SeaL nest order, twin species and separate results, keeping IDs on the Mac',async t=>{
+  const save={mons:[],team:[],pension:{eggs:[]}};
+  const {call,now,sample}=await timerFixture(t,save);
+  save.pension.eggs=[
+    {id:17201,hatchAt:now+1000,shiny:true},
+    {id:133,k:981,uid:'private-egg',so:1,sg:'private-data',hatchAt:now+2000,
+      two:{uid:'private-twin',id:134,k:982,bx:1,so:0}},
+    {id:490,hatchAt:now+3000,so:1},
+    {id:490,hatchAt:now+4000,shiny:true}
+  ];
+  const msg=sample();
+  assert.equal(msg.level,11);
+  assert.deepEqual(msg.timers.eggs,[1000,2000,3000,4000]);
+  assert.deepEqual(msg.timers.incubator,[
+    {id:17201,shiny:[true]}, {id:133,shiny:[true,false]},
+    {id:490,shiny:[false]}, {id:490,shiny:[true]}
+  ]);
+  assert.equal((await call('/bridge',local,msg))[0],200);
+  assert.deepEqual((await call('/state'))[1].last.timers,msg.timers);
+  delete save.pension.eggs[1].two.so;
+  assert.deepEqual(sample().timers.incubator[1],{id:133,shiny:[true,null]});
+  save.pension.eggs.shift();
+  delete save.pension.eggs[0].two;
+  assert.deepEqual(sample().timers.incubator[0],{id:133,shiny:[true]});
+});
+test('four nests can show eight Pokémon with one deadline each, including zero berries',async t=>{
+  const save={mons:[],team:[],items:{},pension:{eggs:[]}};
+  const {now,sample}=await timerFixture(t,save);
+  save.pension.eggs=Array.from({length:4},(_,i)=>({id:133,k:i*2,two:{k:i*2+1},hatchAt:now}));
+  const msg=sample();
+  assert.deepEqual(msg.timers.eggs,[0,0,0,0]);
+  assert.equal(msg.timers.incubator.flatMap(e=>e.shiny).length,8);
+  assert.equal(msg.care.phase,'off');
+  save.pension.eggs.push({id:25,k:9,hatchAt:now});
+  const invalid=sample();
+  assert.equal(invalid.timers.eggs,null);
+  assert.equal(invalid.timers.incubator,undefined);
+  assert.equal(invalid.care,null);
+});
+test('incubator ignores legacy, malformed, mismatched and missing data without losing existing timers',async t=>{
+  const save={mons:[],team:[],pension:{eggs:[]}};
+  const {now,sample,call}=await timerFixture(t,save);
+  save.pension.eggs=[{id:133,hatchAt:now,two:false},{id:999999,hatchAt:now+100},{id:447,hatchAt:now+200}];
+  const msg=sample();
+  assert.deepEqual(msg.timers.incubator,[{id:133,shiny:[null]},null,{id:447,shiny:[null]}]);
+  const send=async m=>{
+    assert.equal((await call('/bridge',local,m))[0],200);
+    const t=(await call('/state'))[1].last.timers;
+    assert.deepEqual(t.eggs,[0,100,200]);
+    return t.incubator;
+  };
+  assert.equal(await send({...msg,level:10,build:'0.7.1'}),undefined);
+  msg.timers.incubator=[{id:133,shiny:[true]}];
+  assert.equal(await send(msg),undefined);
+  msg.timers.incubator=[{id:'bad',shiny:[true]},{id:1,shiny:[true,true,true]},
+    {id:447,shiny:['yes',true],uid:'private-uid'}];
+  assert.deepEqual(await send(msg),[null,null,{id:447,shiny:[null,true]}]);
+  delete msg.timers.incubator;
+  assert.equal(await send(msg),undefined);
 });
 test('XP sampling follows exact copies through a level up, reordering, pauses and rank changes',async t=>{
   const a={id:289,uid:'private-a',level:95,xp:0},b={...a,uid:'private-b',shiny:true};
@@ -178,7 +238,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,10);
+  assert.equal(state.bridge.required,11);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);

@@ -1,8 +1,16 @@
-# Mega Remote 0.7.1 · Development Preview
+# Mega Remote 0.7.2 · Development Preview
+
+## Incubator
+
+Open **Timers → Day Care**. Each occupied nest has one deadline. Twins share a species and a timer, and can have different shiny results. The count includes both Pokémon. If both look the same, **×2** keeps the row compact. When their marks differ, the two names appear separately.
+
+Mac Bridge 0.7.2 uses the same laid egg records and twin grouping as [SeaL’s Incubator in PokéCatch Tools 6.18.5](https://github.com/SeaL773/pokecatch-tools/blob/b156a0b61be81a2aa9b5e4ec0106bfe5cee44364/src/180-drops-eggs.js#L342-L382). Species and form names work with the panel closed. A ✦ marks a reported shiny or a matching visible shiny prediction under **Shiny → Eggs**. If the panel closes, only results in the current local records remain. An unmarked Pokémon may still have an unknown shiny result. Final outcomes are confirmed in the game.
+
+Only the species number and up to two shiny results per nest accompany the countdowns. The bridge checks any visible prediction against the individual egg number and name on the Mac. No egg number, unique identifier, unlaid egg or future draw is shared. Older bridges retain their timers. Missing or malformed nest details keep their place in the list and fall back to the timer alone. Viewing this screen never enables Auto Hatch.
 
 ## Day Care Auto Hatch
 
-**Account risk.** PokéCatch treats automated play as cheating. A save reset or permanent ban is possible. This preview is disabled by default. Opening **Timers** alone reads status. Only **Timers → Day Care → Auto Hatch** followed by confirmation enables automatic actions in the current Mac tab. **Pause** stops new requests. An action already sent can finish.
+**Account risk.** SeaL previously warned that automation could result in a save reset or permanent ban. The newer Discord rules cover sharing or discussing cheats there. Current in-game enforcement for Auto Hatch is unverified. This preview is disabled by default. Opening **Timers** alone reads status. Only **Timers → Day Care → Auto Hatch** followed by confirmation enables automatic actions in the current Mac tab. **Pause** stops new requests. An action already sent can finish.
 
 When enabled, Mega opens the Day Care on the Mac once. The Mac can keep working after the iPhone page closes. Keep Chrome awake with the game tab visible. If you leave the Day Care screen, it waits for you to return. A hidden tab, a blocking window or a game prompt can pause work. If a new Pokémon card stays open, review it on the Mac. Mega does not click through that card.
 
@@ -13,7 +21,7 @@ When enabled, Mega opens the Day Care on the Mac once. The Mac can keep working 
 
 The Mac server approves one action per successful report. An unconfirmed action stops the run after a 20-second check window. Pause, a new game tab, a service restart, an update or a report gap over 15 seconds ends the session. Other remote controls that navigate the Mac also end the session. Updates can proceed while nests are full or feeding stock is exhausted. Re-enable deliberately after a restart.
 
-Both the server and bridge need 0.7.1 for this control. The older bridge continues reporting timers. This preview uses visible controls from the v0.6.421 Day Care layout. It sends aggregate stock and charge counts, run status and action counts over the existing private connection. No egg identity or contents leave the Mac. The game handles its own inventory and save changes.
+Both the server and bridge need 0.7.1 or later for this control. The older bridge continues reporting timers. This preview uses visible controls from the v0.6.421 Day Care layout. It sends aggregate stock and charge counts, run status and action counts over the existing private connection. Incubator summaries were added separately in 0.7.2. The game handles its own inventory and save changes.
 
 
 ## Mega Sim
@@ -45,12 +53,12 @@ The chart has no post date or link. The old Discord post remains in the source h
 With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** beside **Refresh**. Tap it again to return. Merely viewing the page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
 
 - **Underground** shows the time left and return time for each unlocked bay. **All Back** gives the latest return when all deadlines are known. **Free** means empty. **Ready** means due for collection. The bridge uses the expedition end time, with SeaL’s displayed countdown and return status when available.
-- **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. No egg contents or future eggs are reported.
+- **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. Bridge 0.7.2 adds the Incubator details described above.
 - **Training** shows Team Pokémon below Lv 100. The target comes from Tracker’s Rare Candy levels. **Ready** shows the Rare Candy count needed to finish, independent of your bag. Training estimates depend on future battles continuing at the recent pace.
 
 The Mac measures partial XP separately for each copy over up to five minutes. It needs two increases spanning at least 30 seconds from the initial reading. A two-minute stall shows **Paused**. Removing the Pokémon, changing form or rank, reloading the tab or a long gap in reports starts a new measurement. The XP curve matches Tracker’s rank-zero table at the late-game multiplier. The calculation also accounts for earlier regions and the 1.5 multiplier per rank. Missing progress gives **Unavailable**.
 
-Only timer durations, statuses and bay labels are added to the existing private report. The XP samples stay in memory on the Mac. The phone hides the timers after 15 seconds without a fresh bridge report. Save delays and clock differences can shift the displayed times. The original 0.6.2 timer display is read-only. The optional 0.7.1 Auto Hatch control is described above.
+The private timer report includes durations, statuses, bay labels and incubating Pokémon summaries. The XP samples stay in memory on the Mac. The phone hides the timers after 15 seconds without a fresh bridge report. Save delays and clock differences can shift the displayed times. The original 0.6.2 timer display is read-only. The optional 0.7.1 Auto Hatch control is described above.
 
 The 0.6.2 preview passed 50 Node tests, a simulated install from 0.6.1 with restart and rollback, and Chromium checks with synthetic Mac and phone data. Timers was checked at widths of 320, 382, 430 and 844 CSS pixels. Live ETA accuracy and iPhone Safari verification are pending.
 
@@ -164,7 +172,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.2. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -198,7 +206,7 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 - **Battles** opens the Mac panel. Choose a supported category and region, then tap **Calc** for a single fight. SeaL runs its own simulation. Calculation Requested confirms dispatch only. Check the reported scores and teams once the Mac finishes. A recalculation may show the prior result until the panel updates.
 - **Apply** appears beside eligible Best results. Confirm the fight and team to request one click on the Mac. This changes the live team through SeaL and invokes the game save. It does not apply bans or start battle. The request expires after 15 seconds if undelivered. Applied reflects SeaL’s visible acknowledgment, not server sync. If uncertain, check the Mac before retrying.
 - **Hunt** opens SeaL’s Hunt tab and displays up to 200 pending targets in priority order. Use the arrows while Off or Paused to move one position on the Mac. SeaL may skip unavailable targets. The state and order come from the next report. Commands expire after 15 seconds or when the list or mode changes.
-- **Play Hunt Queue** requests a single press of SeaL’s existing power control after confirmation. It starts automated gameplay, which the game treats as cheating and can lead to a save reset or permanent ban. The Remote leaves SeaL’s own warning untouched. Play is unavailable when that warning is displayed. **Pause Hunt Queue** uses SeaL’s global pause. Resuming can restart other paused SeaL tasks too. Remote never starts or resumes a queue on its own.
+- **Play Hunt Queue** requests a single press of SeaL’s existing power control after confirmation. It starts automated gameplay. SeaL historically warned of a possible save reset or permanent ban. The Remote leaves SeaL’s own warning untouched. Play is unavailable when that warning is displayed. **Pause Hunt Queue** uses SeaL’s global pause. Resuming can restart other paused SeaL tasks too. Remote never starts or resumes a queue on its own.
 - **+ Hunt** requires Bridge 0.5.1 and SeaL Auto off. On Elite ✦ catch cards, confirm the Pokémon to add it to the Mac Hunt queue. **Hunt Requested** means the button was pressed. **In Hunt** confirms SeaL reports queue membership and prevents toggling the Pokémon back out. The remote never enables Auto or starts a hunt. Turning Auto on separately can cause repeated battles and risks a game account reset or ban.
 - **Start Fight** on the map requires Mac Bridge 0.4.1 or later. For Events, see **Start an Event Fight** above. After a confirmed Best team Apply, use **Open Map**, **Select Region** and **Select Opponent** as needed. The button changes to **Start Fight** once the game shows the matching opponent, tier, team and enabled fight control. Verify the confirmation before starting. **Fight Requested** means the game button was pressed. It does not verify that the game accepted the fight. Check the game rules before using remote controls.
 - Available for standard Legendary Zones, Elite I–V and Elite League I–V. The offer expires in three minutes or on a changed team or closed panel. **Check Mac Map** means the game controls or team could not be verified. Gyms, special tiers and other modes are excluded. There are no retries or automatic battles.

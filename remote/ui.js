@@ -107,6 +107,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===10?'Egg predictions need Bridge 0.7.2. Waiting for Tampermonkey.':
       info?.level===9?'Auto Hatch needs Bridge 0.7.1. Waiting for Tampermonkey.':
       info?.level===8?'Timers need Bridge 0.6.2. Waiting for Tampermonkey.':
       info?.level===7?'Mining floor ranges and Start need Bridge 0.6.1. Waiting for Tampermonkey.':

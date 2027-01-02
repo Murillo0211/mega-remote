@@ -130,6 +130,10 @@ button:enabled:active,#updatesLink:active{filter:brightness(1.25)}
 .timer>div:nth-child(2),.timer .status{font-size:13px;text-align:right;color:#b1bed3}
 .timer b{color:#a3ddff;font-weight:600;text-align:right}
 .timer .ready{color:#82e3b6}
+.timer.nest>div:first-child{font-size:12px;color:#a7bad2}
+.timer.nest small{font-size:14px;color:#f2f6fc;font-weight:600}
+.timer.nest small>span{display:block}
+.timer.nest small>span>span{color:#ffda83}
 #timers summary{padding:9px 0}
 #controls{display:grid;grid-template-columns:1fr .72fr .9fr 1.13fr 1.14fr 1.27fr;gap:2px;background:#161f2e;padding:3px;border-radius:11px;margin-top:4px;border:1px solid #28374c}
 #controls button{min-width:0;border:none;background:transparent;min-height:37px;padding:4px 0;color:#c2cfe2;font-size:13px;border-radius:8px}

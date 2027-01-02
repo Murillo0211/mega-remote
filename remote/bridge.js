@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.7.1
+// @version      0.7.2
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -629,7 +629,7 @@ function reloadGuard(){
   }catch{return 'Unknown'}
 }
 // Timers use the same expedition deadlines as SeaL and only eggs already
-// in the incubator. Send durations, never egg contents or the underlying save.
+// in the incubator. Keep egg numbers, UIDs and the underlying save on the Mac.
 const tunnels={flooded:'Flooded',volcanic:'Volcanic',crystal:'Crystal',dark:'Shadowy',
   ancient:'Ancient',galleries:'Tunnels',lush:'Overgrown',industrial:'Industrial',
   frozen:'Frozen',ossuary:'Boneyard',hideout:'Hideout',meteor:'Meteorite'};
@@ -835,11 +835,51 @@ function carePulse(run){
     careTimer=setTimeout(send,delay);
   }
 }
-function timers(save,team,bays){
+// SeaL 6.18.5, eggView / eggTwin. A twin is nested under the first
+// egg and shares its species and deadline, but has its own shiny result.
+// Only look at the Incubator card, never the next egg or later forecasts.
+function visibleIncubator(panel){
+  const byNumber=new Map();
+  const tab=panel?.querySelector('.cc-body [data-shview="eggs"].cc-sel');
+  if(!tab||!visible(tab))return byNumber;
+  for(const li of findAll(panel,'.cc-body .cc-sec > ol.cc-q > li.cc-ri')){
+    if(!li.querySelector(':scope > .cc-bar')||!visible(li))continue;
+    const no=label(li.querySelector('.cc-qn small')).match(/^#(\d+)\s*·/);
+    if(!no)continue;
+    const k=Number(no[1]),pill=li.querySelector(':scope > .cc-pill');
+    const result={name:label(li.querySelector('.cc-qn b')),
+      shiny:!pill?false:pill.classList.contains('cc-shiny')?true:null};
+    byNumber.set(k,byNumber.has(k)?null:result);
+  }
+  return byNumber;
+}
+function incubator(eggs,panel){
+  const shown=visibleIncubator(panel);
+  return eggs.map(e=>{
+    if(!Number.isSafeInteger(e?.id)||!NAMES.has(String(e.id)))return null;
+    function shiny(part){
+      // A gift may have a fixed result. Never borrow the first egg's so for its twin.
+      if(e.id!==490&&(part.so===0||part.so===1))return part.so===1;
+      if(typeof part.shiny==='boolean')return part.shiny;
+      if(typeof e.shiny==='boolean')return e.shiny;
+      if(e.id===490)return false; // Manaphy is shiny-locked except for fixed gifts.
+      const match=Number.isSafeInteger(part.k)&&shown.get(part.k);
+      return match?.name===NAMES.get(String(e.id))?match.shiny:null;
+    }
+    const results=[shiny(e)];
+    if(e.two&&typeof e.two==='object'&&!Array.isArray(e.two))results.push(shiny(e.two));
+    return {id:e.id,shiny:results};
+  });
+}
+function timers(save,team,bays,eggPanel){
   const now=Date.now(),eggs=save.pension?.eggs;
-  return {bays:bayTimers(save.under,bays,now),
+  const result={bays:bayTimers(save.under,bays,now),
     eggs:Array.isArray(eggs)&&eggs.length<=4?eggs.map(e=>remaining(e?.hatchAt,now)):null,
     training:trainingTimers(save,team,now)};
+  if(result.eggs?.length){
+    try{result.incubator=incubator(eggs,eggPanel)}catch{} // Keep timers if the panel changes.
+  }
+  return result;
 }
 function summary(){
   const panel=document.querySelector('#cc-panel');
@@ -849,7 +889,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:10,guard:reloadGuard(),build:"0.7.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:11,guard:reloadGuard(),build:"0.7.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -877,7 +917,7 @@ function summary(){
       shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
       candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
     try{msg.care=careReport(raw)}catch{}
-    try{msg.timers=timers(raw,current,bays)}catch{training.clear()}
+    try{msg.timers=timers(raw,current,bays,view==='shiny'?panel:null)}catch{training.clear()}
   }catch{training.clear()} // Do not retain a stale collection or XP history.
   return msg;
 }

@@ -224,6 +224,68 @@ try:
         expect(phone.locator('main')).to_contain_text('2 Pokémon')
         print('PASS: four bays, eggs, XP estimates, candy, stale reports and old bridge')
         # END TIMER CHECK
+        # Incubator check with SeaL 6.18.5's card structure and no game service.
+        mac.evaluate("""()=>{
+          window.beforeEggs=localStorage.getItem('gachamon-save-v1');
+          const save=JSON.parse(beforeEggs),at=m=>Date.now()+60000*m;
+          save.items={'belue-berry':8,'berry-oran':44,'berry-pecha':22};
+          save.pension={bx:1,eggs:[
+            {id:17201,uid:'private-one',k:81,hatchAt:at(6)},
+            {id:133,uid:'private-two',k:82,two:{uid:'private-twin',k:83},hatchAt:at(13)},
+            {id:447,uid:'private-three',k:84,hatchAt:at(28)},
+            {id:66903,uid:'private-four',k:85,hatchAt:at(52)}]};
+          window.eggSave=JSON.stringify(save);
+          localStorage.setItem('gachamon-save-v1',eggSave);
+          window.savedPanel=document.querySelector('#cc-panel');
+          const p=document.createElement('div');p.id='cc-panel';p.className='cc-open';
+          const row=(k,n,s=false,inc=true)=>'<li class="cc-qi cc-ri"><span class="cc-qn"><b>'+n+
+            '</b><small>#'+k+' · '+(k===83?'Twin of #82 · ':'')+'0:13</small></span>'+
+            (s?'<span class="cc-pill cc-shiny">Shiny</span>':'')+
+            (inc?'<div class="cc-bar"><i></i></div>':'')+'</li>';
+          p.innerHTML='<div class="cc-statebar" data-state="paused"></div>'+
+            '<div class="cc-tabs"><button class="cc-sel" data-tab="shiny">Shiny</button></div>'+
+            '<div class="cc-body"><button class="cc-sel" data-shview="eggs">Eggs</button>'+
+            '<div class="cc-sec"><ol class="cc-q">'+row(81,'Pichu (Spiky-eared)')+row(82,'Eevee')+
+            row(83,'Eevee',true)+row(84,'Riolu')+row(85,'Flabébé (Blue Flower)')+'</ol></div>'+
+            '<div class="cc-sec"><ol class="cc-q">'+row(84,'Riolu',true,false)+'</ol></div></div>';
+          savedPanel.replaceWith(p);
+        }""")
+        phone.locator('#showTimers').tap()
+        eggView=phone.locator('#times')
+        nests=eggView.locator('.nest')
+        expect(eggView).to_contain_text('4 Eggs · 5 Pokémon')
+        expect(nests).to_have_count(4)
+        expect(nests.nth(0)).to_contain_text('Pichu (Spiky-eared)')
+        expect(nests.nth(1)).to_contain_text('Egg 2 · Twins')
+        expect(nests.nth(1).locator('small > span')).to_have_text(['Eevee','Eevee ✦'])
+        expect(nests.nth(1)).to_contain_text('13 min')
+        expect(nests.nth(2)).to_contain_text('Riolu')
+        expect(nests.nth(2)).not_to_contain_text('✦')
+        expect(nests.nth(3)).to_contain_text('Flabébé (Blue Flower)')
+        assert 'private-twin' not in request(web,'/state')['body']
+        for w in [320,430,844,382]:
+            phone.set_viewport_size({'width':w,'height':390 if w==844 else 580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if os.environ.get('EGG_SCREENSHOT'):
+            phone.evaluate('scrollTo(0,0)')
+            phone.screenshot(path=os.environ['EGG_SCREENSHOT'],full_page=True)
+        # A stale number or a different species cannot supply a shiny result.
+        mac.evaluate("""()=>document.querySelectorAll('.cc-qn b')[2].textContent='Vaporeon'""")
+        expect(nests.nth(1)).to_contain_text('Eevee ×2')
+        mac.evaluate("""()=>{
+          document.querySelector('#cc-panel').replaceWith(savedPanel);
+          if(localStorage.getItem('gachamon-save-v1')!==eggSave)throw Error('save changed');
+          const s=JSON.parse(eggSave);
+          s.pension.eggs.shift();delete s.pension.eggs[0].two;
+          localStorage.setItem('gachamon-save-v1',JSON.stringify(s));
+        }""")
+        expect(eggView).to_contain_text('3 Eggs · 3 Pokémon')
+        expect(nests.nth(0)).to_contain_text('Eevee')
+        expect(eggView).not_to_contain_text('Twins')
+        phone.locator('#showTimers').tap()
+        mac.evaluate("""()=>localStorage.setItem('gachamon-save-v1',beforeEggs)""")
+        print('PASS: 4 nests, 5 Pokémon, independent twin results, form names, closed and stale panel')
+        # END INCUBATOR CHECK
         # Day Care through the actual Mac Bridge and the private phone routes.
         # The fixture alone changes its artificial save on visible game clicks.
         mac.evaluate("""()=>{
