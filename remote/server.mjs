@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.8.2';
+export const version='0.8.3';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -152,7 +152,7 @@ function cleanBag(rows){
       ...(Number.isSafeInteger(linked)&&linked>0&&linked<=count?{linked}:{})}));
 }
 // Only the bridge can offer the exact active slots, costs and native rank dialog.
-function trainingInfo(v,list){
+function trainingInfo(v,list,level){
   try{
     if(!v||!list||!Array.isArray(v.slots)||v.slots.length!==6||!/^[a-f0-9-]{36}$/.test(v.token))return null;
     const index=new Map(list.map(m=>[m.key,m]));
@@ -179,18 +179,23 @@ function trainingInfo(v,list){
     if(!!slots[0].key===!!backup?.away||new Set(team.map(s=>s.key)).size!==team.length||team.some(s=>index.get(s.key).at!=='Team'))return null;
     const o=v.offer;
     if(o&&(!Array.isArray(o.gems)||![1,2].includes(o.gems.length)))return null;
-    return {slots,backup,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
+    const spend=level>=14&&v.spend&&/^[a-f0-9-]{36}$/.test(v.spend.token)&&
+      Array.isArray(v.spend.fighters)&&v.spend.fighters.length<=6?
+      {token:v.spend.token,fighters:v.spend.fighters.map(key)}:null;
+    return {slots,backup,spend,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
       farm:['Ready','Team 1','Giant Chasm','Chapter Battle','Adventure','SeaL','Trainee in Battle','Mac Game Tab','Open Prompt'].includes(v.farm)?v.farm:'',
-      offer:o?{key:key(o.key),need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
+      offer:o?{key:key(o.key),blocked:o.blocked===true,need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
   }catch{return null}
 }
 function trainingAction(q,t,list){
   if(!t||!q||q.token!==t.token||q.confirm!==true)return null;
   const {op,slot,key}=q,cmd={op,token:t.token};
   if(op==='pause')return cmd;
+  if(['level','review','rank'].includes(op)&&t.farm&&(!t.spend||t.spend.fighters.includes(key)))return null;
   if(t.offer){
     if(key!==t.offer.key||!['cancel','rank'].includes(op))return null;
     if(op==='cancel')return {...cmd,key};
+    if(t.offer.blocked)return null;
     const {split}=q,{gems,need}=t.offer;
     if(!Array.isArray(split)||split.length!==gems.length||split.some((n,i)=>!Number.isInteger(n)||n<0||n>gems[i].have)||
        split.reduce((s,n)=>s+n,0)!==need)return null;
@@ -215,7 +220,16 @@ function trainingAction(q,t,list){
 }
 // During the wait for Chrome, catches and XP gains can change the report.
 // Bind Set to the chosen copy and a farming start to the same eligible team.
-// Neither spends items. Candy and gem requests still need an unchanged report.
+// While farming, unrelated catches and another trainee gaining XP can change
+// the report during delivery. Bind spending to the same team, exact copy,
+// farming session, item counts and approved quantities.
+function spendContext(t,list,cmd){
+  if(!t?.spend||t.spend.fighters.includes(cmd.key))return null;
+  const m=list?.find(m=>m.key===cmd.key);
+  if(!m)return null;
+  return JSON.stringify([t.spend.token,t.auto,t.slots.map(s=>[s.key,s.lock]),m,
+    t.bag,t.slots[cmd.slot]?.plan,t.offer]);
+}
 function swapContext(t,list,cmd){
   if(!t||t.offer)return null;
   let target;
@@ -378,7 +392,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=13;
+const bridgeLevel=14;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -450,6 +464,8 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
     const choosing=pending?.view==='training'&&pending.training.op==='choose';
     const farmStart=pending?.view==='training'&&pending.training.op==='start'&&last?.training?.farm==='Ready';
     const pickingBackup=pending?.view==='training'&&pending.training.op==='backup';
+    const spending=pending?.view==='training'&&last?.training?.spend&&['level','review','rank'].includes(pending.training.op);
+    const priorSpend=spending&&spendContext(last.training,roster,pending.training);
     const priorSwap=(choosing||farmStart||pickingBackup)&&swapContext(last?.training,roster,pending.training);
     if(encoded!==nextString||!next){
       roster=next;battle=incoming;encoded=nextString;revision=next?randomUUID():null;
@@ -465,7 +481,7 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
     const care=Number.isInteger(x.level)&&x.level>=10&&report&&Array.isArray(x.timers?.eggs)&&
       x.timers.eggs.length<=4?careInfo(x.care):null;
     if(!care||careRun&&x.care.run===careRun&&care.phase==='error')careRun=null;
-    last={care,bag:x.level>=12?cleanBag(x.bag):null,training:x.level>=12?trainingInfo(x.training,next):null,at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
+    last={care,bag:x.level>=12?cleanBag(x.bag):null,training:x.level>=12?trainingInfo(x.training,next,x.level):null,at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
       timers:x.level>=9?timerInfo(x.timers,report?.team,x.level):null,
       guard:['Ready','Busy','Unknown'].includes(x.guard)?x.guard:'Unknown',mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
@@ -483,7 +499,14 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
           x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
     }
-    if(pending&&(choosing||farmStart||pickingBackup)){
+    if(pending&&spending){
+      if(priorSpend&&priorSpend===spendContext(last.training,roster,pending.training)){
+        pending.revision=revision;
+        pending.training.token=last.training.token;
+      }else{
+        pending=null;result='Battle, Team or Inventory Changed · Review Training';
+      }
+    }else if(pending&&(choosing||farmStart||pickingBackup)){
       if(priorSwap&&priorSwap===swapContext(last.training,roster,pending.training)){
         pending.revision=revision;
         pending.training.token=last.training.token;

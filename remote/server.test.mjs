@@ -86,7 +86,7 @@ test('incubator matches SeaL nest order, twin species and separate results, keep
     {id:490,hatchAt:now+4000,shiny:true}
   ];
   const msg=sample();
-  assert.equal(msg.level,13);
+  assert.equal(msg.level,14);
   assert.deepEqual(msg.timers.eggs,[1000,2000,3000,4000]);
   assert.deepEqual(msg.timers.incubator,[
     {id:17201,shiny:[true]}, {id:133,shiny:[true,false]},
@@ -238,7 +238,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,13);
+  assert.equal(state.bridge.required,14);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -1096,4 +1096,42 @@ test('Carrier handoff needs a verified departure and the exact original trainee 
   team.reverse();
   save.under.slots=[{mons:[mons[0]]}];
   assert.equal(sample().training.backup.away,null);
+});
+
+test('Farming spend binds the target, Chapter, team and stock across unrelated XP changes',async t=>{
+  const save={team:['private-lead','private-1','private-2'],items:{'rare-candy':3},adv:{unlocked:80},
+    mons:[{id:483,uid:'private-lead',level:100},{id:445,uid:'private-1',level:97,xp:0},
+      {id:250,uid:'private-2',level:55,xp:0}]};
+  const {sample,call}=await timerFixture(t,save);
+  const scope=crypto.randomUUID();
+  const headers={...post,'x-mega-training':'1'};
+  function report(){
+    const msg=sample();
+    msg.training.farm='Team 1';
+    msg.training.spend={token:scope,fighters:[msg.training.slots[0].key]};
+    return msg;
+  }
+  for(const change of ['old','fighter','chapter','target','bag','team','other']){
+    save.mons[1].level=97;save.items['rare-candy']=3;
+    const initial=report(),key=initial.training.slots[1].key;
+    if(change==='old')initial.level=13;
+    if(change==='fighter')initial.training.spend.fighters=[key];
+    await call('/bridge',local,initial);
+    const {last:{session,revision,training}}=(await call('/state'))[1];
+    const q={op:'level',key,slot:1,session,revision,token:training.token,confirm:true};
+    const [status]=await call('/training',headers,q);
+    if(['old','fighter'].includes(change)){assert.equal(status,400);continue}
+    assert.equal(status,202);
+    if(change==='bag')save.items['rare-candy']--;
+    if(change==='target')save.mons[1].level++;
+    save.mons[2].level++;
+    const next=report();
+    if(change==='chapter')next.training.spend.token=crypto.randomUUID();
+    if(change==='team')next.training.slots[2].lock=next.training.slots[2].key;
+    const [,cmd]=await call('/bridge',local,next);
+    if(change==='other'){
+      assert.equal(cmd.training.key,key);
+      assert.equal(cmd.training.token,next.training.token);
+    }else assert.equal(cmd,null,change);
+  }
 });

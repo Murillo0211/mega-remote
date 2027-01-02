@@ -201,6 +201,7 @@ function drawTraining(main,roster){
   const stale=current.age>15000||current.last.revision!==revision;
   const busy=posting||ui.posting||!!ui.swap||current.result==='Waiting'||stale||current.autoHatch;
   const farm=t.farm==='Ready';
+  const blocked=m=>!!t.farm&&(!t.spend||t.spend.fighters.includes(m.key));
   const oldBridge=current.last.level<13&&['good','warn'].includes(current.last.state);
   const labels=['S','M','XL','Big','Rare'];
   const cost=use=>use.map((n,i)=>n?n+' '+labels[i]:'').filter(Boolean).join(' · ');
@@ -239,8 +240,10 @@ function drawTraining(main,roster){
     const hint=node('div','');hint.className='trainFarm';
     if(oldBridge)hint.append(node('strong','Giant Chasm rotation with SeaL needs Mac Bridge 0.8.2.'));
     else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.backup?.away?'Waiting':t.auto?'Running':'Ready')));
-    else if(t.farm)hint.append(node('strong',t.farm==='SeaL'?'Waiting · Replay Giant Chasm or pause SeaL':'Waiting · '+t.farm));
-    if(t.farm&&ui.slot==null)hint.append(node('small','Pause SeaL for candy and gems.'));
+    else if(t.spend&&t.farm!=='Trainee in Battle')hint.append(node('strong','Chapter Farming · Training Ready'));
+    else if(t.farm)hint.append(node('strong','Waiting · '+t.farm));
+    if(t.farm&&current.last.level<14)hint.append(node('small','Training while farming needs Mac Bridge 0.8.3.'));
+    else if(t.farm&&!farm)hint.append(node('small',t.auto?'Rotation Waiting · Team 1 at Giant Chasm':'Auto Rotate uses Team 1 at Giant Chasm.'));
     if(hint.childElementCount)main.append(hint);
   }
   if(t.offer){
@@ -268,7 +271,8 @@ function drawTraining(main,roster){
     const mix=ui.split.map((n,i)=>n?n+' '+gems[i].name:'').filter(Boolean).join(' + ');
     const rank=action('Rank Up',()=>send('rank',{key,split:ui.split},
       'Spend '+mix+' on '+nameOf(m)+' for Rank '+ranks[need]+'? Returns to Lv 5.'+(warning?' It will no longer evolve.':'')),true);
-    rank.disabled||=total!==need;
+    rank.disabled||=total!==need||blocked(m)||t.offer.blocked;
+    if(blocked(m)||t.offer.blocked)main.append(node('small','Battle or Gems Changed · Cancel and Review'));
     const buttons=node('div','');buttons.className='trainTop';
     buttons.append(action('Cancel',()=>send('cancel',{key})),rank);main.append(buttons);return;
   }
@@ -343,7 +347,7 @@ function drawTraining(main,roster){
   }
   const review=(m,slot)=>{
     const b=action('Rank Up',()=>send('review',{slot,key:m.key}),true);
-    b.disabled||=!!t.farm;return b;
+    b.disabled||=blocked(m);return b;
   };
   t.slots.slice(1).forEach((s,index)=>{
     const slot=index+1,m=mon(s.key),p=mon(s.lock),next=mon(s.next);
@@ -359,11 +363,12 @@ function drawTraining(main,roster){
       const {plan}=s,prices=plan&&cost(plan.use);
       const use=action('Level Up',()=>send('level',{slot,key:m.key},
         'Use '+prices+' on '+nameOf(m)+'? Lv '+m.l+' → about Lv '+plan?.to+'. Stops if the inventory changes.'),true);
-      use.disabled||=!prices||!!t.farm;
+      use.disabled||=!prices||blocked(m);
       const detail=tierProgress(m,ranks)+(m.l<100?' · Rare at '+CANDY_AT[m.r]:'');
       box.append(line(nameOf(m),detail,m.l<100?use:m.r===5?node('small','Done'):review(m,slot),m));
       if(m.l<100)box.append(node('small',prices?prices+' → '+(plan.to===m.l?'Partial XP':'≈ Lv '+plan.to):plan?'No Candy Available':'XP or Bag Unavailable'));
     }
+    if(m&&t.spend?.fighters.includes(m.key))box.append(node('small','Waiting · In Battle'));
     if(p&&p!==m)box.append(line(nameOf(p),'Locked · '+tierProgress(p,ranks)+' · '+p.at,
       p.home&&p.l===100&&p.r<5?review(p,slot):null,p));
     if(next)box.append(node('small',(p===next?'Returning':s.listed?'Next Tier Pick':'Next')+' · '+nameOf(next)));
@@ -373,7 +378,7 @@ function drawTraining(main,roster){
   help.append(node('summary','How It Works'),node('p','Choose a PC Pokémon to lock it to a slot. At Lv 100 it waits in the PC for Rank Up. With rotation on, a temporary Pokémon trains until your pick returns. The lock ends at Rank V, Lv 100.'),
     node('p','Team 1 can use a backup when the carrier leaves for Underground or a Shiny Raid. Pick one shiny Rank V Legendary or Mega from the PC. Mega waits if that copy is busy. Any Eligible prefers the highest Lv. A raid that keeps the party intact needs no swap. The original carrier stays free when it returns.'),
     node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. On Team 1, SeaL can keep farming Giant Chasm with Replay Chapter or a Hunt Queue looping the chapter. Keep Adventure, Map or Team visible on Mac. Active fighters wait for a break.'),
-    node('p','For other teams or Chapters, pause SeaL and open Map or Team. Pause SeaL before spending candy or gems. Changing the team elsewhere or reloading stops rotation.'),
+    node('p','Level Up and Rank Up work during ordinary Chapter farming on any team. Wait for the selected Pokémon to leave the field. For automatic swaps outside Team 1 at Giant Chasm, pause SeaL and open Map or Team. Changing the team elsewhere or reloading stops rotation.'),
     node('p','Level Up uses Exp. Candies from S to Big until the Rare Candy level, then Rare Candies toward Lv 100. Counts are per Pokémon. Rank Up opens the game’s gem choices before you spend.'));main.append(help);
 }
 

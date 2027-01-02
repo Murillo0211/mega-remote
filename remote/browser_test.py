@@ -406,7 +406,7 @@ try:
         phone.once('dialog',lambda d:d.accept())
         phone.get_by_text('Auto Rotate',exact=True).tap()
         expect(main).to_contain_text('Team 1 · Giant Chasm · Running')
-        expect(first.get_by_text('Level Up',exact=True)).to_be_disabled()
+        expect(first.get_by_text('Level Up',exact=True)).to_be_enabled()
         for width in [320,430,382]:
             phone.set_viewport_size({'width':width,'height':580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -420,7 +420,8 @@ try:
             ('s.adv.chapter=83;s.adv.event={raid:true}','Chapter Battle'),
             ('delete s.adv.event;s.adv.battle.allies.push(s.team[1])','Trainee in Battle')]:
             mac.evaluate('()=>{const s=trainFixtureSave;'+change+';putTrain()}')
-            expect(main).to_contain_text('Waiting · '+reason)
+            phone.wait_for_function('reason=>current.last.training.farm===reason',arg=reason)
+            expect(main).to_contain_text('Rotation Waiting' if reason in ['Team 1','Giant Chasm'] else 'Waiting · '+reason)
             assert mac.evaluate('trainFixtureSave.team')==before
         assert mac.evaluate('trips')==[]
         # While the PC is being filtered, SeaL leaves the replay. The
@@ -429,7 +430,8 @@ try:
           document.querySelector('#pc-search').addEventListener('input',()=>queueStatus('Hunting Zekrom'),{once:true});
           trainFixtureSave.adv.battle.allies.pop();putTrain();
         }""")
-        expect(main).to_contain_text('Waiting · Replay Giant Chasm')
+        phone.wait_for_function("()=>current.last.training.farm==='SeaL'")
+        expect(main).to_contain_text('Rotation Waiting')
         assert mac.evaluate('trainFixtureSave.team')==before
         mac.evaluate("""()=>{
           document.querySelector('[data-screen=adventure]').click();trips.length=0;
@@ -463,7 +465,8 @@ try:
         # Only a loop on the current chapter qualifies. A stale status label
         # must not permit a transfer when the game loop was turned off.
         mac.evaluate("()=>{trainFixtureSave.adv.loops=[];putTrain()}")
-        expect(main).to_contain_text('Waiting · Replay Giant Chasm')
+        phone.wait_for_function("()=>current.last.training.farm==='SeaL'")
+        expect(main).to_contain_text('Rotation Waiting')
         mac.evaluate("()=>{trainFixtureSave.adv.loops=[83];putTrain()}")
         expect(main).to_contain_text('Team 1 · Giant Chasm · Running')
         # A chosen Rank V backup is exact, even if another eligible Pokémon
@@ -529,6 +532,73 @@ try:
         print('PASS: selected backup, busy copy, raid, five trainees, locks, Any Eligible and no recall')
         phone.get_by_text('Pause Rotation',exact=True).tap()
         expect(main).to_contain_text('Auto Rotate')
+        # Confirmed spending on Team 2 in another Chapter, under an active Hunt Queue.
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          s.teamSets.on=1;s.adv.chapter=11;s.adv.loops=[];
+          document.querySelector('#team-sets button').dataset.set='1';
+          queueStatus('Hunting Zekrom');
+          s.adv.battle.allies=[s.team[1]];
+          Object.assign(s.mons[1],{rank:0,level:97,xp:0});
+          s.items['rare-candy']=3;putTrain();
+        }""")
+        level=first.get_by_text('Level Up',exact=True)
+        expect(first).to_contain_text('Waiting · In Battle')
+        expect(level).to_be_disabled()
+        mac.evaluate("()=>{const s=trainFixtureSave;s.adv.battle.allies=[s.team[0]];putTrain()}")
+        expect(level).to_be_enabled()
+        expect(main).to_contain_text('Chapter Farming · Training Ready')
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        rank=first.get_by_text('Rank Up',exact=True)
+        expect(rank).to_be_enabled()
+        assert mac.evaluate('trainLog.slice(-3)')==['rare-candy']*3
+        assert mac.evaluate('trainFixtureSave.items["rare-candy"]')==0
+        picker=phone.locator('.trainGems')
+        finish=phone.locator('.trainTop').get_by_text('Rank Up',exact=True)
+        rank.tap()
+        expect(picker).to_be_visible()
+        picker.locator('[aria-label="Add Rare Ground Gem"]').tap()
+        expect(finish).to_be_enabled()
+        mac.evaluate("()=>{trainFixtureSave.adv.event={raid:true};putTrain()}")
+        expect(main).to_contain_text('Battle or Gems Changed')
+        expect(finish).to_be_disabled()
+        phone.locator('.trainTop').get_by_text('Cancel',exact=True).tap()
+        expect(picker).not_to_be_visible()
+        assert mac.evaluate('trainFixtureSave.under.gems["ground:2"]')==4
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;delete s.adv.event;showTrain('adventure');
+          const bar=document.querySelector('.cc-statebar');
+          bar.dataset.state='good';bar.querySelector('[data-run]').dataset.owner='chapter';putTrain();
+        }""")
+        expect(rank).to_be_enabled()
+        rank.tap()
+        picker.locator('[aria-label="Add Rare Ground Gem"]').tap()
+        phone.once('dialog',lambda d:d.accept())
+        finish.tap()
+        expect(first).to_contain_text('Lv 5 · Rank I')
+        assert mac.evaluate('trainFixtureSave.under.gems["ground:2"]')==3
+        assert mac.evaluate('sealClicks')==0
+        assert mac.evaluate("!!document.querySelector('#screen-adventure.active')")
+        # A change after one confirmed press must stop the remaining batch.
+        mac.evaluate('''()=>{
+          const s=trainFixtureSave;
+          s.mons[1].level=97;s.items['rare-candy']=3;putTrain();
+          const root=document.querySelector('#modal-root');
+          root.addEventListener('click',function interrupt(e){
+            if(!e.target.matches('.dc-candy'))return;
+            root.removeEventListener('click',interrupt);
+            s.adv.chapter++;putTrain();
+          });
+        }''')
+        expect(first).to_contain_text('3 Rare')
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        expect(main).to_contain_text('Stopped · 1 of 3 Candies Used')
+        assert mac.evaluate('trainFixtureSave.items["rare-candy"]')==2
+        assert mac.evaluate('trainFixtureSave.mons[1].level')==98
+        assert mac.evaluate('sealClicks')==0
+        print('PASS: any Chapter, Team 2, live Hunt and replay, field wait, candies, raid interruption, cancel, gems and return')
         mac.evaluate("""()=>{
           const bar=document.querySelector('.cc-statebar');
           bar.onclick=null;bar.replaceChildren();bar.dataset.state='off';

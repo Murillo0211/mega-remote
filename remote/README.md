@@ -1,4 +1,17 @@
-# Mega Remote 0.8.2
+# Mega Remote 0.8.3 · Development Preview
+
+## Level Up and Rank Up While Farming
+
+This preview requires dashboard and Mac Bridge 0.8.3. It is unpublished. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
+
+- During ordinary Chapter farming, including Replay Chapter and the Hunt Queue, you can use **Level Up** and **Rank Up** on any team. Each spend still needs your confirmation. The bridge opens the game's Team screen and returns to the previous screen if the farm is unchanged.
+- **Waiting · In Battle** applies to the Pokémon on the field. Other eligible trainees can still use candy and gems. Special battles, an interrupted farm or a hidden tab can block spending. Wait for normal farming to resume. If a rank offer is interrupted, cancel and review the gems again.
+- Check the updated Bag and Lv before retrying an interrupted candy batch. Candies already used stay spent. The bridge never presses SeaL’s Play or Pause button.
+- The wider farming support is for manual spending. Automatic trainee swaps during SeaL farming still require Team 1 at Giant Chasm.
+
+All 85 Node tests passed. Targeted Chromium and WebKit tests with synthetic data covered Team 2, ordinary Hunt Queue farming, Chapter Replay, a trainee on the field, a raid interrupting gem selection, a chosen Ground Gem, and a Chapter change after one of three Rare Candies. SeaL’s power button received zero clicks. Local install from 0.8.2, restart and rollback passed. Live Mac and iPhone testing remains pending.
+
+## Previous Release · 0.8.2
 
 The [0.8.2 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.2) uses the existing `dev/mega-remote` channel. On iPhone, open **Updates → Check & Update** and verify both **Mac Server & Dashboard** and **Mac Bridge** show **0.8.2**. Tampermonkey checks the bridge separately. Once it installs the update, reload the game from the phone when safe. No launcher change is needed.
 
@@ -12,7 +25,7 @@ This release lets SeaL continue farming Giant Chasm while Mega rotates trainees.
 4. Slot 1 is available for Underground and Shiny Raids. If the carrier leaves and all the trainees remain in their previous order, Mega can fill the vacancy. When Underground shifts the team forward, Mega adds the backup at the end and uses the game's Team controls to put each Pokémon back in place. An interrupted transfer can leave the party partway through this sequence. Check Team on the Mac if rotation pauses. An active raid delays the handoff, and a raid that leaves your party intact needs no swap.
 5. After a handoff the backup stays in Slot 1. The returning original stays available. Choose another backup when you want one. The pick and locks are stored locally on the Mac. Enable rotation again after a reload.
 
-A different Chapter, team, active hunt, special battle, prompt or hidden game tab can interrupt rotation. The bridge checks again before dropping a Pokémon. It never presses SeaL’s Pause or Play controls. The queue check uses the English status shown by SeaL 6.18.5. Pause SeaL for candy and gem actions and for training outside this farm. Check **Auto Rotate** again after using other remote controls.
+A different Chapter, team, active hunt, special battle, prompt or hidden game tab can interrupt rotation. The bridge checks again before dropping a Pokémon. It never presses SeaL’s Pause or Play controls. The queue check uses the English status shown by SeaL 6.18.5. The 0.8.2 pause requirement for candy and gems is superseded by the 0.8.3 preview above. Check **Auto Rotate** again after using other remote controls.
 
 All 84 Node tests and the full Chromium browser suite passed. Training also passed in WebKit at iPhone widths. Checks covered an unavailable backup, a Shiny Raid, a Chapter change, Team 2, active fighters, a locked Pokémon returning after Rank Up and the order of all five trainees. Offline checks used the v0.6.421 Team screen with 1,168 synthetic Pokémon and simulated SeaL controls. A forced interruption stopped the handoff with all trainees still present. A local upgrade from 0.8.1, restart and rollback also passed.
 

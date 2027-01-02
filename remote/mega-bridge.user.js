@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.8.2
+// @version      0.8.3
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share collection and Bag totals with your private Mega Remote. Use SeaL, Day Care and opt-in training controls.
@@ -1467,34 +1467,48 @@ const trainer=(()=>{
   // SeaL 6.18.5 marks a queue looping the current chapter as "warn" even
   // though it is running. Do not mistake a live hunt for a chapter loop.
   const expeditions=()=>!!document.querySelector('#screen-underground.active #ug-root .ug[data-tab="exp"]');
-  function farmState(raw,recovering=false){
+  function farmState(raw,recovering=false,spending=false,owned=null){
     const panel=document.querySelector('#cc-panel'),bar=panel?.querySelector('.cc-statebar');
     if(!panel||['paused','off'].includes(bar?.dataset.state))return '';
     const run=bar?.querySelector('button[data-run]'),owner=run?.dataset.owner;
     const a=raw.adv;
     if(document.hidden||document.body.classList.contains('titled'))return 'Mac Game Tab';
-    if(prompt().length)return 'Open Prompt';
+    if(prompt().some(el=>el!==owned))return 'Open Prompt';
     if(!run||run.hasAttribute('data-notice')||panel.querySelector('[data-risk]:not([hidden])')||
        !bar.querySelector('button[data-power]')?.dataset.label?.startsWith('true:'))return 'SeaL';
     const replay=owner==='chapter'&&bar.dataset.state==='good';
     const loop=owner==='queue'&&['good','warn'].includes(bar.dataset.state)&&
       run.querySelector('.cc-stat')?.textContent.trim().endsWith('looping this chapter')&&
       Array.isArray(a?.loops)&&a.loops.includes(83);
-    if(!replay&&!loop)return 'SeaL';
+    // User-confirmed spending can follow any ordinary Chapter, including
+    // active Hunt Queue farming. Roster changes retain the narrower rules.
+    const ordinary=spending&&['chapter','queue'].includes(owner)&&['good','warn'].includes(bar.dataset.state);
+    if(!ordinary&&!replay&&!loop)return 'SeaL';
+    if(spending&&count(a?.chapter)===null)return 'Chapter Battle';
     // Team presets refresh when Team opens. After an Underground departure
     // the preset can still show the old lead until then.
-    if(!firstTeam(raw)||!recovering&&raw.teamSets.list[0][0]!==raw.team[0])return 'Team 1';
-    if(a?.chapter!==83)return 'Giant Chasm';
+    if(!spending&&(!firstTeam(raw)||!recovering&&raw.teamSets.list[0][0]!==raw.team[0]))return 'Team 1';
+    if(!spending&&a?.chapter!==83)return 'Giant Chasm';
     if(specialBattle(raw)||a.paused||a.battle&&(!Array.isArray(a.battle.allies)||!['wild','trainer'].includes(a.battle.kind)||
       a.battle.zone||a.battle.event||a.battle.raid||a.battle.league||a.battle.tower||a.battle.boss))return 'Chapter Battle';
     if(document.querySelector('#screen-team.active')){
       const selected=findAll(document,'#team-sets button.on');
-      if(selected.length!==1||selected[0].dataset.set!=='0')return 'Team 1';
+      if(spending){
+        if(raw.teamSets?.on!=null&&(selected.length!==1||selected[0].dataset.set!==String(raw.teamSets.on)))return 'Team 1';
+      }else if(selected.length!==1||selected[0].dataset.set!=='0')return 'Team 1';
     }else if(document.querySelector('#screen-adventure.active')){
-      if(!['Giant Chasm','Grotte Cyclopéenne'].includes(label(document.querySelector('#chapter-btn .ac-nm b'))))
+      if(!spending&&!['Giant Chasm','Grotte Cyclopéenne'].includes(label(document.querySelector('#chapter-btn .ac-nm b'))))
         return 'Giant Chasm';
     }else if(!document.querySelector('#screen-map.active')&&!(recovering&&expeditions()))return 'Adventure';
     return 'Ready';
+  }
+  let scope='',scopeToken='';
+  function spendScope(raw,owned){
+    const status=farmState(raw,false,true,owned);
+    if(!status)return '';
+    if(status!=='Ready')return null;
+    return JSON.stringify([raw.adv.chapter,raw.teamSets?.on,raw.link?.side,
+      document.querySelector('#cc-panel .cc-statebar button[data-run]')?.dataset.owner]);
   }
   const battling=(raw,i)=>raw.team[i]!=null&&array(raw.adv?.battle?.allies).includes(raw.team[i]);
   function read(raw=saveNow(),mons=collection(raw).mons){
@@ -1567,14 +1581,19 @@ const trainer=(()=>{
     });
     if(dialog&&(!dialog.el.isConnected||!visible(dialog.el)||!same(team,dialog.team)))dialog=null;
     const offer=dialog?{key:dialog.key,need:dialog.need,gems:dialog.gems,warning:dialog.warning}:null;
-    const state={slots,bag,offer,backup,auto:!!rotation,notice:away&&rotation?'':notice};
+    const context=spendScope(raw,dialog?.el);
+    if(offer)offer.blocked=dialog.context!==context||!same(dialog.keys.map(k=>raw.under?.gems?.[k]),dialog.gems.map(g=>g.have));
+    if(context!==scope){scope=context;scopeToken=context?crypto.randomUUID():''}
+    const spend=context&&(!dialog||dialog.context===context)?{token:scopeToken,
+      fighters:active.filter(m=>array(raw.adv.battle?.allies).includes(m.key)).map(m=>m.copy)}:null;
+    const state={slots,bag,offer,backup,spend,auto:!!rotation,notice:away&&rotation?'':notice};
     const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r),
       choices.map(m=>[m.id,m.l])]);
     if(stamp!==signature){stamp=signature;token=crypto.randomUUID()}
     let farm=farmState(raw,away);
     if(farm==='Ready'&&rotation&&slots.some(s=>s.next!=null)&&
         slots.every((s,i)=>s.next==null||battling(raw,i)))farm='Trainee in Battle';
-    return {state:{...state,token,farm},active,all,team,rows,raw,locked,fits,region,expected,carrier};
+    return {state:{...state,token,farm},active,all,team,rows,raw,locked,fits,region,expected,carrier,context};
   }
   const single=(root,q)=>{const found=findAll(root,q).filter(visible);return found.length===1?found[0]:null};
   const prompt=()=>findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],.cl-modal,.cl-wiped,#evt-pick.open,input[type=password]').filter(visible);
@@ -1587,7 +1606,15 @@ const trainer=(()=>{
     if(document.querySelector('.mon-sorting,#screen-trade.active'))return 'Finish sorting or trading on Mac';
     return '';
   }
-  const safe=()=>!obstacle();
+  function canSpend(c,m,raw,owned){
+    if(c.context===null||obstacle(!!c.context)||!same(c.team,raw.team)||
+      spendScope(raw,owned)!==c.context||prompt().some(el=>el!==owned))return false;
+    if(c.context&&array(raw.adv.battle?.allies).includes(m.key))return false;
+    const row=array(raw.mons??raw.mz?.m).find(v=>(Array.isArray(v)?v[0]:v?.uid)===m.key);
+    const copy=Array.isArray(row)?{...row[7],id:row[1]}:row;
+    return copy?.id===m.id&&!copy.lent&&!!copy.shiny===m.s&&(copy.rank??0)===m.r&&
+      (m.l!==100||(Array.isArray(row)?row[2]:row.level)===100);
+  }
   function stop(reason){notice=reason;return false}
   async function until(find,ms=1900){
     const end=Date.now()+ms;
@@ -1741,11 +1768,18 @@ const trainer=(()=>{
     if(card?.isConnected)carePress(single(card,'.dc-head button.dc-x'));
   }
   async function openCard(c,m,action){
-    return withTeam(c,m,async(root,origin)=>{
+    const back=c.context&&(document.querySelector('#screen-adventure.active')?'adventure':
+      document.querySelector('#screen-map.active')?'map':null);
+    const check=()=>canSpend(c,m,saveNow(),null)?'':'Waiting · Check Battle and Team';
+    const ok=await withTeam(c,m,async(root,origin)=>{
       if(!carePress(origin))return false;
       const card=await until(()=>single(document,cardSelector));
-      try{return matching(card,m)&&await action(card)}finally{closeCard(card)}
-    });
+      try{return matching(card,m)&&canSpend(c,m,saveNow(),card.closest('.modal'))&&await action(card)}
+      finally{closeCard(card)}
+    },check);
+    if(dialog)dialog.back=back;
+    else if(back&&spendScope(saveNow(),null)===c.context)returnTo(back,false);
+    return ok;
   }
   const imageName=button=>(button.querySelector('img')?.getAttribute('src')||'').split('?')[0].split('/').pop();
   async function candies(c,m,i,card){
@@ -1758,14 +1792,15 @@ const trainer=(()=>{
     // The game's Max keeps using Exp beyond the guide line. Use the individual
     // controls instead, never more than the per-item quantities confirmed.
     const untilTime=Date.now()+11000,stock=c.state.bag.slice();
-    let done=0,expectedLevel=m.l;
+    let done=0,expectedLevel=m.l,expectedXP=latest.rows.get(m.key)?.xp;
     for(let j=0;j<5;j++){
       const b=buttons[j];
       for(let n=0;n<plan.use[j];n++){
         const now=saveNow(),v=array(now.mons??now.mz?.m).find(v=>(Array.isArray(v)?v[0]:v?.uid)===m.key);
         const level=Array.isArray(v)?v[2]:v?.level,r=Array.isArray(v)?v[7]?.rank:v?.rank;
-        if(Date.now()>untilTime||!safe()||!same(c.team,now.team)||!card.isConnected||
+        if(Date.now()>untilTime||!canSpend(c,m,now,card.closest('.modal'))||!card.isConnected||
            !visible(card)||!card.contains(b)||!v||(r??0)!==m.r||level!==expectedLevel||
+           (Array.isArray(v)?v[3]:v.xp)!==expectedXP||
            !kinds.every((k,p)=>(now.items?.[k]??0)===stock[p]))return false;
         if(level>=100||j!==4&&level>=CANDY_AT[m.r])break;
         if(j===4&&level<CANDY_AT[m.r])return false;
@@ -1775,7 +1810,10 @@ const trainer=(()=>{
         if(!item||(after.items?.[kinds[j]]??0)!==stock[j])return false;
         expectedLevel=Array.isArray(item)?item[2]:item.level;
         if(expectedLevel<level||expectedLevel>100||j===4&&expectedLevel!==level+1)return false;
-        if(++done%6===0)await wait(60);
+        expectedXP=Array.isArray(item)?item[3]:item.xp;
+        done++;
+        notice='Stopped · '+done+' of '+plan.use.reduce((a,b)=>a+b,0)+' Candies Used · Check Lv and Bag';
+        if(done%6===0)await wait(60);
       }
     }
     notice=m.n+' · Lv '+expectedLevel;
@@ -1791,15 +1829,19 @@ const trainer=(()=>{
     if(!rows.length||rows.length>2||new Set(keys).size!==keys.length)return false;
     const gems=rows.map((row,i)=>({name:label(row.querySelector('.rk-gn b')),have:count(c.raw.under?.gems?.[keys[i]])}));
     if(gems.some(g=>!g.name||!g.have))return false;
-    dialog={el,rows,keys,gems,key:m.copy,uid:m.key,need:m.r+1,team:c.team,warning:!!el.querySelector('.ot-warn'),at:Date.now()};
+    dialog={el,rows,keys,gems,context:c.context,id:m.id,shiny:m.s,key:m.copy,uid:m.key,need:m.r+1,team:c.team,warning:!!el.querySelector('.ot-warn'),at:Date.now()};
     notice='Choose Gems';return true;
   }
   async function finishRank(c,m,split){
     const d=dialog;
-    if(!d||m.key!==d.uid||!safe()||!visible(d.el)||!same(c.team,d.team))return false;
+    if(!d||m.key!==d.uid||!visible(d.el)||!same(c.team,d.team))return false;
+    const valid=()=>{
+      const raw=saveNow();
+      return d.context===c.context&&m.id===d.id&&m.s===d.shiny&&canSpend(c,m,raw,d.el)&&
+        same(d.keys.map(k=>raw.under?.gems?.[k]),d.gems.map(g=>g.have));
+    };
     if(split){
-      if(Date.now()-d.at>120000||m.l!==100||m.r+1!==d.need||
-         !same(d.keys.map(k=>c.raw.under?.gems?.[k]),d.gems.map(g=>g.have))||
+      if(!valid()||Date.now()-d.at>120000||m.l!==100||m.r+1!==d.need||
          split.length!==d.rows.length||split.some((v,j)=>count(v)===null||v>d.gems[j].have)||
          split.reduce((a,b)=>a+b,0)!==d.need)return false;
       for(const [j,row] of d.rows.entries()){
@@ -1815,10 +1857,11 @@ const trainer=(()=>{
       }
     }
     const target=single(d.el,split?'.modal-actions button.gold':'.modal-actions button.ghost');
-    if(!carePress(target))return false;
+    if(split&&!valid()||!carePress(target))return false;
     dialog=null;
     const card=await until(()=>single(document,cardSelector),6500);
     if(card&&label(card.querySelector('.dc-head h2'))===m.n)closeCard(card);
+    if(d.back&&spendScope(saveNow(),null)===d.context)returnTo(d.back,false);
     if(!split){notice='Rank Up Canceled';return true}
     const newer=read()?.all.get(m.key);
     if(newer?.r!==d.need)return false;
@@ -1952,7 +1995,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:13,guard:reloadGuard(),build:"0.8.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:14,guard:reloadGuard(),build:"0.8.3",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
