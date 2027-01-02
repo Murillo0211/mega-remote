@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.8.5
+// @version      0.8.6
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share collection and Bag totals with your private Mega Remote. Use SeaL, Day Care and opt-in training controls.
@@ -1273,11 +1273,14 @@ const trainer=(()=>{
     return ok;
   }
   const cardSelector='#modal-root.open .mon-modal .mon-card';
+  // The detail heading also strips Mega and Primal forms, unlike the simulator.
+  // Only use this map for card titles, never for roster identity or eligibility.
+  const cardBases=/* INSERT CARD BASES */{};
   function matching(card,m){
     if(!card||!card.isConnected||!visible(card))return false;
     const name=label(card.querySelector('.dc-head h2')),level=label(card.querySelector('.lvl'));
     // Form cards title the base species. Opening the card still requires the exact copy.
-    return (name===m.n||name===NAMES.get(String(base(m))))&&Number(level.match(/\d+$/)?.[0])===m.l;
+    return (name===m.n||name===NAMES.get(String(cardBases[m.id]??base(m))))&&Number(level.match(/\d+$/)?.[0])===m.l;
   }
   function closeCard(card){
     if(card?.isConnected)carePress(single(card,'.dc-head button.dc-x'));
@@ -1287,10 +1290,16 @@ const trainer=(()=>{
       document.querySelector('#screen-map.active')?'map':null);
     const check=()=>canSpend(c,m,saveNow(),null)?'':'Waiting · Check Battle and Team';
     const ok=await withTeam(c,m,async(root,origin)=>{
-      if(!carePress(origin))return false;
+      if(!carePress(origin))return stop('Could not open '+m.n+' · Check the Team screen');
       const card=await until(()=>single(document,cardSelector));
-      try{return matching(card,m)&&canSpend(c,m,saveNow(),card.closest('.modal'))&&await action(card)}
-      finally{closeCard(card)}
+      if(!card)return stop('No Pokémon card opened · Check the Mac');
+      try{
+        if(!matching(card,m))return stop('Card name or level changed · Review '+m.n);
+        if(!canSpend(c,m,saveNow(),card.closest('.modal')))return stop('Battle or team changed · Review '+m.n);
+        const ok=await action(card);
+        if(!ok&&!notice)return stop('Could not confirm changes for '+m.n+' · Check Lv and Bag');
+        return ok;
+      }finally{closeCard(card)}
     },check);
     if(dialog)dialog.back=back;
     else if(back&&spendScope(saveNow(),null)===c.context)returnTo(back,false);
@@ -1319,7 +1328,7 @@ const trainer=(()=>{
            !kinds.every((k,p)=>(now.items?.[k]??0)===stock[p]))return false;
         if(level>=100||j!==4&&level>=CANDY_AT[m.r])break;
         if(j===4&&level<CANDY_AT[m.r])return false;
-        if(!carePress(b))return false;
+        if(!carePress(b))return done?false:stop('Candy unavailable · Check the Bag and Pokémon card');
         const after=saveNow(),item=array(after.mons??after.mz?.m).find(v=>(Array.isArray(v)?v[0]:v?.uid)===m.key);
         stock[j]--;
         if(!item||(after.items?.[kinds[j]]??0)!==stock[j])return false;
@@ -1331,7 +1340,7 @@ const trainer=(()=>{
         if(done%6===0)await wait(60);
       }
     }
-    notice=m.n+' · Lv '+expectedLevel;
+    notice=m.n+' · Lv '+expectedLevel+' · '+done+(done===1?' Candy Used':' Candies Used');
     return done>0;
   }
   async function rankOffer(c,m,card){
@@ -1375,7 +1384,7 @@ const trainer=(()=>{
     if(split&&!valid()||!carePress(target))return false;
     dialog=null;
     const card=await until(()=>single(document,cardSelector),6500);
-    if(card&&label(card.querySelector('.dc-head h2'))===m.n)closeCard(card);
+    if(card&&matching(card,{...m,l:split?5:m.l}))closeCard(card);
     if(d.back&&spendScope(saveNow(),null)===d.context)returnTo(d.back,false);
     if(!split){notice='Rank Up Canceled';return true}
     const newer=read()?.all.get(m.key);
@@ -1510,7 +1519,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:16,guard:reloadGuard(),build:"0.8.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:17,guard:reloadGuard(),build:"0.8.6",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>

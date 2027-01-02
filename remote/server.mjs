@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.8.5';
+export const version='0.8.6';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -32,6 +32,8 @@ const carrierNames=new Set(carriers.map(d=>d.name));
 export const bridge=file('bridge.js')
   .replace('/* INSERT CARRIERS */[]',JSON.stringify(carriers.map(d=>d.id)))
   .replace('/* INSERT REGIONS */[]',JSON.stringify(engine.shinyRegions))
+  .replace('/* INSERT CARD BASES */{}',JSON.stringify(Object.fromEntries(
+    [...engine.dex.values()].filter(d=>d.mega&&d.base!==d.id).map(d=>[d.id,d.base]))))
   .replace('/* INSERT FORMS */{}',JSON.stringify(engine.alternateBases))
   .replace('// INSERT PLANNER',()=>source).replace('// INSERT PANEL',()=>panelSource+file('panel-reader.js'));
 const metadata=bridge.slice(0,bridge.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
@@ -394,7 +396,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=16;
+const bridgeLevel=17;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'

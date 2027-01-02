@@ -1,4 +1,6 @@
-# Mega Remote 0.8.5
+# Mega Remote 0.8.6 (local preview)
+
+Training recognizes base species names on Primal and Mega detail cards. Level Up still selects the exact copy and checks its level, rank and shiny status. After confirming, check Training for the number of candies used or a reason the attempt stopped. Check your Bag before retrying.
 
 During Legend and Elite zone hunts, **Zone Hunt · Training Ready** allows confirmed candy and gem use on benched trainees. Active fighters wait. Zone changes interrupt spending. Rotation remains disabled in zones.
 

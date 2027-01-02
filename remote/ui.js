@@ -107,6 +107,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===16?'Primal and Mega card matching needs Bridge 0.8.6. Waiting for Tampermonkey.':
       info?.level===15?'Zone training needs Bridge 0.8.5. Waiting for Tampermonkey.':
       info?.level===14?'Training status details need Bridge 0.8.4. Waiting for Tampermonkey.':
       info?.level===13?'Level Up and Rank Up while farming need Bridge 0.8.3. Waiting for Tampermonkey.':

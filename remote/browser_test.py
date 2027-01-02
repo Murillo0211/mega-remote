@@ -171,7 +171,7 @@ try:
           const close=()=>{modal.className='';modal.replaceChildren()};
           function card(m){
             modal.className='open';
-            modal.innerHTML='<div class="modal mon-modal"><div class="mon-card"><div class="dc-head"><h2>'+names[m.id]+'</h2><button class="dc-x">Close</button></div><b class="lvl">Lv. '+m.level+'</b><div class="dc-candies"></div><button class="rk-btn">Rank Up</button></div></div>';
+            modal.innerHTML='<div class="modal mon-modal"><div class="mon-card"><div class="dc-head"><h2>'+(m.id===73831?(window.cardTitle||'Groudon'):names[m.id])+(m.shiny?'<i class="shiny-mk"></i>':'')+'</h2><button class="dc-x">Close</button></div><b class="lvl">Lv. '+m.level+'</b><div class="dc-candies"></div><button class="rk-btn">Rank Up</button></div></div>';
             modal.querySelector('.dc-x').onclick=close;
             const kinds=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big','rare-candy'];
             kinds.forEach((key,i)=>{
@@ -181,7 +181,8 @@ try:
                 trainLog.push(key);s.items[key]--;
                 if(i===4)m.level++;else{
                   m.xp+=[810,12150,202500,810000][i];
-                  if(m.xp>=3916189){m.level++;m.xp-=3916189}
+                  const threshold=m.id===73831?Math.floor(Math.floor(.8*m.level**2.4+10)*40**((m.level-10)/104)*3*1.35*1.5**m.rank):3916189;
+                  if(m.xp>=threshold){m.level++;m.xp-=threshold}
                 }
                 put();
               };modal.querySelector('.dc-candies').append(b);
@@ -613,15 +614,22 @@ try:
         mac.evaluate("()=>{delete trainFixtureSave.adv.zone;showTrain('adventure');putTrain()}")
         expect(level).to_be_enabled()
         expect(main).to_contain_text('Chapter Farming · Training Ready')
+        mac.evaluate("window.cardTitle='Kyogre'")
         phone.once('dialog',lambda d:d.accept())
         level.tap()
-        expect(main).to_contain_text('Primal Groudon · Lv 68')
+        expect(main).to_contain_text('Card name or level changed · Review Primal Groudon')
+        assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==3
+        mac.evaluate("window.cardTitle=''")
+        expect(level).to_be_enabled()
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        expect(main).to_contain_text('Primal Groudon · Lv 70 · 6 Candies Used')
         assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==0
         assert mac.evaluate('sealClicks')==0
         # A zone target can be active while Slot 2 is on the bench.
         mac.evaluate("""()=>{
           const s=trainFixtureSave;
-          s.mons[1].xp=0; // Fresh scenario after the previous candy batch.
+          Object.assign(s.mons[1],{level:68,xp:950000}); // Cross Lv 69 after two small candies.
           queueStatus('Hunting Rayquaza');
           s.adv.zone={id:384,foe:384,elite:5,back:12};
           s.adv.battle={kind:'static',zone:384,allies:[s.team[1]]};
@@ -652,7 +660,8 @@ try:
         expect(level).to_be_enabled()
         phone.once('dialog',lambda d:d.accept())
         level.tap()
-        expect(main).to_contain_text('Primal Groudon · Lv 68')
+        expect(main).to_contain_text('Primal Groudon · Lv 69 · 2 Candies Used')
+        assert mac.evaluate('trainFixtureSave.mons[1].level')==69
         assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==0
         assert mac.evaluate('sealClicks')==0
         mac.evaluate("""()=>{
