@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.8.1
+// @version      0.8.2
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share collection and Bag totals with your private Mega Remote. Use SeaL, Day Care and opt-in training controls.
@@ -958,6 +958,41 @@ const trainer=(()=>{
       [a,b].every(m=>/^(Mega |Primal )/.test(m.n))||
       pair.includes(643)&&pair.includes(64602)||pair.includes(644)&&pair.includes(64601);
   }
+  const specialBattle=raw=>{
+    const a=raw.adv;
+    return !a||a.zone||a.event||a.raid||a.league||a.tower||raw.tower?.run||raw.candyRun?.run||raw.candy?.run;
+  };
+  // v0.6.421 stores Unova Chapter 18 at index 83 and saved Team 1 at index 0.
+  // SeaL 6.18.5 marks a queue looping the current chapter as "warn" even
+  // though it is running. Do not mistake a live hunt for a chapter loop.
+  function farmState(raw){
+    const panel=document.querySelector('#cc-panel'),bar=panel?.querySelector('.cc-statebar');
+    if(!panel||['paused','off'].includes(bar?.dataset.state))return '';
+    const run=bar?.querySelector('button[data-run]'),owner=run?.dataset.owner;
+    const a=raw.adv,sets=raw.teamSets;
+    if(document.hidden||document.body.classList.contains('titled'))return 'Mac Game Tab';
+    if(prompt().length)return 'Open Prompt';
+    if(!run||run.hasAttribute('data-notice')||panel.querySelector('[data-risk]:not([hidden])')||
+       !bar.querySelector('button[data-power]')?.dataset.label?.startsWith('true:'))return 'SeaL';
+    const replay=owner==='chapter'&&bar.dataset.state==='good';
+    const loop=owner==='queue'&&['good','warn'].includes(bar.dataset.state)&&
+      run.querySelector('.cc-stat')?.textContent.trim().endsWith('looping this chapter')&&
+      Array.isArray(a?.loops)&&a.loops.includes(83);
+    if(!replay&&!loop)return 'SeaL';
+    if(sets?.on!==0||!Array.isArray(sets.list?.[0])||sets.list[0][0]!==raw.team[0])return 'Team 1';
+    if(a?.chapter!==83)return 'Giant Chasm';
+    if(specialBattle(raw)||a.paused||a.battle&&(!Array.isArray(a.battle.allies)||!['wild','trainer'].includes(a.battle.kind)||
+      a.battle.zone||a.battle.event||a.battle.raid||a.battle.league||a.battle.tower||a.battle.boss))return 'Chapter Battle';
+    if(document.querySelector('#screen-team.active')){
+      const selected=findAll(document,'#team-sets button.on');
+      if(selected.length!==1||selected[0].dataset.set!=='0')return 'Team 1';
+    }else if(document.querySelector('#screen-adventure.active')){
+      if(!['Giant Chasm','Grotte Cyclopéenne'].includes(label(document.querySelector('#chapter-btn .ac-nm b'))))
+        return 'Giant Chasm';
+    }else if(!document.querySelector('#screen-map.active'))return 'Adventure';
+    return 'Ready';
+  }
+  const battling=(raw,i)=>raw.team[i]!=null&&array(raw.adv?.battle?.allies).includes(raw.team[i]);
   function read(raw=saveNow(),mons=collection(raw).mons){
     const team=raw.team;
     if(!Array.isArray(team)||!team.length||team.length>6||new Set(team).size!==team.length)return null;
@@ -1009,15 +1044,19 @@ const trainer=(()=>{
     const state={slots,bag,offer,auto:!!rotation,notice};
     const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r)]);
     if(stamp!==signature){stamp=signature;token=crypto.randomUUID()}
-    return {state:{...state,token},active,all,team,rows,raw,locked,fits,region};
+    let farm=farmState(raw);
+    if(farm==='Ready'&&rotation&&slots.some(s=>s.next!=null)&&
+        slots.every((s,i)=>s.next==null||battling(raw,i)))farm='Trainee in Battle';
+    return {state:{...state,token,farm},active,all,team,rows,raw,locked,fits,region};
   }
   const single=(root,q)=>{const found=findAll(root,q).filter(visible);return found.length===1?found[0]:null};
   const prompt=()=>findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],.cl-modal,.cl-wiped,#evt-pick.open,input[type=password]').filter(visible);
-  function obstacle(){
+  function obstacle(farming=false){
     if(document.hidden)return 'Keep the game tab visible on Mac';
     if(document.body.classList.contains('titled'))return 'Continue the game on Mac';
     if(careRun)return 'Pause Auto Hatch';
-    if(document.querySelector('#cc-panel .cc-statebar[data-state=good]'))return 'Pause SeaL and try again';
+    if(!farming&&document.querySelector('#cc-panel .cc-statebar:not([data-state=off]):not([data-state=paused])'))
+      return 'Pause SeaL and try again';
     if(document.querySelector('.mon-sorting,#screen-trade.active'))return 'Finish sorting or trading on Mac';
     return '';
   }
@@ -1032,8 +1071,8 @@ const trainer=(()=>{
     const nodes=findAll(root,selector).filter(e=>visible(e)&&e.dataset.uid===String(m.key));
     return nodes.length===1?nodes[0]:null;
   };
-  async function withTeam(c,m,fn){
-    const blockedBy=()=>obstacle()||(prompt().length?'Close the open prompt on Mac':'');
+  async function withTeam(c,m,fn,farmCheck=null){
+    const blockedBy=()=>obstacle(!!farmCheck)||(prompt().length?'Close the open prompt on Mac':'')||farmCheck?.();
     const reason=blockedBy();
     if(reason)return stop(reason);
     const screen=()=>single(document,'#screen-team.active');
@@ -1066,6 +1105,15 @@ const trainer=(()=>{
   async function replace(c,i,m,pin){
     if(i<1||i>5||i>c.team.length||!c.fits(m,i)||c.locked.some((u,j)=>j!==i-1&&u===m.key))
       return stop('This Pokémon cannot join that slot · Check team and locks');
+    const farming=c.state.farm==='Ready'||c.state.farm==='Trainee in Battle';
+    if(c.state.farm&&!farming)return stop('Pause SeaL and try again');
+    const farmCheck=farming?()=>{
+      const raw=saveNow();
+      if(farmState(raw)!=='Ready'||!same(raw.team,c.team))return 'Farming changed · Check Team 1';
+      return battling(raw,i)?'Waiting · Trainee in Battle':'';
+    }:null;
+    const back=farming&&document.querySelector('#screen-adventure.active')?'adventure':
+      (!pin||farming)&&document.querySelector('#screen-map.active')?'map':null;
     const changed=c.team.slice();changed[i]=m.key;
     const ok=await withTeam(c,m,async(root,origin)=>{
       // When scrolled, the game switches its drop targets to a bar under body.
@@ -1082,14 +1130,21 @@ const trainer=(()=>{
         button:0,buttons:type==='pointerup'?0:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
       fire(origin,'pointerdown',a);fire(document,'pointermove',b);
       // The game redirects a conflicting copy to its existing slot. Never release over a different slot.
-      if(!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
+      const interrupted=farmCheck?.();
+      if(interrupted||!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
         const outside={left:-100,top:-100,width:0,height:0};
         fire(document,'pointermove',outside);fire(document,'pointerup',outside);
-        return stop('Game did not accept this slot · Check team restrictions');
+        return stop(interrupted||'Game did not accept this slot · Check team restrictions');
       }
       fire(document,'pointerup',b);
       return !!await until(()=>same(saveNow().team,changed))||stop('Move not confirmed · Check Team on Mac');
-    });
+    },farmCheck);
+    if(back&&!document.hidden&&!prompt().length&&document.querySelector('#screen-team.active')&&
+       (!farming||farmState(saveNow())==='Ready')){
+      // The wide layout replaces the Adventure tab with the sidebar chapter button.
+      const tab=single(document,'#tabs [data-screen="'+back+'"]');
+      carePress(tab||(back==='adventure'&&single(document,'#side-chapter')));
+    }
     if(ok){
       if(pin){c.locked[i-1]=m.key;persist(c.team,c.locked)}
       if(rotation)rotation=changed;
@@ -1219,24 +1274,28 @@ const trainer=(()=>{
     return false;
   }
   async function rotate(){
-    if(!rotation||dialog||!safe()||prompt().length)return false;
-    const map=document.querySelector('#screen-map.active');
-    if(!map&&!document.querySelector('#screen-team.active'))return false;
+    if(!rotation||dialog||prompt().length)return false;
     const c=read();
-    if(!c||!rotation||blocked===c.state.token)return false;
-    const a=c.raw.adv;
-    if(!a||a.zone||a.event||a.raid||a.league||a.tower||c.raw.tower?.run||c.raw.candyRun?.run||c.raw.candy?.run)return false;
+    if(!c||!rotation||blocked===c.state.token||specialBattle(c.raw))return false;
+    const farming=c.state.farm==='Ready';
+    if(obstacle(farming))return false;
+    if(!farming&&(c.state.farm||!document.querySelector('#screen-map.active,#screen-team.active')))return false;
     // Give returning locked copies precedence over a new temporary assignment.
-    const returning=c.state.slots.findIndex(s=>s.next!=null&&s.next===s.lock);
-    const slot=returning>=0?returning:c.state.slots.findIndex(s=>s.next!=null);
+    const eligible=(s,i)=>s.next!=null&&(!farming||!battling(c.raw,i));
+    const returning=c.state.slots.findIndex((s,i)=>eligible(s,i)&&s.next===s.lock);
+    const slot=returning>=0?returning:c.state.slots.findIndex(eligible);
     if(slot<1)return false;
     const target=[...c.all.values()].find(m=>m.copy===c.state.slots[slot].next);
     blocked=c.state.token;
     if(!await replace(c,slot,target,false)){
+      if(farming&&rotation){
+        const raw=saveNow();
+        if(same(raw.team,c.team)&&(farmState(raw)!=='Ready'||battling(raw,slot)||prompt().length||document.hidden)){
+          blocked=null;notice='';return false;
+        }
+      }
       rotation=null;notice='Rotation Paused · Check Team or PC Filters';
     }
-    if(map&&!prompt().length&&document.querySelector('#screen-team.active'))
-      carePress(single(document,'#tabs [data-screen="map"]'));
     return true;
   }
   return {read,plan,command,rotate,enabled:()=>!!rotation,
@@ -1297,7 +1356,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:12,guard:reloadGuard(),build:"0.8.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:13,guard:reloadGuard(),build:"0.8.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>

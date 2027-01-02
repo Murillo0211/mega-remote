@@ -86,7 +86,7 @@ test('incubator matches SeaL nest order, twin species and separate results, keep
     {id:490,hatchAt:now+4000,shiny:true}
   ];
   const msg=sample();
-  assert.equal(msg.level,12);
+  assert.equal(msg.level,13);
   assert.deepEqual(msg.timers.eggs,[1000,2000,3000,4000]);
   assert.deepEqual(msg.timers.incubator,[
     {id:17201,shiny:[true]}, {id:133,shiny:[true,false]},
@@ -238,7 +238,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,12);
+  assert.equal(state.bridge.required,13);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -993,5 +993,33 @@ test('Set stops for changed locks, team or target and needs an exact slot and lo
     if(outcome==='blocked')ack.training.notice='Pause SeaL and try again';
     await call('/bridge',local,ack);
     assert.match((await call('/state'))[1].result,outcome==='blocked'?/Pause SeaL/:/not confirmed/);
+  }
+});
+
+test('Giant Chasm rotation can start across XP gains, but never across a team or activity change',async t=>{
+  const save={team:['private-lead','private-1'],items:{},mons:[
+    {id:483,uid:'private-lead',level:100,rank:5},{id:445,uid:'private-1',level:97},
+    {id:250,uid:'private-2',level:62}]};
+  const {call,sample}=await timerFixture(t,save);
+  const headers={...post,'x-mega-training':'1'};
+  const report=async(farm='Ready')=>{
+    const msg=sample();msg.training.farm=farm;
+    return (await call('/bridge',local,msg))[1];
+  };
+  for(const change of ['team','chapter','xp']){
+    save.team[1]='private-1';
+    await report();
+    const {last:{session,revision,training}}=(await call('/state'))[1];
+    assert.equal(training.farm,'Ready');
+    const request={op:'start',session,revision,token:training.token,confirm:true};
+    assert.equal((await call('/training',headers,request))[0],202);
+    if(change==='team')save.team[1]='private-2';
+    if(change==='xp')save.mons[1].level=100;
+    const cmd=await report(change==='chapter'?'Giant Chasm':'Ready');
+    if(change!=='xp')assert.equal(cmd,null);
+    else{
+      assert.equal(cmd.training.op,'start');
+      assert.notEqual(cmd.training.token,training.token);
+    }
   }
 });

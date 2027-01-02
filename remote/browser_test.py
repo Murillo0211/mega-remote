@@ -358,6 +358,110 @@ try:
         expect(phone.locator('main [role=status]')).to_have_text('Slot 6 · Ho-Oh ✦ Ready')
         assert mac.evaluate('trainFixtureSave.team')==['trainer-'+str(i) for i in [0,1,9,3,4,7]]
         print('PASS: blocked Set, retry, separate compact bar, restored PC search and shiny in Slot 6')
+        # SeaL's power button must never be pressed. Chapter replay and a
+        # completed Hunt Queue have different indicators in its status bar.
+        mac.evaluate("""()=>{
+          const root=document.querySelector('#trainFixture'),team=root.querySelector('#screen-team');
+          const bar=document.querySelector('.cc-statebar'),s=trainFixtureSave;
+          root.insertAdjacentHTML('afterbegin','<nav id="tabs"><button data-screen="team">Team</button><button data-screen="adventure">Adventure</button></nav>'+
+            '<div id="screen-adventure"><div id="chapter-btn"><div class="ac-nm"><b>Giant Chasm</b></div></div></div>');
+          team.insertAdjacentHTML('beforeend','<div id="team-sets"><button data-set="0" class="on">1</button></div>');
+          const adv=root.querySelector('#screen-adventure');
+          window.trips=[];window.sealClicks=0;
+          const show=screen=>{
+            for(const el of [team,adv]){
+              el.hidden=el.id!=='screen-'+screen;
+              el.classList.toggle('active',!el.hidden);
+            }
+          };
+          root.querySelector('#tabs').onclick=e=>{trips.push(e.target.dataset.screen);show(e.target.dataset.screen)};
+          show('adventure');
+          s.teamSets={on:0,list:[[...s.team],[...s.team]]};
+          s.adv={unlocked:90,chapter:83,loops:[83],battle:{kind:'wild',allies:[s.team[0]]}};
+          bar.innerHTML='<button data-run data-owner="chapter"><b data-state-title>Replay chapter</b><small class="cc-stat"></small></button>'+
+            '<button data-power data-label="true:Pause">Pause</button>';
+          bar.onclick=()=>sealClicks++;
+          bar.dataset.state='good';
+          window.queueStatus=detail=>{
+            bar.dataset.state='warn';
+            bar.querySelector('[data-run]').dataset.owner='queue';
+            bar.querySelector('[data-state-title]').textContent='Hunt queue';
+            bar.querySelector('.cc-stat').textContent=detail;
+          };
+          putTrain();
+        }""")
+        main=phone.locator('main')
+        expect(main).to_contain_text('Team 1 · Giant Chasm · Ready')
+        phone.once('dialog',lambda d:d.accept())
+        phone.get_by_text('Auto Rotate',exact=True).tap()
+        expect(main).to_contain_text('Team 1 · Giant Chasm · Running')
+        expect(first.get_by_text('Level Up',exact=True)).to_be_disabled()
+        for width in [320,430,382]:
+            phone.set_viewport_size({'width':width,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        before=mac.evaluate('trainFixtureSave.team')
+        stock=mac.evaluate('trainFixtureSave.items')
+        # Neither a different saved team (even with the same carrier and
+        # members) nor a special battle grants permission to change slots.
+        for change,reason in [
+            ('s.mons[1].level=100;s.teamSets.on=1','Team 1'),
+            ('s.teamSets.on=0;s.adv.chapter=82','Giant Chasm'),
+            ('s.adv.chapter=83;s.adv.event={raid:true}','Chapter Battle'),
+            ('delete s.adv.event;s.adv.battle.allies.push(s.team[1])','Trainee in Battle')]:
+            mac.evaluate('()=>{const s=trainFixtureSave;'+change+';putTrain()}')
+            expect(main).to_contain_text('Waiting · '+reason)
+            assert mac.evaluate('trainFixtureSave.team')==before
+        assert mac.evaluate('trips')==[]
+        # While the PC is being filtered, SeaL leaves the replay. The
+        # current transfer must stop without touching the game or SeaL.
+        mac.evaluate("""()=>{
+          document.querySelector('#pc-search').addEventListener('input',()=>queueStatus('Hunting Zekrom'),{once:true});
+          trainFixtureSave.adv.battle.allies.pop();putTrain();
+        }""")
+        expect(main).to_contain_text('Waiting · Replay Giant Chasm')
+        assert mac.evaluate('trainFixtureSave.team')==before
+        mac.evaluate("""()=>{
+          document.querySelector('[data-screen=adventure]').click();trips.length=0;
+          const side=document.createElement('button');
+          side.id='side-chapter';side.innerText='Giant Chasm';
+          const advTab=document.querySelector('[data-screen=adventure]');advTab.hidden=true;
+          side.onclick=()=>advTab.click();
+          document.querySelector('#trainFixture').prepend(side);
+          const bar=document.querySelector('.cc-statebar');
+          bar.dataset.state='good';bar.querySelector('[data-run]').dataset.owner='chapter';
+          bar.querySelector('[data-state-title]').textContent='Replay chapter';
+          bar.querySelector('.cc-stat').textContent='';
+        }""")
+        expect(first).to_contain_text('Cover',timeout=8000)
+        assert mac.evaluate('trips')==['team','adventure']
+        after=mac.evaluate('trainFixtureSave.team')
+        assert after[1]!=before[1] and after[:1]+after[2:]==before[:1]+before[2:]
+        assert mac.evaluate('sealClicks')==0
+        # An already ranked-up locked copy gets its original spot back.
+        mac.evaluate("""()=>{
+          queueStatus('Queue done, looping this chapter');
+          trainFixtureSave.mons[1].level=5;trainFixtureSave.mons[1].rank=2;
+          putTrain();
+        }""")
+        expect(first).not_to_contain_text('Cover',timeout=8000)
+        expect(first).to_contain_text('Lv 5 · Rank II')
+        assert mac.evaluate('trainFixtureSave.team')==before
+        assert mac.evaluate('trips')==['team','adventure']*2
+        assert mac.evaluate('trainFixtureSave.items')==stock
+        assert mac.evaluate('sealClicks')==0
+        # Only a loop on the current chapter qualifies. A stale status label
+        # must not permit a transfer when the game loop was turned off.
+        mac.evaluate("()=>{trainFixtureSave.adv.loops=[];putTrain()}")
+        expect(main).to_contain_text('Waiting · Replay Giant Chasm')
+        mac.evaluate("()=>{trainFixtureSave.adv.loops=[83];putTrain()}")
+        expect(main).to_contain_text('Team 1 · Giant Chasm · Running')
+        phone.get_by_text('Pause Rotation',exact=True).tap()
+        expect(main).to_contain_text('Auto Rotate')
+        mac.evaluate("""()=>{
+          const bar=document.querySelector('.cc-statebar');
+          bar.onclick=null;bar.replaceChildren();bar.dataset.state='off';
+        }""")
+        print('PASS: Team 1 Giant Chasm, live fighter wait, interrupted search, chapter replay, idle queue and exact return')
         phone.locator('[data-tab=team]').tap()
         mac.evaluate('endTrain()')
         expect(phone.locator('main')).to_contain_text('2 Pokémon')

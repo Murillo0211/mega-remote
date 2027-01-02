@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.8.1';
+export const version='0.8.2';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -162,6 +162,7 @@ function trainingInfo(v,list){
     const o=v.offer;
     if(o&&(!Array.isArray(o.gems)||![1,2].includes(o.gems.length)))return null;
     return {slots,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
+      farm:['Ready','Team 1','Giant Chasm','Chapter Battle','Adventure','SeaL','Trainee in Battle','Mac Game Tab','Open Prompt'].includes(v.farm)?v.farm:'',
       offer:o?{key:key(o.key),need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
   }catch{return null}
 }
@@ -188,12 +189,18 @@ function trainingAction(q,t,list){
      op==='level'&&key===s.key&&m.l<100&&s.plan?.use.some(Boolean))return {...cmd,slot,key};
   return null;
 }
-// A Set request binds one PC copy to the current party and reservations.
-// It spends nothing, so unrelated catches, XP gains and Bag changes can be ignored.
-function swapContext(t,list,key){
+// During the wait for Chrome, catches and XP gains can change the report.
+// Bind Set to the chosen copy and a farming start to the same eligible team.
+// Neither spends items. Candy and gem requests still need an unchanged report.
+function swapContext(t,list,cmd){
   if(!t||t.offer)return null;
-  const target=list?.find(m=>m.key===key);
-  if(target?.at!=='PC'||target.l>=100)return null;
+  let target;
+  if(cmd.op==='start'){
+    if(t.farm!=='Ready')return null;
+  }else{
+    target=list?.find(m=>m.key===cmd.key);
+    if(target?.at!=='PC'||target.l>=100)return null;
+  }
   return JSON.stringify([target,t.auto,t.slots.map(s=>[s.key,s.lock])]);
 }
 function nestInfo(nest){
@@ -344,7 +351,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=12;
+const bridgeLevel=13;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -414,7 +421,8 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
       }else reload=null;
     }
     const choosing=pending?.view==='training'&&pending.training.op==='choose';
-    const priorSwap=choosing&&swapContext(last?.training,roster,pending.training.key);
+    const farmStart=pending?.view==='training'&&pending.training.op==='start'&&last?.training?.farm==='Ready';
+    const priorSwap=(choosing||farmStart)&&swapContext(last?.training,roster,pending.training);
     if(encoded!==nextString||!next){
       roster=next;battle=incoming;encoded=nextString;revision=next?randomUUID():null;
     }
@@ -447,12 +455,12 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
           x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
     }
-    if(pending&&choosing){
-      if(priorSwap&&priorSwap===swapContext(last.training,roster,pending.training.key)){
+    if(pending&&(choosing||farmStart)){
+      if(priorSwap&&priorSwap===swapContext(last.training,roster,pending.training)){
         pending.revision=revision;
         pending.training.token=last.training.token;
       }else{
-        pending=null;result='Team or trainee changed · Try again';
+        pending=null;result=farmStart?'Farming changed · Check Team 1':'Team or trainee changed · Try again';
       }
     }else if(pending?.view==='training'&&pending.training.op!=='pause'&&
       (pending.revision!==revision||pending.training.token!==last.training?.token)){

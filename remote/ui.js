@@ -107,6 +107,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===12?'Giant Chasm rotation with SeaL needs Bridge 0.8.2. Waiting for Tampermonkey.':
       info?.level===11?'Training and Bag need Bridge 0.8.0. Waiting for Tampermonkey.':
       info?.level===10?'Egg details, Training and Bag need Bridge 0.8.0. Waiting for Tampermonkey.':
       info?.level===9?'Auto Hatch needs Bridge 0.7.1. Waiting for Tampermonkey.':

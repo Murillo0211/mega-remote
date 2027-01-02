@@ -200,6 +200,8 @@ function drawTraining(main,roster){
   const byKey=new Map(roster.map(m=>[m.key,m])),mon=k=>byKey.get(k);
   const stale=current.age>15000||current.last.revision!==revision;
   const busy=posting||ui.posting||!!ui.swap||current.result==='Waiting'||stale||current.autoHatch;
+  const farm=t.farm==='Ready';
+  const oldBridge=current.last.level<13&&['good','warn'].includes(current.last.state);
   const labels=['S','M','XL','Big','Rare'];
   const cost=use=>use.map((n,i)=>n?n+' '+labels[i]:'').filter(Boolean).join(' · ');
   const send=async(op,args={},question)=>{
@@ -232,6 +234,14 @@ function drawTraining(main,roster){
     ui.fail||(stale?'Waiting for Mac':current.autoHatch?'Pause Auto Hatch to Train':busy?'Waiting':t.notice);
   if(status){
     const message=node('p',status);message.setAttribute('role','status');main.append(message);
+  }
+  if(!stale&&!current.autoHatch&&!t.offer){
+    const hint=node('div','');hint.className='trainFarm';
+    if(oldBridge)hint.append(node('strong','Giant Chasm rotation with SeaL needs Mac Bridge 0.8.2.'));
+    else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.auto?'Running':'Ready')));
+    else if(t.farm)hint.append(node('strong',t.farm==='SeaL'?'Waiting · Replay Giant Chasm or pause SeaL':'Waiting · '+t.farm));
+    if(t.farm&&ui.slot==null)hint.append(node('small','Pause SeaL for candy and gems.'));
+    if(hint.childElementCount)main.append(hint);
   }
   if(t.offer){
     const {gems,key,need,warning}=t.offer,m=mon(key);if(!m)return;
@@ -286,10 +296,13 @@ function drawTraining(main,roster){
     main.append(line('Slot '+(slot+1),'Set and Lock',cancel),field,options);render();return;
   }
   head.insertBefore(action(t.auto?'Pause Rotation':'Auto Rotate',()=>send(t.auto?'pause':'start',{},t.auto?null:
-    'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? Slot 1 stays fixed. No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
+    'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? Slot 1 stays fixed. '+(farm?'SeaL keeps farming Giant Chasm on Team 1. ':'')+'No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
   const lead=mon(t.slots[0].key);
   if(lead)main.append(line(nameOf(lead),'1 · Carrier Locked · Lv '+lead.l,null,lead));
-  const review=(m,slot)=>action('Rank Up',()=>send('review',{slot,key:m.key}),true);
+  const review=(m,slot)=>{
+    const b=action('Rank Up',()=>send('review',{slot,key:m.key}),true);
+    b.disabled||=!!t.farm;return b;
+  };
   t.slots.slice(1).forEach((s,index)=>{
     const slot=index+1,m=mon(s.key),p=mon(s.lock),next=mon(s.next);
     const box=node('article','');box.className='trainSlot';
@@ -304,7 +317,7 @@ function drawTraining(main,roster){
       const {plan}=s,prices=plan&&cost(plan.use);
       const use=action('Level Up',()=>send('level',{slot,key:m.key},
         'Use '+prices+' on '+nameOf(m)+'? Lv '+m.l+' → about Lv '+plan?.to+'. Stops if the inventory changes.'),true);
-      use.disabled||=!prices;
+      use.disabled||=!prices||!!t.farm;
       const detail=tierProgress(m,ranks)+(m.l<100?' · Rare at '+CANDY_AT[m.r]:'');
       box.append(line(nameOf(m),detail,m.l<100?use:m.r===5?node('small','Done'):review(m,slot),m));
       if(m.l<100)box.append(node('small',prices?prices+' → '+(plan.to===m.l?'Partial XP':'≈ Lv '+plan.to):plan?'No Candy Available':'XP or Bag Unavailable'));
@@ -316,7 +329,8 @@ function drawTraining(main,roster){
   });
   const help=node('details','');
   help.append(node('summary','How It Works'),node('p','Choose a PC Pokémon to lock it to a slot. At Lv 100 it waits in the PC for Rank Up. With rotation on, a temporary Pokémon trains until your pick returns. The lock ends at Rank V, Lv 100.'),
-    node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. Keep the Mac game visible on Map or Team with SeaL paused. Changing the team elsewhere or reloading stops rotation.'),
+    node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. On Team 1, SeaL can keep farming Giant Chasm with Replay Chapter or a Hunt Queue looping the chapter. Keep Adventure, Map or Team visible on Mac. Active fighters wait for a break.'),
+    node('p','For other teams or Chapters, pause SeaL and open Map or Team. Pause SeaL before spending candy or gems. Changing the team elsewhere or reloading stops rotation.'),
     node('p','Level Up uses Exp. Candies from S to Big until the Rare Candy level, then Rare Candies toward Lv 100. Counts are per Pokémon. Rank Up opens the game’s gem choices before you spend.'));main.append(help);
 }
 
