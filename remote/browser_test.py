@@ -1,4 +1,6 @@
-"""Synthetic test with real server routes and generated userscript. No external traffic."""
+"""Synthetic test with real server routes and generated userscript. No external traffic.
+Set MEGA_PHONE_WEBKIT=1 for a WebKit phone with the usual Chromium Mac fixture.
+"""
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from subprocess import Popen, PIPE
@@ -98,7 +100,12 @@ try:
         }""")
         mac.expose_function('localReport',lambda body:request(local,'/bridge','POST',body)['body'])
         mac.add_script_tag(content='const GM_xmlhttpRequest=r=>localReport(r.data).then(responseText=>r.onload({status:200,responseText}));'+request(local,'/mega-bridge.user.js')['body'])
-        phone=b.new_page(viewport={'width':382,'height':580},is_mobile=True,has_touch=True)
+        phone_browser=b
+        phone_options={}
+        if os.getenv('MEGA_PHONE_WEBKIT')=='1':
+            phone_browser=pw.webkit.launch()
+            phone_options['user_agent']=pw.devices['iPhone 13']['user_agent']
+        phone=phone_browser.new_page(viewport={'width':382,'height':580},is_mobile=True,has_touch=True,**phone_options)
         def respond(route):
             r=route.request
             assert urlsplit(r.url).netloc=='mac.test.ts.net:8443'
@@ -1400,6 +1407,7 @@ try:
         mac.wait_for_timeout(1400)
         assert mac.evaluate('window.clicks')==0
         print('PASS: one Continue after phone reload, no click on conflicts, New Game or manual reload')
+        if phone_browser is not b: phone_browser.close()
         b.close()
 finally:
     server.terminate()

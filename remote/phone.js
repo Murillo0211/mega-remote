@@ -41,7 +41,7 @@ const careLabels={
 };
 async function setDayCare(enable,session){
   if(carePosting||!session||current?.last?.session!==session)return;
-  if(enable&&!window.confirm('Start Auto Hatch on this Mac tab? It opens Day Care and keeps hatching and spending Belue, then Oran and Pecha, even with your phone closed. Feeding continues without Belue. PokéCatch treats automated play as cheating. You risk a save reset or permanent ban.'))return;
+  if(enable&&!window.confirm('Start Auto Hatch on this Mac tab? It opens Day Care and keeps hatching and spending Belue, then Oran and Pecha, even with your phone closed. Feeding continues without Belue. SeaL previously warned of a possible save reset or permanent ban. Current enforcement is unverified.'))return;
   carePosting=true;careNotice='';display();
   try{
     const r=await fetch('/day-care',{method:'POST',signal:AbortSignal.timeout(8000),
@@ -268,7 +268,7 @@ function drawQueue(area,q){
   if(q.action==='play'){
     const play=command('play','Play Hunt Queue');
     play.dataset.confirm=(q.status==='Paused'?'Resume Hunt Queue and other paused SeaL tasks':'Start automated Hunt Queue')+
-      ' on Mac? The game counts automated play as cheating. You risk a save reset or permanent ban.';
+      ' on Mac? SeaL previously warned of a possible save reset or permanent ban. Current enforcement is unverified.';
     bar.append(play);
   }
   area.append(bar);
