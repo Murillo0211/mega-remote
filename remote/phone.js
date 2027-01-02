@@ -6,10 +6,32 @@ const describe=m=>'Lv '+m.l+' · '+ranks[m.r]+' · '+m.at;
 function button(title,action){
   const b=node('button',title);b.onclick=action;return b;
 }
-function line(title,info,action){
+// Older bridge reports have names only. Never substitute a related form or
+// guess among duplicate names. Explicit species IDs (e.g. eggs) take priority.
+const spriteIds=new Map();
+for(const [id,name] of NAMES)spriteIds.set(name,spriteIds.has(name)?null:id);
+const missingSprites=new Map();
+function attachSprite(element,mon){
+  if(!mon)return element;
+  const name=mon.n??mon.name;
+  const id=String(mon.id??spriteIds.get(name));
+  if(!NAMES.has(id)||(name&&NAMES.get(id)!==name))return element;
+  const url='/sprite/'+id+'.png'+((mon.s??mon.shiny)===true?'?shiny=1':'');
+  if(missingSprites.get(url)>Date.now())return element;
+  const img=node('img','');
+  img.alt='';img.className='sprite';img.loading='lazy';img.decoding='async';
+  img.onerror=()=>{
+    // Timers refresh often. Avoid retrying missing art on every report.
+    missingSprites.set(url,Date.now()+60000);
+    img.remove();element.classList.remove('hasSprite');
+  };
+  element.classList.add('hasSprite');element.prepend(img);img.src=url;
+  return element;
+}
+function line(title,info,action,mon){
   const row=node('div','');row.className='row';
   const left=node('div',title);if(info)left.append(node('small',info));
-  row.append(left);
+  row.append(attachSprite(left,mon));
   if(action)row.append(action);
   return row;
 }
@@ -141,6 +163,8 @@ function drawTimers(root,last,age){
       const mon=node('span',name);
       if(s===true)mon.append(node('span',' ✦'));
       if(same)mon.append(' ×2');
+      // A matching pair shares one portrait. Show each variant for mixed twins.
+      attachSprite(twins&&!same?mon:entry.firstChild,{id:egg.id,s});
       names.append(mon);
     }
     entry.firstChild.append(names);
@@ -153,7 +177,7 @@ function drawTimers(root,last,age){
     const eta=t.training[i],ready=m.l>=CANDY_AT[m.r];
     const detail=(m.r?'Rank '+ranks[m.r]+' · ':'')+'Lv '+m.l+(ready?' · '+rareFor(m)+' Rare':' → '+CANDY_AT[m.r]);
     const state=ready?'Ready':eta==='paused'?'Paused':eta==='measuring'?'Measuring':'';
-    row(nameOf(m),eta,detail,state,true);
+    attachSprite(row(nameOf(m),eta,detail,state,true).firstChild,m);
   });
 }
 function drawPhone(main,tab,r,roster){
@@ -169,7 +193,7 @@ function drawPhone(main,tab,r,roster){
       const pin=button('Prep',()=>{if(prep.has(m.key))prep.delete(m.key);else prep.add(m.key);display(true)});
       pin.setAttribute('aria-pressed',prep.has(m.key));
       const step=kind==='big'?'≤ '+need+' Big → Lv '+threshold:need+' Rare → Lv 100';
-      main.append(line(nameOf(m),describe(m)+' · '+step+' · '+(ready==null?'Check Bag':ready?'Ready':'Short'),pin));
+      main.append(line(nameOf(m),describe(m)+' · '+step+' · '+(ready==null?'Check Bag':ready?'Ready':'Short'),pin,m));
     }
     more(main,plan);return;
   }
@@ -180,7 +204,7 @@ function drawPhone(main,tab,r,roster){
       node('p','Phone plan only. Check daily use and activity rules in game. Apply manually.'));
     for(const key of draft){
       const m=roster.find(x=>x.key===key);
-      main.append(line(m?nameOf(m):'Unavailable',m?describe(m)+(m.home?'':' · Unavailable'):'',button('Remove',()=>{draft.splice(draft.indexOf(key),1);display(true)})));
+      main.append(line(m?nameOf(m):'Unavailable',m?describe(m)+(m.home?'':' · Unavailable'):'',button('Remove',()=>{draft.splice(draft.indexOf(key),1);display(true)}),m));
     }
     const input=node('input','');input.type='search';input.placeholder='Search Your Pokémon';input.value=search;
     const matches=node('div','');
@@ -194,7 +218,7 @@ function drawPhone(main,tab,r,roster){
         const mega=x=>/^(Mega|Primal) /.test(x.n);
         const conflicts=[['White Kyurem','Reshiram'],['Black Kyurem','Zekrom'],['White Kyurem','Black Kyurem']];
         add.disabled=draft.length>=max||others.some(o=>mega(o)&&mega(m)||conflicts.some(pair=>pair.includes(o.n)&&pair.includes(m.n)));
-        matches.append(line(nameOf(m),describe(m),add));
+        matches.append(line(nameOf(m),describe(m),add,m));
       }
       if(available.length>limit)matches.append(button('Show More',()=>{limit+=30;options()}));
     }
@@ -218,7 +242,9 @@ function drawPhone(main,tab,r,roster){
         const b=node('b',mark(yes));b.setAttribute('aria-label',key+' '+mark(yes));end.append(b);
       }
     }
-    const row=line(x.tier+' · '+(m?m.n:qualifies(x.n).join(' / ')),detail,end);
+    const names=qualifies(x.n);
+    const subject=m||(names.length===1?{n:names[0]}:null);
+    const row=line(x.tier+' · '+(m?m.n:names.join(' / ')),detail,end,subject);
     const details=row.firstChild;
     if(tab==='tiers'&&x.done){
       row.classList.add('tierDone');
@@ -287,7 +313,7 @@ function drawQueue(area,q){
         moves.append(b);
       }
     }
-    const row=line((i+1)+'. '+e.name,e.detail,moves);
+    const row=line((i+1)+'. '+e.name,e.detail,moves,{n:e.name.replace(/^shiny /i,''),s:/^shiny /i.test(e.name)});
     row.classList.add('queueRow');
     if(e.active)row.classList.add('running');
     if(e.count)row.firstChild.append(node('small',e.count+' '+e.unit));
@@ -363,7 +389,7 @@ function renderPanel(last){
       const hunt=last.menu.find(m=>m.parent===item.action&&m.action.startsWith('hunt:'));
       const title=item.title+(item.event==='raid'?' ✦':'');
       const subtitle=item.event==='bloc'?item.subtitle.replace(/^Pokéblock boss · /i,''):item.subtitle;
-      const head=line(title,subtitle,calc);
+      const head=line(title,subtitle,calc,{n:item.title,s:item.event==='raid'});
       if(item.event){
         card.classList.add('event');
         eventHeading(card,head,item,last.menu,control);
@@ -538,7 +564,7 @@ function showSeaLPlan(main,plan,remote){
     const members=row.team.map(raw=>{
       const m=member(raw);
       const total=/ · stat total (\d+)/.exec(raw)?.[1];
-      return [m.name+(m.shiny?' ✦':''),m.detail+(total?' · '+total+' Stats':'')];
+      return [m.name+(m.shiny?' ✦':''),m.detail+(total?' · '+total+' Stats':''),m];
     });
     const summary=members.map(([name,detail])=>name+' · '+detail).join('\n');
     const launch={open:'Open Underground',exp:'Expeditions',start:'Start',send:'Send Anyway'}[row.step];
@@ -563,8 +589,8 @@ function showSeaLPlan(main,plan,remote){
     else if(row.note)card.append(node('small',row.note));
     else if(row.pick&&!row.action)card.append(node('small','Open Underground to set the starting floor.'));
     const list=node('div','');list.className='miners';
-    for(const [name,detail] of members){
-      const cell=node('div',name.replace(/ ✦$/,'\u00a0✦'));cell.append(node('small',detail));list.append(cell);
+    for(const [name,detail,mon] of members){
+      const cell=node('div',name.replace(/ ✦$/,'\u00a0✦'));cell.append(node('small',detail));list.append(attachSprite(cell,mon));
     }
     card.append(list);
     main.append(card);
@@ -622,7 +648,7 @@ function drawMining(main,roster,last){
     main.append(node('h2','Bay '+editor.bay+' · '+editor.team.length+' of 3'));
     for(const k of editor.team){
       const m=byKey.get(k);
-      main.append(line(nameOf(m),describe(m),editor.options.includes(k)?change('Remove',k):null));
+      main.append(line(nameOf(m),describe(m),editor.options.includes(k)?change('Remove',k):null,m));
     }
     if(!editor.team.length)main.append(node('p','Choose a draft, then tap Set for each Pokémon.'));
   }
@@ -650,7 +676,7 @@ function drawMining(main,roster,last){
       else detail+=editor.team.length===3?' · Bay Full':' · Not Selectable';
     }
     actions.append(button('Drop',()=>{plan.keys.splice(plan.keys.indexOf(key),1);display(true)}));
-    main.append(line(m?nameOf(m):'Missing',detail,actions));
+    main.append(line(m?nameOf(m):'Missing',detail,actions,m));
   }
   const ranked=roster.filter(m=>valid(m)&&(!editor||editor.options.includes(m.key)||editor.team.includes(m.key)))
     .sort((a,b)=>mineScore(b,plan.area)-mineScore(a,plan.area)||b.r-a.r||b.l-a.l||Number(b.s)-Number(a.s));
@@ -673,7 +699,7 @@ function drawMining(main,roster,last){
       for(const m of shown.slice(0,limit)){
         list.append(line(nameOf(m),describe(m)+(mineScore(m,plan.area)?'':' · Unrated'),button('Add',()=>{
           plan.keys.push(m.key);search='';limit=30;display(true);
-        })));
+        }),m));
       }
       if(!shown.length)list.append(node('p','No matching Pokémon available.'));
       if(shown.length>limit)list.append(button('Show More',()=>{limit+=30;options()}));
@@ -800,7 +826,7 @@ function showSimulator(root,stamp){
         const away=p.at==='Underground';
         b.className=away?'msAway':'';
         b.append(node('small','Lv '+p.level+' · '+ranks[p.rank]+(away||p.at==='Borrowed'?' · '+p.at:'')));
-        slots.append(b);
+        slots.append(attachSprite(b,p));
       });
       root.append(slots);
       const custom=node('details','');custom.open=screen.open;
@@ -827,7 +853,7 @@ function showSimulator(root,stamp){
     const label={atk:'Atk',def:'Def',spa:'SpA',spd:'SpD',spe:'Spe'};
     const likes=Object.entries(p.up).map(([stat,n])=>label[stat]+' +'+Math.round(20*(1.6*n/25-.6*(n/25)**2))+'%');
     const description=['Lv '+p.level,ranks[p.rank],...likes,p.down&&label[p.down]+' −20%'].filter(Boolean).join(' · ');
-    const head=line(nameOf(p),description,act('Reset',revert));
+    const head=line(nameOf(p),description,act('Reset',revert),p);
     box.append(head);
     function edit(change){
       Object.assign(p,change);
@@ -862,7 +888,7 @@ function showSimulator(root,stamp){
         const old=team[idea.i],replacement=old.key!==idea.edit.key;
         const row=line(nameOf(idea.edit)+(replacement?' for '+nameOf(old):''),idea.title,act('Try',()=>{
           screen.active=idea.i;screen.team[idea.i]=structuredClone(idea.edit);void calculate('custom');
-        }));
+        }),idea.edit);
         const label=row.firstChild;
         if(idea.edit.at==='Underground')label.append(cls('small','msWarn','Underground'));
         label.append(cls('small','msDiff',delta(idea,answer)),node('small',pct(idea.wins,answer.n)+' · '+time(idea.perWin)+' per win'),node('small',fightDelta(idea,answer)));

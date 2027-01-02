@@ -210,7 +210,7 @@ function display(force=false){
     .map(({m,kind,threshold,need})=>({...m,kind,threshold,need})):r[tab];
   for(const m of rows){
     const row=node('div','');row.className='row';
-    const left=node('div',m.n);
+    const left=attachSprite(node('div',m.n),m);
     if(m.s)left.append(node('b',' ✦'));
     if(tab==='team'){
       row.classList.add('teamSlot');

@@ -2,6 +2,7 @@
 Set MEGA_PHONE_WEBKIT=1 for a WebKit phone with the usual Chromium Mac fixture.
 """
 from pathlib import Path
+from base64 import b64decode
 from playwright.sync_api import sync_playwright, expect
 from subprocess import Popen, PIPE
 from http.client import HTTPConnection
@@ -106,9 +107,17 @@ try:
             phone_browser=pw.webkit.launch()
             phone_options['user_agent']=pw.devices['iPhone 13']['user_agent']
         phone=phone_browser.new_page(viewport={'width':382,'height':580},is_mobile=True,has_touch=True,**phone_options)
+        # Use a tiny synthetic PNG so the test never requests art outside the fixture.
+        sprite=b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
         def respond(route):
             r=route.request
             assert urlsplit(r.url).netloc=='mac.test.ts.net:8443'
+            parts=urlsplit(r.url)
+            if parts.path.startswith('/sprite/'):
+                assert parts.path[8:-4].isdigit() and parts.path.endswith('.png') and parts.query in ('','shiny=1')
+                if parts.path=='/sprite/1.png':route.fulfill(status=404,body='')
+                else:route.fulfill(content_type='image/png',body=sprite)
+                return
             route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim',''),'X-Mega-Care':r.headers.get('x-mega-care','')}))
         phone.route('**/*',respond)
         phone.on('pageerror',lambda e:print(e))
@@ -117,6 +126,16 @@ try:
         phone.add_init_script('const realInterval=window.setInterval;window.setInterval=(fn,ms)=>realInterval(fn,ms===5000?300:ms)')
         phone.goto('https://mac.test.ts.net:8443/')
         phone.locator('main').get_by_text('Dialga ✦',exact=True).wait_for(timeout=10000)
+        portrait=phone.locator('.teamSlot img.sprite').first
+        expect(portrait).to_have_attribute('src','/sprite/483.png?shiny=1')
+        expect(portrait).to_have_js_property('naturalWidth',1)
+        phone.evaluate("""()=>{
+          const label=node('div','Bulbasaur');label.id='missingImage';
+          document.body.prepend(attachSprite(label,{n:'Bulbasaur'}));
+        }""")
+        expect(phone.locator('#missingImage img')).to_have_count(0)
+        expect(phone.locator('#missingImage')).to_have_text('Bulbasaur')
+        phone.locator('#missingImage').evaluate('e=>e.remove()')
         # The main destinations stay reachable, even with a short landscape viewport.
         for w,h in [(320,568),(382,580),(430,830),(844,390)]:
             phone.set_viewport_size({'width':w,'height':h})
@@ -284,6 +303,9 @@ try:
         expect(nests.nth(1)).to_contain_text('Egg 2 · Twins')
         expect(nests.nth(1).locator('small > span')).to_have_text(['Eevee','Eevee ✦'])
         expect(nests.nth(1)).to_contain_text('13 min')
+        expect(nests.nth(0).locator('.sprite')).to_have_attribute('src','/sprite/17201.png')
+        expect(nests.nth(1).locator('.sprite').nth(0)).to_have_attribute('src','/sprite/133.png')
+        expect(nests.nth(1).locator('.sprite').nth(1)).to_have_attribute('src','/sprite/133.png?shiny=1')
         expect(nests.nth(2)).to_contain_text('Riolu')
         expect(nests.nth(2)).not_to_contain_text('✦')
         expect(nests.nth(3)).to_contain_text('Flabébé (Blue Flower)')
@@ -429,6 +451,7 @@ try:
           localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
         }""")
         expect(dialga.locator('.copyStats')).to_have_text('Lv 64 · Rank I')
+        expect(dialga.locator('.sprite')).to_have_attribute('src','/sprite/483.png?shiny=1')
         expect(dialga.locator('.copyStar')).to_have_count(1)
         phone.locator('#moreTools').tap()
         phone.locator('[data-tab=rank]').tap()

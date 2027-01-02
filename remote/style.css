@@ -180,7 +180,7 @@ main[data-page=team]{padding:0 12px 2px;counter-reset:slot}
 .teamCounts strong{font-size:17px;letter-spacing:-.3px}
 .teamCounts b{color:var(--gold);background:#392f1f;font-size:12px;padding:4px 9px;border-radius:20px;font-weight:600}
 .teamCounts b:before{content:'✦ ';color:#ffd670}
-main .teamSlot,.teamHead{display:grid;grid-template-columns:minmax(0,1fr) 64px 42px;align-items:center;gap:5px;text-align:center}
+main .teamSlot,.teamHead{display:grid;grid-template-columns:minmax(0,1fr) 56px 36px;align-items:center;gap:5px;text-align:center}
 .teamHead{padding:4px 0 6px;font-size:12px;color:var(--muted);font-weight:550}
 .teamHead div:first-child{text-align:left}
 main .teamSlot{font-size:15px;min-height:46px;padding:8px 0}
@@ -243,7 +243,6 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
   #live{font-size:11px}
   nav button,.macStatus,#moreTools{font-size:12px}
   .teamSlot div:first-child{padding-left:20px}
-  main .teamSlot,.teamHead{grid-template-columns:minmax(0,1fr) 56px 35px}
   .teamSlot div:nth-child(2){font-size:13px}
   .macStatus{gap:5px}
   .timer{font-size:13px;gap:4px}
@@ -300,3 +299,25 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
 .careBox p{color:#ffda83;font-size:12px;margin-bottom:0}
 #careSwitch{min-height:40px;padding:6px 10px;color:#8dd5ff}
 #careSwitch[aria-pressed=true]{color:#ffdb94;background:#48361e;border-color:#886234}
+
+/* Decorative portraits use the phone's existing private connection to the Mac. */
+.hasSprite{--portrait:36px;position:relative;padding-left:calc(var(--portrait) + 5px)}
+.hasSprite>.sprite{position:absolute;left:0;top:50%;transform:translateY(-50%);width:var(--portrait);height:var(--portrait);object-fit:contain;image-rendering:pixelated;pointer-events:none}
+.teamSlot div:first-child.hasSprite{--portrait:40px;padding-left:42px}
+.teamSlot div:first-child.hasSprite:before{display:none}
+.timer.nest{padding-block:4px}
+.timer.nest small>.hasSprite{--portrait:26px;padding-left:41px;line-height:24px}
+.timer.nest small>.hasSprite>.sprite{left:5px}
+.timer.nest>div:first-child:has(.hasSprite){text-indent:41px}
+.timer.nest small{text-indent:0}
+.msTeam button.hasSprite{--portrait:32px;padding-left:37px}
+.msTeam .msAway .sprite{filter:grayscale(.7);opacity:.65}
+.miners .hasSprite{padding:34px 0 0;text-align:center}
+.miners .sprite{top:-2px;left:50%;transform:translateX(-50%)}
+@media(max-width:360px){
+  .hasSprite{--portrait:31px}
+  .teamSlot div:first-child.hasSprite{--portrait:36px;padding-left:37px}
+  .msTeam button.hasSprite{--portrait:27px;padding-left:30px}
+  .timer.nest small>.hasSprite{--portrait:24px;padding-left:36px;line-height:21px}
+  .timer.nest>div:first-child:has(.hasSprite){text-indent:36px}
+}
