@@ -182,11 +182,19 @@ function trainingAction(q,t,list){
   const s=t.slots[slot],m=list.find(m=>m.key===key);
   if(op==='unlock')return {...cmd,slot};
   if(!m||key===t.slots[0].key)return null;
-  if(op==='choose'&&m.at==='PC'&&m.l<100&&!t.slots.some(s=>s.lock===key)||
+  if(op==='choose'&&m.at==='PC'&&m.l<100&&t.slots[slot-1].key!=null&&!t.slots.some(s=>s.lock===key)||
      op==='lock'&&s.key===key&&!(m.r===5&&m.l===100)||
      op==='review'&&(key===s.key||key===s.lock)&&m.l===100&&m.r<5&&['Team','PC'].includes(m.at)||
      op==='level'&&key===s.key&&m.l<100&&s.plan?.use.some(Boolean))return {...cmd,slot,key};
   return null;
+}
+// A Set request binds one PC copy to the current party and reservations.
+// It spends nothing, so unrelated catches, XP gains and Bag changes can be ignored.
+function swapContext(t,list,key){
+  if(!t||t.offer)return null;
+  const target=list?.find(m=>m.key===key);
+  if(target?.at!=='PC'||target.l>=100)return null;
+  return JSON.stringify([target,t.auto,t.slots.map(s=>[s.key,s.lock])]);
 }
 function nestInfo(nest){
   if(!Number.isSafeInteger(nest?.id)||nest.id<=0||nest.id>999999||
@@ -405,6 +413,8 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
         reload={id:reload.id,at:reload.at,recipient:client};
       }else reload=null;
     }
+    const choosing=pending?.view==='training'&&pending.training.op==='choose';
+    const priorSwap=choosing&&swapContext(last?.training,roster,pending.training.key);
     if(encoded!==nextString||!next){
       roster=next;battle=incoming;encoded=nextString;revision=next?randomUUID():null;
     }
@@ -427,11 +437,24 @@ export function services({host,login,now=Date.now,automation={},spriteRequest=fe
       if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
       const message=pending.view.startsWith('dig:')?miningConfirmations[pending.view.split(':')[2]]:
         pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
-      result=pending.view==='training'?(x.ack.ok===true?'Confirmed':'Check Team and Inventory on Mac'):
-        x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
+      if(choosing){
+        const {slot,key}=pending.training,actual=last.training?.slots[slot];
+        const notice=last.training?.notice;
+        if(x.ack.ok===true&&actual?.key===key&&actual.lock===key)result='Confirmed';
+        else if(x.ack.ok===false&&notice&&!notice.endsWith(' Ready'))result=notice;
+        else result='Move not confirmed · Check Slot '+(slot+1)+' on Mac';
+      }else result=pending.view==='training'?(x.ack.ok===true?'Confirmed':'Check Team and Inventory on Mac'):
+          x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
     }
-    if(pending?.view==='training'&&pending.training.op!=='pause'&&
+    if(pending&&choosing){
+      if(priorSwap&&priorSwap===swapContext(last.training,roster,pending.training.key)){
+        pending.revision=revision;
+        pending.training.token=last.training.token;
+      }else{
+        pending=null;result='Team or trainee changed · Try again';
+      }
+    }else if(pending?.view==='training'&&pending.training.op!=='pause'&&
       (pending.revision!==revision||pending.training.token!==last.training?.token)){
       pending=null;result='Team or Inventory Changed · Review Training';
     }

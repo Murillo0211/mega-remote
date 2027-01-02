@@ -180,7 +180,18 @@ function drawTimers(root,last,age){
     attachSprite(row(nameOf(m),eta,detail,state,true).firstChild,m);
   });
 }
-const trainingUI={slot:null,search:'',posting:false,fail:'',offer:'',split:[]};
+const trainingUI={slot:null,search:'',posting:false,swap:null,fail:'',offer:'',split:[]};
+function finishSwap(swap,next){
+  if(!swap||trainingUI.swap!==swap||next.result==='Waiting')return;
+  trainingUI.swap=null;
+  if(trainingUI.slot!==swap.slot)return;
+  const actual=next.last?.training?.slots[swap.slot];
+  if(next.result==='Confirmed'&&actual?.key===swap.key&&actual.lock===swap.key){
+    trainingUI.slot=null;trainingUI.search='';
+  }else{
+    trainingUI.fail=next.result&&next.result!=='Confirmed'?next.result:'Move not confirmed · Check Team on Mac';
+  }
+}
 function drawTraining(main,roster){
   const t=current?.last?.training,ui=trainingUI;
   const head=node('div','');head.className='trainTop';
@@ -188,27 +199,40 @@ function drawTraining(main,roster){
   if(!t||!roster){main.append(node('p',current?.last?.level<12?'Training needs Mac Bridge 0.8.0.':'Check the Team on Mac.'));return}
   const byKey=new Map(roster.map(m=>[m.key,m])),mon=k=>byKey.get(k);
   const stale=current.age>15000||current.last.revision!==revision;
-  const busy=posting||ui.posting||current.result==='Waiting'||stale||current.autoHatch;
+  const busy=posting||ui.posting||!!ui.swap||current.result==='Waiting'||stale||current.autoHatch;
   const labels=['S','M','XL','Big','Rare'];
   const cost=use=>use.map((n,i)=>n?n+' '+labels[i]:'').filter(Boolean).join(' · ');
   const send=async(op,args={},question)=>{
     if(busy||ui.posting||question&&!window.confirm(question))return;
     const payload={op,session,revision,token:t.token,confirm:true,...args};
-    ui.posting=true;ui.fail='';display(true);
+    ui.posting=true;ui.fail='';
+    if(op==='choose'){
+      ui.swap={slot:args.slot,key:args.key,name:nameOf(mon(args.key))};
+      scrollTo(0,0);
+    }
+    display(true);
     try{
       const res=await fetch('/training',{method:'POST',headers:{'Content-Type':'application/json','X-Mega-Training':'1'},
         body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
-      if(!res.ok)throw Error();
-      ui.slot=null;ui.search='';current.result='Waiting';
-    }catch{ui.fail='Review Team and Inventory · Refresh'}
+      if(!res.ok){
+        ui.swap=null;
+        ui.fail=op==='choose'?'Refresh and check the team before trying again':'Review Team and Inventory · Refresh';
+      }else{
+        if(op!=='choose'){ui.slot=null;ui.search=''}
+        if(current)current.result='Waiting';
+      }
+    }catch{ui.swap=null;ui.fail=op==='choose'?'Connection interrupted · Check Team before retrying':'Review Team and Inventory · Refresh'}
     finally{ui.posting=false;display(true);void check()}
   };
   const action=(text,fn,primary=false)=>{
     const b=button(text,fn);b.disabled=!!busy;
     if(primary)b.className='trainPrimary';return b;
   };
-  const status=ui.fail||(stale?'Waiting for Mac':current.autoHatch?'Pause Auto Hatch to Train':busy?'Waiting':t.notice);
-  if(status)main.append(node('p',status));
+  const status=ui.swap?'Setting '+ui.swap.name+' in Slot '+(ui.swap.slot+1)+'…':
+    ui.fail||(stale?'Waiting for Mac':current.autoHatch?'Pause Auto Hatch to Train':busy?'Waiting':t.notice);
+  if(status){
+    const message=node('p',status);message.setAttribute('role','status');main.append(message);
+  }
   if(t.offer){
     const {gems,key,need,warning}=t.offer,m=mon(key);if(!m)return;
     if(ui.offer!==t.token){
@@ -257,7 +281,9 @@ function drawTraining(main,roster){
       if(choices.length>limit)options.append(button('Show More',()=>{limit+=30;render()}));
     };
     field.oninput=()=>{ui.search=field.value;limit=30;render()};
-    main.append(line('Slot '+(slot+1),'Set and Lock',button('Cancel',()=>{ui.slot=null;display(true)})),field,options);render();return;
+    const cancel=button('Cancel',()=>{ui.slot=null;ui.fail='';display(true)});
+    cancel.disabled=field.disabled=!!ui.swap;
+    main.append(line('Slot '+(slot+1),'Set and Lock',cancel),field,options);render();return;
   }
   head.insertBefore(action(t.auto?'Pause Rotation':'Auto Rotate',()=>send(t.auto?'pause':'start',{},t.auto?null:
     'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? Slot 1 stays fixed. No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
@@ -267,7 +293,7 @@ function drawTraining(main,roster){
   t.slots.slice(1).forEach((s,index)=>{
     const slot=index+1,m=mon(s.key),p=mon(s.lock),next=mon(s.next);
     const box=node('article','');box.className='trainSlot';
-    const choose=action(m?'Change':'Choose',()=>{ui.search='';ui.slot=slot;limit=30;display(true);scrollTo(0,0)});
+    const choose=action(m?'Change':'Choose',()=>{ui.search='';ui.fail='';ui.slot=slot;limit=30;display(true);scrollTo(0,0)});
     if(slot>1&&!t.slots[slot-1].key)choose.disabled=true;
     const manage=node('div','');manage.className='trainManage';
     manage.append(node('small','Slot '+(slot+1)+(p&&p!==m?' · Cover':'')+(p===m&&m?' · Locked':'')));

@@ -136,6 +136,8 @@ function display(force=false){
   // The live Mining card reports progress and Applied, replacing the acknowledgement.
   el('#result').hidden=!error&&['Confirmed','Saved','Plan Requested','Team Requested','Stop Requested'].includes(current?.result);
   const sim=workspace==='sim',mega=workspace==='mega',mine=workspace==='mine',timing=workspace==='timers';
+  if(mega&&tab==='train'&&!error&&(trainingUI.swap||trainingUI.fail===current?.result||
+    last?.training?.notice===current?.result))el('#result').hidden=true;
   el('#showSim').setAttribute('aria-pressed',sim);
   el('#megaSim').hidden=!sim;
   if(sim){
@@ -180,7 +182,7 @@ function display(force=false){
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
   if(!mega&&!mine)return;
-  const key=JSON.stringify([workspace,!!fresh,tab,revision,r,tab==='train'?[last?.training,age>15000,current?.autoHatch,current?.result,posting]:
+  const key=JSON.stringify([workspace,!!fresh,tab,revision,r,tab==='train'?[last?.training,age>15000,current?.autoHatch,current?.result,posting,trainingUI.swap,trainingUI.fail]:
     tab==='bag'?[last?.bag,age>15000]:tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
   if(!force&&signature===key)return;
   signature=key;
@@ -234,6 +236,8 @@ function display(force=false){
 }
 async function check(){
   if(busy)return;busy=true;
+  // A poll begun before Set was accepted cannot confirm or reject that move.
+  const swap=trainingUI.posting?null:trainingUI.swap;
   try{
     const res=await fetch('/state',{signal:AbortSignal.timeout(8000)});
     if(!res.ok)throw Error();
@@ -251,7 +255,7 @@ async function check(){
       }catch{} // Text controls remain usable during an image fetch failure.
     }
     if(session!==next.last?.session){
-      trainingUI.slot=null;trainingUI.offer='';trainingUI.fail='';resetMining();drafts.battle.length=0;session=next.last?.session;
+      trainingUI.slot=null;trainingUI.swap=null;trainingUI.offer='';trainingUI.fail='';resetMining();drafts.battle.length=0;session=next.last?.session;
     }
     if(!id||next.age>90000){roster=null;revision=null}
     else if(revision!==id){
@@ -263,6 +267,7 @@ async function check(){
         revision=id;
       }
     }
+    finishSwap(swap,next);
     current=next;offline=false;
   }catch{offline=true;current=null}
   busy=false;display();

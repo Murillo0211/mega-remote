@@ -2,7 +2,9 @@
 
 **Leveling** now budgets candies for the Team first, then the PC. This replaces the temporary Prep marks in Mega Remote 0.8.0. Within each group, Pokémon needing fewer candies come first. **Team Only** filters the results without reallocating inventory. The new **Trainee Slots 2–6** shortcut opens Training. These phone changes also work with Mac Bridge 0.8.0.
 
-The 0.8.1 preview passed 78 Node checks and targeted Chromium and WebKit tests with synthetic data. The shortcut, filters, candy priorities and canceling PC search were checked at phone widths. Physical iPhone verification and publication are pending.
+**Set** now waits for the Mac to confirm the exact copy and slot lock. Mac Bridge 0.8.1 supports the compact team bar and restores any previous PC search. The phone keeps the picker open on a blocked move so you can retry.
+
+The 0.8.1 preview passed 80 Node checks and targeted Chromium and WebKit tests with synthetic data. Tests included a blocked move and retry, a scrolled team, two copies of Ho-Oh, slot locks, candy priorities and canceling PC search. Separate offline checks used the v0.6.421 Team controls with 1,168 synthetic Pokémon. Physical iPhone and live Mac verification and publication are pending.
 
 ## Previous Release · 0.8.0
 
@@ -22,6 +24,7 @@ The Bag shows positive balances for Pokédollars, Coins, Battle Points and Shard
 
 Open **Mega → Team → Training** or **Mega → More → Leveling → Trainee Slots 2–6**. Slot 1 stays with the current carrier. For slots 2 through 6, tap **Change** for an occupied slot or **Choose** for an empty one. Type part of a name into **Search PC**. Only available trainees below Lv 100 appear. **Cancel** leaves your team unchanged. **Set** moves the selected copy in and locks its place. **Lock** reserves the current trainee. **Unlock** releases the reservation. Locks persist on the Mac separately from the game save. They apply to the team with that carrier.
 
+- **Set** needs a visible game tab on Mac with SeaL paused or off, Auto Hatch paused and game prompts closed. Wait for **Ready** and the slot marked **Locked**. If a filter hides the trainee, clear that filter on Mac and retry. The bridge can temporarily search the PC by species and restores your previous search if you leave it unchanged. It leaves other filters alone.
 - **Auto Rotate** starts off. Enabling it lets the active Mac game tab substitute eligible PC Pokémon for Lv 100 trainees and fill empty slots. A locked trainee waits in the PC at Lv 100 and remains visible for Rank Up. It gets its slot back on the next eligible check after ranking up. The reservation ends at Rank V, Lv 100. Rotation alone spends no items.
 - As in Mega Alakazam 5.1.15, returning locked copies take priority. For substitutes the preview tries destryyy’s S, A and B entries in guide order, then the numbered lists, then the remaining listed Pokémon and finally other eligible PC Pokémon. Matching shiny copies take precedence within the same entry, followed by rank and Lv. Exact forms matter. An unavailable copy or one reserved elsewhere cannot fill a second slot.
 - Keep the Mac game visible on Map or Team, with SeaL paused or off, no PC filters and no other prompt. Rotation waits during special battles and while the tab is hidden. A team change outside Training, a competing remote action, Auto Hatch, a failed swap or a game reload can stop rotation. Check the team's current state before enabling it again. SeaL has previously warned of possible account penalties for automation. Current enforcement is unverified.

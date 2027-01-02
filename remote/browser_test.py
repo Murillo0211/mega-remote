@@ -158,8 +158,9 @@ try:
         mac.evaluate("""()=>{
           window.beforeTraining=localStorage.getItem('gachamon-save-v1');
           const root=document.createElement('div');root.id='trainFixture';document.body.prepend(root);
-          root.innerHTML='<div id="screen-team" class="active"><div id="team-slots" style="display:flex;height:52px"></div><div id="pc-grid"></div></div><div id="modal-root"></div>';
+          root.innerHTML='<div id="screen-team" class="active"><div id="team-slots" style="display:flex;height:52px"></div><input id="pc-search"><div id="pc-grid"></div></div><div id="modal-root"></div>';
           const team=root.querySelector('#team-slots'),pc=root.querySelector('#pc-grid'),modal=root.querySelector('#modal-root');
+          const query=root.querySelector('#pc-search');
           const names={'483':'Dialga','133':'Eevee','250':'Ho-Oh','55501':'Darmanitan (Zen Mode)','143':'Snorlax','445':'Garchomp','289':'Slaking','130':'Gyarados','382':'Kyogre','643':'Reshiram','306':'Aggron'};
           const mons=[[483,100,5],[445,96,0,true],[143,89,1],[133,64,3],[289,97,4],[130,92,2],[250,80,1],[250,60,0,true],[382,89,4,true],[306,69,2],[643,50,3]].map(([id,level,rank,shiny=false],i)=>({id,uid:'trainer-'+i,level,rank,shiny,xp:0}));
           const s={team:mons.slice(0,6).map(x=>x.uid),mons,items:{'rare-candy':5,'exp-candy-big':8,'exp-candy-xl':1,'exp-candy-m':1,'exp-candy-s':1,'poke-ball':49,'coin':3500,'event-shard':182,'berry-oran':16,'taste-spicy':3,'fire-stone':9},
@@ -205,15 +206,17 @@ try:
               const b=document.createElement('button');b.className='slot filled';b.dataset.uid=id;b.style.width='15%';b.innerText=id;
               b.onclick=()=>card(mons.find(m=>m.uid===id));team.append(b);
             }
-            for(const m of mons.filter(x=>!s.team.includes(x.uid))){
+            for(const m of mons.filter(x=>!s.team.includes(x.uid)&&(!query.value||String(x.id)===query.value||names[x.id]===query.value))){
               const b=document.createElement('button');b.className='pc-cell';b.dataset.uid=m.uid;b.innerText=names[m.id];
               b.onpointerdown=()=>drag=m;b.onclick=()=>card(m);pc.append(b);
             }
           }
-          const move=e=>{if(!drag)return;for(const el of team.children){
+          query.oninput=()=>setTimeout(paint,150);
+          const strip=()=>document.querySelector('#team-mini.show')||team;
+          const move=e=>{if(!drag)return;for(const el of strip().children){
             const box=el.getBoundingClientRect();el.classList.toggle('drop-over',e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)
           }};
-          const up=e=>{if(!drag)return;const i=[...team.children].findIndex(el=>el.classList.contains('drop-over'));
+          const up=e=>{if(!drag)return;const i=[...strip().children].findIndex(el=>el.classList.contains('drop-over'));
             if(i!==-1){s.team[i]=drag.uid;put();paint()}drag=null};
           document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
           window.endTrain=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);root.remove();
@@ -318,13 +321,43 @@ try:
         assert mac.evaluate('trainFixtureSave.team.slice(0,2)')==['trainer-0','trainer-1']
         phone.get_by_text('Pause Rotation',exact=True).tap()
         expect(phone.locator('main')).to_contain_text('Auto Rotate')
+        # Set must survive a blocked move with the same search, then use the
+        # scrolled team's separate drop bar and restore the prior Mac PC search.
+        mac.evaluate("""()=>{
+          const mini=document.querySelector('#team-slots').cloneNode(true);
+          mini.id='team-mini';mini.className='show';mini.style.position='fixed';mini.style.bottom='0';
+          document.body.append(mini);
+          document.querySelector('.cc-statebar').dataset.state='good';
+        }""")
+        mac.locator('#pc-search').fill('Ho-Oh')
+        expect(mac.locator('#pc-grid .pc-cell')).to_have_count(2)
         slots.nth(1).get_by_text('Change',exact=True).tap()
         phone.get_by_placeholder('Search PC').fill('Aggron')
         phone.once('dialog',lambda d:d.accept())
         phone.locator('main').get_by_text('Set',exact=True).tap()
+        expect(phone.locator('main [role=status]')).to_contain_text('Pause SeaL')
+        expect(phone.get_by_placeholder('Search PC')).to_have_value('Aggron')
+        assert mac.evaluate('trainFixtureSave.team[2]')=='trainer-2'
+        mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='paused'")
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('main').get_by_text('Set',exact=True).tap()
+        expect(phone.locator('main [role=status]')).to_contain_text('Setting Aggron in Slot 3')
         expect(slots.nth(1)).to_contain_text('Aggron')
         expect(slots.nth(1)).to_contain_text('Locked')
-        assert mac.evaluate('trainFixtureSave.team[0]')=='trainer-0'
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-'+str(i) for i in [0,1,9,3,4,5]]
+        expect(mac.locator('#pc-search')).to_have_value('Ho-Oh')
+        expect(mac.locator('#pc-grid .pc-cell')).to_have_count(2)
+        mac.locator('#team-mini').evaluate('b=>b.remove()')
+        mac.locator('.cc-statebar').evaluate("b=>b.dataset.state='off'")
+        # Two copies. Select the shiny in the last slot and verify the exact ID.
+        slots.last.get_by_text('Change',exact=True).tap()
+        phone.get_by_placeholder('Search PC').fill('Ho-Oh')
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('main .row').filter(has_text='Ho-Oh ✦').get_by_text('Set',exact=True).tap()
+        expect(slots.last).to_contain_text('Ho-Oh ✦')
+        expect(phone.locator('main [role=status]')).to_have_text('Slot 6 · Ho-Oh ✦ Ready')
+        assert mac.evaluate('trainFixtureSave.team')==['trainer-'+str(i) for i in [0,1,9,3,4,7]]
+        print('PASS: blocked Set, retry, separate compact bar, restored PC search and shiny in Slot 6')
         phone.locator('[data-tab=team]').tap()
         mac.evaluate('endTrain()')
         expect(phone.locator('main')).to_contain_text('2 Pokémon')

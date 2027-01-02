@@ -1512,10 +1512,16 @@ const trainer=(()=>{
   }
   const single=(root,q)=>{const found=findAll(root,q).filter(visible);return found.length===1?found[0]:null};
   const prompt=()=>findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],.cl-modal,.cl-wiped,#evt-pick.open,input[type=password]').filter(visible);
-  function safe(){
-    return !document.hidden&&!document.body.classList.contains('titled')&&!careRun&&
-      !document.querySelector('.mon-sorting,#screen-trade.active,#cc-panel .cc-statebar[data-state=good]');
+  function obstacle(){
+    if(document.hidden)return 'Keep the game tab visible on Mac';
+    if(document.body.classList.contains('titled'))return 'Continue the game on Mac';
+    if(careRun)return 'Pause Auto Hatch';
+    if(document.querySelector('#cc-panel .cc-statebar[data-state=good]'))return 'Pause SeaL and try again';
+    if(document.querySelector('.mon-sorting,#screen-trade.active'))return 'Finish sorting or trading on Mac';
+    return '';
   }
+  const safe=()=>!obstacle();
+  function stop(reason){notice=reason;return false}
   async function until(find,ms=1900){
     const end=Date.now()+ms;
     do{const value=find();if(value)return value;await wait(65)}while(Date.now()<end);
@@ -1526,54 +1532,67 @@ const trainer=(()=>{
     return nodes.length===1?nodes[0]:null;
   };
   async function withTeam(c,m,fn){
-    if(!safe()||prompt().length)return false;
+    const blockedBy=()=>obstacle()||(prompt().length?'Close the open prompt on Mac':'');
+    const reason=blockedBy();
+    if(reason)return stop(reason);
     const screen=()=>single(document,'#screen-team.active');
-    if(!screen()&&!carePress(single(document,'#tabs [data-screen="team"]:not(.locked)')))return false;
+    if(!screen()&&!carePress(single(document,'#tabs [data-screen="team"]:not(.locked)')))return stop('Open Team on Mac and try again');
     const root=await until(screen);
-    if(!root)return false;
-    const source=()=>m.at==='Team'?pick(root,'#team-slots .slot.filled',m):pick(root,'#pc-grid .pc-cell:not(.away)',m);
-    let query=null,typed='';
+    if(!root)return stop('Team did not open on Mac');
+    const source=()=>m.at==='Team'?pick(root,'#team-slots .slot.filled',m):pick(root,'#pc-grid .pc-cell:not(.away):not(.ug-out)',m);
+    const query=root.querySelector('#pc-search'),previous=query?.value;
+    const search=value=>{query.value=value;query.dispatchEvent(new Event('input',{bubbles:true}))};
+    let typed;
     try{
       if(!source()&&m.at==='PC'){
-        query=root.querySelector('#pc-search');
-        if(!query||query.value)return false;
-        typed=m.n.split(' (')[0];
-        query.value=typed;query.dispatchEvent(new Event('input',{bubbles:true}));
+        // The PC mounts a window of rows. Its numeric search also works for forms
+        // and translated names. Only the exact copy can become the drag source.
+        if(!query)return stop('Open the PC on Mac and try again');
+        typed=String(m.id);
+        search(typed);
       }
       const origin=await until(source);
-      if(!origin||!safe()||prompt().length||!same(saveNow().team,c.team))return false;
+      const blocker=blockedBy();
+      if(blocker)return stop(blocker);
+      if(!origin)return stop(m.at==='PC'?'Check availability and clear PC filters on Mac':'Check the team on Mac');
+      if(!screen()||!same(saveNow().team,c.team)||typed!==undefined&&query.value!==typed)
+        return stop('Team or PC changed · Try again');
       return await fn(root,origin);
     }finally{
-      if(query&&typed&&query.value===typed){
-        query.value='';query.dispatchEvent(new Event('input',{bubbles:true}));
-      }
+      if(typed!==undefined&&query.isConnected&&query.value===typed)search(previous);
     }
   }
   async function replace(c,i,m,pin){
-    if(i<1||i>5||i>c.team.length||!c.fits(m,i)||c.locked.some((u,j)=>j!==i-1&&u===m.key))return false;
+    if(i<1||i>5||i>c.team.length||!c.fits(m,i)||c.locked.some((u,j)=>j!==i-1&&u===m.key))
+      return stop('This Pokémon cannot join that slot · Check team and locks');
     const changed=c.team.slice();changed[i]=m.key;
     const ok=await withTeam(c,m,async(root,origin)=>{
-      const strip=root.querySelector('#team-mini.show')||root.querySelector('#team-slots');
+      // When scrolled, the game switches its drop targets to a bar under body.
+      const strip=document.querySelector('#team-mini.show')||root.querySelector('#team-slots');
       const target=strip?.children[i];
       if(!target||!visible(target)||strip.children.length!==6||strip.querySelector(".drop-over")||
-        !c.team.every((key,j)=>strip.children[j].dataset.uid===String(key)))return false;
+        !c.team.every((key,j)=>strip.children[j].dataset.uid===String(key)))return stop('Check the team bar on Mac');
+      const latest=read(),copy=latest?.all.get(m.key);
+      if(!latest||!same(latest.team,c.team)||!same(latest.locked,c.locked)||!latest.fits(copy,i)||
+        copy.id!==m.id||copy.s!==m.s||copy.r!==m.r||copy.l!==m.l)return stop('Team or trainee changed · Try again');
       const a=origin.getBoundingClientRect(),b=target.getBoundingClientRect();
-      if(!a.width||!b.width||!b.height)return false;
+      if(!a.width||!b.width||!b.height)return stop('Check the team bar on Mac');
       const fire=(el,type,r)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:71,pointerType:'mouse',
         button:0,buttons:type==='pointerup'?0:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
       fire(origin,'pointerdown',a);fire(document,'pointermove',b);
       // The game redirects a conflicting copy to its existing slot. Never release over a different slot.
       if(!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
         const outside={left:-100,top:-100,width:0,height:0};
-        fire(document,'pointermove',outside);fire(document,'pointerup',outside);return false;
+        fire(document,'pointermove',outside);fire(document,'pointerup',outside);
+        return stop('Game did not accept this slot · Check team restrictions');
       }
       fire(document,'pointerup',b);
-      return !!await until(()=>same(saveNow().team,changed));
+      return !!await until(()=>same(saveNow().team,changed))||stop('Move not confirmed · Check Team on Mac');
     });
     if(ok){
       if(pin){c.locked[i-1]=m.key;persist(c.team,c.locked)}
       if(rotation)rotation=changed;
-      notice='Slot '+(i+1)+' · '+m.n+' Ready';
+      notice='Slot '+(i+1)+' · '+m.n+(m.s?' ✦':'')+' Ready';
     }
     return ok;
   }
@@ -1675,7 +1694,7 @@ const trainer=(()=>{
     // Once authorized, a stop must still work if a level changed in transit.
     if(q?.op==='pause'){rotation=null;notice='';return true}
     const c=read();
-    if(!c||!q||q.token!==c.state.token)return false;
+    if(!c||!q||q.token!==c.state.token)return stop('Training changed · Try again');
     const i=q.slot,m=[...c.all.values()].find(x=>x.copy===q.key);
     notice='';
     if(dialog){

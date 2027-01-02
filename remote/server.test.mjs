@@ -926,3 +926,72 @@ test('A changed Bag revokes a queued spend before delivery but never suppresses 
   save.mons[1].level=98;
   assert.equal((await call('/bridge',local,sample()))[1].training.op,'pause');
 });
+
+test('Set follows the selected PC copy through unrelated catches, Bag changes and XP gains',async t=>{
+  const save={team:['private-lead','private-1'],items:{'rare-candy':5},mons:[
+    {id:483,uid:'private-lead',level:100,rank:5},{id:445,uid:'private-1',level:87},
+    {id:250,uid:'private-2',level:62},{id:250,uid:'private-3',level:62,shiny:true}]};
+  const {call,sample}=await timerFixture(t,save);
+  const headers={...post,'x-mega-training':'1'};
+  await call('/bridge',local,sample());
+  const {last:{session,revision,training,report}}=(await call('/state'))[1];
+  const chosen=sample().report.roster.find(m=>m.s);
+  assert.equal(report.total,4);
+  const q={op:'choose',session,revision,token:training.token,slot:1,key:chosen.key,confirm:true};
+  assert.equal((await call('/training',headers,{...q,slot:4}))[0],400);
+  assert.equal((await call('/training',headers,q))[0],202);
+  save.items['rare-candy']++;
+  save.mons[1].level++;
+  save.mons.push({id:25,uid:'private-catch',level:3});
+  const next=sample();
+  const [status,cmd]=await call('/bridge',local,next);
+  assert.equal(status,200);
+  assert.notEqual(next.training.token,q.token);
+  assert.deepEqual(cmd.training,{op:'choose',slot:1,key:chosen.key,token:next.training.token});
+  assert.equal((await call('/state'))[1].result,'Waiting');
+  save.team[1]=save.mons[3].uid;
+  const ack=sample();
+  ack.training.slots[1].lock=chosen.key;
+  ack.ack={id:cmd.id,ok:true};
+  await call('/bridge',local,ack);
+  assert.equal((await call('/state'))[1].result,'Confirmed');
+});
+
+test('Set stops for changed locks, team or target and needs an exact slot and lock to confirm',async t=>{
+  const save={team:['private-lead','private-1'],items:{},mons:[
+    {id:483,uid:'private-lead',level:100,rank:5},{id:445,uid:'private-1',level:87},
+    {id:250,uid:'private-2',level:62},{id:250,uid:'private-3',level:62,shiny:true}]};
+  const {call,sample}=await timerFixture(t,save);
+  const headers={...post,'x-mega-training':'1'};
+  const chosen=sample().report.roster.find(m=>m.s);
+  const enqueue=async()=>{
+    save.team[1]='private-1';save.mons[3].level=62;
+    await call('/bridge',local,sample());
+    const {last:{session,revision,training}}=(await call('/state'))[1];
+    const q={op:'choose',session,revision,token:training.token,slot:1,key:chosen.key,confirm:true};
+    assert.equal((await call('/training',headers,q))[0],202);
+  };
+  for(const change of ['target','team','lock']){
+    await enqueue();
+    if(change==='target')save.mons[3].level++;
+    if(change==='team')save.team[1]='private-2';
+    const msg=sample();
+    if(change==='lock'){
+      msg.training.slots[1].lock=chosen.key;
+      msg.training.token=crypto.randomUUID();
+    }
+    assert.equal((await call('/bridge',local,msg))[1],null);
+    assert.match((await call('/state'))[1].result,/changed/);
+  }
+  for(const outcome of ['wrong copy','no lock','blocked']){
+    await enqueue();
+    const [,cmd]=await call('/bridge',local,sample());
+    if(outcome!=='blocked')save.team[1]=outcome==='wrong copy'?'private-2':'private-3';
+    const ack=sample();
+    ack.ack={id:cmd.id,ok:outcome!=='blocked'};
+    if(outcome==='wrong copy')ack.training.slots[1].lock=chosen.key;
+    if(outcome==='blocked')ack.training.notice='Pause SeaL and try again';
+    await call('/bridge',local,ack);
+    assert.match((await call('/state'))[1].result,outcome==='blocked'?/Pause SeaL/:/not confirmed/);
+  }
+});
