@@ -240,7 +240,7 @@ try:
           let i=0,progress=0;
           const update=()=>{
             cells.innerHTML=p.eggs.map(e=>e.hatchAt<Date.now()?'<button class="pen-nest ready" data-egg="'+e.uid+'">Ready</button>':
-              '<div class="pen-nest" data-egg="'+e.uid+'">Incubating</div>').join('')+(p.eggs.length<3?'<div class="pen-nest next">Next Egg</div>':'');
+              '<div class="pen-nest" data-egg="'+e.uid+'">Incubating</div>').join('')+(p.eggs.length<4?'<div class="pen-nest next">Next Egg</div>':'');
             page.querySelector('#pen-berries').innerHTML=Object.entries(save.items).map(([k,n])=>'<button data-berry="'+k+'" '+(n?'':'disabled')+'>'+k+'<span class="bag-qty">×'+n+'</span></button>').join('');
             localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
           };
@@ -277,10 +277,13 @@ try:
         phone.once('dialog',lambda d:d.accept())
         switch.tap()
         expect(switch).to_have_text('Pause')
-        expect(phone.locator('.careBox')).to_contain_text('Nests Full',timeout=18000)
-        assert mac.evaluate('careClicks')==['hatch','belue-berry']+['berry-oran']*3+['berry-pecha']*3
-        expect(phone.locator('.careBox')).to_contain_text('1 Hatched · 7 Fed')
+        expect(phone.locator('.careBox')).to_contain_text('Nests Full',timeout=28000)
+        assert mac.evaluate('careClicks')==['hatch','belue-berry']+['berry-oran']*3+['berry-pecha']*5
+        expect(phone.locator('.careBox')).to_contain_text('1 Hatched · 9 Fed')
         assert 'private-egg' not in dumps(request(web,'/state'))
+        expect(phone.locator('#times').get_by_text('Egg 4',exact=True)).to_be_visible()
+        phone.wait_for_timeout(1600)
+        assert len(mac.evaluate('careClicks'))==10  # No more berries after all four nests fill.
         for w in [320,382,430,844]:
             phone.set_viewport_size({'width':w,'height':390 if w==844 else 580})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -292,11 +295,11 @@ try:
         expect(switch).to_have_text('Auto Hatch')
         mac.evaluate('newEgg()')
         phone.wait_for_timeout(1000)
-        assert len(mac.evaluate('careClicks'))==8
+        assert len(mac.evaluate('careClicks'))==10
         mac.evaluate("""()=>{document.querySelector('#careFixture').remove();
              localStorage.setItem('gachamon-save-v1',careBefore)}""")
         phone.locator('#showTimers').tap()
-        print('PASS: Auto Hatch, cancel, open Day Care, Belue, Oran first, Pecha, no Sitrus, full nests and Pause')
+        print('PASS: Auto Hatch, cancel, open Day Care, Belue, Oran first, Pecha, no Sitrus, four full nests and Pause')
         # END CARE CHECK
         pages=len(phone.context.pages)
         phone.locator('#updatesLink').tap()

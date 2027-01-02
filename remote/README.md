@@ -22,7 +22,7 @@ Tap **Sim** beside Mega. Pick **Legend**, **Elite** or **Mega Raid**, choose a b
 
 Open **Custom Simulation** to test rank, likes and dislikes. **Find What to Train** checks upgrades and selected replacements. **Try** previews one suggestion. **Reset** restores the calculated team. **Winning Fight** averages victories and **Per Win** includes time spent losing. The numbers are estimates for the boss stage. Sim never applies a team, starts a fight or predicts catch draws. The existing **Battles** controls still use SeaL.
 
-An older Mac Bridge can supply a basic list. Use 0.7.0 for taste, move, loan, shiny bonus and speed data. A loan in a report is a preview. Confirm eligibility in the game. See [Mega Sim notes](../sim/README.md) for assumptions, attribution and tests.
+An older Mac Bridge can supply a basic list. Use 0.7.1 for taste, move, loan, shiny bonus and speed data. A loan in a report is a preview. Confirm eligibility in the game. See [Mega Sim notes](../sim/README.md) for assumptions, attribution and tests.
 
 ## Completed Tiers
 
@@ -164,7 +164,7 @@ Portraits are small PNGs from already loaded battle sprites. The bridge sends th
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.1. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
