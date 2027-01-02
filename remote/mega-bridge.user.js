@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.8.4
+// @version      0.8.5
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
 // @description  Share collection and Bag totals with your private Mega Remote. Use SeaL, Day Care and opt-in training controls.
@@ -1459,9 +1459,9 @@ const trainer=(()=>{
       [a,b].every(m=>/^(Mega |Primal )/.test(m.n))||
       pair.includes(643)&&pair.includes(64602)||pair.includes(644)&&pair.includes(64601);
   }
-  const specialBattle=raw=>{
+  const specialBattle=(raw,allowZone=false)=>{
     const a=raw.adv;
-    return !a||a.zone||a.event||a.raid||a.league||a.tower||raw.tower?.run||raw.candyRun?.run||raw.candy?.run;
+    return !a||(!allowZone&&a.zone)||a.event||a.raid||a.league||a.tower||raw.tower?.run||raw.candyRun?.run||raw.candy?.run;
   };
   // v0.6.421 stores Unova Chapter 18 at index 83 and saved Team 1 at index 0.
   // SeaL 6.18.5 marks a queue looping the current chapter as "warn" even
@@ -1491,14 +1491,18 @@ const trainer=(()=>{
     // the preset can still show the old lead until then.
     if(!spending&&(!firstTeam(raw)||!recovering&&raw.teamSets.list[0][0]!==raw.team[0]))return 'Team 1';
     if(!spending&&a?.chapter!==83)return 'Giant Chasm';
-    if(spending){
-      if(a.zone||a.battle?.zone)return 'Zone Battle';
-      if(specialBattle(raw)||a.battle?.event||a.battle?.raid||a.battle?.league||a.battle?.tower)return 'Special Battle';
-      if(a.paused)return 'Game Paused';
-      if(a.battle?.boss)return 'Boss Battle';
-    }
-    if(specialBattle(raw)||a.paused||a.battle&&(!Array.isArray(a.battle.allies)||!['wild','trainer'].includes(a.battle.kind)||
-      a.battle.zone||a.battle.event||a.battle.raid||a.battle.league||a.battle.tower||a.battle.boss))return 'Chapter Battle';
+    const z=a?.zone,b=a?.battle;
+    if(specialBattle(raw,spending)||b?.event||b?.raid||b?.league||b?.tower)
+      return spending?'Special Battle':'Chapter Battle';
+    if(a.paused)return spending?'Game Paused':'Chapter Battle';
+    if(b?.boss)return spending?'Boss Battle':'Chapter Battle';
+    if(z||b?.zone){
+      // A Legend Zone can have ordinary encounters before its static target.
+      // Only manual spending is eligible. Never swap a zone party.
+      if(!spending||!Number.isSafeInteger(z?.id)||!Number.isSafeInteger(z.foe)||
+         z.riddle||z.mch||a.pending||b&&(!Array.isArray(b.allies)||
+         (b.kind==='static'?b.zone!==z.id:b.zone||!['wild','trainer'].includes(b.kind))))return 'Zone Battle';
+    }else if(b&&(!Array.isArray(b.allies)||!['wild','trainer'].includes(b.kind)))return 'Chapter Battle';
     if(document.querySelector('#screen-team.active')){
       const selected=findAll(document,'#team-sets button.on');
       if(spending){
@@ -1514,7 +1518,9 @@ const trainer=(()=>{
   function spendScope(raw,owned,status=farmState(raw,false,true,owned)){
     if(!status)return '';
     if(status!=='Ready')return null;
+    const z=raw.adv.zone;
     return JSON.stringify([raw.adv.chapter,raw.teamSets?.on,raw.link?.side,
+      z?[z.id,z.foe,z.elite,z.chroma,raw.adv.node]:null,
       document.querySelector('#cc-panel .cc-statebar button[data-run]')?.dataset.owner]);
   }
   const battling=(raw,i)=>raw.team[i]!=null&&array(raw.adv?.battle?.allies).includes(raw.team[i]);
@@ -1592,7 +1598,7 @@ const trainer=(()=>{
     const context=spendScope(raw,dialog?.el,status);
     if(offer)offer.blocked=dialog.context!==context||!same(dialog.keys.map(k=>raw.under?.gems?.[k]),dialog.gems.map(g=>g.have));
     if(context!==scope){scope=context;scopeToken=context?crypto.randomUUID():''}
-    const spend=context&&(!dialog||dialog.context===context)?{token:scopeToken,
+    const spend=context&&(!dialog||dialog.context===context)?{token:scopeToken,zone:!!raw.adv.zone,
       fighters:active.filter(m=>array(raw.adv.battle?.allies).includes(m.key)).map(m=>m.copy)}:null;
     const state={slots,bag,offer,backup,spend,auto:!!rotation,notice:away&&rotation?'':notice};
     const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r),
@@ -2003,7 +2009,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:15,guard:reloadGuard(),build:"0.8.4",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:16,guard:reloadGuard(),build:"0.8.5",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>

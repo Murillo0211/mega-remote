@@ -1,12 +1,14 @@
-# Mega Remote 0.8.4
+# Mega Remote 0.8.5 (local preview)
 
-Training now shows why candy and gem use is waiting separately from Auto Rotate. During a regular Chapter, SeaL shiny monitoring also allows confirmed spending on eligible trainees. Zone and special battles still block spending.
+During Legend and Elite zone hunts, **Zone Hunt · Training Ready** allows confirmed candy and gem use on benched trainees. Active fighters wait. Zone changes interrupt spending. Rotation remains disabled in zones.
+
+Training now shows why candy and gem use is waiting separately from Auto Rotate. During a regular Chapter, SeaL shiny monitoring also allows confirmed spending on eligible trainees. Raids, events, leagues, towers, riddle zones and Mega Chapters still block spending while SeaL runs.
 
 ## Level Up and Rank Up While Farming
 
 The [0.8.4 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.4) uses the existing `dev/mega-remote` feed. Open **Updates → Check & Update**. Confirm that **Mac Server & Dashboard** and the active **Mac Bridge** both show **0.8.4**. Tampermonkey checks separately. Once it installs the bridge, reload the game from the phone when safe. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
 
-- During ordinary Chapter farming, including Replay Chapter and the Hunt Queue, you can use **Level Up** and **Rank Up** on any team. Each spend still needs your confirmation. The bridge opens the game's Team screen and returns to the previous screen if the farm is unchanged.
+- During ordinary Chapter farming and eligible Legend or Elite zone hunts, you can use **Level Up** and **Rank Up** on any team. Each spend still needs your confirmation. The bridge opens the game's Team screen and returns to the previous screen if the farm is unchanged.
 - **Waiting · In Battle** applies to the Pokémon on the field. Other eligible trainees can still use candy and gems. Special battles, an interrupted farm or a hidden tab can block spending. Wait for normal farming to resume. If a rank offer is interrupted, cancel and review the gems again.
 - Check the updated Bag and Lv before retrying an interrupted candy batch. Candies already used stay spent. The bridge never presses SeaL’s Play or Pause button.
 - The wider farming support is for manual spending. Automatic trainee swaps during SeaL farming still require Team 1 at Giant Chasm.

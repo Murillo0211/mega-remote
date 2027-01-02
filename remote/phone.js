@@ -247,7 +247,7 @@ function drawTraining(main,roster){
       hint.append(node('strong','Training Waiting · '+(why[t.spendWait]||t.spendWait)));
     }
     else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.backup?.away?'Waiting':t.auto?'Running':'Ready')));
-    else if(t.spend&&t.farm!=='Trainee in Battle')hint.append(node('strong','Chapter Farming · Training Ready'));
+    else if(t.spend&&t.farm!=='Trainee in Battle')hint.append(node('strong',t.spend.zone?'Zone Hunt · Training Ready':'Chapter Farming · Training Ready'));
     else if(t.farm)hint.append(node('strong','Waiting · '+t.farm));
     if(t.farm&&current.last.level<14)hint.append(node('small','Training while farming needs Mac Bridge 0.8.3.'));
     else if(t.farm&&!farm&&t.auto)hint.append(node('small','Rotation Waiting · '+t.farm));
@@ -385,7 +385,7 @@ function drawTraining(main,roster){
   help.append(node('summary','How It Works'),node('p','Choose a PC Pokémon to lock it to a slot. At Lv 100 it waits in the PC for Rank Up. With rotation on, a temporary Pokémon trains until your pick returns. The lock ends at Rank V, Lv 100.'),
     node('p','Team 1 can use a backup when the carrier leaves for Underground or a Shiny Raid. Pick one shiny Rank V Legendary or Mega from the PC. Mega waits if that copy is busy. Any Eligible prefers the highest Lv. A raid that keeps the party intact needs no swap. The original carrier stays free when it returns.'),
     node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. On Team 1, SeaL can keep farming Giant Chasm with Replay Chapter or a Hunt Queue looping the chapter. Keep Adventure, Map or Team visible on Mac. Active fighters wait for a break.'),
-    node('p','Level Up and Rank Up work during ordinary Chapter farming on any team. Wait for the selected Pokémon to leave the field. For automatic swaps outside Team 1 at Giant Chasm, pause SeaL and open Map or Team. Changing the team elsewhere or reloading stops rotation.'),
+    node('p','Level Up and Rank Up work during regular Chapter farming and eligible Legend or Elite zone hunts on any team. Wait for the selected Pokémon to leave the field. For automatic swaps outside Team 1 at Giant Chasm, pause SeaL and open Map or Team. Changing the team elsewhere or reloading stops rotation.'),
     node('p','Level Up uses Exp. Candies from S to Big until the Rare Candy level, then Rare Candies toward Lv 100. Counts are per Pokémon. Rank Up opens the game’s gem choices before you spend.'));main.append(help);
 }
 

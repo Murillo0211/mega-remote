@@ -618,6 +618,60 @@ try:
         expect(main).to_contain_text('Primal Groudon · Lv 68')
         assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==0
         assert mac.evaluate('sealClicks')==0
+        # A zone target can be active while Slot 2 is on the bench.
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          s.mons[1].xp=0; // Fresh scenario after the previous candy batch.
+          queueStatus('Hunting Rayquaza');
+          s.adv.zone={id:384,foe:384,elite:5,back:12};
+          s.adv.battle={kind:'static',zone:384,allies:[s.team[1]]};
+          s.items['exp-candy-s']=3;putTrain();
+        }""")
+        expect(main).to_contain_text('Zone Hunt · Training Ready')
+        expect(first).to_contain_text('Waiting · In Battle')
+        expect(level).to_be_disabled()
+        mac.evaluate("()=>{const s=trainFixtureSave;s.adv.battle.allies=[s.team[0]];s.adv.battle.zone=644;putTrain()}")
+        expect(main).to_contain_text('Training Waiting · Zone Battle')
+        expect(level).to_be_disabled()
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;s.adv.battle.zone=384;putTrain();
+          const root=document.querySelector('#modal-root');
+          root.addEventListener('click',function interrupt(e){
+            if(!e.target.matches('.dc-candy'))return;
+            root.removeEventListener('click',interrupt);
+            s.adv.zone.id=s.adv.zone.foe=s.adv.battle.zone=644;putTrain();
+          });
+        }""")
+        expect(level).to_be_enabled()
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        expect(main).to_contain_text('Stopped · 1 of 3 Candies Used')
+        assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==2
+        mac.evaluate("()=>{trainFixtureSave.adv.battle=null;showTrain('adventure');putTrain()}")
+        expect(first).to_contain_text('2 S')
+        expect(level).to_be_enabled()
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        expect(main).to_contain_text('Primal Groudon · Lv 68')
+        assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==0
+        assert mac.evaluate('sealClicks')==0
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          Object.assign(s.mons[1],{id:445,level:100,rank:0,xp:0});
+          s.adv.battle={kind:'wild',allies:[s.team[0]]};putTrain();
+        }""")
+        expect(rank).to_be_enabled()
+        rank.tap()
+        expect(picker).to_be_visible()
+        picker.locator('[aria-label="Add Rare Ground Gem"]').tap()
+        expect(finish).to_be_enabled()
+        phone.once('dialog',lambda d:d.accept())
+        finish.tap()
+        expect(first).to_contain_text('Lv 5 · Rank I')
+        assert mac.evaluate('trainFixtureSave.under.gems["ground:2"]')==2
+        assert mac.evaluate('sealClicks')==0
+        print('PASS: zone Rank Up with chosen gem')
+        print('PASS: active zone fighter, mismatched zone, target change mid-batch and between fights')
         print('PASS: shiny Primal Groudon and active shiny monitoring')
         print('PASS: any Chapter, Team 2, live Hunt and replay, field wait, candies, raid interruption, cancel, gems and return')
         mac.evaluate("""()=>{
