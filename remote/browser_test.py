@@ -102,7 +102,7 @@ try:
         def respond(route):
             r=route.request
             assert urlsplit(r.url).netloc=='mac.test.ts.net:8443'
-            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim','')}))
+            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim',''),'X-Mega-Care':r.headers.get('x-mega-care','')}))
         phone.route('**/*',respond)
         phone.on('pageerror',lambda e:print(e))
         mac.on('pageerror',lambda e:print(e))
@@ -224,6 +224,80 @@ try:
         expect(phone.locator('main')).to_contain_text('2 Pokémon')
         print('PASS: four bays, eggs, XP estimates, candy, stale reports and old bridge')
         # END TIMER CHECK
+        # Day Care through the actual Mac Bridge and the private phone routes.
+        # The fixture alone changes its artificial save on visible game clicks.
+        mac.evaluate("""()=>{
+          window.careBefore=localStorage.getItem('gachamon-save-v1');
+          const save=JSON.parse(careBefore);
+          save.items={'berry-oran':3,'berry-pecha':8,'berry-sitrus':9,'belue-berry':1};
+          const p=save.pension={bx:0,eggs:[{uid:'private-egg',hatchAt:Date.now()-6000}]};
+          const page=document.createElement('div');page.id='careFixture';
+          document.body.prepend(page);
+          page.innerHTML='<nav id="tabs"><button class="nav-grp-h" aria-controls="nav-grp-activities" aria-expanded="false">Activities</button><button data-screen="pension" hidden>Day Care</button></nav>'+
+          '<section id="screen-pension" hidden><div id="pen-berries"></div><div id="pen-tabs"><button data-pen-tab="egg">Eggs</button></div><div id="pen-eggs" hidden></div></section>';
+          const screen=page.querySelector('#screen-pension'),cells=page.querySelector('#pen-eggs');
+          window.careClicks=[];
+          let i=0,progress=0;
+          const update=()=>{
+            cells.innerHTML=p.eggs.map(e=>e.hatchAt<Date.now()?'<button class="pen-nest ready" data-egg="'+e.uid+'">Ready</button>':
+              '<div class="pen-nest" data-egg="'+e.uid+'">Incubating</div>').join('')+(p.eggs.length<3?'<div class="pen-nest next">Next Egg</div>':'');
+            page.querySelector('#pen-berries').innerHTML=Object.entries(save.items).map(([k,n])=>'<button data-berry="'+k+'" '+(n?'':'disabled')+'>'+k+'<span class="bag-qty">×'+n+'</span></button>').join('');
+            localStorage.setItem('gachamon-save-v1',JSON.stringify(save));
+          };
+          page.onclick=e=>{
+            const b=e.target.closest('button');
+            if(!b)return;
+            if(b.classList.contains('nav-grp-h')){
+              b.setAttribute('aria-expanded','true');b.nextElementSibling.hidden=false;return;
+            }
+            if(b.dataset.screen){screen.hidden=false;screen.classList.add('active');return}
+            if(b.dataset.penTab){cells.hidden=false;return}
+            if(b.dataset.egg){careClicks.push('hatch');p.eggs.shift()}
+            const k=b.dataset.berry;
+            if(k){
+              careClicks.push(k);save.items[k]--;
+              if(k==='belue-berry')p.bx++;
+              else if(++progress===2){
+                p.eggs.push({uid:'private-laid-'+i++,hatchAt:Date.now()+600000});
+                progress=0;if(p.bx)p.bx--;
+              }
+            }
+            update();
+          };
+          window.newEgg=()=>{p.eggs[0].hatchAt=Date.now()-1000;update()};
+          update();
+        }""")
+        phone.locator('#showTimers').tap()
+        switch=phone.locator('#careSwitch')
+        expect(switch).to_be_visible()
+        phone.once('dialog',lambda d:d.dismiss())
+        switch.tap()
+        phone.wait_for_timeout(450)
+        assert mac.evaluate('careClicks')==[]
+        phone.once('dialog',lambda d:d.accept())
+        switch.tap()
+        expect(switch).to_have_text('Pause')
+        expect(phone.locator('.careBox')).to_contain_text('Nests Full',timeout=18000)
+        assert mac.evaluate('careClicks')==['hatch','belue-berry']+['berry-oran']*3+['berry-pecha']*3
+        expect(phone.locator('.careBox')).to_contain_text('1 Hatched · 7 Fed')
+        assert 'private-egg' not in dumps(request(web,'/state'))
+        for w in [320,382,430,844]:
+            phone.set_viewport_size({'width':w,'height':390 if w==844 else 580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        phone.set_viewport_size({'width':382,'height':580})
+        if os.environ.get('CARE_SCREENSHOT'):
+            phone.evaluate('scrollTo(0,0)')
+            phone.screenshot(path=os.environ['CARE_SCREENSHOT'],full_page=True)
+        switch.tap()
+        expect(switch).to_have_text('Auto Hatch')
+        mac.evaluate('newEgg()')
+        phone.wait_for_timeout(1000)
+        assert len(mac.evaluate('careClicks'))==8
+        mac.evaluate("""()=>{document.querySelector('#careFixture').remove();
+             localStorage.setItem('gachamon-save-v1',careBefore)}""")
+        phone.locator('#showTimers').tap()
+        print('PASS: Auto Hatch, cancel, open Day Care, Belue, Oran first, Pecha, no Sitrus, full nests and Pause')
+        # END CARE CHECK
         pages=len(phone.context.pages)
         phone.locator('#updatesLink').tap()
         assert 'Current' in phone.locator('#bridgeTitle').inner_text()
@@ -248,7 +322,7 @@ try:
         phone.locator('#reloadBridge').tap()
         phone.locator('#updatesLink').tap()
         phone.locator('[data-tab=candy]').tap()
-        phone.get_by_text('2 Rare').wait_for()
+        phone.locator('main').get_by_text('2 Rare',exact=True).wait_for()
         phone.locator('[data-tab=away]').tap()
         phone.locator('main').get_by_text('Kyogre').wait_for()
         phone.locator('[data-tab=tiers]').tap()

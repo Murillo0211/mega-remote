@@ -225,3 +225,12 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
 #megaSim summary{font-weight:600;min-height:39px}
 #megaSim .row{border-top:1px solid #2c374b}
 @media(max-width:360px){#controls button{font-size:11px}.msMetrics small{font-size:11px}.msMetrics b{font-size:15px}.msTeam button{font-size:12px}}
+.careBox{padding:0 9px 7px;border:1px solid #34415a;background:#101926;border-radius:9px;margin:5px 0 7px}
+.careBox .row{font-size:14px;font-weight:600}
+.careBox small{font-size:12px;font-weight:400}
+.careBox .row+div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:12px;gap:3px;color:#b7d8fb}
+.careBox .row+div small{margin:0}
+.careBox p{color:#ffda83;font-size:12px;margin-bottom:0}
+#careSwitch{min-height:38px;padding:6px 10px;color:#8dd5ff}
+#careSwitch[aria-pressed=true]{color:#ffdb94;background:#48361e;border-color:#886234}
+.macStatus #showTimers.careOn[aria-pressed=false]{color:#82e3b6;text-decoration:underline;text-underline-offset:4px}

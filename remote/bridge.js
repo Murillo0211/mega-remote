@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.7.0
+// @version      0.7.1
 // @updateURL    http://127.0.0.1:47321/mega-bridge.meta.js
 // @downloadURL  http://127.0.0.1:47321/mega-bridge.user.js
 // @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
@@ -720,6 +720,121 @@ function trainingTimers(save,team,now){
   training=next;
   return result;
 }
+// A single verified Day Care action per accepted local report. The Mac host
+// owns the switch. Losing the host, tab or session cannot leave a click loop.
+const careKeys={belue:'belue-berry',oran:'berry-oran',pecha:'berry-pecha'};
+let careRun=null,careTimer=null,careLast=null;
+function careBag(save){
+  const p=save?.pension;
+  if(!Array.isArray(p?.eggs)||p.eggs.length>4||!save.items||typeof save.items!=='object'||Array.isArray(save.items))return null;
+  const stock={charges:p.bx??0};
+  for(const [name,id] of Object.entries(careKeys))stock[name]=save.items[id]??0;
+  if(stock.charges>4||Object.values(stock).some(n=>!Number.isSafeInteger(n)||n<0||n>1e9))return null;
+  return stock;
+}
+function careReport(save){
+  const bag=careBag(save);
+  if(!bag)return null;
+  const c=careRun||careLast;
+  return {...bag,run:careRun?.id??null,phase:c?.phase??'off',hatched:c?.hatched??0,fed:c?.fed??0};
+}
+function carePress(b){
+  if(!b||b.disabled||b.matches(':disabled,[aria-disabled="true"]')||!visible(b))return false;
+  b.scrollIntoView({block:'nearest',inline:'nearest'});
+  const r=b.getBoundingClientRect();
+  if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return false;
+  b.click();return true;
+}
+function careStep(c,save){
+  const bag=careBag(save),now=Date.now();
+  if(!bag)return 'error';
+  if(document.body.classList.contains('titled'))return 'error';
+  if(document.hidden)return 'hidden';
+  if(document.querySelector('.cl-wiped,.cl-modal,#screen-trade.active')||
+     findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],#evt-pick.open,.ot-pickdlg,input[type="password"]').some(visible))return 'prompt';
+  const page=document.querySelector('#screen-pension.active');
+  if(!page){
+    if(c.entered)return 'away';
+    if(c.opened)return now-c.opened>10000?'error':'opening';
+    const toggle=oneButton(document,'#tabs .nav-grp-h[aria-controls="nav-grp-activities"][aria-expanded="false"]');
+    if(toggle&&!c.expanded){
+      if(!carePress(toggle))return 'prompt';
+      c.expanded=true;return 'opening';
+    }
+    const tab=oneButton(document,'#tabs button[data-screen="pension"]:not(.locked)');
+    if(!carePress(tab))return 'prompt';
+    c.opened=now;return 'opening';
+  }
+  c.entered=true;
+  const nests=page.querySelector('#pen-eggs');
+  if(!nests||!visible(nests)){
+    if(c.selected)return 'away';
+    if(!carePress(oneButton(page,'#pen-tabs button[data-pen-tab="egg"]:not(.on)')))return 'prompt';
+    c.selected=true;return 'opening';
+  }
+  const eggs=save.pension.eggs;
+  const ids=eggs.map(e=>e?.uid);
+  if(ids.some(k=>!(typeof k==='string'&&k.length||Number.isSafeInteger(k)))||
+     new Set(ids.map(String)).size!==ids.length)return 'error';
+  const pending=c.pending;
+  if(pending){
+    const hatch=pending.what==='hatch';
+    const confirmed=hatch?!ids.some(id=>String(id)===String(pending.key)):bag[pending.what]===pending.before-1&&
+      (pending.what!=='belue'||bag.charges>0||eggs.length>pending.eggs);
+    if(!confirmed)return now-pending.at>20000?'error':'checking';
+    if(hatch){
+      c.hatched++;
+      // v0.6.421 removes the egg before its animation finishes. The next
+      // ready button can already appear while the game ignores hatch clicks.
+      c.nextHatch=now+14500;
+    }else c.fed++;
+    c.pending=null;
+  }
+  // Match only current, visible nest controls. Ignore contents and future rolls.
+  const cells=findAll(nests,':scope > .pen-nest[data-egg]');
+  if(cells.length!==ids.length||cells.some((el,i)=>el.dataset.egg!==String(ids[i])))return 'sync';
+  const index=cells.findIndex(el=>el.matches('button.ready')&&visible(el));
+  if(index>=0){
+    if(now<c.nextHatch)return 'hatch';
+    const e=eggs[index];
+    if(!Number.isSafeInteger(e.hatchAt)||e.hatchAt>now)return 'sync';
+    if(!carePress(cells[index]))return 'prompt';
+    c.pending={what:'hatch',key:e.uid,at:now};
+    return 'hatch';
+  }
+  if(!nests.querySelector(':scope > .pen-nest.next')||cells.length>=4){
+    return nests.querySelector(':scope > .pen-nest.free')?'setup':'full';
+  }
+  const what=bag.charges===0&&bag.belue>0?'belue':bag.oran>0?'oran':bag.pecha>0?'pecha':null;
+  if(!what)return 'empty';
+  const b=oneButton(page,'#pen-berries button[data-berry="'+careKeys[what]+'"]');
+  if(!b)return 'setup';
+  const qty=b.querySelector('.bag-qty')?.textContent.trim();
+  if(qty!=='×'+bag[what])return 'sync';
+  if(!carePress(b))return 'prompt';
+  c.pending={what,before:bag[what],eggs:eggs.length,at:now};
+  return what;
+}
+function carePulse(run){
+  if(!run){
+    clearTimeout(careTimer);
+    if(careRun)careLast={phase:careRun.phase==='error'?'error':'off',hatched:careRun.hatched,fed:careRun.fed};
+    careRun=null;return;
+  }
+  if(careRun?.id!==run)careRun={id:run,phase:'opening',hatched:0,fed:0};
+  const c=careRun;
+  if(c.phase==='error')return;
+  if(c.next>Date.now())return;
+  clearTimeout(careTimer);
+  try{c.phase=careStep(c,JSON.parse(localStorage.getItem('gachamon-save-v1')))}
+  catch{c.phase='error'}
+  // No timer performs an action. A new report must be accepted before each step.
+  if(['opening','hatch','checking','belue','oran','pecha','error'].includes(c.phase)){
+    const delay=c.phase==='hatch'?1800:600;
+    c.next=Date.now()+delay;
+    careTimer=setTimeout(send,delay);
+  }
+}
 function timers(save,team,bays){
   const now=Date.now(),eggs=save.pension?.eggs;
   return {bays:bayTimers(save.under,bays,now),
@@ -734,7 +849,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:9,guard:reloadGuard(),build:"0.7.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:10,guard:reloadGuard(),build:"0.7.1",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -761,6 +876,7 @@ function summary(){
     msg.report={roster:data.mons.map(m=>({...simple(m),key:copyKey(m)})),team:current.map(simple),away:away.map(simple),total:data.mons.length,
       shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
       candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
+    try{msg.care=careReport(raw)}catch{}
     try{msg.timers=timers(raw,current,bays)}catch{training.clear()}
   }catch{training.clear()} // Do not retain a stale collection or XP history.
   return msg;
@@ -850,6 +966,7 @@ function navigate(view,id){
 function send(){
   if(active)return;
   active=true;
+  const sentAt=Date.now();
   const finish=()=>{active=false};
   try{
     GM_xmlhttpRequest({method:'POST',url,timeout:6000,anonymous:true,redirect:'error',
@@ -858,6 +975,11 @@ function send(){
         finish();
         if(res.status!==200)return;
         const cmd=JSON.parse(res.responseText);
+        if(cmd?.careRun){
+          if(Date.now()>=sentAt&&Date.now()-sentAt<4000)carePulse(cmd.careRun);
+          return;
+        }
+        if(careRun&&cmd?.view!=='refresh')carePulse(null);
         if(cmd&&cmd.id!==ack?.id){
           let ok=false;
           try{ok=navigate(cmd.view,cmd.id)}catch{}

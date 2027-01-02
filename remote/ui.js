@@ -64,7 +64,8 @@ async function phoneUpdate(auto=false){
     note.textContent='Checking GitHub…';
     const s=await updateRequest('/updates/check');
     if(!s.available){note.textContent='Dashboard Up to Date';return}
-    if(auto&&(!current?.bridge?.automatic?.install||document.hidden||posting||current.result==='Waiting')){
+    if(auto&&(!current?.bridge?.automatic?.install||document.hidden||posting||current.result==='Waiting'||
+      current.autoHatch&&!['full','empty'].includes(current.last?.care?.phase))){
       note.textContent='Update Available';return;
     }
     if(!auto&&!confirm('Update dashboard to '+s.available+'? Phone drafts will reset.')){
@@ -106,6 +107,7 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
+      info?.level===9?'Auto Hatch needs Bridge 0.7.1. Waiting for Tampermonkey.':
       info?.level===8?'Timers need Bridge 0.6.2. Waiting for Tampermonkey.':
       info?.level===7?'Mining floor ranges and Start need Bridge 0.6.1. Waiting for Tampermonkey.':
       info?.level===6?'SeaL Mining and new event teams need Bridge 0.6.0. Waiting for Tampermonkey.':
@@ -143,9 +145,11 @@ function display(force=false){
     el('#megaSim').replaceChildren();
   }
   el('#showTimers').setAttribute('aria-pressed',timing);
+  el('#showTimers').classList.toggle('careOn',current?.autoHatch===true);
   el('#timers').hidden=!timing;
   if(timing){
     el('#result').hidden=true;
+    if(current?.autoHatch)el('#mac').textContent='Mac · Auto Hatch On';
     drawTimers(el('#times'),fresh&&age<=15000?last:null,age);
   }
   el('#home').setAttribute('aria-pressed',mega);

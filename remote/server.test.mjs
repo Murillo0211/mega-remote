@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import http from 'node:http';
 import vm from 'node:vm';
-import {services} from './server.mjs';
+import {services,bridge as bridgeForCare} from './server.mjs';
 
 const host='mac.test.ts.net:8443',login='test@example.invalid';
 const auth={host,'tailscale-user-login':login};
@@ -178,7 +178,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,9);
+  assert.equal(state.bridge.required,10);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -620,4 +620,130 @@ test('stale reports cannot start a Sim',async t=>{
   advance(31000);
   assert.equal((await call('/sim'))[0],409);
   assert.equal((await call('/sim',{...post,'x-mega-sim':'1'},{revision:info.revision}))[0],409);
+});
+
+test('Auto Hatch runs only for a fresh owner-approved tab, ends on pause, timeout or tab replacement',async t=>{
+  const {call,advance}=await setup(t);
+  const msg={v:2,client:'mac',level:10,build:'0.7.1',view:'absent',
+    report:{roster:[],team:[],away:[],candy:[],total:0,skipped:0,rare:0,big:0,shiny:0},
+    timers:{eggs:[0]},care:{charges:0,belue:1,oran:2,pecha:3,phase:'off',hatched:0,fed:0,private:'unrelated'}};
+  const state=async()=>(await call('/state'))[1];
+  const report=async m=>call('/bridge',local,m??msg);
+  const headers={...post,'x-mega-care':'1'};
+  assert.deepEqual(await report(),[200,null]);
+  const {last,autoHatch}=await state();
+  assert.equal(autoHatch,false);assert.equal(last.care.private,undefined);
+  const start={action:'start',confirm:true,session:last.session};
+  const change=(body=start,h=headers)=>call('/day-care',h,body);
+  for(const h of [post,{...headers,origin:'https://other.test'},{...headers,'tailscale-user-login':'wrong'}]){
+    assert.equal((await change(start,h))[0],403);
+  }
+  assert.equal((await change({...start,confirm:false}))[0],400);
+  assert.equal((await change({...start,session:'stale'}))[0],409);
+  assert.equal((await change())[0],202);
+  const [,cmd]=await report();
+  assert.ok(cmd.careRun);
+  assert.equal((await report({...msg,client:'other'}))[0],409);
+  assert.deepEqual((await report())[1],cmd);
+  assert.equal((await change({action:'stop'}))[0],200);
+  assert.deepEqual(await report(),[200,null]);
+  assert.equal((await change())[0],202);
+  advance(15001);assert.equal((await state()).autoHatch,false);
+  assert.equal((await change())[0],409);
+  assert.deepEqual(await report(),[200,null]);
+  assert.equal((await change())[0],202);
+  const [,again]=await report();
+  assert.notEqual(again.careRun,cmd.careRun);
+  assert.deepEqual(await report({...msg,care:{...msg.care,phase:'error',run:again.careRun}}),[200,null]);
+  assert.equal((await state()).autoHatch,false);
+  await report();
+  assert.equal((await change())[0],202);
+  advance(16000);
+  assert.deepEqual(await report({...msg,client:'new'}),[200,null]);
+  assert.equal((await change())[0],409);
+  await report({...msg,client:'new',level:9});
+  assert.equal((await state()).last.care,null);
+  assert.equal((await change({...start,session:(await state()).last.session}))[0],409);
+  await report({...msg,client:'new',care:{...msg.care,oran:-1}});
+  assert.equal((await state()).last.care,null);
+});
+
+function careFixture(){
+  let now=1800000000000;
+  const save={pension:{eggs:[],bx:0},items:{'belue-berry':2,'berry-oran':2,'berry-pecha':3,'berry-sitrus':99}};
+  const clicks=[],state={hatched:0,fed:0};
+  const el={getClientRects:()=>[{}],getBoundingClientRect:()=>({x:1,y:1,width:10,height:10}),
+    closest:()=>null,getAttribute:()=>null,scrollIntoView(){},matches:()=>false,contains:()=>true};
+  let next=true,blocked=false,stockError=false,ready=false;
+  const nests={...el,querySelector:q=>q.includes('.next')&&next?{}:null,
+    querySelectorAll:()=>save.pension.eggs.map(e=>({...el,dataset:{egg:String(e.uid)},matches:q=>q==='button.ready'&&ready,
+      click:()=>clicks.push('hatch')}))};
+  const page={querySelector:q=>q==='#pen-eggs'?nests:null,querySelectorAll:q=>{
+    const key=q.match(/data-berry="([^"]+)"/)?.[1];
+    if(!key)return [];
+    return [{...el,querySelector:()=>({textContent:'×'+(stockError?99:save.items[key])}),click:()=>clicks.push(key)}];
+  }};
+  const document={body:{classList:{contains:()=>false}},querySelector:q=>q==='#screen-pension.active'?page:null,
+    querySelectorAll:()=>blocked?[el]:[],elementFromPoint:()=>el,addEventListener(){}};
+  const env={crypto,Date:class extends Date{static now(){return now}},document,getComputedStyle:()=>({visibility:'visible',opacity:'1'})};
+  vm.runInNewContext(bridgeForCare.replace('send();\nsetInterval(send,5000);','globalThis.runStep=careStep;'),env);
+  return {save,state,clicks,step:()=>env.runStep(state,save),advance:ms=>now+=ms,
+    ready:(uid='test')=>{ready=true;save.pension.eggs.push({uid,hatchAt:now-1})},
+    full:()=>next=false,prompt:value=>blocked=value,mismatch:()=>stockError=true};
+}
+
+test('one charge per new egg, use saved charges before Belue and continue without Belue',()=>{
+  const t=careFixture(),{save,step,clicks}=t;
+  save.pension.bx=1;
+  assert.equal(step(),'oran');
+  save.items['berry-oran']--;save.pension.bx=0;save.pension.eggs.push({uid:'first'});
+  assert.equal(step(),'belue');
+  save.items['belue-berry']--;save.pension.bx=1;
+  assert.equal(step(),'oran');
+  save.items['berry-oran']--;save.pension.bx=0;save.pension.eggs.push({uid:'second'});
+  assert.equal(step(),'belue');
+  save.items['belue-berry']--;save.pension.bx=1;
+  assert.equal(step(),'pecha');
+  save.items['berry-pecha']--;save.pension.bx=0;save.pension.eggs.push({uid:'third'});
+  assert.equal(step(),'pecha');
+  save.items['berry-pecha']--;t.full();
+  assert.equal(step(),'full');
+  assert.deepEqual(clicks,['berry-oran','belue-berry','berry-oran','belue-berry','berry-pecha','berry-pecha']);
+});
+test('Day Care stops on stale stock, ambiguous save, prompts and unconfirmed actions',()=>{
+  const t=careFixture();
+  t.prompt(true);assert.equal(t.step(),'prompt');t.prompt(false);
+  t.mismatch();assert.equal(t.step(),'sync');
+  t.save.items['berry-pecha']=-1;assert.equal(t.step(),'error');
+  assert.deepEqual(t.clicks,[]);
+  for(const hatch of [false,true]){
+    const a=careFixture();
+    if(hatch)a.ready();
+    assert.equal(a.step(),hatch?'hatch':'belue');
+    assert.equal(a.step(),'checking');
+    a.advance(21000);assert.equal(a.step(),'error');
+    assert.equal(a.clicks.length,1);
+  }
+});
+test('two ready eggs wait for the first hatch animation before another click',()=>{
+  const t=careFixture();t.ready('first');t.ready('second');
+  assert.equal(t.step(),'hatch');
+  t.save.pension.eggs.shift();
+  assert.equal(t.step(),'hatch');
+  t.advance(14000);assert.equal(t.step(),'hatch');
+  assert.deepEqual(t.clicks,['hatch']);
+  t.advance(1000);assert.equal(t.step(),'hatch');
+  assert.deepEqual(t.clicks,['hatch','hatch']);
+  t.save.pension.eggs.shift();
+  assert.equal(t.step(),'belue');
+  assert.equal(t.state.hatched,2);
+});
+test('ready eggs can still hatch with no berries and a full incubator',()=>{
+  const t=careFixture();t.full();t.ready();t.save.items={};
+  assert.equal(t.step(),'hatch');
+  t.save.pension.eggs=[];
+  assert.equal(t.step(),'full');assert.equal(t.state.hatched,1);
+  assert.deepEqual(t.clicks,['hatch']);
+  const a=careFixture();a.save.items={'berry-sitrus':5};
+  assert.equal(a.step(),'empty');assert.deepEqual(a.clicks,[]);
 });

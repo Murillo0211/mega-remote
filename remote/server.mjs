@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.7.0';
+export const version='0.7.1';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -130,6 +130,13 @@ function offeredMining(info,view){
   const e=info?.editor;
   return !!e&&view.startsWith('pick:'+e.token+':')&&e.options.includes(Number(view.split(':')[2]));
 }
+function careInfo(c){
+  const stock=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e9;
+  if(!c||![c.charges,c.belue,c.oran,c.pecha,c.fed,c.hatched].every(stock)||c.charges>4)return null;
+  const phase=allowed(c.phase,['off','opening','hidden','prompt','away','sync','setup','full','empty','checking','hatch','belue','oran','pecha','error']);
+  if(phase==='unknown')return null;
+  return {phase,charges:c.charges,belue:c.belue,oran:c.oran,pecha:c.pecha,fed:c.fed,hatched:c.hatched};
+}
 function timerInfo(t,team){
   if(!t||!team)return null;
   const duration=(n,days=7)=>Number.isSafeInteger(n)&&n>=0&&n<=days*86400000?n:null;
@@ -242,7 +249,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=9;
+const bridgeLevel=10;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -263,12 +270,13 @@ export function services({host,login,now=Date.now,automation={}}){
       compareBuild(active,version)>0?'Newer':compareBuild(active,minimumBridge)>=0?'Compatible':'Update Needed';
     return {active,level:last?.level||0,required:bridgeLevel,guard:last?.guard||'Unknown',automatic:auto.status(),minimum:minimumBridge,offered:version,state,metadataRequest,scriptRequest};
   }
-  let reload=null;
+  let reload=null,careRun=null;
   let last=null,client=null,pending=null,result=null;
   let battle=null,simRunning=false;
   let session=null,roster=null,revision=null,encoded=null;
   const age=()=>last?Math.max(0,now()-last.at):null;
   function expire(){
+    if(careRun&&age()>15000)careRun=null;
     if(reload&&now()-reload.at>=90000){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
@@ -302,7 +310,7 @@ export function services({host,login,now=Date.now,automation={}}){
       const resume=reload&&reload.id===x.resume&&reload.owner===client&&
         (!pending||pending.id===reload.id);
       if(!resume&&client&&age()<15000)return reply(409,'Another game tab is active');
-      session=randomUUID();client=x.client;pending=null;result=null;encoded=null;
+      careRun=null;session=randomUUID();client=x.client;pending=null;result=null;encoded=null;
       if(resume&&reload.enter===false){reload=null;result='Reloaded · Continue Off'}
       else if(resume){
         pending={id:reload.id,at:now(),view:'continue-title'};
@@ -320,7 +328,10 @@ export function services({host,login,now=Date.now,automation={}}){
     const calculation=x.view==='battle'&&x.calculation?{
       name:text(x.calculation.name),state:allowed(x.calculation.state,['Running','Done','Waiting'])
     }:null;
-    last={at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
+    const care=Number.isInteger(x.level)&&x.level>=10&&report&&Array.isArray(x.timers?.eggs)&&
+      x.timers.eggs.length<=4?careInfo(x.care):null;
+    if(!care||careRun&&x.care.run===careRun&&care.phase==='error')careRun=null;
+    last={care,at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
       timers:x.level>=9?timerInfo(x.timers,report?.team):null,
       guard:['Ready','Busy','Unknown'].includes(x.guard)?x.guard:'Unknown',mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
@@ -341,15 +352,15 @@ export function services({host,login,now=Date.now,automation={}}){
     }
     try{
       auto.activate();
-      if(!pending&&!reload&&auto.mayReload(last)){
+      if(!careRun&&!pending&&!reload&&auto.mayReload(last)){
         auto.tried();
         pending={id:randomUUID(),view:'reload-idle',at:now()};
         reload={...pending,owner:client,enter:auto.enter};result='Waiting';
       }
-      const ready=()=>!pending&&!reload&&age()<15000&&!last.calculation?.state?.match(/Running|Waiting/);
+      const ready=()=>(!careRun||['full','empty'].includes(last?.care?.phase))&&!pending&&!reload&&age()<15000&&!last.calculation?.state?.match(/Running|Waiting/);
       if(ready())void auto.tick(ready);
     }catch{} // A settings storage error must not cut off manual controls.
-    reply(200,pending);
+    reply(200,pending||(careRun?{careRun}:null));
   });
   const dashboard=app(async(req,reply)=>{
     // Tailscale Serve strips incoming identity headers and supplies the authenticated user's login.
@@ -383,6 +394,16 @@ export function services({host,login,now=Date.now,automation={}}){
       if(!roster||age()>90000)return reply(409,'No recent list');
       return reply(200,{revision,roster});
     }
+    if(req.method==='POST'&&req.url==='/day-care'){
+      if(req.headers.origin!=='https://'+host||req.headers['x-mega-care']!=='1')return reply(403,'Owner only');
+      const q=await input(req);
+      if(q?.action==='stop'){careRun=null;return reply(200,'Paused')}
+      if(q?.action!=='start'||q.confirm!==true)return reply(400,'Confirm Auto Hatch');
+      if(!last?.care||last.session!==q.session||age()>15000||pending||reload||auto.status().busy||careRun)
+        return reply(409,'Check Mac Day Care');
+      careRun=randomUUID();
+      return reply(202,'Waiting');
+    }
     if(req.method==='POST'&&req.url==='/automatic'){
       if(req.headers.origin!=='https://'+host||req.headers['x-mega-update']!=='1')return reply(403,'Owner only');
       auto.activate();
@@ -391,12 +412,13 @@ export function services({host,login,now=Date.now,automation={}}){
     }
     if(req.method==='GET'&&req.url==='/state'){
       try{auto.activate()}catch{}
-      return reply(200,{bridge:bridgeStatus(),last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
+      return reply(200,{autoHatch:!!careRun,bridge:bridgeStatus(),last:age()!==null&&age()<300000?last:null,age:age(),result:pending?'Waiting':result});
     }
     if(req.method==='POST'&&req.url==='/view'){
       if(req.headers.origin!=='https://'+host)return reply(403,'Same origin only');
       const {view}=await input(req);
       if(view==='reload-game'&&last?.build){
+        careRun=null;
         if(!last||age()>15000||pending)return reply(409,'Unavailable');
         pending={id:randomUUID(),view,at:now()};
         reload={id:pending.id,at:pending.at,owner:client,enter:auto.enter};
@@ -411,6 +433,7 @@ export function services({host,login,now=Date.now,automation={}}){
         if(age()>15000||!offeredMining(last.mining,view))return reply(409,'Mining changed');
       }else if(view.includes(':')&&!last.menu.some(i=>i.action===view&&!i.disabled))return reply(409,'Panel changed');
       reload=null;
+      if(view!=='refresh')careRun=null;
       pending={id:randomUUID(),view,at:now()};
       return reply(202,'Waiting');
     }

@@ -1,4 +1,20 @@
-# Mega Remote 0.7.0 · Development Preview
+# Mega Remote 0.7.1 · Development Preview
+
+## Day Care Auto Hatch
+
+**Account risk.** PokéCatch treats automated play as cheating. A save reset or permanent ban is possible. This preview is disabled by default. Opening **Timers** alone reads status. Only **Timers → Day Care → Auto Hatch** followed by confirmation enables automatic actions in the current Mac tab. **Pause** stops new requests. An action already sent can finish.
+
+When enabled, Mega opens the Day Care on the Mac once. The Mac can keep working after the iPhone page closes. Keep Chrome awake with the game tab visible. If you leave the Day Care screen, it waits for you to return. A hidden tab, a blocking window or a game prompt can pause work. If a new Pokémon card stays open, review it on the Mac. Mega does not click through that card.
+
+1. Hatch visible ready nests individually. The scheduled time and the nest must both match. Check that the game removed the previous egg and allow about 15 seconds for the hatch animation before tapping a second ready egg.
+2. With space to lay an egg, use a stored Ditto charge first. With no charge and Belue in the Bag, give Ditto one Belue. Belue affects the next egg laid. It cannot change an incubating egg.
+3. Spend Oran until depleted, then Pecha. There is no reserve. Recheck whether another charge is needed after every action. Keep hatching and feeding without Belue if the Bag runs out. Stop feeding when the unlocked nests are full. Resume when space becomes available. Only the game's natural progress continues during waits.
+4. Mega never selects Sitrus. The game's own support Pokémon can feed berries separately. The native support order can differ from Mega's priority. Concurrent changes can stop a run when the stock count differs from the expected count.
+
+The Mac server approves one action per successful report. An unconfirmed action stops the run after a 20-second check window. Pause, a new game tab, a service restart, an update or a report gap over 15 seconds ends the session. Other remote controls that navigate the Mac also end the session. Updates can proceed while nests are full or feeding stock is exhausted. Re-enable deliberately after a restart.
+
+Both the server and bridge need 0.7.1 for this control. The older bridge continues reporting timers. This preview uses visible controls from the v0.6.421 Day Care layout. It sends aggregate stock and charge counts, run status and action counts over the existing private connection. No egg identity or contents leave the Mac. The game handles its own inventory and save changes.
+
 
 ## Mega Sim
 
@@ -26,7 +42,7 @@ The chart has no post date or link. The old Discord post remains in the source h
 
 ## Timers
 
-With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** beside **Refresh**. Tap it again to return. This page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
+With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** beside **Refresh**. Tap it again to return. Merely viewing the page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
 
 - **Underground** shows the time left and return time for each unlocked bay. **All Back** gives the latest return when all deadlines are known. **Free** means empty. **Ready** means due for collection. The bridge uses the expedition end time, with SeaL’s displayed countdown and return status when available.
 - **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. No egg contents or future eggs are reported.
@@ -34,7 +50,7 @@ With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** beside **Ref
 
 The Mac measures partial XP separately for each copy over up to five minutes. It needs two increases spanning at least 30 seconds from the initial reading. A two-minute stall shows **Paused**. Removing the Pokémon, changing form or rank, reloading the tab or a long gap in reports starts a new measurement. The XP curve matches Tracker’s rank-zero table at the late-game multiplier. The calculation also accounts for earlier regions and the 1.5 multiplier per rank. Missing progress gives **Unavailable**.
 
-Only timer durations, statuses and bay labels are added to the existing private report. The XP samples stay in memory on the Mac. The phone hides the timers after 15 seconds without a fresh bridge report. Save delays and clock differences can shift the displayed times. Timers never sends game commands or changes the save.
+Only timer durations, statuses and bay labels are added to the existing private report. The XP samples stay in memory on the Mac. The phone hides the timers after 15 seconds without a fresh bridge report. Save delays and clock differences can shift the displayed times. The original 0.6.2 timer display is read-only. The optional 0.7.1 Auto Hatch control is described above.
 
 The 0.6.2 preview passed 50 Node tests, a simulated install from 0.6.1 with restart and rollback, and Chromium checks with synthetic Mac and phone data. Timers was checked at widths of 320, 382, 430 and 844 CSS pixels. Live ETA accuracy and iPhone Safari verification are pending.
 

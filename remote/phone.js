@@ -32,6 +32,44 @@ function timerDuration(ms){
 }
 const timerClock=new Intl.DateTimeFormat([],{hour:'numeric',minute:'2-digit'});
 const timerDay=new Intl.DateTimeFormat([],{month:'short',day:'numeric'});
+let carePosting=false,careNotice='';
+const careLabels={
+  off:'Waiting for Mac',opening:'Opening Day Care',prompt:'Check Mac Screen',hidden:'Show Game Tab on Mac',
+  away:'Return to Day Care',sync:'Waiting for Mac Save',setup:'Check Ditto and Parents',
+  full:'Nests Full',empty:'Out of Oran and Pecha',checking:'Waiting for Game',hatch:'Hatching',
+  belue:'Giving Belue',oran:'Feeding Oran',pecha:'Feeding Pecha',error:'Stopped · Check Mac'
+};
+async function setDayCare(enable,session){
+  if(carePosting||!session||current?.last?.session!==session)return;
+  if(enable&&!window.confirm('Start Auto Hatch on this Mac tab? It opens Day Care and keeps hatching and spending Belue, then Oran and Pecha, even with your phone closed. Feeding continues without Belue. PokéCatch treats automated play as cheating. You risk a save reset or permanent ban.'))return;
+  carePosting=true;careNotice='';display();
+  try{
+    const r=await fetch('/day-care',{method:'POST',signal:AbortSignal.timeout(8000),
+      headers:{'Content-Type':'application/json','X-Mega-Care':'1'},
+      body:JSON.stringify({action:enable?'start':'stop',session,confirm:enable})});
+    if(!r.ok)throw Error();
+    if(current?.last?.session===session)current.autoHatch=enable;
+  }catch{careNotice='Check the Mac connection and refresh.'}
+  finally{carePosting=false;display();void check()}
+}
+function drawDayCare(root,last){
+  if(last.level<10){root.append(node('p','Auto Hatch needs Mac Bridge 0.7.1.'));return}
+  const c=last.care;
+  if(!c)return;
+  const on=current.autoHatch===true;
+  const box=node('div','');box.className='careBox';
+  const action=button(carePosting?'Waiting':on?'Pause':'Auto Hatch',()=>setDayCare(!on,last.session));
+  action.disabled=carePosting||!on&&(posting||current.result==='Waiting');
+  action.id='careSwitch';action.setAttribute('aria-pressed',String(on));
+  const status=on||c.phase==='error'?careLabels[c.phase]:'Off';
+  box.append(line(status,'Belue '+c.belue+' · '+c.charges+' of 4 Charges',action));
+  const berries=node('div','Oran '+c.oran+' → Pecha '+c.pecha);
+  berries.append(node('small',c.hatched+' Hatched · '+c.fed+' Fed'));
+  box.append(berries);
+  if(on&&!c.belue&&!c.charges)box.append(node('p','Continuing Without Belue'));
+  if(careNotice)box.append(node('p',careNotice));
+  root.append(box);
+}
 function drawTimers(root,last,age){
   root.replaceChildren();
   if(!last){root.append(node('p','Waiting for a fresh Mac report.'));return}
@@ -77,6 +115,7 @@ function drawTimers(root,last,age){
   if(!t.bays?.length)root.append(node('p','Bay times unavailable'));
   t.bays?.forEach((b,i)=>row('Bay '+(i+1)+(b.name?' · '+b.name:''),b.left,'',b.free?'Free':''));
   root.append(node('h2','Day Care'));
+  drawDayCare(root,last);
   if(!t.eggs?.length)root.append(node('p',t.eggs?'No Eggs Incubating':'Hatch times unavailable'));
   t.eggs?.forEach((left,i)=>row('Egg '+(i+1),left));
   root.append(node('h2','Training · Rare Candy'));
