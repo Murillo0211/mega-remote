@@ -1,10 +1,10 @@
-# Mega Remote 0.8.4 (local preview)
+# Mega Remote 0.8.4
 
 Training now shows why candy and gem use is waiting separately from Auto Rotate. During a regular Chapter, SeaL shiny monitoring also allows confirmed spending on eligible trainees. Zone and special battles still block spending.
 
 ## Level Up and Rank Up While Farming
 
-The [0.8.3 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.3) uses the existing `dev/mega-remote` feed. Open **Updates → Check & Update**. Confirm that **Mac Server & Dashboard** and the active **Mac Bridge** both show **0.8.3**. Tampermonkey checks separately. Once it installs the bridge, reload the game from the phone when safe. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
+The [0.8.4 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.4) uses the existing `dev/mega-remote` feed. Open **Updates → Check & Update**. Confirm that **Mac Server & Dashboard** and the active **Mac Bridge** both show **0.8.4**. Tampermonkey checks separately. Once it installs the bridge, reload the game from the phone when safe. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
 
 - During ordinary Chapter farming, including Replay Chapter and the Hunt Queue, you can use **Level Up** and **Rank Up** on any team. Each spend still needs your confirmation. The bridge opens the game's Team screen and returns to the previous screen if the farm is unchanged.
 - **Waiting · In Battle** applies to the Pokémon on the field. Other eligible trainees can still use candy and gems. Special battles, an interrupted farm or a hidden tab can block spending. Wait for normal farming to resume. If a rank offer is interrupted, cancel and review the gems again.
