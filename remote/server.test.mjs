@@ -86,7 +86,7 @@ test('incubator matches SeaL nest order, twin species and separate results, keep
     {id:490,hatchAt:now+4000,shiny:true}
   ];
   const msg=sample();
-  assert.equal(msg.level,14);
+  assert.equal(msg.level,15);
   assert.deepEqual(msg.timers.eggs,[1000,2000,3000,4000]);
   assert.deepEqual(msg.timers.incubator,[
     {id:17201,shiny:[true]}, {id:133,shiny:[true,false]},
@@ -238,7 +238,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,14);
+  assert.equal(state.bridge.required,15);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);

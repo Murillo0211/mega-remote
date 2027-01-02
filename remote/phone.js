@@ -239,11 +239,18 @@ function drawTraining(main,roster){
   if(!stale&&!current.autoHatch&&!t.offer){
     const hint=node('div','');hint.className='trainFarm';
     if(oldBridge)hint.append(node('strong','Giant Chasm rotation with SeaL needs Mac Bridge 0.8.2.'));
+    else if(t.spendWait){
+      const why={'Adventure':'Open Adventure, Map or Team on Mac','Team Selection':'Check the selected team on Mac',
+        'SeaL Rules':'Review the rules in SeaL','SeaL Notice':'SeaL has an active notice','SeaL Mode':'Unsupported SeaL mode',
+        'SeaL':'Check SeaL status on Mac','Mac Game Tab':'Bring the game tab to the front on Mac',
+        'Open Prompt':'Close the open prompt on Mac','Chapter Battle':'Waiting for a regular chapter battle'};
+      hint.append(node('strong','Training Waiting · '+(why[t.spendWait]||t.spendWait)));
+    }
     else if(farm)hint.append(node('strong','Team 1 · Giant Chasm · '+(t.backup?.away?'Waiting':t.auto?'Running':'Ready')));
     else if(t.spend&&t.farm!=='Trainee in Battle')hint.append(node('strong','Chapter Farming · Training Ready'));
     else if(t.farm)hint.append(node('strong','Waiting · '+t.farm));
     if(t.farm&&current.last.level<14)hint.append(node('small','Training while farming needs Mac Bridge 0.8.3.'));
-    else if(t.farm&&!farm)hint.append(node('small',t.auto?'Rotation Waiting · Team 1 at Giant Chasm':'Auto Rotate uses Team 1 at Giant Chasm.'));
+    else if(t.farm&&!farm&&t.auto)hint.append(node('small','Rotation Waiting · '+t.farm));
     if(hint.childElementCount)main.append(hint);
   }
   if(t.offer){

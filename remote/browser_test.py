@@ -161,7 +161,7 @@ try:
           root.innerHTML='<div id="screen-team" class="active"><div id="team-slots" style="display:flex;height:52px"></div><input id="pc-search"><div id="pc-grid"></div></div><div id="modal-root"></div>';
           const team=root.querySelector('#team-slots'),pc=root.querySelector('#pc-grid'),modal=root.querySelector('#modal-root');
           const query=root.querySelector('#pc-search');
-          const names={'483':'Dialga','133':'Eevee','250':'Ho-Oh','55501':'Darmanitan (Zen Mode)','143':'Snorlax','445':'Garchomp','289':'Slaking','130':'Gyarados','382':'Kyogre','643':'Reshiram','306':'Aggron'};
+          const names={'73831':'Primal Groudon','483':'Dialga','133':'Eevee','250':'Ho-Oh','55501':'Darmanitan (Zen Mode)','143':'Snorlax','445':'Garchomp','289':'Slaking','130':'Gyarados','382':'Kyogre','643':'Reshiram','306':'Aggron'};
           const mons=[[483,100,5],[445,96,0,true],[143,89,1],[133,64,3],[289,97,4],[130,92,2],[250,80,1],[250,60,0,true],[382,89,4,true],[306,69,2],[643,50,3]].map(([id,level,rank,shiny=false],i)=>({id,uid:'trainer-'+i,level,rank,shiny,xp:0}));
           const s={team:mons.slice(0,6).map(x=>x.uid),mons,items:{'rare-candy':5,'exp-candy-big':8,'exp-candy-xl':1,'exp-candy-m':1,'exp-candy-s':1,'poke-ball':49,'coin':3500,'event-shard':182,'berry-oran':16,'taste-spicy':3,'fire-stone':9},
             link:{stash:{items:{'berry-oran':17}}},tower:{bp:405},money:76587,adv:{unlocked:80},under:{plates:{fairy:1},gems:{'dragon:2':3,'ground:2':5},geodes:[1,2,3,4,5],slots:[]}};
@@ -598,6 +598,27 @@ try:
         assert mac.evaluate('trainFixtureSave.items["rare-candy"]')==2
         assert mac.evaluate('trainFixtureSave.mons[1].level')==98
         assert mac.evaluate('sealClicks')==0
+        mac.evaluate("""()=>{
+          const s=trainFixtureSave;
+          Object.assign(s.mons[1],{id:73831,level:68,rank:1,shiny:true,xp:0});
+          s.items['exp-candy-s']=3;
+          queueStatus('Hunting');
+          const bar=document.querySelector('.cc-statebar');
+          bar.dataset.state='good';bar.querySelector('[data-run]').dataset.owner='shiny';
+          s.adv.zone={id:1};putTrain();
+        }""")
+        expect(first).to_contain_text('Primal Groudon')
+        expect(main).to_contain_text('Training Waiting · Zone Battle')
+        expect(level).to_be_disabled()
+        mac.evaluate("()=>{delete trainFixtureSave.adv.zone;showTrain('adventure');putTrain()}")
+        expect(level).to_be_enabled()
+        expect(main).to_contain_text('Chapter Farming · Training Ready')
+        phone.once('dialog',lambda d:d.accept())
+        level.tap()
+        expect(main).to_contain_text('Primal Groudon · Lv 68')
+        assert mac.evaluate('trainFixtureSave.items["exp-candy-s"]')==0
+        assert mac.evaluate('sealClicks')==0
+        print('PASS: shiny Primal Groudon and active shiny monitoring')
         print('PASS: any Chapter, Team 2, live Hunt and replay, field wait, candies, raid interruption, cancel, gems and return')
         mac.evaluate("""()=>{
           const bar=document.querySelector('.cc-statebar');

@@ -1,4 +1,6 @@
-# Mega Remote 0.8.3
+# Mega Remote 0.8.4 (local preview)
+
+Training now shows why candy and gem use is waiting separately from Auto Rotate. During a regular Chapter, SeaL shiny monitoring also allows confirmed spending on eligible trainees. Zone and special battles still block spending.
 
 ## Level Up and Rank Up While Farming
 

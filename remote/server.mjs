@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.8.3';
+export const version='0.8.4';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -183,6 +183,8 @@ function trainingInfo(v,list,level){
       Array.isArray(v.spend.fighters)&&v.spend.fighters.length<=6?
       {token:v.spend.token,fighters:v.spend.fighters.map(key)}:null;
     return {slots,backup,spend,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
+      spendWait:level>=15&&!spend&&['SeaL Rules','SeaL Notice','SeaL Mode','SeaL','Chapter Battle','Zone Battle',
+        'Special Battle','Game Paused','Boss Battle','Team Selection','Adventure','Mac Game Tab','Open Prompt'].includes(v.spendWait)?v.spendWait:'',
       farm:['Ready','Team 1','Giant Chasm','Chapter Battle','Adventure','SeaL','Trainee in Battle','Mac Game Tab','Open Prompt'].includes(v.farm)?v.farm:'',
       offer:o?{key:key(o.key),blocked:o.blocked===true,need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
   }catch{return null}
@@ -392,7 +394,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=14;
+const bridgeLevel=15;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
