@@ -107,7 +107,8 @@ function showBridge(info,fresh){
     Current:'The game tab is running the latest bridge.',
     Compatible:info?.active?.startsWith('0.3.')?'Mining edits need 0.4.0 and Start Fight needs 0.4.1.':
       info?.active==='0.4.0'?'Start Fight needs Bridge 0.4.1.':
-      info?.level===10?'Egg predictions need Bridge 0.7.2. Waiting for Tampermonkey.':
+      info?.level===11?'Training and Bag need Bridge 0.8.0. Waiting for Tampermonkey.':
+      info?.level===10?'Egg details, Training and Bag need Bridge 0.8.0. Waiting for Tampermonkey.':
       info?.level===9?'Auto Hatch needs Bridge 0.7.1. Waiting for Tampermonkey.':
       info?.level===8?'Timers need Bridge 0.6.2. Waiting for Tampermonkey.':
       info?.level===7?'Mining floor ranges and Start need Bridge 0.6.1. Waiting for Tampermonkey.':
@@ -159,6 +160,7 @@ function display(force=false){
   el('#moreTools').setAttribute('aria-pressed',!!more);
   el('#moreTools span').textContent=more?.textContent||'More';
   el('main').dataset.page=tab;
+  el('nav').classList.toggle('training',tab==='train');
   el('main').hidden=!(mega||mine);
   el('#tools').hidden=mega||mine||timing||sim;
   const opening=posting||current?.result==='Waiting';
@@ -178,11 +180,13 @@ function display(force=false){
   }
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
   if(!mega&&!mine)return;
-  const key=JSON.stringify([workspace,!!fresh,tab,revision,r,tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
+  const key=JSON.stringify([workspace,!!fresh,tab,revision,r,tab==='train'?[last?.training,age>15000,current?.autoHatch,current?.result,posting]:
+    tab==='bag'?[last?.bag,age>15000]:tab==='mine'?[age>15000,last?.bays,last?.mining,last?.view,posting,current?.result,error]:null]);
   if(!force&&signature===key)return;
   signature=key;
   const main=el('main');
-  const focused=tab==='mine'&&!force&&main.querySelector('input:focus');
+  if(tab==='bag'&&fresh){drawBag(main,age<=15000?last.bag:null);return}
+  const focused=(tab==='mine'||tab==='train')&&!force&&main.querySelector('input:focus');
   main.replaceChildren();
   if(!fresh){main.append(node('p','Keep the Mac awake with the game open in Chrome.'));return}
   if(!r){main.append(node('p','Chrome connected. Local Pokémon list unavailable.'));return}
@@ -199,7 +203,8 @@ function display(force=false){
   if(tab==='team'){
     const counts=node('div','');counts.className='teamCounts';
     counts.append(node('strong',r.total+' Pokémon'),node('b',r.shiny+' shiny'));
-    main.append(counts);
+    const train=button('Training',()=>selectTab('train'));train.id='trainLink';
+    counts.append(train);main.append(counts);
     const head=node('div','');head.className='teamHead';
     head.append(node('div','Current Team'),node('div','Level'),node('div','Rank'));
     main.append(head);
@@ -246,7 +251,7 @@ async function check(){
       }catch{} // Text controls remain usable during an image fetch failure.
     }
     if(session!==next.last?.session){
-      prep.clear();resetMining();drafts.battle.length=0;session=next.last?.session;
+      trainingUI.slot=null;trainingUI.offer='';trainingUI.fail='';prep.clear();resetMining();drafts.battle.length=0;session=next.last?.session;
     }
     if(!id||next.age>90000){roster=null;revision=null}
     else if(revision!==id){
@@ -271,7 +276,7 @@ function showWorkspace(value){
 }
 function selectTab(value){
   showWorkspace('mega');
-  tab=megaTab=value;limit=30;search='';
+  tab=megaTab=value;limit=30;search='';trainingUI.slot=null;
   scrollTo(0,0);
   display(true);
 }

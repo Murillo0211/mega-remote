@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Mega Remote · Mac Bridge
 // @namespace    Murillo0211.mega-remote
-// @version      0.7.2
+// @version      0.8.0
 // @updateURL    https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Murillo0211/mega-remote/dev/mega-remote/remote/mega-bridge.user.js
-// @description  Share a local Pokémon list with your private Mega Remote dashboard. Navigate SeaL and request battle simulations.
+// @description  Share collection and Bag totals with your private Mega Remote. Use SeaL, Day Care and opt-in training controls.
 // @match        https://pokecatch-online.app/*
 // @connect      127.0.0.1
 // @grant        GM_xmlhttpRequest
@@ -1334,6 +1334,395 @@ function carePulse(run){
     careTimer=setTimeout(send,delay);
   }
 }
+// Mirror held quantities (including the linked wallet) separately from spending.
+// No profile, history, hidden outcomes or currency transactions are forwarded.
+function inventoryReport(raw){
+  const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  if(!record(raw.items))return null;
+  const other=raw.link?.stash,items=new Map(),rows=[];
+  const tiers=['Common','Uncommon','Rare','Legendary','Supreme'];
+  const title=s=>s.split('-').map(t=>t.charAt(0).toUpperCase()+t.slice(1)).join(' ');
+  const add=(group,name,n,key)=>{
+    const linked=key&&count(other?.items?.[key]);
+    if(name&&count(n)!==null&&n>0)rows.push({group,name,count:n,...(linked?{linked}:{})});
+  };
+  for(const bag of [raw.items,other?.items])if(record(bag))for(const [k,v] of Object.entries(bag)){
+    if(!/^[a-z][a-z0-9-]{0,46}$/.test(k)||count(v)===null||!v)continue;
+    items.set(k,(items.get(k)||0)+v);
+  }
+  add('Currency','Pokédollars',raw.money);
+  add('Currency','Linked Pokédollars',other?.money);
+  add('Currency','Coins',items.get('coin'),'coin');
+  add('Currency','Battle Points',raw.tower?.bp);
+  add('Currency','Shards',items.get('event-shard'),'event-shard');
+  const names={'poke-ball':'Poké Ball','mystery-candy':'Rainbow Pokéblock','kings-rock':'King’s Rock',
+    'dna-splicers':'DNA Splicers','up-grade':'Up-Grade','soul':'Souls','zygarde-cell':'Zygarde Cells'};
+  const colors={spicy:'Red',sour:'Yellow',dry:'Blue',bitter:'Green',sweet:'Pink'};
+  for(const [k,n] of items){
+    if(k==='coin'||k==='event-shard')continue;
+    let group='Items',name=Object.hasOwn(names,k)?names[k]:title(k);
+    if(k==='mystery-candy'||k.startsWith('taste-')){
+      group='Pokéblocks';
+      if(k.startsWith('taste-'))name=(colors[k.slice(6)]||title(k.slice(6)))+' Pokéblock';
+    }else if(k==='rare-candy'||k.startsWith('exp-candy-')){
+      group='Candies';
+      if(k!=='rare-candy')name='Exp. Candy '+(k==='exp-candy-big'?'Big':k.slice(10).toUpperCase());
+    }else if(k.startsWith('berry-')||k.endsWith('-berry')){
+      group='Berries';name=title(k.replace(/^berry-|-berry$/g,''))+' Berry';
+    }else if(k.endsWith('-ball'))group='Balls';
+    else if(k.endsWith('-fossil')||k==='old-amber')group='Fossils';
+    else if(k.endsWith('-stone')||['link-cable','soothe-bell','kings-rock','metal-coat','dragon-scale','up-grade',
+      'prism-scale','deep-sea-tooth','deep-sea-scale','shed-shell','protector','electirizer','magmarizer',
+      'reaper-cloth','razor-claw','razor-fang','sachet','whipped-dream'].includes(k))group='Evolution';
+    add(group,name,n,k);
+  }
+  // The game keeps the unequipped Arceus Plates outside the ordinary Bag.
+  const plates={fire:'Flame',water:'Splash',grass:'Meadow',electric:'Zap',ice:'Icicle',
+    fighting:'Fist',poison:'Toxic',ground:'Earth',flying:'Sky',psychic:'Mind',bug:'Insect',
+    rock:'Stone',ghost:'Spooky',dragon:'Draco',dark:'Dread',steel:'Iron',fairy:'Pixie'};
+  for(const [type,name] of Object.entries(plates)){
+    const held=raw.under?.plates?.[type];
+    if(held===1||held===true)add('Plates',name+' Plate',1);
+  }
+  tiers.forEach((t,i)=>add('Geodes',t+' Geode',raw.under?.geodes?.[i]));
+  for(const [k,n] of Object.entries(raw.under?.gems||{})){
+    const match=/^([a-z]{2,10}):([0-4])$/.exec(k);
+    if(match)add('Gems',tiers[+match[2]]+' '+title(match[1])+' Gem',n);
+  }
+  for(const type of ['g','s'])for(const [k,pair] of Object.entries(raw.mega?.[type]||{})){
+    if(Array.isArray(pair)&&/^[a-z][a-z0-9-]{0,35}$/.test(k))
+      add('Mega Stones',title(k)+(type==='s'?' ✦':''),pair[0]);
+  }
+  return rows;
+}
+
+// Training only uses the game's visible Team, PC, candy and gem controls.
+// Preferences live separately on this Mac. Save UIDs never leave the tab.
+const trainer=(()=>{
+  const storeKey='mega-remote-training-v1',kinds=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big','rare-candy'];
+  const priority=new Map();
+  function include(list,accept){
+    for(const entry of list.entries)if(accept(entry))for(const name of qualifies(entry.n))
+      if(!priority.has(name))priority.set(name,priority.size);
+  }
+  // Keep destryyy's published order within each list. No invented tiers.
+  const guides=lists.filter(l=>l.t.by==='destryyy');
+  for(const l of guides)include(l,e=>['S','A','B'].includes(e.tier));
+  for(const l of guides)include(l,e=>e.tier.startsWith('#'));
+  for(const l of guides)include(l,()=>true);
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const saveNow=()=>JSON.parse(localStorage.getItem('gachamon-save-v1'));
+  let rotation=null,dialog=null,stamp='',token='',notice='',blocked=null;
+  const empty=()=>Array(5).fill(null);
+  function pins(team){
+    try{
+      const stored=JSON.parse(localStorage.getItem(storeKey));
+      if(stored?.lead===team[0]&&stored?.pins?.length===5&&Array.isArray(stored.pins))
+        return stored.pins;
+    }catch{}
+    return empty();
+  }
+  function persist(team,p){
+    localStorage.setItem(storeKey,JSON.stringify({lead:team[0],pins:p}));
+  }
+  // Compute a maximum spend for this copy, including current partial XP.
+  // All six regions in 0.6.421 have the same ace curve. Only REGION_XP differs.
+  function plan(m,xp,region,bag){
+    if(!bag||m.l>=100)return null;
+    const threshold=CANDY_AT[m.r],use=[0,0,0,0,0];
+    let level=m.l;
+    if(level<threshold){
+      if(!region||count(xp)===null)return null;
+      let debt=xpLeft(m,xp,region);
+      if(debt===null)return null;
+      let credit=xp;
+      const unit=l=>Math.floor(Math.floor(.8*l**2.4+10)*40**(Math.max(0,l-10)/104)*3*region*1.5**m.r);
+      if(xp>=unit(level))return null;
+      for(const [i,base] of [600,9000,150000,600000].entries()){
+        if(debt<=0)break;
+        const amount=Math.round(base*region);
+        use[i]=Math.min(bag[i],Math.ceil(debt/amount));
+        debt-=use[i]*amount;credit+=use[i]*amount;
+      }
+      while(level<100&&credit>=unit(level)){credit-=unit(level);level++}
+    }
+    if(level>=threshold)use[4]=Math.min(bag[4],100-level);
+    return {use,afterExp:level,to:level+use[4]};
+  }
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const base=m=>simForms[m.id]??m.id;
+  function clash(a,b){
+    const pair=[a.id,b.id];
+    return base(a)===base(b)||a.n===b.n||
+      [a,b].every(m=>/^(Mega |Primal )/.test(m.n))||
+      pair.includes(643)&&pair.includes(64602)||pair.includes(644)&&pair.includes(64601);
+  }
+  function read(raw=saveNow(),mons=collection(raw).mons){
+    const team=raw.team;
+    if(!Array.isArray(team)||!team.length||team.length>6||new Set(team).size!==team.length)return null;
+    const rows=new Map();
+    for(const v of array(raw.mons??raw.mz?.m)){
+      if(!v)continue;
+      const m=Array.isArray(v)?{...v[7],uid:v[0],id:v[1],xp:v[3]}:v;
+      if(rows.has(m.uid))return null;
+      rows.set(m.uid,m);
+    }
+    const all=new Map();
+    for(const m of mons){
+      if(m.key==null||m.key==='')continue;
+      const row=rows.get(m.key);
+      all.set(m.key,{...m,id:row?.id,copy:copyKey(m)});
+    }
+    const active=team.map(k=>all.get(k));
+    if(active.some(m=>!m||m.at!=='Team'||!m.id))return null;
+    const locked=pins(team);
+    let cleaned=false;
+    locked.forEach((k,i)=>{
+      const m=all.get(k);
+      if(k!=null&&m?.l===100&&m.r===5){locked[i]=null;cleaned=true}
+    });
+    if(cleaned)persist(team,locked);
+    if(rotation&&!same(rotation,team)){rotation=null;notice='Team Changed · Rotation Paused'}
+    const knownRegion=raw.link?.side==='from'
+      ?['kanto','johto','hoenn','sinnoh','unova','kalos'].includes(raw.link.from)
+      :count(raw.adv?.unlocked)!==null;
+    const region=knownRegion?xpRegion(raw):null;
+    const counts=kinds.map(k=>raw.items?count(raw.items[k]??0):null);
+    const bag=counts.some(n=>n===null)?null:counts;
+    const available=Array.from(all.values()).filter(m=>m.at==='PC'&&m.id&&m.l<100&&!locked.includes(m.key));
+    const top=(m)=>priority.get(m.n)??Infinity;
+    available.sort((a,b)=>top(a)-top(b)||tierCopyOrder(a,b)||a.copy-b.copy);
+    const fits=(m,i)=>m?.at==='PC'&&m.id&&m.l<100&&!active.some((o,j)=>j!==i&&clash(o,m));
+    // Reserve each proposed cover once, including across simultaneous completions.
+    const reserved=[];
+    const slots=Array.from({length:6},(_,i)=>{
+      const m=active[i],lock=i&&locked[i-1]!=null?all.get(locked[i-1]):null;
+      const back=lock&&fits(lock,i);
+      const next=!i||i>team.length?null:back?lock:!m||m.l===100?available.find(a=>fits(a,i)&&!reserved.some(o=>clash(o,a))):null;
+      if(next)reserved.push(next);
+      return {key:m?.copy??null,lock:lock?.copy??null,next:next?.copy??null,
+        listed:!!next&&priority.has(next.n),plan:i&&m?plan(m,rows.get(m.key).xp,region,bag):null};
+    });
+    if(dialog&&(!dialog.el.isConnected||!visible(dialog.el)||!same(team,dialog.team)))dialog=null;
+    const offer=dialog?{key:dialog.key,need:dialog.need,gems:dialog.gems,warning:dialog.warning}:null;
+    const state={slots,bag,offer,auto:!!rotation,notice};
+    const signature=JSON.stringify([state,active.map(m=>[m.id,m.r,m.l,m.s]),locked.map(k=>all.get(k)?.r)]);
+    if(stamp!==signature){stamp=signature;token=crypto.randomUUID()}
+    return {state:{...state,token},active,all,team,rows,raw,locked,fits,region};
+  }
+  const single=(root,q)=>{const found=findAll(root,q).filter(visible);return found.length===1?found[0]:null};
+  const prompt=()=>findAll(document,'.modal,dialog[open],[role="dialog"],[aria-modal="true"],.cl-modal,.cl-wiped,#evt-pick.open,input[type=password]').filter(visible);
+  function safe(){
+    return !document.hidden&&!document.body.classList.contains('titled')&&!careRun&&
+      !document.querySelector('.mon-sorting,#screen-trade.active,#cc-panel .cc-statebar[data-state=good]');
+  }
+  async function until(find,ms=1900){
+    const end=Date.now()+ms;
+    do{const value=find();if(value)return value;await wait(65)}while(Date.now()<end);
+    return null;
+  }
+  const pick=(root,selector,m)=>{
+    const nodes=findAll(root,selector).filter(e=>visible(e)&&e.dataset.uid===String(m.key));
+    return nodes.length===1?nodes[0]:null;
+  };
+  async function withTeam(c,m,fn){
+    if(!safe()||prompt().length)return false;
+    const screen=()=>single(document,'#screen-team.active');
+    if(!screen()&&!carePress(single(document,'#tabs [data-screen="team"]:not(.locked)')))return false;
+    const root=await until(screen);
+    if(!root)return false;
+    const source=()=>m.at==='Team'?pick(root,'#team-slots .slot.filled',m):pick(root,'#pc-grid .pc-cell:not(.away)',m);
+    let query=null,typed='';
+    try{
+      if(!source()&&m.at==='PC'){
+        query=root.querySelector('#pc-search');
+        if(!query||query.value)return false;
+        typed=m.n.split(' (')[0];
+        query.value=typed;query.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      const origin=await until(source);
+      if(!origin||!safe()||prompt().length||!same(saveNow().team,c.team))return false;
+      return await fn(root,origin);
+    }finally{
+      if(query&&typed&&query.value===typed){
+        query.value='';query.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+    }
+  }
+  async function replace(c,i,m,pin){
+    if(i<1||i>5||i>c.team.length||!c.fits(m,i)||c.locked.some((u,j)=>j!==i-1&&u===m.key))return false;
+    const changed=c.team.slice();changed[i]=m.key;
+    const ok=await withTeam(c,m,async(root,origin)=>{
+      const strip=root.querySelector('#team-mini.show')||root.querySelector('#team-slots');
+      const target=strip?.children[i];
+      if(!target||!visible(target)||strip.children.length!==6||strip.querySelector(".drop-over")||
+        !c.team.every((key,j)=>strip.children[j].dataset.uid===String(key)))return false;
+      const a=origin.getBoundingClientRect(),b=target.getBoundingClientRect();
+      if(!a.width||!b.width||!b.height)return false;
+      const fire=(el,type,r)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:71,pointerType:'mouse',
+        button:0,buttons:type==='pointerup'?0:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+      fire(origin,'pointerdown',a);fire(document,'pointermove',b);
+      // The game redirects a conflicting copy to its existing slot. Never release over a different slot.
+      if(!target.classList.contains('drop-over')||strip.querySelectorAll('.drop-over').length!==1){
+        const outside={left:-100,top:-100,width:0,height:0};
+        fire(document,'pointermove',outside);fire(document,'pointerup',outside);return false;
+      }
+      fire(document,'pointerup',b);
+      return !!await until(()=>same(saveNow().team,changed));
+    });
+    if(ok){
+      if(pin){c.locked[i-1]=m.key;persist(c.team,c.locked)}
+      if(rotation)rotation=changed;
+      notice='Slot '+(i+1)+' · '+m.n+' Ready';
+    }
+    return ok;
+  }
+  const cardSelector='#modal-root.open .mon-modal .mon-card';
+  function matching(card,m){
+    if(!card||!card.isConnected||!visible(card))return false;
+    const name=label(card.querySelector('.dc-head h2')),level=label(card.querySelector('.lvl'));
+    // Form cards title the base species. Opening the card still requires the exact copy.
+    return (name===m.n||name===NAMES.get(String(base(m))))&&Number(level.match(/\d+$/)?.[0])===m.l;
+  }
+  function closeCard(card){
+    if(card?.isConnected)carePress(single(card,'.dc-head button.dc-x'));
+  }
+  async function openCard(c,m,action){
+    return withTeam(c,m,async(root,origin)=>{
+      if(!carePress(origin))return false;
+      const card=await until(()=>single(document,cardSelector));
+      try{return matching(card,m)&&await action(card)}finally{closeCard(card)}
+    });
+  }
+  const imageName=button=>(button.querySelector('img')?.getAttribute('src')||'').split('?')[0].split('/').pop();
+  async function candies(c,m,i,card){
+    const plan=c.state.slots[i].plan;
+    if(!plan?.use.some(Boolean)||!c.state.bag)return false;
+    const latest=read();
+    if(!latest||!same(latest.state.slots[i].plan,plan)||!same(latest.team,c.team))return false;
+    const buttons=findAll(card,'.dc-candies button.dc-candy:not(.dc-candy-max)');
+    if(buttons.length!==5||buttons.some((b,j)=>imageName(b)!==kinds[j]+'.png'))return false;
+    // The game's Max keeps using Exp beyond the guide line. Use the individual
+    // controls instead, never more than the per-item quantities confirmed.
+    const untilTime=Date.now()+11000,stock=c.state.bag.slice();
+    let done=0,expectedLevel=m.l;
+    for(let j=0;j<5;j++){
+      const b=buttons[j];
+      for(let n=0;n<plan.use[j];n++){
+        const now=saveNow(),v=array(now.mons??now.mz?.m).find(v=>(Array.isArray(v)?v[0]:v?.uid)===m.key);
+        const level=Array.isArray(v)?v[2]:v?.level,r=Array.isArray(v)?v[7]?.rank:v?.rank;
+        if(Date.now()>untilTime||!safe()||!same(c.team,now.team)||!card.isConnected||
+           !visible(card)||!card.contains(b)||!v||(r??0)!==m.r||level!==expectedLevel||
+           !kinds.every((k,p)=>(now.items?.[k]??0)===stock[p]))return false;
+        if(level>=100||j!==4&&level>=CANDY_AT[m.r])break;
+        if(j===4&&level<CANDY_AT[m.r])return false;
+        if(!carePress(b))return false;
+        const after=saveNow(),item=array(after.mons??after.mz?.m).find(v=>(Array.isArray(v)?v[0]:v?.uid)===m.key);
+        stock[j]--;
+        if(!item||(after.items?.[kinds[j]]??0)!==stock[j])return false;
+        expectedLevel=Array.isArray(item)?item[2]:item.level;
+        if(expectedLevel<level||expectedLevel>100||j===4&&expectedLevel!==level+1)return false;
+        if(++done%6===0)await wait(60);
+      }
+    }
+    notice=m.n+' · Lv '+expectedLevel;
+    return done>0;
+  }
+  async function rankOffer(c,m,card){
+    const rank=single(card,'button.rk-btn');
+    if(!rank||rank.disabled){notice='Rank Up Unavailable · Check Gems';return false}
+    if(!carePress(rank))return false;
+    const el=await until(()=>single(document,'#modal-root.open .rk-modal'));
+    if(!el||label(el.querySelector('.rk-q b'))!==m.n||label(el.querySelector('.rk-say')).replace(/^rank\s+/i,'')!==ranks[m.r+1])return false;
+    const rows=findAll(el,'.rk-gems .rk-g'),keys=rows.map(row=>row.dataset.k);
+    if(!rows.length||rows.length>2||new Set(keys).size!==keys.length)return false;
+    const gems=rows.map((row,i)=>({name:label(row.querySelector('.rk-gn b')),have:count(c.raw.under?.gems?.[keys[i]])}));
+    if(gems.some(g=>!g.name||!g.have))return false;
+    dialog={el,rows,keys,gems,key:m.copy,uid:m.key,need:m.r+1,team:c.team,warning:!!el.querySelector('.ot-warn'),at:Date.now()};
+    notice='Choose Gems';return true;
+  }
+  async function finishRank(c,m,split){
+    const d=dialog;
+    if(!d||m.key!==d.uid||!safe()||!visible(d.el)||!same(c.team,d.team))return false;
+    if(split){
+      if(Date.now()-d.at>120000||m.l!==100||m.r+1!==d.need||
+         !same(d.keys.map(k=>c.raw.under?.gems?.[k]),d.gems.map(g=>g.have))||
+         split.length!==d.rows.length||split.some((v,j)=>count(v)===null||v>d.gems[j].have)||
+         split.reduce((a,b)=>a+b,0)!==d.need)return false;
+      for(const [j,row] of d.rows.entries()){
+        if(!d.el.contains(row)||row.dataset.k!==d.keys[j])return false;
+        const value=()=>label(row.querySelector('.rk-cnt'));
+        if(d.rows.length>1){
+          if(value()!=='0')return false;
+          for(let n=0;n<split[j];n++){
+            if(!carePress(single(row,'button[data-d="1"]'))||value()!==String(n+1))return false;
+          }
+        }
+        if(value()!==String(split[j]))return false;
+      }
+    }
+    const target=single(d.el,split?'.modal-actions button.gold':'.modal-actions button.ghost');
+    if(!carePress(target))return false;
+    dialog=null;
+    const card=await until(()=>single(document,cardSelector),6500);
+    if(card&&label(card.querySelector('.dc-head h2'))===m.n)closeCard(card);
+    if(!split){notice='Rank Up Canceled';return true}
+    const newer=read()?.all.get(m.key);
+    if(newer?.r!==d.need)return false;
+    notice=m.n+' · Rank '+ranks[d.need];return true;
+  }
+  async function command(q){
+    // Once authorized, a stop must still work if a level changed in transit.
+    if(q?.op==='pause'){rotation=null;notice='';return true}
+    const c=read();
+    if(!c||!q||q.token!==c.state.token)return false;
+    const i=q.slot,m=[...c.all.values()].find(x=>x.copy===q.key);
+    notice='';
+    if(dialog){
+      if(!m||!['rank','cancel'].includes(q.op))return false;
+      return finishRank(c,m,q.op==='rank'?q.split:null);
+    }
+    if(q.op==='start'){
+      rotation=c.team.slice();blocked=null;return true;
+    }
+    if(!Number.isInteger(i)||i<1||i>5)return false;
+    if(q.op==='unlock'){c.locked[i-1]=null;persist(c.team,c.locked);return true}
+    if(!m||!m.home||c.team[0]===m.key)return false;
+    if(q.op==='choose')return replace(c,i,m,true);
+    if(m.key!==c.team[i]&&m.key!==c.locked[i-1])return false;
+    if(q.op==='lock'&&m.key===c.team[i]&&!(m.r===5&&m.l===100)){
+      if(c.locked.includes(m.key))return false;
+      c.locked[i-1]=m.key;persist(c.team,c.locked);return true;
+    }
+    if(q.op==='review'&&m.l===100&&m.r<5)return openCard(c,m,card=>rankOffer(c,m,card));
+    if(q.op==='level'&&m.key===c.team[i]&&m.l<100)return openCard(c,m,card=>candies(c,m,i,card));
+    return false;
+  }
+  async function rotate(){
+    if(!rotation||dialog||!safe()||prompt().length)return false;
+    const map=document.querySelector('#screen-map.active');
+    if(!map&&!document.querySelector('#screen-team.active'))return false;
+    const c=read();
+    if(!c||!rotation||blocked===c.state.token)return false;
+    const a=c.raw.adv;
+    if(!a||a.zone||a.event||a.raid||a.league||a.tower||c.raw.tower?.run||c.raw.candyRun?.run||c.raw.candy?.run)return false;
+    // Give returning locked copies precedence over a new temporary assignment.
+    const returning=c.state.slots.findIndex(s=>s.next!=null&&s.next===s.lock);
+    const slot=returning>=0?returning:c.state.slots.findIndex(s=>s.next!=null);
+    if(slot<1)return false;
+    const target=[...c.all.values()].find(m=>m.copy===c.state.slots[slot].next);
+    blocked=c.state.token;
+    if(!await replace(c,slot,target,false)){
+      rotation=null;notice='Rotation Paused · Check Team or PC Filters';
+    }
+    if(map&&!prompt().length&&document.querySelector('#screen-team.active'))
+      carePress(single(document,'#tabs [data-screen="map"]'));
+    return true;
+  }
+  return {read,plan,command,rotate,enabled:()=>!!rotation,
+    pause:()=>{rotation=null},fail:()=>{rotation=null;notice='Check Team on Mac'}};
+})();
+
 // SeaL 6.18.5, eggView / eggTwin. A twin is nested under the first
 // egg and shares its species and deadline, but has its own shiny result.
 // Only look at the Incubator card, never the next egg or later forecasts.
@@ -1388,7 +1777,7 @@ function summary(){
     panel.querySelector('#mega-planner')?.shadowRoot?.querySelector('[data-tab][aria-pressed=true]')?.dataset.tab:
     panel.querySelector('.cc-tabs .cc-sel')?.dataset.tab;
   const {menu,bays}=panelData(panel,view);
-  const msg={v:2,queue:huntQueue(panel,view)?.data,level:11,guard:reloadGuard(),build:"0.7.2",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
+  const msg={v:2,queue:huntQueue(panel,view)?.data,level:12,guard:reloadGuard(),build:"0.8.0",client,ack,resume:ticket?.id,entry,portraits,menu:menu.map(({btn,...info})=>info),bays,view:view||'unknown',state:panel?.querySelector('.cc-statebar')?.dataset.state||'unknown',report:null};
   if(calculation&&view==='battle'){
     const entry=menu.find(i=>i.action===calculation.action);
     const running=findAll(panel,'.cc-bth button[data-bt-stop]').some(b=>
@@ -1415,6 +1804,8 @@ function summary(){
     msg.report={roster:data.mons.map(m=>({...simple(m),key:copyKey(m)})),team:current.map(simple),away:away.map(simple),total:data.mons.length,
       shiny:data.mons.filter(m=>m.s).length,rare:data.rare,big:data.big,skipped:data.skipped,
       candy:candyPlan(data,new Set()).filter(x=>x.m.at==='Team').map(({m,need,kind,threshold})=>({...simple(m),need,kind,threshold}))};
+    try{msg.bag=inventoryReport(raw)}catch{}
+    try{msg.training=trainer.read(raw,data.mons)?.state}catch{}
     try{msg.care=careReport(raw)}catch{}
     try{msg.timers=timers(raw,current,bays,view==='shiny'?panel:null)}catch{training.clear()}
   }catch{training.clear()} // Do not retain a stale collection or XP history.
@@ -1510,10 +1901,24 @@ function send(){
   try{
     GM_xmlhttpRequest({method:'POST',url,timeout:6000,anonymous:true,redirect:'error',
       headers:{'Content-Type':'application/json','X-Mega-Bridge':'1'},data:JSON.stringify(summary()),
-      onload(res){
+      async onload(res){
         finish();
         if(res.status!==200)return;
         const cmd=JSON.parse(res.responseText);
+        if(cmd?.view==='training'&&cmd.id!==ack?.id){
+          active=true;
+          let ok=false;
+          try{
+            if(Date.now()-sentAt<4000)ok=await trainer.command(cmd.training);
+          }catch{trainer.fail()}
+          ack={id:cmd.id,ok};finish();send();return;
+        }
+        if(!cmd&&trainer.enabled()&&Date.now()-sentAt<4000){
+          active=true;
+          try{await trainer.rotate()}catch{trainer.fail()}finally{finish()}
+          return;
+        }
+        if(cmd?.careRun||cmd?.view&&cmd.view!=='refresh'&&cmd.view!=='training')trainer.pause();
         if(cmd?.careRun){
           if(Date.now()>=sentAt&&Date.now()-sentAt<4000)carePulse(cmd.careRun);
           return;

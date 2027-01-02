@@ -9,9 +9,9 @@ const host='mac.test.ts.net:8443',login='test@example.invalid';
 const auth={host,'tailscale-user-login':login};
 const local={host:'127.0.0.1:47321','x-mega-bridge':'1'};
 const post={...auth,origin:'https://'+host};
-async function setup(t,automation){
+async function setup(t,automation,spriteRequest){
   let time=10000;
-  const {collector,dashboard}=services({host,login,automation,now:()=>time});
+  const {collector,dashboard}=services({host,login,automation,spriteRequest,now:()=>time});
   for(const app of [collector,dashboard]){
     app.listen(0,'127.0.0.1');await once(app,'listening');t.after(()=>app.close());
   }
@@ -30,7 +30,7 @@ async function setup(t,automation){
 }
 // Use the actual userscript with synthetic local data and an isolated clock.
 async function timerFixture(t,save){
-  const {call}=await setup(t);
+  const {call,advance}=await setup(t);
   const [,source]=await call('/mega-bridge.user.js',local);
   let now=Date.UTC(2026,11,28,22,59),tick,request;
   const context={crypto,document:{querySelector:()=>null,addEventListener(){}},
@@ -46,7 +46,7 @@ async function timerFixture(t,save){
     assert.doesNotMatch(request.data,/private-|hatchAt|"xp"|laidAt|"uid"/);
     return msg;
   }
-  return {call,now,sample,bayTimers:context.bayTimers,xpLeft:context.xpLeft};
+  return {call,advance,now,sample,bayTimers:context.bayTimers,xpLeft:context.xpLeft};
 }
 test('Timers keep numbered bays and egg deadlines across midnight without leaking unknown fields',async t=>{
   const save={mons:[],team:[],pension:{eggs:[]},under:{extra:3,slots:[]}};
@@ -86,7 +86,7 @@ test('incubator matches SeaL nest order, twin species and separate results, keep
     {id:490,hatchAt:now+4000,shiny:true}
   ];
   const msg=sample();
-  assert.equal(msg.level,11);
+  assert.equal(msg.level,12);
   assert.deepEqual(msg.timers.eggs,[1000,2000,3000,4000]);
   assert.deepEqual(msg.timers.incubator,[
     {id:17201,shiny:[true]}, {id:133,shiny:[true,false]},
@@ -238,7 +238,7 @@ test('Events allow only current fight keys, enabled controls and supported Mega 
   menu.push({action:step,title:'Capture',disabled:false},{action:'',kind:'eventStatus',title:'Arceus',subtitle:'Waiting'});
   assert.equal((await call('/bridge',local,{...base,menu}))[0],200);
   const state=(await call('/state'))[1];
-  assert.equal(state.bridge.required,11);
+  assert.equal(state.bridge.required,12);
   assert.deepEqual(state.last.menu.slice(0,7).map(m=>m.event),['raid','wb','wbz','bloc','candy','tower','mraid']);
   assert.equal(state.last.menu[6].preview,true);
   assert.equal(state.last.menu[7].parent,'calc:'+mega);
@@ -806,4 +806,123 @@ test('ready eggs can still hatch with no berries and a full incubator',()=>{
   assert.deepEqual(t.clicks,['hatch']);
   const a=careFixture();a.save.items={'berry-sitrus':5};
   assert.equal(a.step(),'empty');assert.deepEqual(a.clicks,[]);
+});
+
+test('sprite requests require the private owner, only fetch public game PNGs, and reuse them',async t=>{
+  const urls=[];
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  const {call}=await setup(t,{},async(url,opts)=>{
+    assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.headers,undefined);
+    urls.push(url);
+    return new Response(url.includes('/25.png')?png:'bad',{headers:{'Content-Type':'image/png'}});
+  });
+  assert.equal((await call('/sprite/25.png',{host}))[0],403);
+  for(const u of ['0.png','999999.png','25.png?shiny=2','25.png?extra=1','abc.png','25.png/extra'])
+    assert.equal((await call('/sprite/'+u))[0],404);
+  assert.equal(urls.length,0);
+  for(const s of ['','?shiny=1','?shiny=1'])assert.equal((await call('/sprite/25.png'+s))[0],200);
+  assert.equal((await call('/sprite/133.png'))[0],404);
+  assert.deepEqual(urls,['25','shiny/25','133'].map(s=>'https://pokecatch-online.app/assets/pokemon/'+s+'.png?i=2012'));
+});
+
+test('Bag mirrors currency, linked stock, Plates and available stones without history or spent items',async t=>{
+  const save={mons:[],team:[],money:1200000000,tower:{bp:58},items:{coin:50,'event-shard':30,'rare-candy':7,
+    'poke-ball':10,'taste-bitter':4,'oran-berry':2,'moon-stone':1,'jaw-fossil':1,'zero':0,'bad':-1,'bad!':1},
+    link:{stash:{items:{coin:22,'rare-candy':3,'pecha-berry':9},money:765}},
+    under:{geodes:[0,0,7,0,1],gems:{'dragon:2':16,'fire:1':3,'steel:7':3},plates:{fairy:1,steel:0}},
+    mega:{g:{'charizardite-x':[0,5]},s:{'charizardite-y':[2,8]}},stats:{spent:{'private-personal':2500}}};
+  const {call,sample}=await timerFixture(t,save);
+  const msg=sample(),rows=msg.bag;
+  const totals=Object.fromEntries(rows.map(x=>[x.name,x.count]));
+  assert.deepEqual(totals,{'Pokédollars':1200000000,'Linked Pokédollars':765,Coins:72,'Battle Points':58,Shards:30,
+    'Rare Candy':10,'Poké Ball':10,'Green Pokéblock':4,'Oran Berry':2,'Moon Stone':1,'Jaw Fossil':1,'Pecha Berry':9,
+    'Rare Geode':7,'Supreme Geode':1,'Rare Dragon Gem':16,'Uncommon Fire Gem':3,'Pixie Plate':1,'Charizardite Y ✦':2});
+  assert.equal(rows.find(x=>x.name==='Rare Candy').linked,3);
+  assert.equal(msg.report.rare,7);
+  const expected=structuredClone(rows);
+  rows[0].linked=Infinity;rows[1].extra='private-extra';
+  rows.push({group:'Items',name:'<b>Bad</b>',count:1},{group:'Other',name:'Private',count:5});
+  assert.equal((await call('/bridge',local,msg))[0],200);
+  assert.deepEqual((await call('/state'))[1].last.bag,expected);
+  delete save.items;
+  assert.equal(sample().bag,null);
+});
+
+test('Training honors six switch levels, partial XP, overshoot, limited stock and Lv 100',async t=>{
+  const lead={id:483,uid:'private-lead',level:100,rank:5};
+  const m={id:445,uid:'private-g',level:96,rank:0,xp:0};
+  const save={team:[lead.uid,m.uid],mons:[lead,m],adv:{unlocked:80},items:{'rare-candy':150,'exp-candy-s':2,'exp-candy-big':99}};
+  const {sample,xpLeft}=await timerFixture(t,save);
+  const plan=()=>sample().training.slots[1].plan;
+  assert.equal(sample().training.slots[0].plan,null);
+  for(const [rank,threshold] of [97,90,84,78,72,66].entries()){
+    Object.assign(m,{level:threshold-1,rank,xp:xpLeft({l:threshold-1,r:rank},0,1.35)-10});
+    assert.deepEqual(plan(),{use:[1,0,0,0,100-threshold],afterExp:threshold,to:100});
+    m.level++;m.xp=0;
+    assert.deepEqual(plan(),{use:[0,0,0,0,100-threshold],afterExp:threshold,to:100});
+    m.level++;assert.equal(plan().use[4],99-threshold);
+  }
+  m.level=100;assert.equal(plan(),null);
+  m.level=65;delete m.xp;assert.equal(plan(),null);
+  m.xp=0;save.items={'rare-candy':5};
+  assert.deepEqual(plan(),{use:[0,0,0,0,0],afterExp:65,to:65});
+  m.level=66;assert.equal(plan().to,71);
+  m.level=65;m.xp=xpLeft({l:65,r:5},0,1.35)-1;save.items={'exp-candy-big':500,'rare-candy':100};
+  assert.deepEqual(plan().use,[0,0,0,1,34]);
+});
+
+test('Two completed slots get distinct tier picks, honoring exact shiny copies and excluding away Pokémon',async t=>{
+  const mons=[[483,100],[445,100],[133,100],[250,99],[250,55,true],[643,30],[382,21],[644,64],[483,44,true]]
+    .map(([id,level,shiny=false],i)=>({id,level,shiny,uid:'private-'+i}));
+  const save={mons,team:mons.slice(0,3).map(m=>m.uid),under:{slots:[{mons:[mons[6]]}]},tradeOut:{mon:mons[7]}};
+  const {sample}=await timerFixture(t,save);
+  const {training,report}=sample();
+  const picks=training.slots.slice(1,3).map(s=>report.roster.find(m=>m.key===s.next));
+  assert.deepEqual(picks.map(m=>m.n).sort(),['Ho-Oh','Reshiram']);
+  assert.equal(picks.find(m=>m.n==='Ho-Oh').s,true);
+  assert.equal(training.slots[0].next,null);
+  assert.ok(picks.every(m=>m.at==='PC'));
+});
+
+test('Training rejects stale or unconfirmed spend, wrong copies, carrier changes and invalid gem splits',async t=>{
+  const save={team:['private-lead','private-1'],items:{'rare-candy':5},
+    mons:[{id:483,uid:'private-lead',level:100,rank:5},{id:445,uid:'private-1',level:97}]};
+  const {call,sample,advance}=await timerFixture(t,save);
+  const msg=sample();
+  await call('/bridge',local,msg);
+  const {last}= (await call('/state'))[1];
+  const {slots,token}=last.training;
+  const q={op:'level',session:last.session,revision:last.revision,token,slot:1,key:slots[1].key,confirm:true};
+  const headers={...post,'x-mega-training':'1'};
+  const send=async (p={})=>(await call('/training',headers,{...q,...p}))[0];
+  assert.equal((await call('/training',post,q))[0],403);
+  for(const change of [{token:'different'},{key:slots[0].key},{slot:0},{confirm:false},{op:'unknown'}])
+    assert.equal(await send(change),400);
+  assert.equal(await send({revision:'old'}),409);
+  assert.equal(await send({session:'old'}),409);
+  advance(15001);assert.equal(await send(),409);
+  msg.training.offer={key:q.key,need:2,gems:[{name:'Ground',have:1},{name:'Dragon',have:3}]};
+  await call('/bridge',local,msg);
+  for(const split of [[-1,3],[1,0],[2,0],[0,3],[1,1,0]])assert.equal(await send({op:'rank',split}),400);
+  assert.equal(await send({op:'rank',split:[1,1]}),202);
+  assert.equal(await send({op:'rank',split:[1,1]}),409);
+});
+
+test('A changed Bag revokes a queued spend before delivery but never suppresses Pause',async t=>{
+  const save={team:['private-lead','private-1'],items:{'rare-candy':5},
+    mons:[{id:483,uid:'private-lead',level:100,rank:5},{id:445,uid:'private-1',level:97}]};
+  const {call,sample}=await timerFixture(t,save);
+  const enqueue=async op=>{
+    const {last:{session,revision,training}}=(await call('/state'))[1];
+    const body={op,session,revision,token:training.token,slot:1,key:training.slots[1].key,confirm:true};
+    assert.equal((await call('/training',{...post,'x-mega-training':'1'},body))[0],202);
+  };
+  await call('/bridge',local,sample());
+  await enqueue('level');
+  save.items['rare-candy']=1;
+  assert.equal((await call('/bridge',local,sample()))[1],null);
+  assert.match((await call('/state'))[1].result,/Inventory Changed/);
+  await enqueue('pause');
+  save.mons[1].level=98;
+  assert.equal((await call('/bridge',local,sample()))[1].training.op,'pause');
 });

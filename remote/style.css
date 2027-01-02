@@ -321,3 +321,47 @@ main .row>div:first-child,.row>div:first-child{min-width:0;overflow-wrap:anywher
   .timer.nest small>.hasSprite{--portrait:24px;padding-left:36px;line-height:21px}
   .timer.nest>div:first-child:has(.hasSprite){text-indent:36px}
 }
+
+/* Team and the five training slots */
+nav{grid-template-columns:.95fr 1fr .84fr .74fr 1.27fr}
+nav.training [data-tab=team]{background:#2c3b50;color:#f9fcff}
+.teamCounts{padding:7px 0;flex-wrap:wrap}
+#trainLink,.trainPrimary{background:#153d47;color:#9debdc;border-color:#356367;font-size:13px;padding-inline:9px}
+.trainTop,.trainManage{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.trainTop h2{font-size:17px;color:inherit}
+main[data-page=train] button{padding:7px 10px;min-height:41px;font-size:13px}
+main[data-page=train] input{width:100%;margin:6px 0}
+main[data-page=train] .row{gap:6px;font-size:14px;font-weight:600}
+main[data-page=train] .row small{display:block;font-weight:430;font-size:12px;margin:2px 0 0}
+main[data-page=train] .row button{flex-shrink:0}
+.trainSlot{margin:6px 0 10px;padding:4px 9px 8px;background:#0f1725;border:1px solid var(--edge);border-radius:10px}
+.trainSlot>small{display:block;font-size:12px;color:#a8d5f3;margin:1px 0}
+.trainManage small{margin-right:auto;color:var(--mint);font-weight:600}
+.trainManage button{background:transparent;border:none;color:#b7dafa}
+.trainGems .row>div{flex:1}
+.trainGems .row button{min-width:42px;font-size:18px}
+@media(max-width:360px){
+  .teamCounts strong{font-size:14px}.teamCounts b{font-size:11px;padding-inline:5px}
+  #trainLink,main[data-page=train] button{font-size:12px;padding-inline:6px}
+}
+
+/* Bag quantities are informational. Only search and group selection are controls. */
+.bagFilters{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:7px}
+.bagFilters>*{min-width:0;min-height:44px;margin:3px 0 0}
+.bagFilters input::placeholder{color:#b0bfd5;opacity:1}
+.bagFilters select{text-overflow:ellipsis;padding-inline:7px}
+.bagSummary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.bagSummary button{background:none;border:0;color:#9fdcff;padding:4px 8px;min-height:40px}
+.bagList{overflow-wrap:anywhere}
+.bagList h2{font-size:15px;margin:12px 0 6px;color:#f0f5ff}
+.bagSummary:not([hidden])+.bagList article:first-child h2{margin-top:0}
+.bagList dl{display:grid;gap:0 18px;margin:0}
+.bagList dl>div{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--edge);padding:7px 0;font-size:14px}
+.bagList dd{margin:0;text-align:right;font-weight:630;font-variant-numeric:tabular-nums;color:#a3ddff}
+.bagList .bagWallet{grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr));gap:6px}
+.bagList .bagWallet>div{display:block;border:1px solid #2b4055;background:#101926;border-radius:9px;padding:8px 10px}
+.bagWallet dt{font-size:12px;color:#c2cee2}
+.bagWallet dd{font-size:17px;text-align:left;color:var(--mint)}
+.bagList dt small{display:block;color:var(--muted);font-size:12px}
+@media(max-width:360px){.bagFilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:600px){.bagList dl{grid-template-columns:repeat(2,minmax(0,1fr))}}

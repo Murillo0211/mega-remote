@@ -180,7 +180,122 @@ function drawTimers(root,last,age){
     attachSprite(row(nameOf(m),eta,detail,state,true).firstChild,m);
   });
 }
+const trainingUI={slot:null,search:'',posting:false,fail:'',offer:'',split:[]};
+function drawTraining(main,roster){
+  const t=current?.last?.training,ui=trainingUI;
+  const head=node('div','');head.className='trainTop';
+  head.append(node('h2','Training'),button('Team',()=>selectTab('team')));main.append(head);
+  if(!t||!roster){main.append(node('p',current?.last?.level<12?'Training needs Mac Bridge 0.8.0.':'Check the Team on Mac.'));return}
+  const byKey=new Map(roster.map(m=>[m.key,m])),mon=k=>byKey.get(k);
+  const stale=current.age>15000||current.last.revision!==revision;
+  const busy=posting||ui.posting||current.result==='Waiting'||stale||current.autoHatch;
+  const labels=['S','M','XL','Big','Rare'];
+  const cost=use=>use.map((n,i)=>n?n+' '+labels[i]:'').filter(Boolean).join(' · ');
+  const send=async(op,args={},question)=>{
+    if(busy||ui.posting||question&&!window.confirm(question))return;
+    const payload={op,session,revision,token:t.token,confirm:true,...args};
+    ui.posting=true;ui.fail='';display(true);
+    try{
+      const res=await fetch('/training',{method:'POST',headers:{'Content-Type':'application/json','X-Mega-Training':'1'},
+        body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
+      if(!res.ok)throw Error();
+      ui.slot=null;ui.search='';current.result='Waiting';
+    }catch{ui.fail='Review Team and Inventory · Refresh'}
+    finally{ui.posting=false;display(true);void check()}
+  };
+  const action=(text,fn,primary=false)=>{
+    const b=button(text,fn);b.disabled=!!busy;
+    if(primary)b.className='trainPrimary';return b;
+  };
+  const status=ui.fail||(stale?'Waiting for Mac':current.autoHatch?'Pause Auto Hatch to Train':busy?'Waiting':t.notice);
+  if(status)main.append(node('p',status));
+  if(t.offer){
+    const {gems,key,need,warning}=t.offer,m=mon(key);if(!m)return;
+    if(ui.offer!==t.token){
+      ui.offer=t.token;
+      ui.split=gems.map(g=>gems.length===1?need:0);
+    }
+    const total=ui.split.reduce((a,b)=>a+b,0);
+    main.append(line(nameOf(m),(m.r?'Rank '+ranks[m.r]:'Unranked')+' → Rank '+ranks[need]+' · Lv 100 → 5',null,m));
+    const controls=node('div','');controls.className='trainGems';
+    gems.forEach((g,i)=>{
+      const row=line(g.name,g.have+' in Bag');
+      if(gems.length>1){
+        const change=d=>{ui.split[i]+=d;display(true)};
+        const minus=action('−',()=>change(-1)),plus=action('+',()=>change(1));
+        minus.disabled||=!ui.split[i];plus.disabled||=total>=need||ui.split[i]>=g.have;
+        minus.setAttribute('aria-label','Remove '+g.name);plus.setAttribute('aria-label','Add '+g.name);
+        row.append(minus,node('strong',ui.split[i]),plus);
+      }else row.append(node('strong','×'+need));
+      controls.append(row);
+    });
+    main.append(controls,node('p',total+' of '+need+(need===1?' Gem':' Gems')+' Selected'));
+    if(warning)main.append(node('p','This Pokémon can no longer evolve after Rank Up.'));
+    const mix=ui.split.map((n,i)=>n?n+' '+gems[i].name:'').filter(Boolean).join(' + ');
+    const rank=action('Rank Up',()=>send('rank',{key,split:ui.split},
+      'Spend '+mix+' on '+nameOf(m)+' for Rank '+ranks[need]+'? Returns to Lv 5.'+(warning?' It will no longer evolve.':'')),true);
+    rank.disabled||=total!==need;
+    const buttons=node('div','');buttons.className='trainTop';
+    buttons.append(action('Cancel',()=>send('cancel',{key})),rank);main.append(buttons);return;
+  }
+  if(ui.slot!=null){
+    const slot=ui.slot,s=t.slots[slot],prev=mon(s.lock);
+    const field=node('input','');field.type='search';field.placeholder='Search PC';field.value=ui.search;
+    const options=node('div','');
+    const render=()=>{
+      options.replaceChildren();
+      const choices=roster.filter(m=>m.at==='PC'&&m.l<100&&!t.slots.some((r,i)=>r.lock===m.key||i!==slot&&mon(r.key)?.n===m.n)&&
+        m.n.toLowerCase().includes(ui.search.trim().toLowerCase())).sort((a,b)=>(b.key===s.next)-(a.key===s.next)||tierCopyOrder(a,b)||a.n.localeCompare(b.n));
+      if(!choices.length)options.append(node('p','No Available Pokémon'));
+      const seen=new Map();
+      for(const m of choices.slice(0,limit)){
+        const label=nameOf(m)+' '+describe(m),copy=(seen.get(label)||0)+1;seen.set(label,copy);
+        options.append(line(nameOf(m)+(copy>1?' · Copy '+copy:''),describe(m)+(s.next===m.key&&s.listed?' · Tier Pick':''),
+          action('Set',()=>send('choose',{slot,key:m.key},'Set '+nameOf(m)+' at Lv '+m.l+' in Slot '+(slot+1)+' and lock it?'+
+            (prev?' This replaces the lock on '+nameOf(prev)+'.':'')+' The current trainee goes to the PC.')),m));
+      }
+      if(choices.length>limit)options.append(button('Show More',()=>{limit+=30;render()}));
+    };
+    field.oninput=()=>{ui.search=field.value;limit=30;render()};
+    main.append(line('Slot '+(slot+1),'Set and Lock',button('Cancel',()=>{ui.slot=null;display(true)})),field,options);render();return;
+  }
+  head.insertBefore(action(t.auto?'Pause Rotation':'Auto Rotate',()=>send(t.auto?'pause':'start',{},t.auto?null:
+    'Replace Lv 100 trainees with tier picks and return locked Pokémon after Rank Up? Slot 1 stays fixed. No candy or gems are spent. Runs on this Mac tab even when the phone is closed.'),!t.auto),head.lastChild);
+  const lead=mon(t.slots[0].key);
+  if(lead)main.append(line(nameOf(lead),'1 · Carrier Locked · Lv '+lead.l,null,lead));
+  const review=(m,slot)=>action('Rank Up',()=>send('review',{slot,key:m.key}),true);
+  t.slots.slice(1).forEach((s,index)=>{
+    const slot=index+1,m=mon(s.key),p=mon(s.lock),next=mon(s.next);
+    const box=node('article','');box.className='trainSlot';
+    const choose=action(m?'Change':'Choose',()=>{ui.search='';ui.slot=slot;limit=30;display(true);scrollTo(0,0)});
+    if(slot>1&&!t.slots[slot-1].key)choose.disabled=true;
+    const manage=node('div','');manage.className='trainManage';
+    manage.append(node('small','Slot '+(slot+1)+(p&&p!==m?' · Cover':'')+(p===m&&m?' · Locked':'')));
+    if(p||m&&!(m.r===5&&m.l===100))manage.append(action(p?'Unlock':'Lock',()=>send(p?'unlock':'lock',{slot,key:m?.key},
+      p?'Release '+nameOf(p)+' from Slot '+(slot+1)+'?':null)));
+    manage.append(choose);box.append(manage);
+    if(m){
+      const {plan}=s,prices=plan&&cost(plan.use);
+      const use=action('Level Up',()=>send('level',{slot,key:m.key},
+        'Use '+prices+' on '+nameOf(m)+'? Lv '+m.l+' → about Lv '+plan?.to+'. Stops if the inventory changes.'),true);
+      use.disabled||=!prices;
+      const detail=tierProgress(m,ranks)+(m.l<100?' · Rare at '+CANDY_AT[m.r]:'');
+      box.append(line(nameOf(m),detail,m.l<100?use:m.r===5?node('small','Done'):review(m,slot),m));
+      if(m.l<100)box.append(node('small',prices?prices+' → '+(plan.to===m.l?'Partial XP':'≈ Lv '+plan.to):plan?'No Candy Available':'XP or Bag Unavailable'));
+    }
+    if(p&&p!==m)box.append(line(nameOf(p),'Locked · '+tierProgress(p,ranks)+' · '+p.at,
+      p.home&&p.l===100&&p.r<5?review(p,slot):null,p));
+    if(next)box.append(node('small',(p===next?'Returning':s.listed?'Next Tier Pick':'Next')+' · '+nameOf(next)));
+    main.append(box);
+  });
+  const help=node('details','');
+  help.append(node('summary','How It Works'),node('p','Choose a PC Pokémon to lock it to a slot. At Lv 100 it waits in the PC for Rank Up. With rotation on, a temporary Pokémon trains until your pick returns. The lock ends at Rank V, Lv 100.'),
+    node('p','Rotation checks destryyy’s lists, then other eligible PC Pokémon. Keep the Mac game visible on Map or Team with SeaL paused. Changing the team elsewhere or reloading stops rotation.'),
+    node('p','Level Up uses Exp. Candies from S to Big until the Rare Candy level, then Rare Candies toward Lv 100. Counts are per Pokémon. Rank Up opens the game’s gem choices before you spend.'));main.append(help);
+}
+
 function drawPhone(main,tab,r,roster){
+  if(tab==='train')return drawTraining(main,roster);
   if(!roster){main.append(node('p','Install Mac Bridge 0.2.1 and reload the game to load your list.'));return}
   const snap={...r,mons:roster};
   if(tab==='level'){
@@ -908,6 +1023,80 @@ function showSimulator(root,stamp){
 }
 
 // Embedded Tracker reference for the fixed Mac updater file list.
+
+// Keep filters on this phone, separate from the Pokémon search and Mac commands.
+const bagFilters={query:'',group:''};
+const bagAmount=new Intl.NumberFormat(undefined,{maximumFractionDigits:20});
+const bagText=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+function drawBag(main,bag){
+  if(!Array.isArray(bag)||!bag.length){
+    const reason=current.age>15000?'Waiting for a fresh Bag report from Mac.':
+      current.last?.level<12?'Bag needs Mac Bridge 0.8.0.':'Bag unavailable. Check the game on Mac.';
+    main.replaceChildren(node('p',Array.isArray(bag)?'Bag Is Empty':reason));
+    return;
+  }
+  const groups=new Map();
+  for(const item of bag){
+    if(!groups.has(item.group))groups.set(item.group,[]);
+    groups.get(item.group).push(item);
+  }
+  if(!groups.has(bagFilters.group))bagFilters.group='';
+  // Updating quantities must not dismiss the keyboard or move the cursor.
+  let controls=main.querySelector('.bagFilters');
+  if(!controls){
+    controls=node('div','');controls.className='bagFilters';
+    const field=node('input','');field.type='search';field.placeholder='Search Bag';
+    field.setAttribute('aria-label','Search Bag');field.autocomplete='off';
+    field.autocapitalize='none';field.spellcheck=false;field.value=bagFilters.query;
+    const picker=node('select','');picker.setAttribute('aria-label','Bag Group');
+    controls.append(field,picker);
+    const summary=node('div','');summary.className='bagSummary';
+    const count=node('small','');count.setAttribute('role','status');
+    summary.append(count,button('Clear',()=>{
+      field.value=picker.value='';
+      field.oninput();
+    }));
+    const list=node('div','');list.className='bagList';
+    main.replaceChildren(controls,summary,list);
+  }
+  const [field,picker]=controls.children;
+  const summary=main.querySelector('.bagSummary'),list=main.querySelector('.bagList');
+  const categories=[...groups.keys()].sort((a,b)=>Number(b==='Currency')-Number(a==='Currency'));
+  if(picker.length!==categories.length+1||categories.some((g,i)=>picker.options[i+1].value!==g)){
+    picker.replaceChildren(new Option('All Groups',''),...categories.map(g=>new Option(g,g)));
+  }
+  if(picker.value!==bagFilters.group)picker.value=bagFilters.group;
+  function render(){
+    bagFilters.query=field.value;bagFilters.group=picker.value;
+    const terms=bagText(field.value).trim().split(/\s+/).filter(Boolean);
+    const sections=[];
+    let shown=0;
+    for(const group of categories){
+      if(picker.value&&picker.value!==group)continue;
+      const section=node('article',''),entries=node('dl','');
+      if(group==='Currency')entries.className='bagWallet';
+      for(const {name,count,linked} of groups.get(group)){
+        const label=bagText(group+' '+name);
+        if(!terms.every(term=>label.includes(term)))continue;
+        const item=node('div','');
+        const term=node('dt',name);
+        if(linked)term.append(node('small',bagAmount.format(count-linked)+' Here · '+bagAmount.format(linked)+' Linked'));
+        item.append(term,node('dd',bagAmount.format(count)));
+        entries.append(item);shown++;
+      }
+      if(entries.childElementCount){
+        section.append(node('h2',group),entries);
+        sections.push(section);
+      }
+    }
+    summary.hidden=!picker.value&&!terms.length;
+    summary.firstChild.textContent=shown?shown+' of '+bag.length:'No Matching Items';
+    list.replaceChildren(...sections);
+  }
+  field.oninput=picker.onchange=render;
+  render();
+}
+
 // Generated. How far one Pokemon gets alone in each Underground area, from floor 1: the average of 4 runs in the
 // game's own engine (v0.6.331, offline, random fights), at Lv 100, Rank V, not shiny, +20% on its better attack.
 // It only ranks swaps. It is not a floor to expect. "rank" scales a floor for Rank 0 to V.

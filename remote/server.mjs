@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {existsSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {source} from '../dock/build.mjs';
-export const version='0.7.2';
+export const version='0.8.0';
 // Raise this only when a release actually needs a new browser capability.
 const minimumBridge='0.3.2';
 const compareBuild=(a,b)=>a.localeCompare(b,'en',{numeric:true});
@@ -137,6 +137,57 @@ function careInfo(c){
   if(phase==='unknown')return null;
   return {phase,charges:c.charges,belue:c.belue,oran:c.oran,pecha:c.pecha,fed:c.fed,hatched:c.hatched};
 }
+function cleanBag(rows){
+  if(!Array.isArray(rows)||rows.length>750)return null;
+  const groups=['Currency','Balls','Candies','Berries','Pokéblocks','Evolution','Gems','Geodes','Plates','Fossils','Mega Stones','Items'];
+  return rows.filter(r=>groups.includes(r?.group)&&typeof r.name==='string'&&r.name.length<=64&&
+    !/[<>\u0000-\u001f]/.test(r.name)&&Number.isSafeInteger(r.count)&&r.count>0)
+    .map(({group,name,count,linked})=>({group,name,count,
+      ...(Number.isSafeInteger(linked)&&linked>0&&linked<=count?{linked}:{})}));
+}
+// Only the bridge can offer the exact active slots, costs and native rank dialog.
+function trainingInfo(v,list){
+  try{
+    if(!v||!list||!Array.isArray(v.slots)||v.slots.length!==6||!/^[a-f0-9-]{36}$/.test(v.token))return null;
+    const index=new Map(list.map(m=>[m.key,m]));
+    const key=k=>{if(k===null)return null;if(!index.has(k))throw Error();return num(k)};
+    const quantities=values=>{
+      if(!Array.isArray(values)||values.length!==5)throw Error();
+      return values.map(x=>num(x));
+    };
+    const slots=v.slots.map(s=>({key:key(s.key),lock:key(s.lock),next:key(s.next),listed:s.listed===true,
+      plan:s.plan?{use:quantities(s.plan.use),afterExp:num(s.plan.afterExp,100),to:num(s.plan.to,100)}:null}));
+    const team=slots.filter(s=>s.key!==null);
+    if(!slots[0].key||new Set(team.map(s=>s.key)).size!==team.length||team.some(s=>index.get(s.key).at!=='Team'))return null;
+    const o=v.offer;
+    if(o&&(!Array.isArray(o.gems)||![1,2].includes(o.gems.length)))return null;
+    return {slots,token:v.token,bag:v.bag?quantities(v.bag):null,auto:v.auto===true,notice:text(v.notice,128),
+      offer:o?{key:key(o.key),need:num(o.need,5),warning:o.warning===true,gems:o.gems.map(g=>({name:text(g.name),have:num(g.have)}))}:null};
+  }catch{return null}
+}
+function trainingAction(q,t,list){
+  if(!t||!q||q.token!==t.token||q.confirm!==true)return null;
+  const {op,slot,key}=q,cmd={op,token:t.token};
+  if(op==='pause')return cmd;
+  if(t.offer){
+    if(key!==t.offer.key||!['cancel','rank'].includes(op))return null;
+    if(op==='cancel')return {...cmd,key};
+    const {split}=q,{gems,need}=t.offer;
+    if(!Array.isArray(split)||split.length!==gems.length||split.some((n,i)=>!Number.isInteger(n)||n<0||n>gems[i].have)||
+       split.reduce((s,n)=>s+n,0)!==need)return null;
+    return {...cmd,key,split};
+  }
+  if(op==='start')return cmd;
+  if(!Number.isInteger(slot)||slot<1||slot>5)return null;
+  const s=t.slots[slot],m=list.find(m=>m.key===key);
+  if(op==='unlock')return {...cmd,slot};
+  if(!m||key===t.slots[0].key)return null;
+  if(op==='choose'&&m.at==='PC'&&m.l<100&&!t.slots.some(s=>s.lock===key)||
+     op==='lock'&&s.key===key&&!(m.r===5&&m.l===100)||
+     op==='review'&&(key===s.key||key===s.lock)&&m.l===100&&m.r<5&&['Team','PC'].includes(m.at)||
+     op==='level'&&key===s.key&&m.l<100&&s.plan?.use.some(Boolean))return {...cmd,slot,key};
+  return null;
+}
 function nestInfo(nest){
   if(!Number.isSafeInteger(nest?.id)||nest.id<=0||nest.id>999999||
      !Array.isArray(nest.shiny)||![1,2].includes(nest.shiny.length))return null;
@@ -173,11 +224,40 @@ async function input(req){
   for await(const s of req){data+=s;if(data.length>1024*1024)throw Error()}
   return JSON.parse(data);
 }
+// Load only public game sprites. Never forward the phone's headers, URL or report.
+function spriteReader(request){
+  const cache=new Map();
+  async function read(id,shiny){
+    const url='https://pokecatch-online.app/assets/pokemon/'+(shiny?'shiny/':'')+id+'.png?i=2012';
+    const r=await request(url,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(6000)});
+    if(!r.ok||r.headers.get('content-type')?.split(';')[0]!=='image/png'||+r.headers.get('content-length')>65536)return null;
+    const chunks=[];let size=0;
+    for await(const bytes of r.body){
+      if((size+=bytes.length)>65536)return null;
+      chunks.push(bytes);
+    }
+    const png=Buffer.concat(chunks);
+    return png.length>=24&&png.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&
+      png.readUInt32BE(16)<=512&&png.readUInt32BE(20)<=512?png:null;
+  }
+  return async(path,reply)=>{
+    const match=/^\/sprite\/([1-9]\d{0,5})\.png(\?shiny=1)?$/.exec(path);
+    if(!match||!engine.dex.has(+match[1]))return reply(404,'No sprite');
+    if(!cache.has(path)){
+      if(cache.size>=320)cache.delete(cache.keys().next().value);
+      cache.set(path,read(match[1],!!match[2]).catch(()=>null));
+    }
+    const png=await cache.get(path);
+    if(!png){cache.delete(path);return reply(404,'No sprite')}
+    return reply(200,png,'image/png');
+  };
+}
 function app(handler){
   return createServer(async(req,res)=>{
     const reply=(status,obj,type='application/json')=>{
-      res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-        'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      const image=type==='image/png';
+      res.writeHead(status,{'Content-Type':image?type:type+'; charset=utf-8','Cache-Control':image?'private, max-age=86400':'no-store','X-Content-Type-Options':'nosniff',
+        'Content-Security-Policy':"default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         'Referrer-Policy':'no-referrer'});
       res.end(type==='application/json'?JSON.stringify(obj):obj);
     };
@@ -256,7 +336,7 @@ export function automatic({host,now,path=policyPath,request=fetch,required=bridg
       attempted:cfg.attempt===version,mode,busy,next:cfg.install?due:null})};
 }
 // Bump the capability level only when a feature actually needs new Mac code.
-const bridgeLevel=11;
+const bridgeLevel=12;
 const confirmations={
   queue:'Queue Request Sent',hunt:'Hunt Requested',fight:'Fight Requested',current:'Current Team Verified',
   apply:'Applied',calc:'Calculation Requested',sim:'Simulation Request Sent'
@@ -266,7 +346,8 @@ const miningConfirmations={
   start:'Start Requested',send:'Start Requested',cancel:'Cancelled'
 };
 
-export function services({host,login,now=Date.now,automation={}}){
+export function services({host,login,now=Date.now,automation={},spriteRequest=fetch}){
+  const sprite=spriteReader(spriteRequest);
   const auto=automatic({host,now,...automation});
   if(!host||!login)throw Error('Tailscale identity required');
   let images={},imageKey="",imageRevision=null;
@@ -288,7 +369,7 @@ export function services({host,login,now=Date.now,automation={}}){
       if(reload.recipient===client)result='Check Mac · Entry Timed Out';
       reload=null;
     }
-    if(pending&&now()-pending.at>=((/^(queue|dig|apply|current|map|fight|hunt|event|step):/.test(pending.view)||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
+    if(pending&&now()-pending.at>=((/^(queue|dig|apply|current|map|fight|hunt|event|step):/.test(pending.view)||pending.view==='training'||pending.view.startsWith('reload-'))?15000:30000)){result='Timed Out';pending=null}
   }
   const collector=app(async(req,reply)=>{
     if(req.headers.host!=='127.0.0.1:47321')return reply(403,'Local only');
@@ -338,7 +419,7 @@ export function services({host,login,now=Date.now,automation={}}){
     const care=Number.isInteger(x.level)&&x.level>=10&&report&&Array.isArray(x.timers?.eggs)&&
       x.timers.eggs.length<=4?careInfo(x.care):null;
     if(!care||careRun&&x.care.run===careRun&&care.phase==='error')careRun=null;
-    last={care,at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
+    last={care,bag:x.level>=12?cleanBag(x.bag):null,training:x.level>=12?trainingInfo(x.training,next):null,at:now(),level:Number.isInteger(x.level)&&x.level>0?x.level:0,
       timers:x.level>=9?timerInfo(x.timers,report?.team,x.level):null,
       guard:['Ready','Busy','Unknown'].includes(x.guard)?x.guard:'Unknown',mining,imageRevision,calculation,build:typeof x.build==="string"&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(x.build)?x.build:null,session,report,revision,version:x.v,...info,view:allowed(x.view,['closed','absent','battle','mine','chapter','queue','slots',...controls]),
       state:allowed(x.state,['paused','off','good','bad','warn'])};
@@ -346,8 +427,13 @@ export function services({host,login,now=Date.now,automation={}}){
       if(pending.view==='reload-idle'&&!x.ack.ok)reload=null;
       const message=pending.view.startsWith('dig:')?miningConfirmations[pending.view.split(':')[2]]:
         pending.view.includes(':')&&confirmations[pending.view.split(':')[0]];
-      result=x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
+      result=pending.view==='training'?(x.ack.ok===true?'Confirmed':'Check Team and Inventory on Mac'):
+        x.ack.ok===true?(message||'Confirmed'):'Check Mac Panel';
       pending=null;
+    }
+    if(pending?.view==='training'&&pending.training.op!=='pause'&&
+      (pending.revision!==revision||pending.training.token!==last.training?.token)){
+      pending=null;result='Team or Inventory Changed · Review Training';
     }
     if(reload?.recipient===client&&x.entry&&!pending){
       const states=['Waiting for Title','Title Closed','Continue Pressed','Check Mac · Entry Timed Out',
@@ -359,12 +445,12 @@ export function services({host,login,now=Date.now,automation={}}){
     }
     try{
       auto.activate();
-      if(!careRun&&!pending&&!reload&&auto.mayReload(last)){
+      if(!last.training?.offer&&!careRun&&!pending&&!reload&&auto.mayReload(last)){
         auto.tried();
         pending={id:randomUUID(),view:'reload-idle',at:now()};
         reload={...pending,owner:client,enter:auto.enter};result='Waiting';
       }
-      const ready=()=>(!careRun||['full','empty'].includes(last?.care?.phase))&&!pending&&!reload&&age()<15000&&!last.calculation?.state?.match(/Running|Waiting/);
+      const ready=()=>!last.training?.offer&&(!careRun||['full','empty'].includes(last?.care?.phase))&&!pending&&!reload&&age()<15000&&!last.calculation?.state?.match(/Running|Waiting/);
       if(ready())void auto.tick(ready);
     }catch{} // A settings storage error must not cut off manual controls.
     reply(200,pending||(careRun?{careRun}:null));
@@ -372,6 +458,7 @@ export function services({host,login,now=Date.now,automation={}}){
   const dashboard=app(async(req,reply)=>{
     // Tailscale Serve strips incoming identity headers and supplies the authenticated user's login.
     if(req.headers.host!==host||req.headers['tailscale-user-login']!==login)return reply(403,'Private dashboard');
+    if(req.method==='GET'&&req.url.startsWith('/sprite/'))return sprite(req.url,reply);
     if(req.method==='GET'&&files.has(req.url)){
       const [type,body]=files.get(req.url);return reply(200,body,type);
     }
@@ -400,6 +487,15 @@ export function services({host,login,now=Date.now,automation={}}){
     if(req.method==='GET'&&req.url==='/roster'){
       if(!roster||age()>90000)return reply(409,'No recent list');
       return reply(200,{revision,roster});
+    }
+    if(req.method==='POST'&&req.url==='/training'){
+      if(req.headers.origin!=='https://'+host||req.headers['x-mega-training']!=='1')return reply(403,'Owner only');
+      const q=await input(req);
+      if(!last?.training||q?.session!==last.session||q.revision!==revision||age()>15000||
+        pending||reload||careRun||auto.status().busy)return reply(409,'Check Team');
+      const training=trainingAction(q,last.training,roster);
+      if(!training)return reply(400,'Review Training');
+      pending={id:randomUUID(),view:'training',training,revision,at:now()};return reply(202,'Waiting');
     }
     if(req.method==='POST'&&req.url==='/day-care'){
       if(req.headers.origin!=='https://'+host||req.headers['x-mega-care']!=='1')return reply(403,'Owner only');

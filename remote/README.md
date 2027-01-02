@@ -1,10 +1,34 @@
-# Mega Remote 0.7.2 · Development Preview
+# Mega Remote 0.8.0 · Development Preview
+
+This local candidate follows the published 0.7.1 release. It includes the unpublished 0.7.2 Incubator and navigation work. Training and Bag require both dashboard and Mac Bridge 0.8.0. Existing update channels, host settings, Tracker and Dock stay unchanged.
+
+## Preview Checks
+
+The 0.8.0 preview passed 78 Node checks, a local 0.7.1 upgrade, restart and rollback, and browser checks in Chromium and WebKit with synthetic saves. New scenarios cover live and stale Bag counts, linked inventory, search focus, six candy switch levels, duplicate copies, unavailable Pokémon, two simultaneous completions, canceled and stale spends, gem splits and a locked trainee returning to the same slot. At 382 × 580, WebKit loaded all six team portraits from the public game assets through the Mac service fixture. An actual iPhone, a live Mac game tab and the Tailscale update path still need verification. The preview is awaiting approval for the existing development channel.
+
+## Bag
+
+Open **Mega → Bag**. Currency comes first. Search any word in the item or group name, or pick a group. For example, “rare dragon” finds Rare Dragon Gems. **Clear** resets both filters. Counts refresh with each Mac report. Once the last report is over 15 seconds old, the phone hides inventory until it gets a fresh reading.
+
+The Bag shows positive balances for Pokédollars, Coins, Battle Points and Shards, plus held Balls, Candies, Berries, Pokéblocks, evolution items, fossils, other items, unequipped Plates, unopened Geodes, Gems and available regular and shiny Mega Stones. Used stones and historical earnings stay out of the totals. A linked Bag adds to item totals. **Here** shows the active amount, **Linked** shows the stored amount and linked Pokédollars appear separately. Training can only spend active stock. Bag is read-only and keeps no balance history.
+
+## Training
+
+Open **Mega → Team → Training**. Slot 1 stays with the current carrier. In slots 2 through 6, **Change** or **Choose** searches the PC. **Set** moves the selected copy in and locks its place. **Lock** reserves the current trainee. **Unlock** releases the reservation. Locks persist on the Mac separately from the game save. They apply to the team with that carrier.
+
+- **Auto Rotate** starts off. Enabling it lets the active Mac game tab substitute eligible PC Pokémon for Lv 100 trainees and fill empty slots. A locked trainee waits in the PC at Lv 100 and remains visible for Rank Up. It gets its slot back on the next eligible check after ranking up. The reservation ends at Rank V, Lv 100. Rotation alone spends no items.
+- As in Mega Alakazam 5.1.15, returning locked copies take priority. For substitutes the preview tries destryyy’s S, A and B entries in guide order, then the numbered lists, then the remaining listed Pokémon and finally other eligible PC Pokémon. Matching shiny copies take precedence within the same entry, followed by rank and Lv. Exact forms matter. An unavailable copy or one reserved elsewhere cannot fill a second slot.
+- Keep the Mac game visible on Map or Team, with SeaL paused or off, no PC filters and no other prompt. Rotation waits during special battles and while the tab is hidden. A team change outside Training, a competing remote action, Auto Hatch, a failed swap or a game reload can stop rotation. Check the team's current state before enabling it again. SeaL has previously warned of possible account penalties for automation. Current enforcement is unverified.
+- **Level Up** previews the maximum spend for one trainee at a time. It counts partial XP, rank and regional XP. Exp. Candy order is S, M, XL and Big, then Rare at Lv 97, 90, 84, 78, 72 or 66 for Unranked through Rank V. A large candy may cross the line. The plan stops at Lv 100 or available stock. Each preview uses the current Bag independently. Confirm the shown counts before spending. The bridge checks stock after each use and may stop partway if the screen, stock or Lv changes or a batch takes too long. Earlier uses remain spent. Refresh before continuing.
+- **Rank Up** replaces Level Up at Lv 100 through Rank IV. It opens the game's gem choices for that copy. Choose the exact split when two types are available. Confirm the total for one rank. The game returns the Pokémon to Lv 5 and ranking can prevent further evolution. **Cancel** closes the choice without spending.
+
+The bridge uses the visible English game controls checked against v0.6.421. It never writes the save directly. Each request is tied to the current tab, report and exact copy. Neither the server nor the phone receives the game's permanent Pokémon identifiers. Validate swaps, gems, stock and returns on-device before relying on unattended rotation.
 
 ## Incubator
 
 Open **Timers → Day Care**. Each occupied nest has one deadline. Twins share a species and a timer, and can have different shiny results. The count includes both Pokémon. If both look the same, **×2** keeps the row compact. When their marks differ, the two names appear separately.
 
-Mac Bridge 0.7.2 uses the same laid egg records and twin grouping as [SeaL’s Incubator in PokéCatch Tools 6.18.5](https://github.com/SeaL773/pokecatch-tools/blob/b156a0b61be81a2aa9b5e4ec0106bfe5cee44364/src/180-drops-eggs.js#L342-L382). Species and form names work with the panel closed. A ✦ marks a reported shiny or a matching visible shiny prediction under **Shiny → Eggs**. If the panel closes, only results in the current local records remain. An unmarked Pokémon may still have an unknown shiny result. Final outcomes are confirmed in the game.
+Mac Bridge 0.8.0 uses the same laid egg records and twin grouping as [SeaL’s Incubator in PokéCatch Tools 6.18.5](https://github.com/SeaL773/pokecatch-tools/blob/b156a0b61be81a2aa9b5e4ec0106bfe5cee44364/src/180-drops-eggs.js#L342-L382). Species and form names work with the panel closed. A ✦ marks a reported shiny or a matching visible shiny prediction under **Shiny → Eggs**. If the panel closes, only results in the current local records remain. An unmarked Pokémon may still have an unknown shiny result. Final outcomes are confirmed in the game.
 
 Only the species number and up to two shiny results per nest accompany the countdowns. The bridge checks any visible prediction against the individual egg number and name on the Mac. No egg number, unique identifier, unlaid egg or future draw is shared. Older bridges retain their timers. Missing or malformed nest details keep their place in the list and fall back to the timer alone. Viewing this screen never enables Auto Hatch.
 
@@ -21,7 +45,7 @@ When enabled, Mega opens the Day Care on the Mac once. The Mac can keep working 
 
 The Mac server approves one action per successful report. An unconfirmed action stops the run after a 20-second check window. Pause, a new game tab, a service restart, an update or a report gap over 15 seconds ends the session. Other remote controls that navigate the Mac also end the session. Updates can proceed while nests are full or feeding stock is exhausted. Re-enable deliberately after a restart.
 
-Both the server and bridge need 0.7.1 or later for this control. The older bridge continues reporting timers. This preview uses visible controls from the v0.6.421 Day Care layout. It sends aggregate stock and charge counts, run status and action counts over the existing private connection. Incubator summaries were added separately in 0.7.2. The game handles its own inventory and save changes.
+Both the server and bridge need 0.7.1 or later for this control. The older bridge continues reporting timers. This preview uses visible controls from the v0.6.421 Day Care layout. It sends aggregate stock and charge counts, run status and action counts over the existing private connection. Incubator summaries were added separately in 0.8.0. The game handles its own inventory and save changes.
 
 
 ## Mega Sim
@@ -53,7 +77,7 @@ The chart has no post date or link. The old Discord post remains in the source h
 With the dashboard and Mac Bridge on 0.6.2 or later, tap **Timers** in the bottom bar. Tap it again to return. Merely viewing the page leaves the Mac panel where it is. It works without Mega Dock. All times use your phone’s time zone.
 
 - **Underground** shows the time left and return time for each unlocked bay. **All Back** gives the latest return when all deadlines are known. **Free** means empty. **Ready** means due for collection. The bridge uses the expedition end time, with SeaL’s displayed countdown and return status when available.
-- **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. Bridge 0.7.2 adds the Incubator details described above.
+- **Day Care** lists the eggs already incubating in saved order. **Ready** means the scheduled hatch time has passed. Bridge 0.8.0 adds the Incubator details described above.
 - **Training** shows Team Pokémon below Lv 100. The target comes from Tracker’s Rare Candy levels. **Ready** shows the Rare Candy count needed to finish, independent of your bag. Training estimates depend on future battles continuing at the recent pace.
 
 The Mac measures partial XP separately for each copy over up to five minutes. It needs two increases spanning at least 30 seconds from the initial reading. A two-minute stall shows **Paused**. Removing the Pokémon, changing form or rank, reloading the tab or a long gap in reports starts a new measurement. The XP curve matches Tracker’s rank-zero table at the late-game multiplier. The calculation also accounts for earlier regions and the 1.5 multiplier per rank. Missing progress gives **Unavailable**.
@@ -77,9 +101,9 @@ Local checks for 0.6.1 passed with 47 automated tests, a simulated upgrade from 
 
 ## Phone Layout
 
-In 0.7.2 the bottom bar keeps **Mega**, **Timers**, **Sim**, **Hunt**, **Mining** and **Battles** in reach. The last three open their matching SeaL views on the Mac. The header shows connection status, the latest Mac activity and **Updates**.
+In 0.8.0 the bottom bar keeps **Mega**, **Timers**, **Sim**, **Hunt**, **Mining** and **Battles** in reach. The last three open their matching SeaL views on the Mac. The header shows connection status, the latest Mac activity and **Updates**.
 
-**Mega** opens your collection. **Team** separates Lv and rank into columns. **Candy** and **Tiers** sit beside it. **More** groups Away, Shiny, Leveling, Rank Up, Mining Teams and Battle Draft, with **Open SeaL Dex on Mac** at the bottom. The More button displays the selected tool name while you use it.
+**Mega** opens your collection. **Team** separates Lv and rank into columns. **Candy**, **Tiers** and **Bag** sit beside it. **Training** opens from Team. **More** groups Away, Shiny, Leveling, Rank Up, Mining Teams and Battle Draft, with **Open SeaL Dex on Mac** at the bottom. The More button displays the selected tool name while you use it.
 
 Through 0.5.5, Updates opened the launcher's recovery page in a new tab. **Updates** now shows versions, checks, reload controls and preferences in place. **Back** returns to your previous view and keeps your draft. Installing, rolling back or reloading the dashboard can reset drafts. The separate `/updates` recovery address still works.
 
@@ -167,14 +191,14 @@ Open Dashboard to see the latest command result. Title Closed means the title sc
 
 For an existing 0.3.0 installation use Updates when the release is available. No login item changes are needed. The old bridge provides text results. Bridge 0.3.1 adds portraits, reported run counts, times and calculation status. Expand gives the battle panel more space. Try previews a training suggestion in SeaL. Apply still requires confirmation and changes the live team.
 
-Portraits are small PNGs from already loaded battle sprites. The bridge sends them over Mac loopback and the dashboard retrieves them through its owner-only route when the set changes. The dashboard makes no external image requests. Unavailable images fall back to names. A recalculation that returns identical results between polls may remain Waiting when the bridge cannot verify completion.
+SeaL battle portraits come from the battle sprites already loaded on the Mac. The bridge sends them over Mac loopback and the dashboard retrieves them through its owner-only route when the set changes. Other screens load portraits through the Mac as described under Privacy and Verification. Unavailable images fall back to names. A recalculation that returns identical results between polls may remain Waiting when the bridge cannot verify completion.
 
 ## Upgrade From 0.2.1
 
 1. Keep your existing folder. Stop the old Terminal server with Control-C. Leave Tailscale connected.
 2. Extract the whole new ZIP. In Terminal type `cd `, drag the new **remote** folder into the window and press Return. Run `node install.mjs` with Node 24 or later. This copies the host into `~/Library/Application Support/Mega Remote` and registers your login item. No administrator privileges are needed.
 3. Allow background operation in System Settings if prompted. Wait about 30 seconds. In Mac Chrome update [Mac Bridge](http://127.0.0.1:47321/mega-bridge.user.js) in Tampermonkey once. Check automatic script updates are enabled. Keep one game tab open and reload it.
-4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.7.2. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
+4. Refresh your existing iPhone bookmark. Open **Updates** and verify both versions show 0.8.0. You can close Terminal. Chrome, the game tab, Tailscale and a logged-in Mac still need to be running.
 
 ## From Your iPhone
 
@@ -226,7 +250,9 @@ Keep the Mac plugged in and the lid open. The display may sleep. The launcher as
 
 The host binds only to IPv4 loopback. Port 47321 serves the bridge and accepts limited reports. Port 47322 is for Tailscale Serve. The dashboard requires the configured hostname and Serve's owner identity header. Any permitted device signed in as that owner can use it. This assumes a trusted Mac, including other local processes that can contact loopback and supply headers. Never put an untrusted proxy in front of these ports. Use Tailscale Serve only.
 
-Reports contain names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries, visible floor ranges and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, bay, egg and training timers, species and shiny results for incubating eggs, active panel and a fixed status code. For Sim, reports also include species and form numbers, taste values, excluded moves, regional shiny bonus steps, game speed, Auto Switch and limited stats for saved loans. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
+Reports contain grouped Bag quantities, training slots and locks, proposed candy costs, native gem choices, names, session-specific copy numbers, locations, visible battle controls and results, current Mining bay labels, current-round team summaries, visible floor ranges and controls, daily use and eligible picker copy numbers, collection totals, current team, away members, rank, Lv, shiny, candy counts and estimates, bay, egg and training timers, species and shiny results for incubating eggs, active panel and a fixed status code. For Sim, reports also include species and form numbers, taste values, excluded moves, regional shiny bonus steps, game speed, Auto Switch and limited stats for saved loans. Raw saves and Pokémon unique IDs remain in the browser. Reports and pending actions live in memory. No external analytics. The bridge remains installed when the host stops. Disable it in Tampermonkey to stop local connection attempts.
+
+The phone requests portraits through its own dashboard. On a cache miss the Mac fetches the game's public PNG for the species or form and shiny variant. The game asset host can see the requested image and the Mac’s network address. These requests contain no account details, cookies, roster or inventory. Missing artwork falls back to the text. The Mac caches up to 320 images in memory.
 
 Development checks from the project root use `node remote/updates.test.mjs`, `node remote/server.test.mjs` and optionally `python remote/browser_test.py` with Playwright and Chromium. 0.6.0 Mining was also checked against [SeaL 6.16.14's renderer](https://github.com/SeaL773/pokecatch-tools/blob/6cad15708ca99ef71acc057654e7e030d58b20cc/src/370-view-mining.js) with synthetic inputs. Run `MEGA_PHONE_WEBKIT=1 python remote/browser_test.py` with Playwright WebKit installed to exercise the phone in WebKit. Both modes use a Chromium Mac fixture, simulated identity headers and synthetic data. Navigation checks cover 320, 382, 430 and 844 CSS pixels. They exercise controls and layout. They do not measure real battle or expedition outcomes. Mac CLI, Tampermonkey permissions, actual Tailscale Serve headers, Safari, cellular and overnight operation require device verification.
 

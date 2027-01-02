@@ -118,7 +118,7 @@ try:
                 if parts.path=='/sprite/1.png':route.fulfill(status=404,body='')
                 else:route.fulfill(content_type='image/png',body=sprite)
                 return
-            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim',''),'X-Mega-Care':r.headers.get('x-mega-care','')}))
+            route.fulfill(**request(web,urlsplit(r.url).path,r.method,r.post_data,{'X-Mega-Update':r.headers.get('x-mega-update',''),'X-Mega-Sim':r.headers.get('x-mega-sim',''),'X-Mega-Care':r.headers.get('x-mega-care',''),'X-Mega-Training':r.headers.get('x-mega-training','')}))
         phone.route('**/*',respond)
         phone.on('pageerror',lambda e:print(e))
         mac.on('pageerror',lambda e:print(e))
@@ -154,6 +154,149 @@ try:
             phone.locator('#closeSheet').tap()
             expect(sheet).to_be_hidden()
         phone.set_viewport_size({'width':382,'height':580})
+        # Training and Bag fixture. Data and native controls below are synthetic.
+        mac.evaluate("""()=>{
+          window.beforeTraining=localStorage.getItem('gachamon-save-v1');
+          const root=document.createElement('div');root.id='trainFixture';document.body.prepend(root);
+          root.innerHTML='<div id="screen-team" class="active"><div id="team-slots" style="display:flex;height:52px"></div><div id="pc-grid"></div></div><div id="modal-root"></div>';
+          const team=root.querySelector('#team-slots'),pc=root.querySelector('#pc-grid'),modal=root.querySelector('#modal-root');
+          const names={'483':'Dialga','133':'Eevee','250':'Ho-Oh','55501':'Darmanitan (Zen Mode)','143':'Snorlax','445':'Garchomp','289':'Slaking','130':'Gyarados','382':'Kyogre','643':'Reshiram','306':'Aggron'};
+          const mons=[[483,100,5],[445,96,0,true],[143,89,1],[133,64,3],[289,97,4],[130,92,2],[250,80,1],[250,60,0,true],[382,89,4,true],[306,69,2],[643,50,3]].map(([id,level,rank,shiny=false],i)=>({id,uid:'trainer-'+i,level,rank,shiny,xp:0}));
+          const s={team:mons.slice(0,6).map(x=>x.uid),mons,items:{'rare-candy':5,'exp-candy-big':8,'exp-candy-xl':1,'exp-candy-m':1,'exp-candy-s':1,'poke-ball':49,'coin':3500,'event-shard':182,'berry-oran':16,'taste-spicy':3,'fire-stone':9},
+            link:{stash:{items:{'berry-oran':17}}},tower:{bp:405},money:76587,adv:{unlocked:80},under:{plates:{fairy:1},gems:{'dragon:2':3,'ground:2':5},geodes:[1,2,3,4,5],slots:[]}};
+          const put=()=>localStorage.setItem('gachamon-save-v1',JSON.stringify(s));
+          window.trainLog=[];window.trainFixtureSave=s;window.putTrain=put;
+          let drag;
+          const close=()=>{modal.className='';modal.replaceChildren()};
+          function card(m){
+            modal.className='open';
+            modal.innerHTML='<div class="modal mon-modal"><div class="mon-card"><div class="dc-head"><h2>'+names[m.id]+'</h2><button class="dc-x">Close</button></div><b class="lvl">Lv. '+m.level+'</b><div class="dc-candies"></div><button class="rk-btn">Rank Up</button></div></div>';
+            modal.querySelector('.dc-x').onclick=close;
+            const kinds=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big','rare-candy'];
+            kinds.forEach((key,i)=>{
+              const b=document.createElement('button');b.className='dc-candy';b.innerHTML='<img src="/assets/items/'+key+'.png">'+key;
+              b.onclick=()=>{
+                if(!s.items[key])return;
+                trainLog.push(key);s.items[key]--;
+                if(i===4)m.level++;else{
+                  m.xp+=[810,12150,202500,810000][i];
+                  if(m.xp>=3916189){m.level++;m.xp-=3916189}
+                }
+                put();
+              };modal.querySelector('.dc-candies').append(b);
+            });
+            modal.querySelector('.rk-btn').onclick=()=>{
+              const keys=Object.keys(s.under.gems);
+              modal.innerHTML='<div class="modal rk-modal"><p class="rk-q"><b>'+names[m.id]+'</b><b class="rk-say">rank I</b></p><div class="rk-gems">'+
+                keys.map(k=>'<div data-k="'+k+'" class="rk-g"><span class="rk-gn"><b>Rare '+(k==='ground:2'?'Ground':'Dragon')+' Gem</b></span><b class="rk-cnt">0</b><button data-d="1">+</button></div>').join('')+
+                '</div><div class="modal-actions"><button class="btn ghost">Cancel</button><button class="btn gold">Rank I</button></div></div>';
+              const gems=[...modal.querySelectorAll('.rk-g')];
+              gems.forEach(el=>el.querySelector('button').onclick=()=>el.querySelector('.rk-cnt').textContent='1');
+              modal.querySelector('.ghost').onclick=()=>card(m);
+              modal.querySelector('.gold').onclick=()=>{
+                gems.forEach(el=>s.under.gems[el.dataset.k]-=Number(el.querySelector('.rk-cnt').textContent));
+                m.rank=1;m.level=5;m.xp=0;trainLog.push('rank');put();card(m);
+              };
+            };
+          }
+          function paint(){
+            team.replaceChildren();pc.replaceChildren();
+            for(const id of s.team){
+              const b=document.createElement('button');b.className='slot filled';b.dataset.uid=id;b.style.width='15%';b.innerText=id;
+              b.onclick=()=>card(mons.find(m=>m.uid===id));team.append(b);
+            }
+            for(const m of mons.filter(x=>!s.team.includes(x.uid))){
+              const b=document.createElement('button');b.className='pc-cell';b.dataset.uid=m.uid;b.innerText=names[m.id];
+              b.onpointerdown=()=>drag=m;b.onclick=()=>card(m);pc.append(b);
+            }
+          }
+          const move=e=>{if(!drag)return;for(const el of team.children){
+            const box=el.getBoundingClientRect();el.classList.toggle('drop-over',e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)
+          }};
+          const up=e=>{if(!drag)return;const i=[...team.children].findIndex(el=>el.classList.contains('drop-over'));
+            if(i!==-1){s.team[i]=drag.uid;put();paint()}drag=null};
+          document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
+          window.endTrain=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);root.remove();
+            localStorage.removeItem('mega-remote-training-v1');localStorage.setItem('gachamon-save-v1',beforeTraining)};
+          put();paint();
+        }""")
+        expect(phone.locator('main')).to_contain_text('11 Pokémon')
+        phone.locator('[data-tab=bag]').tap()
+        for width in [306,320,382,430,844,382]:
+            phone.set_viewport_size({'width':width,'height':580})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        expect(phone.locator('.bagList')).to_contain_text('Pokédollars')
+        expect(phone.locator('.bagList')).to_contain_text('Battle Points')
+        phone.evaluate("""()=>{
+          const save=current;
+          current={...save,age:15001};display();
+          if(el('.bagList')||!el('main').textContent.includes('fresh Bag'))throw Error('Stale Bag');
+          current={...save,last:{...save.last,bag:null,level:10}};display();
+          if(el('.bagList')||!el('main').textContent.includes('0.8.0'))throw Error('Old bridge');
+          current=save;display();
+        }""")
+        phone.locator('.bagFilters select').select_option('Plates')
+        expect(phone.locator('.bagList dt')).to_have_text('Pixie Plate')
+        phone.locator('.bagFilters select').select_option('Berries')
+        expect(phone.locator('.bagList')).to_contain_text('16 Here · 17 Linked')
+        expect(phone.locator('.bagList dd')).to_have_text('33')
+        phone.locator('.bagFilters select').select_option('')
+        phone.locator('.bagFilters input').fill('rare candy')
+        expect(phone.locator('.bagList dd')).to_have_text('5')
+        mac.evaluate("()=>{trainFixtureSave.items['rare-candy']=6;putTrain()}")
+        expect(phone.locator('.bagList dd')).to_have_text('6')
+        expect(phone.locator('.bagFilters input')).to_be_focused()
+        mac.evaluate("()=>{trainFixtureSave.items['rare-candy']=5;putTrain()}")
+        expect(phone.locator('.bagList dd')).to_have_text('5')
+        phone.get_by_text('Clear',exact=True).tap()
+        phone.locator('[data-tab=team]').tap()
+        phone.locator('#trainLink').tap()
+        slots=phone.locator('.trainSlot')
+        first=slots.first
+        expect(slots).to_have_count(5)
+        expect(first).to_contain_text('1 S · 1 M · 1 XL · 5 Big · 3 Rare')
+        expect(phone.locator('main')).to_contain_text('Carrier Locked')
+        for w,h in [(320,568),(430,820),(844,390),(382,580)]:
+            phone.set_viewport_size({'width':w,'height':h})
+            assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        first.get_by_text('Lock',exact=True).tap()
+        expect(first).to_contain_text('Unlock')
+        phone.once('dialog',lambda d:d.dismiss())
+        first.get_by_text('Level Up',exact=True).tap()
+        assert mac.evaluate('trainLog')==[]
+        phone.once('dialog',lambda d:d.accept())
+        first.get_by_text('Level Up',exact=True).tap()
+        expect(first).to_contain_text('Rank Up')
+        assert mac.evaluate('trainLog')==['exp-candy-s','exp-candy-m','exp-candy-xl']+['exp-candy-big']*5+['rare-candy']*3
+        phone.once('dialog',lambda d:d.accept())
+        phone.get_by_text('Auto Rotate',exact=True).tap()
+        expect(first).to_contain_text('Cover',timeout=8000)
+        expect(first).to_contain_text('Ho-Oh ✦')
+        expect(first).to_contain_text('Garchomp ✦')
+        assert mac.evaluate('trainFixtureSave.team.slice(0,2)')==['trainer-0','trainer-7']
+        first.get_by_text('Rank Up',exact=True).tap()
+        expect(phone.locator('.trainGems')).to_contain_text('Rare Ground Gem')
+        phone.locator('.trainGems button[aria-label="Add Rare Ground Gem"]').tap()
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('.trainTop').get_by_text('Rank Up',exact=True).tap()
+        expect(first).to_contain_text('Lv 5 · Rank I',timeout=8000)
+        expect(first).not_to_contain_text('Cover')
+        assert mac.evaluate('trainFixtureSave.under.gems')=={'dragon:2':3,'ground:2':4}
+        assert mac.evaluate('trainFixtureSave.team.slice(0,2)')==['trainer-0','trainer-1']
+        phone.get_by_text('Pause Rotation',exact=True).tap()
+        expect(phone.locator('main')).to_contain_text('Auto Rotate')
+        slots.nth(1).get_by_text('Change',exact=True).tap()
+        phone.get_by_placeholder('Search PC').fill('Aggron')
+        phone.once('dialog',lambda d:d.accept())
+        phone.locator('main').get_by_text('Set',exact=True).tap()
+        expect(slots.nth(1)).to_contain_text('Aggron')
+        expect(slots.nth(1)).to_contain_text('Locked')
+        assert mac.evaluate('trainFixtureSave.team[0]')=='trainer-0'
+        phone.locator('[data-tab=team]').tap()
+        mac.evaluate('endTrain()')
+        expect(phone.locator('main')).to_contain_text('2 Pokémon')
+        print('PASS: Bag, smallest-first candies, locked trainee, automatic tier cover, selected gem and exact slot return')
+        # End training fixture
         # Calc has no dependency on SeaL, even with an active game battle.
         mac.evaluate("""()=>{
           window.oldSimSave=localStorage.getItem('gachamon-save-v1');
