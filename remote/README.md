@@ -1,10 +1,12 @@
-# Mega Remote 0.8.1 · Development Preview
+# Mega Remote 0.8.1 · Development Release
+
+The [0.8.1 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.1) uses the existing `dev/mega-remote` channel. Open **Updates → Check & Update**. For the trainee transfer fix, verify that both **Mac Server & Dashboard** and **Mac Bridge** show **0.8.1**. Tampermonkey checks the bridge separately. Reload the game from the phone when the updated bridge is installed and play can safely pause.
 
 **Leveling** now budgets candies for the Team first, then the PC. This replaces the temporary Prep marks in Mega Remote 0.8.0. Within each group, Pokémon needing fewer candies come first. **Team Only** filters the results without reallocating inventory. The new **Trainee Slots 2–6** shortcut opens Training. These phone changes also work with Mac Bridge 0.8.0.
 
 **Set** now waits for the Mac to confirm the exact copy and slot lock. Mac Bridge 0.8.1 supports the compact team bar and restores any previous PC search. The phone keeps the picker open on a blocked move so you can retry.
 
-The 0.8.1 preview passed 80 Node checks and targeted Chromium and WebKit tests with synthetic data. Tests included a blocked move and retry, a scrolled team, two copies of Ho-Oh, slot locks, candy priorities and canceling PC search. Separate offline checks used the v0.6.421 Team controls with 1,168 synthetic Pokémon. Physical iPhone and live Mac verification and publication are pending.
+The 0.8.1 build passed 80 Node checks and targeted Chromium and WebKit tests with synthetic data. Tests included a blocked move and retry, a scrolled team, two copies of Ho-Oh, slot locks, candy priorities and canceling PC search. Separate offline checks used the v0.6.421 Team controls with 1,168 synthetic Pokémon. Physical iPhone and live Mac verification are pending.
 
 ## Previous Release · 0.8.0
 
