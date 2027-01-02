@@ -1,4 +1,4 @@
-# Mega Remote 0.8.6 (local preview)
+# Mega Remote 0.8.6
 
 Training recognizes base species names on Primal and Mega detail cards. Level Up still selects the exact copy and checks its level, rank and shiny status. After confirming, check Training for the number of candies used or a reason the attempt stopped. Check your Bag before retrying.
 
@@ -8,7 +8,7 @@ Training now shows why candy and gem use is waiting separately from Auto Rotate.
 
 ## Level Up and Rank Up While Farming
 
-The [0.8.5 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.5) uses the existing `dev/mega-remote` feed. Open **Updates → Check & Update**. Confirm that **Mac Server & Dashboard** and the active **Mac Bridge** both show **0.8.5**. Tampermonkey checks separately. Once it installs the bridge, reload the game from the phone when safe. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
+The [0.8.6 release](https://github.com/Murillo0211/mega-remote/releases/tag/mega-remote-v0.8.6) uses the existing `dev/mega-remote` feed. Open **Updates → Check & Update**. Confirm that **Mac Server & Dashboard** and the active **Mac Bridge** both show **0.8.6**. Tampermonkey checks separately. Once it installs the bridge, reload the game from the phone when safe. On your phone, use **Mega → Team → Training**. Leave the game visible on Adventure, Map or Team. Pause Auto Hatch and close unrelated prompts.
 
 - During ordinary Chapter farming and eligible Legend or Elite zone hunts, you can use **Level Up** and **Rank Up** on any team. Each spend still needs your confirmation. The bridge opens the game's Team screen and returns to the previous screen if the farm is unchanged.
 - **Waiting · In Battle** applies to the Pokémon on the field. Other eligible trainees can still use candy and gems. Special battles, an interrupted farm or a hidden tab can block spending. Wait for normal farming to resume. If a rank offer is interrupted, cancel and review the gems again.
